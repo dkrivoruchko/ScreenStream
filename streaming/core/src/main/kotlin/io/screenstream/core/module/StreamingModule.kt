@@ -7,9 +7,11 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.MainThread
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.window.core.layout.WindowSizeClass
 import kotlinx.serialization.Serializable
 import kotlin.uuid.Uuid
 
@@ -46,6 +48,7 @@ public interface StreamingModule {
      * @property benefitsRes List of benefits shown in the details body.
      * @property thingsToKnowRes List of requirements and limitations shown in the details body.
      */
+    @Immutable
     public data class Description(
         @get:DrawableRes @param:DrawableRes public val iconRes: Int,
         @get:StringRes @param:StringRes public val titleRes: Int,
@@ -83,6 +86,7 @@ public interface StreamingModule {
      * @property instanceId Launch that owns the capture attempt.
      * @property uuid Unique identity of this attempt within the instance.
      */
+    @Immutable
     public data class CaptureAttemptId(public val instanceId: InstanceId, public val uuid: Uuid = Uuid.random())
 
     /**
@@ -92,8 +96,9 @@ public interface StreamingModule {
      * @property hasConsumer Whether a consumer is present, independently of capture.
      * @property captureAttempt Current accepted attempt, kept until its cleanup settles; null when none.
      * @property error Current operation error that leaves the instance usable; null when none. A non-null
-     * value shows the manager's generic warning notification.
+     * value starts the manager's best-effort generic warning notification.
      */
+    @Immutable
     public data class Status(
         public val isStreaming: Boolean,
         public val hasConsumer: Boolean,
@@ -104,7 +109,71 @@ public interface StreamingModule {
          * Operation error with an optional localized user message; technical diagnostics belong in logs.
          * The module owns the error episode and any recovery token.
          */
+        @Immutable
         public data class Error(public val message: String? = null)
+    }
+
+    /** Sections and capture button that the app places within the streaming screen. */
+    public interface Ui {
+        /** Current sections in display order. The module owns their content and state. */
+        public val sections: List<Section>
+
+        /** Renders the module's capture button with the placement supplied by the app. */
+        @Composable
+        public fun CaptureActionButton(modifier: Modifier = Modifier)
+
+        /**
+         * Presents section-owned content using the app's current modal placement.
+         *
+         * The caller controls visibility and owns the content, its actions and dismissal handling.
+         * Content receives bounded height and handles its own padding and scrolling. `onDismissRequest`
+         * signals a user request to dismiss. Removing the content does not invoke it.
+         */
+        public interface ModalHost {
+            /**
+             * Shows [content] below an app-drawn heading for [title], as a dialog or a sheet chosen by the
+             * app. Keep state that must survive a switch between sheet and dialog, such as drafts or scroll
+             * position, in the caller.
+             */
+            @Composable
+            public fun Modal(title: String, onDismissRequest: () -> Unit, content: @Composable () -> Unit)
+
+            /** Always shows [content] as a dialog. [content] draws its own surface, such as a QR preview. */
+            @Composable
+            public fun ContentDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit)
+
+            public companion object {
+                private val Local = compositionLocalOf<ModalHost> { error("ModalHost is not provided") }
+
+                /** The host for the current pane. Reading outside [Provide] fails. */
+                public val current: ModalHost
+                    @Composable get() = Local.current
+
+                /** Binds [host] to the module content rendered in this pane. */
+                @Composable
+                public fun Provide(host: ModalHost, content: @Composable () -> Unit) {
+                    CompositionLocalProvider(Local provides host, content = content)
+                }
+            }
+        }
+
+        /**
+         * One section of a streaming module's UI.
+         *
+         * @property id Unique within the module instance and stable for the same section across UI
+         *     updates and pane changes.
+         * @property role Placement hint for the app.
+         * @property content Module content composed at one placement with access to [ModalHost.current].
+         */
+        @Stable
+        public data class Section(
+            public val id: String,
+            public val role: Role,
+            public val content: @Composable () -> Unit,
+        ) {
+            @Immutable
+            public enum class Role { Overview, SettingsSearch, Settings, }
+        }
     }
 
     /**
@@ -160,9 +229,9 @@ public interface StreamingModule {
          */
         public suspend fun awaitCleanup(): Boolean
 
-        /** Renders this instance's screen; the manager calls it only while the instance is admitted. */
+        /** Invokes [layout] with this instance's UI in the module-owned composition. */
         @Composable
-        public fun Content(window: WindowSizeClass, modifier: Modifier = Modifier)
+        public fun Content(layout: @Composable (Ui) -> Unit)
 
         /**
          * Called by the original Service from `onDestroy`, whether or not this controller requested the
@@ -213,7 +282,6 @@ public interface StreamingModule {
              */
             @AnyThread
             public fun reportFailed(@StringRes messageResource: Int? = null)
-
         }
     }
 }

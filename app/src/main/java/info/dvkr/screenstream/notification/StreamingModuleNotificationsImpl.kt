@@ -5,8 +5,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -35,26 +37,41 @@ internal class StreamingModuleNotificationsImpl(context: Context) : StreamingMod
 
     init {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            notificationManager.deleteNotificationChannel("info.dvkr.screenstream.service.NOTIFICATION_CHANNEL_01")
-            notificationManager.deleteNotificationChannel("info.dvkr.screenstream.NOTIFICATION_CHANNEL_START_STOP")
-
-            with(localizedContext) {
-                for (channel in StreamingModuleNotifications.Channel.entries) {
-                    val name = getString(
-                        when (channel) {
-                            StreamingModuleNotifications.Channel.Streaming -> R.string.app_notification_channel_streaming
-                            StreamingModuleNotifications.Channel.Error -> R.string.app_notification_channel_error
-                        }
-                    )
-                    val notificationChannel = NotificationChannel(channel.id, name, channel.defaultImportance).apply {
-                        setSound(null, null)
-                        enableLights(false)
-                        enableVibration(false)
-                        setShowBadge(false)
+            ContextCompat.registerReceiver(
+                appContext,
+                object : BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: Intent) {
+                        if (intent.action == Intent.ACTION_LOCALE_CHANGED) syncNotificationChannels(localizedContext)
                     }
-                    notificationManager.createNotificationChannel(notificationChannel)
+                },
+                IntentFilter(Intent.ACTION_LOCALE_CHANGED),
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+            syncNotificationChannels(localizedContext)
+        }
+    }
+
+    internal fun syncNotificationChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+
+        for (channel in StreamingModuleNotifications.Channel.entries) {
+            val name = context.getString(
+                when (channel) {
+                    StreamingModuleNotifications.Channel.Streaming -> R.string.app_notification_channel_streaming
+                    StreamingModuleNotifications.Channel.Error -> R.string.app_notification_channel_error
                 }
+            )
+            val existing = notificationManager.getNotificationChannel(channel.id)
+            if (existing?.name == name) continue
+
+            val notificationChannel = existing ?: NotificationChannel(channel.id, name, channel.defaultImportance).apply {
+                setSound(null, null)
+                enableLights(false)
+                enableVibration(false)
+                setShowBadge(false)
             }
+            notificationChannel.name = name
+            notificationManager.createNotificationChannel(notificationChannel)
         }
     }
 
@@ -74,7 +91,7 @@ internal class StreamingModuleNotificationsImpl(context: Context) : StreamingMod
                 .setContentTitle(getString(R.string.app_name))
                 .setContentText(getString(R.string.app_notification_waiting_content))
                 .setSmallIcon(R.drawable.ic_notification_small_24dp)
-                .addAction(NotificationCompat.Action(null, getString(R.string.app_tab_exit), action.pendingIntent))
+                .addAction(NotificationCompat.Action(null, getString(R.string.app_action_exit), action.pendingIntent))
 
             is StreamingModuleNotifications.ForegroundAction.StopStream -> builder
                 .setContentTitle(getString(R.string.app_notification_streaming_title))
@@ -130,13 +147,13 @@ internal class StreamingModuleNotificationsImpl(context: Context) : StreamingMod
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setLargeIcon(largeIcon)
             .setSmallIcon(R.drawable.ic_notification_small_24dp)
-            .setContentTitle(getString(R.string.app_error_title))
+            .setContentTitle(getString(R.string.app_notification_error_title))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(contentIntent())
         if (content is StreamingModuleNotifications.ErrorContent.Text) {
             content.recoveryAction?.let { recoveryAction ->
-                builder.addAction(NotificationCompat.Action(null, getString(R.string.app_error_recover), recoveryAction))
+                builder.addAction(NotificationCompat.Action(null, getString(R.string.app_notification_error_recover), recoveryAction))
             }
         }
         builder.build()
@@ -146,7 +163,7 @@ internal class StreamingModuleNotificationsImpl(context: Context) : StreamingMod
         PendingIntent.getActivity(
             appContext,
             0,
-            SingleActivity.getIntent(appContext).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            SingleActivity.createLaunchIntent(appContext).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE,
         )
 

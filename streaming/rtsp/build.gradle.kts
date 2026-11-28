@@ -33,19 +33,22 @@ dependencies {
     implementation(projects.streaming.core)
 
     implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.runtime)
+    implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
 
     implementation(libs.androidx.core)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.window)
-    implementation(libs.androidx.window.core)
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.io.core)
 
+    implementation(libs.koin.android)
     implementation(libs.koin.compose)
     implementation(libs.koin.annotations)
 
+    implementation(libs.ktor.network)
     implementation(libs.ktor.network.tls)
 }

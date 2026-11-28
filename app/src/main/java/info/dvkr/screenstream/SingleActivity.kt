@@ -1,26 +1,23 @@
 package info.dvkr.screenstream
 
 import android.app.UiModeManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
-import info.dvkr.screenstream.ads.attachAdMob
+import info.dvkr.screenstream.ads.AdMob
+import info.dvkr.screenstream.notification.StreamingModuleNotificationsImpl
 import info.dvkr.screenstream.review.attachAppReview
 import info.dvkr.screenstream.settings.AppSettings
-import info.dvkr.screenstream.ui.AppNavigation
-import info.dvkr.screenstream.ui.AppUpdateHost
-import info.dvkr.screenstream.ui.theme.ScreenStreamTheme
+import info.dvkr.screenstream.ui.AppTheme
+import info.dvkr.screenstream.ui.home.AppScreen
 import info.dvkr.screenstream.update.AppUpdate
 import io.screenstream.core.StreamingModuleManager
 import io.screenstream.core.compose.RuntimePermissionHost
@@ -31,6 +28,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.get
 import org.koin.android.ext.android.inject
 import org.koin.core.parameter.parametersOf
 import kotlin.coroutines.cancellation.CancellationException
@@ -38,30 +36,33 @@ import kotlin.coroutines.cancellation.CancellationException
 public class SingleActivity : AppCompatActivity() {
 
     internal companion object {
-        internal fun getIntent(context: Context): Intent = Intent(context, SingleActivity::class.java)
+        internal fun createLaunchIntent(context: Context): Intent =
+            Intent.makeMainActivity(ComponentName(context, SingleActivity::class.java))
     }
 
     private val log: Logger by inject { parametersOf(this) }
-    private val streamingModulesManager: StreamingModuleManager by inject(mode = LazyThreadSafetyMode.NONE)
     private val appSettings: AppSettings by inject(mode = LazyThreadSafetyMode.NONE)
-    private val appUpdate = AppUpdate(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
 
-        if (savedInstanceState == null ||
-            streamingModulesManager.state.value == StreamingModuleManager.State.NoModule ||
-            streamingModulesManager.state.value == StreamingModuleManager.State.Exiting
+        val streamingModuleManager = get<StreamingModuleManager>()
+        val moduleStateAtEntry = streamingModuleManager.state.value
+        if (moduleStateAtEntry == StreamingModuleManager.State.Closing ||
+            (moduleStateAtEntry == StreamingModuleManager.State.Closed && savedInstanceState != null)
         ) {
-            streamingModulesManager.selectModule()
-        }
-
-        if (streamingModulesManager.state.value == StreamingModuleManager.State.Exiting) {
-            finishAndRemoveTask()
+            if (isTaskRoot) finishAndRemoveTask() else finish()
             return
         }
 
+        enableEdgeToEdge()
+
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O until Build.VERSION_CODES.TIRAMISU) {
+            get<StreamingModuleNotificationsImpl>().syncNotificationChannels(this)
+        }
+
+        val appUpdate = get<AppUpdate> { parametersOf(this) }
         var waitingForSettings = true
         splashScreen.setKeepOnScreenCondition { waitingForSettings }
 
@@ -73,29 +74,24 @@ public class SingleActivity : AppCompatActivity() {
                 waitingForSettings = false
             }
 
+            val adMob = get<AdMob>()
+            if (savedInstanceState == null && isTaskRoot) adMob.beginAppLaunch()
             val initialRationaleHistory = appSettings.data.value.permissionsWithObservedRationale
             setContent {
-                ScreenStreamTheme {
+                AppTheme(appSettings = appSettings) {
                     RuntimePermissionHost(
                         initialRationaleHistory = initialRationaleHistory,
                         onRationaleObserved = appSettings::setPermissionRationaleObserved,
                     ) {
-                        AppNavigation(
-                            streamingModulesManager,
-                            modifier = Modifier
-                                .windowInsetsPadding(WindowInsets.safeDrawing)
-                                .fillMaxSize()
-                        )
+                        AppScreen(streamingModuleManager, appUpdate, moduleStateAtEntry)
                     }
-
-                    AppUpdateHost(appUpdate.restartAvailable, appUpdate::completeUpdate, appUpdate::dismissUpdate)
 
                     ScreenCaptureConsentHost()
                 }
             }
 
             // Let the main thread install the window decor before UMP reads it on a worker thread.
-            attachAdMob(this@SingleActivity)
+            adMob.attach(this@SingleActivity)
             attachAppReview(this@SingleActivity)
 
             appSettings.data.map { it.nightMode }

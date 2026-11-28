@@ -22,10 +22,12 @@
 
 -keepnames,allowoptimization class info.dvkr.screenstream.** { *; }
 
--keepnames class info.dvkr.screenstream.ui.AppTab { *; }
--keepnames class info.dvkr.screenstream.ui.AppTab$* { *; }
--keepnames class info.dvkr.screenstream.ui.SettingsDestination { *; }
--keepnames class info.dvkr.screenstream.ui.SettingsDestination$* { *; }
+# Work around an R8 VerifyError in Ktor's UDP send path. R8 can emit a Datagram field read on Kotlin Unit.
+-keep,allowobfuscation class io.ktor.network.sockets.DatagramSendChannel { *; }
+-keep,allowobfuscation class io.ktor.network.sockets.DatagramSendChannelBase { *; }
+
+# R8 merges this exception with unrelated types, obscuring its identity in release diagnostics.
+-keep,allowshrinking class io.screenstream.capture.ScreenCaptureException
 
 # Please add these rules to your existing keep rules in order to suppress warnings.
 # This is generated automatically by the Android Gradle plugin.

@@ -41,8 +41,8 @@ android {
         applicationId = "info.dvkr.screenstream"
         minSdk = rootProject.extra["minSdkVersion"] as Int
         targetSdk = rootProject.extra["targetSdkVersion"] as Int
-        versionCode = 45002
-        versionName = "4.5.2"
+        versionCode = 45003
+        versionName = "4.5.3"
 
         ndk.abiFilters.addAll(listOf("armeabi-v7a", "x86", "arm64-v8a", "x86_64"))
     }
@@ -133,8 +133,12 @@ dependencies {
     implementation(projects.streaming.rtsp)
 
     implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.runtime)
+    implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material3.adaptive)
 
+    implementation(libs.androidx.activity)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core)
@@ -142,13 +146,11 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.window.core)
-    implementation(libs.androidx.navigation3.ui)
-    implementation(libs.androidx.compose.material3.adaptive.navigation.suite)
-    implementation(libs.androidx.compose.material3.adaptive.navigation3)
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.core)
 
+    implementation(libs.koin.android)
     implementation(libs.koin.compose)
     implementation(libs.koin.annotations)
 
@@ -159,20 +161,14 @@ dependencies {
     "PlayStoreImplementation"(libs.play.app.review)
     "PlayStoreImplementation"(libs.ads.mobile.sdk)
     "PlayStoreImplementation"(libs.user.messaging.platform)
-    // The Ads SDK still requests WorkManager 2.7.0 for offline pings with a CONNECTED constraint.
-    // WorkManager 2.11.2+ fixes blocked background-network tracking on Android 15+.
-    // Remove this override when the ads SDK requires WorkManager 2.11.2 or newer.
-    "PlayStoreImplementation"(libs.androidx.work.runtime)
+    constraints {
+        addProvider("PlayStoreImplementation", libs.androidx.work.runtime) {
+            because("The Ads SDK requests WorkManager 2.7.0 for offline pings. " +
+                "WorkManager 2.11.2 includes background networking fixes for Android 15 and later.")
+        }
+    }
     "PlayStoreImplementation"(platform(libs.firebase.bom))
     "PlayStoreImplementation"(libs.firebase.analytics)
     "PlayStoreImplementation"(libs.firebase.crashlytics.ndk)
     "PlayStoreImplementation"(libs.kermit.crashlytics)
-
-    constraints {
-        // Navigation 3 UI 1.2.2 requests NavigationEvent Compose 1.1.1. Keep this override
-        // until Navigation 3 pulls in 1.2.0 or newer with the child dispatcher fallback fix.
-        implementation(libs.androidx.navigationevent.compose) {
-            because("NavigationEvent 1.2.0 propagates unhandled Back events to the parent dispatcher fallback (b/531988076)")
-        }
-    }
 }

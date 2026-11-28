@@ -20,9 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.screenstream.core.R
 import io.screenstream.core.capture.ScreenCaptureAccessImpl
@@ -42,7 +40,8 @@ import org.koin.core.parameter.parametersOf
  *
  * Education is shown until accepted once. Acceptance is saved independently of consent or capture
  * success, and a failed save can show it again. When the host's Activity owns the result registry,
- * disposing the submitting launcher while that Activity is finishing ends the request as HostUnavailable.
+ * disposing the submitting launcher, including one restored after recreation, while that Activity is
+ * finishing ends the request as HostUnavailable.
  * Other terminal losses, such as before the launcher mounts, are not detected; with a different registry,
  * a warning is logged and this hook is disabled. Runtime permission requests use [RuntimePermissionHost].
  */
@@ -65,16 +64,9 @@ public fun ScreenCaptureConsentHost() {
             )
         }
     }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(access, token, lifecycle) {
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) access.onHostResumed(token)
-        val observer = LifecycleEventObserver { _, _ ->
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) access.onHostResumed(token)
-            else access.onHostInactive(token)
-        }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
+    LifecycleResumeEffect(access, token) {
+        access.onHostResumed(token)
+        onPauseOrDispose {
             access.onHostInactive(token)
         }
     }
