@@ -9,22 +9,15 @@ Core lets a host app open streaming modules, coordinate screen-capture consent a
 | [Runtime Permissions](docs/runtime-permissions.md) | Permission checks and Activity-root request UI | `RuntimePermission`, `RuntimePermissions`, `RuntimePermissionHost`, `LocalRuntimePermissions` |
 | [Streaming Module Notifications](docs/notifications.md) | Foreground notifications, error notifications and notification actions | `StreamingModuleNotifications`, `StreamingModuleActionReceiver` |
 
-## Key concepts
-
-- A **module instance** is one opening of a registered module. `StreamingModuleManager`, a process-wide singleton, admits at most one instance to new work at a time.
-- Each instance runs in the module's `StreamingModuleService` subclass. The Service hosts the foreground notification and creates the instance's `StreamingModule.Controller`, which owns the instance's work, UI, resources and cleanup.
-- A **capture attempt** is one accepted Start within an instance. Opening a module and starting capture are separate steps.
-
 ## Host app integration
 
-The host app:
+1. Load [`StreamingKoinModule`](src/main/kotlin/io/screenstream/core/StreamingKoinModule.kt) into the process-wide Koin container with the bindings specified in its KDoc. Run Core's Activity hosts, Services and receiver in that process, and resolve Core's Compose hosts from the same container. Keep the container for the process lifetime and reserve `streaming_settings.preferences_pb` for Core. The host module that supplies `Logger` needs a direct compile dependency on the shared logging API.
 
-- includes `StreamingKoinModule`, which provides the manager, `ScreenCaptureAccess` and the streaming settings store, and supplies the Android `Context`, every `StreamingModule` definition, one `StreamingModuleNotifications` provider and one `ConsentRequestObserver`
-- mounts `ScreenCaptureConsentHost()` once at the Activity root and wraps module UI in `RuntimePermissionHost`, supplying loaded rationale history and its app-owned persistence callback (or another `RuntimePermissions` implementation)
-- renders the selected module with `StreamingModuleManager.InstanceContent`, binds a modal host for each pane with `Ui.ModalHost.Provide`, and owns any UI or task changes after an accepted Exit
-- supplies a Foundation `Logger` factory accepting the source owner (`Any`)
+   When assembling or validating the host graph with the Koin compiler plugin, apply it in the module that starts Koin and declare `io.insert-koin:koin-annotations` there as a direct `implementation` dependency. This makes Core's `@ComponentScan` metadata visible to graph validation, including with `startKoin { modules(StreamingKoinModule::class) }`. With `@KoinApplication` and `startKoin<T>()`, use the `default` configuration for automatic discovery.
 
-Core's manifest declares the non-exported `StreamingModuleActionReceiver`. Each module declares its own Service with its foreground types and permissions.
+2. Set up the [screen-capture consent host](docs/screen-capture.md#participants-and-relationships) and the [runtime permission host](docs/runtime-permissions.md#host-setup).
+3. Render the selected module with [`StreamingModuleManager.InstanceContent` and the pane modal hosts](docs/module-contract-and-manager.md#module-ui-and-notifications). Follow the [Exit contract](docs/module-contract-and-manager.md#exit) for app UI and task changes.
+4. Supply the [concrete Services](docs/notifications.md#foreground-presentation) in the merged app manifest. The Core library manifest contributes its [notification action receiver](docs/notifications.md#notification-actions).
 
 ## How the components connect
 
@@ -44,11 +37,6 @@ flowchart TD
     Module -->|Foreground / errors| Notifications
 ```
 
-A typical session:
-
-1. The app selects a module, and the manager opens an instance.
-2. Start reaches the Controller. The module checks its permissions and obtains screen-capture access.
-3. The module prepares its media work and streams.
-4. A normal Stop ends the capture attempt. Exit or replacement closes the instance and starts its cleanup.
+See [the module lifecycle](docs/module-contract-and-manager.md#how-they-collaborate) for the session sequence from opening through capture and closure.
 
 Core maintainers can start from [Core internals](internal/README.md), which maps each contract to its source and describes how Core is verified.

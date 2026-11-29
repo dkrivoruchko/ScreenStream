@@ -43,7 +43,7 @@ By default there's no PIN, so anyone who can reach one of your addresses can wat
 With protection on, the PIN appears under Stream addresses, hidden until you tap **Show**. There are two ways to let someone in:
 
 - **Send a link or QR code.** When an address has a protected link ready, its copy, share and QR code buttons give that out; it lets the viewer straight in, so keep it as private as the PIN itself. Until then, and always for some IPv6 addresses, the buttons give out the plain address instead, and the viewer is asked for the PIN.
-- **Give out the PIN.** Anyone who opens the plain address, for example by typing it, is asked for the six-digit PIN. This suits a screen in a room, where you can simply read the PIN out.
+- **Give out the PIN.** Tapping the address in the app or typing it in a browser opens the plain address. A browser that hasn't signed in to that address asks for the six-digit PIN. This suits a screen in a room, where you can simply read the PIN out.
 
 Once a browser is in, it stays signed in to that address. A viewer who switches to another of your addresses is asked again.
 

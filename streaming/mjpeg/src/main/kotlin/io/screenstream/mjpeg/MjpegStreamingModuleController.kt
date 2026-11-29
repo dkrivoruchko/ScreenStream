@@ -9,7 +9,6 @@ import io.screenstream.analytics.StreamingSessionAnalyticsFactory
 import io.screenstream.core.capture.ScreenCaptureAccess
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.core.permission.RuntimePermission
-import io.screenstream.foundation.logging.Logger
 import io.screenstream.mjpeg.http.HttpDelivery
 import io.screenstream.mjpeg.networkaddress.NetworkAddress
 import io.screenstream.mjpeg.networkaddress.NetworkAddressFilter
@@ -20,6 +19,7 @@ import io.screenstream.mjpeg.settings.MjpegSettings
 import io.screenstream.mjpeg.ui.MjpegUiController
 import io.screenstream.mjpeg.ui.UiController
 import io.screenstream.mjpeg.ui.UiController.Action
+import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

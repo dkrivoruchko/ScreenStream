@@ -50,7 +50,7 @@ public class ImageRect private constructor(
 }
 
 /**
- * Authoritative committed capture geometry used to produce an output frame.
+ * Authoritative capture geometry for an applied output plan.
  *
  * Dimensions describe the unrotated capture-image coordinate space. Instances use structural
  * equality across all properties.

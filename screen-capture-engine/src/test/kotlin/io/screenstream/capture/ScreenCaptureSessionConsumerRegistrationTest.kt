@@ -2,9 +2,12 @@ package io.screenstream.capture
 
 import android.hardware.DataSpace
 import android.os.Build
+import io.mockk.verify
 import io.screenstream.capture.testutil.ControlledNonInlineDispatcher
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.BlockingCallback
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.CapturePlatformFixture
+import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.FrameSnapshot
+import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.copyFrame
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.drainAcceptedSessionWork
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.driveControlUntil
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.primeCachedFrame
@@ -21,6 +24,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -31,22 +36,26 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
 @LooperMode(LooperMode.Mode.PAUSED)
 internal class ScreenCaptureSessionConsumerRegistrationTest {
+    // Verification: DEL-02
+    // Verification: SES-07
     // Verification: UNR-02
     @Test
     @Config(sdk = [Build.VERSION_CODES.N])
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    fun publicUnregisterBeforeCallbackEntryCompletesAndLateTaskIsInert() = runTest {
+    fun cutoffBeforeCallbackEntryLeavesReplacementWaitingForFreshOutputWhenHandoffIsBusy() = runTest {
         val platform = CapturePlatformFixture()
         val parameters = ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0))
 
@@ -62,12 +71,16 @@ internal class ScreenCaptureSessionConsumerRegistrationTest {
         ).use { harness ->
             startActiveSession(harness, parameters)
             primeCachedFrame(harness, platform, rgbaSeed = 31)
+            harness.clock.setDefaultNanos(1_000_000_000L)
 
             val callbackEntries = AtomicInteger()
             val registration = harness.session.registerFrameConsumer {
                 callbackEntries.incrementAndGet()
             }
             check(harness.enterNextControlTask()) { "Cached delivery was not offered" }
+            val baselineStats = harness.session.stats.value
+            assertEquals(1L, baselineStats.encodedFrameCount)
+            assertEquals(1L, baselineStats.producedFrameCount)
 
             val unregisterReturned = AtomicBoolean()
             val unregister = async(start = CoroutineStart.UNDISPATCHED) {
@@ -79,16 +92,35 @@ internal class ScreenCaptureSessionConsumerRegistrationTest {
                 assertTrue(unregisterReturned.get())
                 unregister.await()
 
-                val replacement = harness.session.registerFrameConsumer {
-                    fail("Replacement callback entered without a new source opportunity")
-                }
-                replacement.unregister()
+                val replacementSequences = CopyOnWriteArrayList<Long>()
+                val replacement = harness.session.registerFrameConsumer { replacementSequences += it.sequence }
                 registration.unregister()
 
+                // Check the replacement while the old worker task still owns its cutoff-inert handoff.
+                harness.clock.setDefaultNanos(2_000_000_000L)
+                check(harness.enterNextControlTask()) { "Replacement cached-first check did not run" }
                 lateCallbackTask = checkNotNull(harness.enterNextWorker())
                 lateCallbackTask.awaitSuccessfulCompletion()
+                drainAcceptedSessionWork(harness)
                 assertEquals(0, callbackEntries.get())
+                assertTrue(replacementSequences.isEmpty())
+                val busyStats = harness.session.stats.value
+                assertEquals(baselineStats.droppedDeliveries.byConsumerBusy + 1L, busyStats.droppedDeliveries.byConsumerBusy)
+                assertEquals(baselineStats.encodedFrameCount, busyStats.encodedFrameCount)
+                assertEquals(baselineStats.producedFrameCount, busyStats.producedFrameCount)
                 assertTrue(harness.session.state.value is ScreenCaptureState.Active)
+
+                harness.clock.setDefaultNanos(3_000_000_000L)
+                platform.deliverSourceFrame(rgbaSeed = 32)
+                harness.driveUntil { replacementSequences.isNotEmpty() }
+                drainAcceptedSessionWork(harness)
+                replacement.unregister()
+                val freshStats = harness.session.stats.value
+                // The cache was the session's only previous fresh commit.
+                assertEquals(1, replacementSequences.size)
+                assertTrue(replacementSequences.single() > baselineStats.producedFrameCount)
+                assertEquals(busyStats.producedFrameCount + 1L, freshStats.producedFrameCount)
+                assertEquals(busyStats.droppedDeliveries.byConsumerBusy, freshStats.droppedDeliveries.byConsumerBusy)
             } finally {
                 lateCallbackTask?.awaitCompletion()
                 unregister.cancelAndJoin()
@@ -161,6 +193,7 @@ internal class ScreenCaptureSessionConsumerRegistrationTest {
     }
 
     // Verification: DEL-02
+    // Verification: SES-06
     // Verification: UNR-03
     @Test
     @Config(sdk = [Build.VERSION_CODES.N])
@@ -183,13 +216,12 @@ internal class ScreenCaptureSessionConsumerRegistrationTest {
 
             val entered = CountDownLatch(1)
             val release = CountDownLatch(1)
-            val originalSequence = AtomicLong()
+            val originalFrame = AtomicReference<FrameSnapshot>()
             val originalWorker = AtomicReference<Thread>()
-            val replacementSequence = AtomicLong()
-            val replacementEntries = AtomicInteger()
+            val replacementFrame = AtomicReference<FrameSnapshot>()
             val registration = harness.session.registerFrameConsumer { frame ->
                 originalWorker.set(Thread.currentThread())
-                originalSequence.set(frame.sequence)
+                originalFrame.set(copyFrame(frame))
                 entered.countDown()
                 check(release.await(5L, TimeUnit.SECONDS)) { "callback was not released" }
             }
@@ -204,8 +236,7 @@ internal class ScreenCaptureSessionConsumerRegistrationTest {
                 registration.unregister()
                 continuationWorker.set(Thread.currentThread())
                 replacementRef.set(harness.session.registerFrameConsumer { frame ->
-                    replacementEntries.incrementAndGet()
-                    replacementSequence.set(frame.sequence)
+                    replacementFrame.set(copyFrame(frame))
                 })
             }
             assertFalse(unregister.isCompleted)
@@ -215,12 +246,19 @@ internal class ScreenCaptureSessionConsumerRegistrationTest {
 
             assertSame(callbackTask.enteredThread, continuationWorker.get())
             assertSame(callbackTask.enteredThread, originalWorker.get())
-            assertEquals(0, replacementEntries.get())
+            assertTrue(replacementFrame.get() == null)
 
-            harness.driveUntil { replacementEntries.get() == 1 }
-            assertEquals(originalSequence.get(), replacementSequence.get())
+            // The old task has released the handoff before Control checks the replacement's cache.
+            harness.driveUntil { replacementFrame.get() != null }
+            val original = checkNotNull(originalFrame.get())
+            val delivered = checkNotNull(replacementFrame.get())
+            assertEquals(original.sequence, delivered.sequence)
+            assertEquals(original.outputTimestampElapsedRealtimeNanos, delivered.outputTimestampElapsedRealtimeNanos)
+            assertEquals(original.outputInfo, delivered.outputInfo)
+            assertArrayEquals(original.bytes, delivered.bytes)
             checkNotNull(replacementRef.get()).unregister()
             requestStopAndDrainSession(harness)
+            assertEquals(0L, harness.session.stats.value.droppedDeliveries.byConsumerBusy)
         }
     }
 
@@ -560,6 +598,7 @@ internal class ScreenCaptureSessionConsumerRegistrationTest {
 
     // Verification: DEL-02
     // Verification: UNR-06
+    // Verification: SES-08
     @Test
     @Config(sdk = [Build.VERSION_CODES.N])
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -590,20 +629,35 @@ internal class ScreenCaptureSessionConsumerRegistrationTest {
         var callbackTaskA: ControlledNonInlineDispatcher.TaskHandle? = null
         var callbackA: BlockingCallback? = null
         var unregisterA: Deferred<Unit>? = null
+        var stopA: Deferred<Unit>? = null
         try {
             startActiveSession(harnessA, parameters)
             primeCachedFrame(harnessA, platformA, rgbaSeed = 53)
 
             val heldCallback = BlockingCallback()
             callbackA = heldCallback
-            val registrationA = harnessA.session.registerFrameConsumer(heldCallback::invoke)
+            val callbackReturnedNormally = AtomicBoolean()
+            val registrationA = harnessA.session.registerFrameConsumer { frame ->
+                heldCallback.invoke(frame)
+                callbackReturnedNormally.set(true)
+            }
             check(harnessA.enterNextControlTask()) { "Session A cached delivery was not offered" }
             val heldTask = checkNotNull(harnessA.enterNextWorker())
             callbackTaskA = heldTask
             heldCallback.awaitEntered()
 
-            harnessA.session.requestStop()
+            val unregisterHandle = async(start = CoroutineStart.UNDISPATCHED) { registrationA.unregister() }
+            unregisterA = unregisterHandle
+            assertFalse("Unregister completed before stop", unregisterHandle.isCompleted)
+
+            val stopHandle = async(start = CoroutineStart.UNDISPATCHED) { harnessA.session.stop() }
+            stopA = stopHandle
+            // Drive shutdown without releasing the entered callback on A's worker.
             driveControlUntil(harnessA) { harnessA.session.state.value is ScreenCaptureState.Stopped }
+            withTimeout(1.seconds) { stopHandle.await() }
+            verify(exactly = 1) { platformA.projectionPlatform.stop(refEq(platformA.projection)) }
+            runCurrent()
+            assertFalse("Stop settled the held callback's unregister", unregisterHandle.isCompleted)
             val frozenAState = harnessA.session.state.value
             val frozenAStats = harnessA.session.stats.value
 
@@ -619,13 +673,14 @@ internal class ScreenCaptureSessionConsumerRegistrationTest {
             val firstBSequence = bSequence.get()
             assertTrue(harnessB.session.state.value is ScreenCaptureState.Active)
 
-            val unregisterHandle = async(start = CoroutineStart.UNDISPATCHED) { registrationA.unregister() }
-            unregisterA = unregisterHandle
-            assertFalse(unregisterHandle.isCompleted)
+            runCurrent()
+            assertFalse("Unregister completed while the callback was held", unregisterHandle.isCompleted)
 
             heldCallback.release()
             heldTask.awaitSuccessfulCompletion()
-            unregisterHandle.await()
+            assertTrue("Held callback did not return normally", callbackReturnedNormally.get())
+            // Await exact callback settlement before entering any more Control work for A.
+            withTimeout(1.seconds) { unregisterHandle.await() }
             assertEquals(frozenAState, harnessA.session.state.value)
             assertEquals(frozenAStats, harnessA.session.stats.value)
 
@@ -635,12 +690,19 @@ internal class ScreenCaptureSessionConsumerRegistrationTest {
             assertTrue(harnessB.session.state.value is ScreenCaptureState.Active)
         } finally {
             callbackA?.release()
-            callbackTaskA?.awaitCompletion()
-            unregisterA?.cancelAndJoin()
-            requestStopAndDrainSession(harnessA)
-            requestStopAndDrainSession(harnessB)
-            harnessA.close()
-            harnessB.close()
+            stopA?.cancel()
+            unregisterA?.cancel()
+            try {
+                callbackTaskA?.awaitCompletion()
+                requestStopAndDrainSession(harnessA)
+                requestStopAndDrainSession(harnessB)
+            } finally {
+                try {
+                    harnessA.close()
+                } finally {
+                    harnessB.close()
+                }
+            }
         }
     }
 

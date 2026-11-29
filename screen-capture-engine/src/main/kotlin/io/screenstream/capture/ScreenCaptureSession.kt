@@ -26,9 +26,9 @@ public class ScreenCaptureSession private constructor(private val coordinator: S
     /**
      * Latest lifecycle state, initially [ScreenCaptureState.NotStarted].
      *
-     * Rapid assignments may be conflated. This flow is independent from [stats] and [diagnosticEvents], so there is
-     * no cross-flow ordering or atomic combined snapshot. Collectors must remain nonblocking and must not
-     * synchronously reenter an operation that is awaiting publication; an immediate dispatcher may run collector
+     * Rapid assignments may be conflated. This flow is independent from [stats] and [diagnosticEvents], so there is no
+     * guaranteed cross-flow collector ordering or atomic combined snapshot. Collectors must remain nonblocking and must
+     * not synchronously reenter an operation that is awaiting publication; an immediate dispatcher may run collector
      * code before the assigning operation returns.
      */
     public val state: StateFlow<ScreenCaptureState>
@@ -37,9 +37,9 @@ public class ScreenCaptureSession private constructor(private val coordinator: S
     /**
      * Latest coherent capture statistics, initially all zero.
      *
-     * Rapid assignments may be conflated. This flow is independent from [state] and [diagnosticEvents], so there is
-     * no cross-flow ordering or atomic combined snapshot. Collectors have the same nonblocking and non-reentrant
-     * responsibilities as [state] collectors.
+     * Rapid assignments may be conflated. This flow is independent from [state] and [diagnosticEvents], so there is no
+     * guaranteed cross-flow collector ordering or atomic combined snapshot. Collectors have the same nonblocking and
+     * non-reentrant responsibilities as [state] collectors.
      */
     public val stats: StateFlow<ScreenCaptureStats>
         get() = coordinator.stats
@@ -47,8 +47,9 @@ public class ScreenCaptureSession private constructor(private val coordinator: S
     /**
      * Best-effort, non-authoritative diagnostic events for this session.
      *
-     * This flow has no replay and uses bounded lossy publication. Event presence, text, cause, count, order, or loss
-     * is not correctness evidence or a lifecycle or cleanup receipt. Sources and event names are extensible.
+     * This flow has no replay and uses a bounded, lossy buffer. Collectors have the same nonblocking and non-reentrant
+     * responsibilities as [state] collectors. Event presence, text, cause, count, order, or loss is not correctness
+     * evidence or a lifecycle or cleanup receipt. Sources and event names are extensible.
      */
     public val diagnosticEvents: SharedFlow<ScreenCaptureDiagnosticEvent>
         get() = coordinator.diagnosticEvents
@@ -68,10 +69,10 @@ public class ScreenCaptureSession private constructor(private val coordinator: S
      * settled, a later stop cannot revoke it merely because the caller has not yet resumed.
      *
      * This operation does not wait for a source frame, encoded JPEG, consumer callback, or physical cleanup.
-     * First-active eligibility uses a 10-second elapsed-realtime window sampled before admission; expiration is
-     * observed only when current session work can arbitrate it and is not an unconditional publication deadline.
-     * The window does not restart if a published [ScreenCaptureState.Active] becomes unusable before startup success
-     * is settled.
+     * First-[ScreenCaptureState.Active] eligibility lasts 10 seconds from an elapsed-realtime sample taken before
+     * admission. A current check at or after expiry can fail startup with [ScreenCaptureProblem.CaptureUnavailable].
+     * Reserving the first Active assignment ends the window. If that assignment fails its currentness check, no new
+     * window starts.
      *
      * If this invocation enters while the session is fresh and observes caller cancellation before admission, it
      * atomically requests owner stop and propagates cancellation. Cancellation after admission likewise requests
@@ -85,8 +86,8 @@ public class ScreenCaptureSession private constructor(private val coordinator: S
      *     projection stop resolves startup before success has been settled, even if [ScreenCaptureState.Active] was
      *     already observed. A caller cancellation observed by an entered fresh or admitted invocation also requests
      *     session stop; a terminal operation cancellation can be caught while the caller's Job remains active.
-     * @throws IllegalStateException if this session has already accepted a start, is terminal, or loses a concurrent
-     *     start race.
+     * @throws IllegalStateException if this session has already accepted a start, a stop or failure has closed start
+     *     admission (even before terminal [state] is published), or it loses a concurrent start race.
      * @throws ScreenCaptureException for a genuine preparation or startup failure. Failure before public start
      *     admission can leave [state] at [ScreenCaptureState.NotStarted] and does not return projection ownership. The
      *     [ScreenCaptureException.problem] is the stable failure meaning; throwable details are optional best-effort
@@ -100,15 +101,16 @@ public class ScreenCaptureSession private constructor(private val coordinator: S
     /**
      * Durably requests the newest parameters for a running session.
      *
-     * This operation is accepted once the engine enters its running phase and before terminal admission closes.
-     * The published [state] can briefly still be [ScreenCaptureState.Starting] when update admission opens; a state
-     * snapshot is not an atomic admission check. Callers should await successful [start] or observe
+     * This operation is accepted once the engine enters its running phase and before the first stop or failure closes
+     * admission. The published [state] can briefly still be [ScreenCaptureState.Starting] when update admission opens;
+     * a state snapshot is not an atomic admission check. Callers should await successful [start] or observe
      * [ScreenCaptureState.Running] before submitting updates, and still handle a shutdown race. A state-based wait
      * should also handle an early [ScreenCaptureState.Stopped] or [ScreenCaptureState.Failed] without updating.
      *
      * [parameters] is an immutable whole desired snapshot. Local validation has already occurred during value
-     * construction and is never clamped. Geometry-dependent invalidity is later reported through state as
-     * [ScreenCaptureProblem.InvalidRequest]. A request equal to the latest accepted desire is normally a no-op. If
+     * construction and is never clamped. Geometry-dependent rejection is reported later through state. Invalid geometry
+     * reports [ScreenCaptureProblem.InvalidRequest]. Valid dimensions that exceed supported RGBA capacity report
+     * [ScreenCaptureProblem.ResourceExhausted]. A request equal to the latest accepted desire is normally a no-op. If
      * that desire is currently [ScreenCaptureState.Suspended] and no newer request or reevaluation is pending,
      * resubmitting an equal value admits one fresh normal reevaluation. It does not create a retry loop or promise a
      * physical attempt: a later request or terminal outcome may supersede it first, and a persistent problem may
@@ -116,9 +118,10 @@ public class ScreenCaptureSession private constructor(private val coordinator: S
      * flow delivery, or convergence to active output.
      *
      * @param parameters deeply immutable desired capture parameters.
-     * @throws IllegalStateException if the engine has not entered its running phase or terminal admission is closed.
+     * @throws IllegalStateException if the engine has not entered its running phase or a stop or failure has closed
+     *     admission.
      * @throws ScreenCaptureException with [ScreenCaptureProblem.InternalFailure] if the request cannot receive a
-     *     required session identity.
+     *     required session identity. The same failure is offered as the run outcome, subject to terminal priority.
      */
     public fun updateParameters(parameters: ScreenCaptureParameters): Unit =
         coordinator.updateParameters(parameters)
@@ -126,30 +129,31 @@ public class ScreenCaptureSession private constructor(private val coordinator: S
     /**
      * Registers the session's one current frame consumer.
      *
-     * Registration is legal before start and while the session is nonterminal, and creates no capture work. The
-     * callback may enter on an engine-selected thread before this function returns. Calls are serialized: at most one
-     * callback invocation or unresolved submission is outstanding for the registration, with no callback deadline.
-     * The received [EncodedFrame] is borrowed and may be accessed only during that invocation on the callback
-     * thread; copy its bytes and read immutable metadata or scalar values inside the callback before retaining them.
-     * Production continues with no registered consumer. While Active, a new consumer may first receive a compatible
-     * cached commit with its original sequence, timestamp, and [CaptureOutputInfo], but through a new borrowed
-     * [EncodedFrame] wrapper. That delivery performs no new encode or output commit and increments neither count.
-     * Delivery opportunities while the consumer is busy are dropped, not queued, so the first or next observed
-     * sequence may contain gaps.
+     * Registration is legal before start and until the first stop or failure closes registration admission, and creates
+     * no capture work. The callback may enter on an engine-selected thread before this function returns. Calls are
+     * serialized: at most one callback invocation or unresolved submission is outstanding for the registration, with no
+     * callback deadline. The received [EncodedFrame] is borrowed and may be accessed only during that invocation on the
+     * callback thread; copy its bytes and read immutable metadata or scalar values inside the callback before retaining
+     * them. Production continues with no registered consumer. While Active, a new consumer may first receive a
+     * compatible cached commit with its original sequence, timestamp, and [CaptureOutputInfo], but through a new
+     * borrowed [EncodedFrame] wrapper. That delivery performs no new encode or output commit and increments neither
+     * count. An occupied delivery handoff drops eligible opportunities, including a replacement's cached-first
+     * opportunity, so the first or next observed sequence may contain gaps.
      *
      * When ordinary callback closure settles safely, a callback [Exception] is contained as a delivery failure and
-     * leaves the registration active. Definite rejection while submitting a current handoff is
-     * [ScreenCaptureProblem.InternalFailure]. After accepted work, failure to report physical closure can instead
-     * leave delivery unresolved without a retry or guaranteed session problem. Other uncontained throwables follow
-     * ordinary Kotlin/JVM propagation on the engine-selected hosting mechanism; they do not acquire a stable session
-     * failure meaning.
+     * leaves the registration active. Definite rejection while submitting a current handoff offers
+     * [ScreenCaptureProblem.InternalFailure] as the run outcome, subject to terminal priority. After accepted work,
+     * failure to report physical closure can instead leave delivery unresolved without a retry or guaranteed session
+     * problem. Other uncontained throwables follow ordinary Kotlin/JVM propagation on the engine-selected hosting
+     * mechanism; they do not acquire a stable session failure meaning.
      *
      * @param consumer callback that should return promptly to avoid busy-delivery drops and must not retain or access
      *     the borrowed frame afterward.
      * @return the identity registration used to stop and await delivery for this consumer.
-     * @throws IllegalStateException if another registration remains unresolved or the session is terminal.
+     * @throws IllegalStateException if another registration remains unresolved or a stop or failure has closed
+     *     registration admission, even before terminal [state] is published.
      * @throws ScreenCaptureException with [ScreenCaptureProblem.InternalFailure] if a required registration identity
-     *     cannot be allocated.
+     *     cannot be allocated. The same failure is offered as the run outcome, subject to terminal priority.
      */
     public fun registerFrameConsumer(consumer: (EncodedFrame) -> Unit): FrameConsumerRegistration =
         FrameConsumerRegistration.create(coordinator.registerFrameConsumer(consumer))
@@ -168,6 +172,9 @@ public class ScreenCaptureSession private constructor(private val coordinator: S
      * cancelled; cancellation affects only that caller's wait. Required work that never completes can leave the wait
      * pending indefinitely.
      *
+     * A required shutdown dispatch can fail before terminal [state] and final [stats] are assigned, startup is settled,
+     * or the projection stop call is made.
+     *
      * @throws kotlinx.coroutines.CancellationException if the caller is cancelled.
      * @throws ScreenCaptureException with [ScreenCaptureProblem.InternalFailure] if required shutdown dispatch or
      *     projection stop fails, independently of the capture outcome.
@@ -177,7 +184,7 @@ public class ScreenCaptureSession private constructor(private val coordinator: S
     /**
      * Requests stop without awaiting completion when a suspending [stop] call is unsuitable.
      *
-     * This function is idempotent and closes new public work before returning.
+     * This function is idempotent and closes start, update, and registration admission before returning.
      *
      * Terminal state publication, outstanding operation settlement, callback completion, and physical cleanup may
      * occur asynchronously after this function returns. Calling this before [start] terminally stops the session.
@@ -193,21 +200,24 @@ public class ScreenCaptureSession private constructor(private val coordinator: S
 /**
  * Identity handle for one frame-consumer registration.
  *
- * Unregistering this handle never stops capture. Exact registration completion permits a replacement consumer while
- * the session remains nonterminal, even if the caller that was awaiting it was cancelled. Callback completion is not
- * a receipt for other physical session cleanup.
+ * Unregistering closes this registration's delivery admission. Capture can continue without a consumer. Exact
+ * registration completion permits a replacement consumer until a stop or failure closes registration admission, even if
+ * the caller that was awaiting it was cancelled. Callback completion is not a receipt for other physical session
+ * cleanup.
  */
 public class FrameConsumerRegistration private constructor(
     private val unregisterAction: suspend () -> Unit,
 ) {
     /**
-     * Closes new delivery for this registration and awaits its exact callback completion.
+     * Closes admission for new delivery offers and awaits completion of this registration. An already admitted callback
+     * may still enter before cutoff. On successful return, every entered callback has exited and no callback from this
+     * registration can enter.
      *
-     * A successful return is reliable proof that exact registration completion was observed and is idempotent and
-     * repeatable. It is not a receipt for other physical session cleanup. Caller cancellation cancels only that
-     * caller's wait; it does not reopen delivery or cancel the registration's independent completion. Session stop or
-     * failure does not settle this wait exceptionally, there is no callback deadline, and an entered callback must
-     * still return. Calling from inside this registration's entered callback is illegal.
+     * Repeating a successful call is safe. Successful return does not confirm other physical session cleanup. Caller
+     * cancellation cancels only that caller's wait; it does not reopen delivery or cancel the registration's
+     * independent completion. Session stop or failure does not settle this wait exceptionally, there is no callback
+     * deadline, and an entered callback must still return. Calling from inside this registration's entered callback is
+     * illegal.
      *
      * @throws IllegalStateException if invoked from this registration's entered callback.
      * @throws kotlinx.coroutines.CancellationException if the caller is cancelled.

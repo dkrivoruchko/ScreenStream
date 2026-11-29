@@ -59,7 +59,7 @@ import info.dvkr.screenstream.rtsp.ui.RtspBindError
 import info.dvkr.screenstream.rtsp.ui.RtspBinding
 import info.dvkr.screenstream.rtsp.ui.RtspError
 import io.screenstream.core.module.StreamingModule.Ui.ModalHost
-import io.screenstream.foundation.qr.generateQRBitmap
+import io.screenstream.shared.qr.generateQRBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

@@ -222,7 +222,6 @@ internal class ScreenCaptureSessionBootstrapTest {
     }
 
     // Verification: SES-01
-    // Verification: BSP-04
     @Test
     @OptIn(ExperimentalCoroutinesApi::class)
     fun acceptedFirstControlPostMayEnterDuringCallAndRetiresProjectionOnce() = runTest {

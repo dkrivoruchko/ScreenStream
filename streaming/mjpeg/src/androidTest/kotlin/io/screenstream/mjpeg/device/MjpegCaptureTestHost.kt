@@ -62,7 +62,6 @@ import io.screenstream.core.module.StreamingModuleNotifications
 import io.screenstream.core.permission.PermissionState
 import io.screenstream.core.permission.RuntimePermission
 import io.screenstream.core.permission.RuntimePermissions
-import io.screenstream.foundation.logging.Logger
 import io.screenstream.mjpeg.MjpegKoinModule
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.http.HttpDelivery
@@ -76,6 +75,7 @@ import io.screenstream.mjpeg.settings.MjpegSettings
 import io.screenstream.mjpeg.settings.NetworkSettings
 import io.screenstream.mjpeg.settings.StreamBehaviorSettings
 import io.screenstream.mjpeg.settings.WebPageSettings
+import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -132,6 +132,7 @@ class MjpegCaptureTestActivity : ComponentActivity() {
                             val instance = when (val state = managerState) {
                                 is StreamingModuleManager.State.Running,
                                 is StreamingModuleManager.State.Unresponsive -> state.instanceId
+
                                 else -> null
                             }
                             if (instance != null) {

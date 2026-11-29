@@ -54,7 +54,6 @@ internal class DeliveryOwnerLifecycleTest {
     }
 
     // Verification: DEL-01
-    // Verification: DEL-02
     @Test
     fun cutoffBeforeEntryMakesTheAcceptedTaskInertAndReportsExactClosure() {
         ControlledNonInlineDispatcher().use { dispatcher ->
@@ -81,7 +80,6 @@ internal class DeliveryOwnerLifecycleTest {
     }
 
     // Verification: DEL-01
-    // Verification: DEL-02
     @Test
     fun exactCompletionProofPrecedesPhysicalReleaseAndReportsBeforeCallbackFailure() {
         ControlledNonInlineDispatcher().use { dispatcher ->
@@ -249,7 +247,6 @@ internal class DeliveryOwnerLifecycleTest {
     }
 
     // Verification: DEL-01
-    // Verification: DEL-02
     @Test
     fun cutoffAfterEntryDoesNotInterruptCallbackAndWaitsForItsRealReturn() {
         val entered = CountDownLatch(1)
@@ -558,7 +555,6 @@ internal class DeliveryOwnerLifecycleTest {
     }
 
     // Verification: DEL-01
-    // Verification: DEL-02
     @Test
     fun retireFencesQueuedAndFutureHandoffs() {
         ControlledNonInlineDispatcher().use { dispatcher ->
@@ -575,6 +571,7 @@ internal class DeliveryOwnerLifecycleTest {
     }
 
     // Verification: DEL-01
+    // Verification: DEL-02
     @Test
     fun uncontainedCallbackErrorKeepsIdentityRevokesBorrowAndDoesNotReleaseOccupancy() {
         ControlledNonInlineDispatcher().use { dispatcher ->

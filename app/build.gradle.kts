@@ -127,7 +127,7 @@ dependencies {
     coreLibraryDesugaring(libs.android.tools.desugar)
 
     implementation(projects.analytics)
-    implementation(projects.foundation)
+    implementation(projects.shared)
     implementation(projects.streaming.core)
     implementation(projects.streaming.mjpeg)
     implementation(projects.streaming.rtsp)
@@ -145,6 +145,8 @@ dependencies {
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    // Includes the fix for predictive back events dispatched to a disconnected input (b/515890298).
+    implementation(libs.androidx.navigationevent.compose)
     implementation(libs.androidx.window.core)
 
     implementation(libs.kotlinx.coroutines.android)

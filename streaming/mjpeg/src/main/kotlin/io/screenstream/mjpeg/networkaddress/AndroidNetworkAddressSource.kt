@@ -2,7 +2,7 @@ package io.screenstream.mjpeg.networkaddress
 
 import android.system.ErrnoException
 import android.system.OsConstants
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.koin.core.parameter.parametersOf

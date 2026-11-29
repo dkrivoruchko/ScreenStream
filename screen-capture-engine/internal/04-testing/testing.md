@@ -8,11 +8,13 @@ Use this guide to choose and run the smallest check that can observe a changed c
 - Host-C++ tests cover exercised native protocol, bounds, cleanup, and sanitizer behavior. They do not prove Android ABI packaging, registered-JNI loading, Android Bitmap behavior, or target-device execution.
 - Instrumentation can exercise real Android, graphics, and packaged native paths on the device used. Its result is limited to the cases and branches that actually ran. Source inspection and AndroidTest assembly supply no device-runtime result.
 
-The catalogue's **Executable** method requires a direct test oracle; **Inspection** requires a bounded source or build-configuration check. Neither method labels nor markers establish coverage or a passing result. Device, GPU, artifact, and external-consumer evidence must be established separately. In particular, shared Runtime tests cannot replace an owner's typed outcome, resource-settlement, and lost-wake evidence.
+Use the catalogue's [evidence methods](verification-contracts.md#read-the-evidence-method) to decide what each result can establish.
 
 ## Commands and prerequisites
 
-Run commands from the repository root. The module [build configuration](../../build.gradle.kts) uses JVM toolchain 17 and explicitly launches unit tests on JDK 21; Gradle must be able to locate or provision that test runtime. The unit-test launch opens `java.base/jdk.internal.access` for Robolectric's API 37 FileDescriptor setup. Host-native checks use the configured Android SDK CMake and Ninja executables plus a host Clang compiler. Their [CMake workflow](../../src/test/cpp/CMakePresets.json) configures, builds, and runs the two C++ test executables with AddressSanitizer and UndefinedBehaviorSanitizer.
+Run commands from the repository root. Use the configured Android SDK and install the platform, build tools, NDK, and SDK CMake version required by the build. Gradle must be able to locate or provision the daemon JDK from `gradle/gradle-daemon-jvm.properties`, the module's JVM toolchain, and the explicit unit-test launcher. The unit-test launcher opens `java.base/jdk.internal.access` for Robolectric's FileDescriptor interceptor.
+
+`testHostNative` uses CMake and Ninja from the configured SDK CMake installation and requires host Clang with its ASan and UBSan runtimes. If the default host compiler is different, select Clang with `CXX=clang++` on the first configuration. An existing CMake build directory retains its configured compiler. The [host workflow](../../src/test/cpp/CMakePresets.json) configures, builds, and runs both executables through CTest.
 
 ### Local and host-native checks
 
@@ -39,7 +41,7 @@ Assembly checks compilation and packaging only:
 ./gradlew :screen-capture-engine:assembleDebugAndroidTest
 ```
 
-For runtime evidence, use a connected physical device when available. Ask before launching an emulator if none is connected. With the intended device connected, run the debug instrumentation suite or restrict it to a relevant class:
+For runtime evidence, use a connected physical device when available. Ask before launching an emulator unless already authorized. Connect and authorize the intended device. The connected task can run on multiple eligible devices. When more than one is connected, pass `--serial <serial>` on the task, especially for projection histories that change device settings. Select the entire debug suite or a relevant class or method.
 
 ```shell
 ./gradlew :screen-capture-engine:connectedDebugAndroidTest
@@ -52,11 +54,11 @@ The module configures `androidx.test.runner.AndroidJUnitRunner`. Instrumentation
 
 ### Android suite boundaries and selection
 
-The suite has eight classes and 17 methods. Keep these evidence layers separate; executing a lower layer does not qualify real projection.
+The suite has eight classes and 19 methods. Keep these evidence layers separate; executing a lower layer does not qualify real projection.
 
 | Evidence layer | Class (under `io.screenstream.capture`) | Methods / contract |
 | --- | --- | --- |
-| Real Canvas/OES/GLES/readback | `internal.capture.GLRendererRawPixelTest` | 2 methods, 29 raw cases; `IMG-01` |
+| Real Canvas/OES/GLES/readback | `internal.capture.GLRendererRawPixelTest` | 2 methods for the 29 `IMG-01` raw cases and 2 fixture lifecycle methods |
 | Framework JPEG owner | `internal.encoding.EncodingOwnerFrameworkJpegTest` | 1 method; `ENC-01` |
 | Native Auto owner and direct registered JNI | `internal.encoding.NativeJpegRuntimeTest` | 3 methods; `ENC-02`, `ENC-04` |
 | Real default Display Metrics | `internal.metrics.BuiltInCaptureMetricsRealDisplayTest` | 2 methods; `MET-02` |
@@ -95,7 +97,7 @@ Select the source-size lab separately and opt in explicitly:
   -Pandroid.testInstrumentationRunnerArguments.engine.sourceResizeLab=true
 ```
 
-All real-consent procedures require an already awake, unlocked device, qualified whole-display SystemUI selectors and a test APK targeting 37; check the packaged manifest, and the fixture also checks it at runtime. Rotation additionally requires a natural-portrait phone window below 600 dp and an observed actual display change; an ignored request fails qualification.
+All real-consent procedures require an awake, unlocked device, mounted external media for evidence, a qualified SystemUI confirmation selector, and a test APK targeting 37. Verify the target with `aapt2 dump badging <test-apk>` and check the fixture's runtime qualification. On API 34 and above the fixture requires a selectable and confirmable whole-display option. Earlier releases can qualify with the confirmation-only dialog. Rotation additionally requires a natural-portrait device with `smallestScreenWidthDp < 600` and an observed change in actual display rotation and dimensions.
 
 The isolated size lab requires the API 37 emulator at logical `1080×2400`, density 420 and rotation 0. Without its argument, a JUnit assumption skips the method as not applicable before constructing the host; an invalid explicit argument or opted-in unqualified environment fails before changing any size override. It saves physical/effective override state, executes `480×960 → exact original` through test `UiAutomation`, restores a preexisting override by value, and resets only when none existed. It is not generic physical-device or app-window-sharing qualification.
 
@@ -105,7 +107,9 @@ Optional runner argument `engine.captureGeometryDiagnostics=true` records Surfac
 
 ### Inspect results and artifacts
 
-After the relevant command runs, inspect its result rather than inferring success from a file's presence. Gradle writes local HTML/XML results under `screen-capture-engine/build/reports/tests/` and `screen-capture-engine/build/test-results/`; connected instrumentation uses `build/reports/androidTests/connected/` and `build/outputs/androidTest-results/connected/` within the module. Variant and device subdirectories depend on the task. The host workflow uses `screen-capture-engine/build/host-native-test/`, with CTest logs under `Testing/Temporary/`.
+The projection fixture attempts to export `first-frame-receipt` after cleanup, with the available elapsed-realtime milestones and callback and send counts. If the first JPEG wait reaches an outcome, the receipt includes a live statistics snapshot that may lag. Final statistics are recorded when `stop()` returns normally.
+
+After the relevant command runs, inspect its result rather than inferring success from a file's presence. Gradle writes local HTML/XML results under `screen-capture-engine/build/reports/tests/` and `screen-capture-engine/build/test-results/`; connected instrumentation uses `build/reports/androidTests/connected/` and `build/outputs/androidTest-results/connected/` within the module. Variant and device subdirectories depend on the task. When Gradle collects additional connected-test output, look under `build/outputs/connected_android_test_additional_output/` within the module. For projection, verify the run UUID and required attachments against the actual result. A test XML file alone does not establish attachment collection. The host workflow uses `screen-capture-engine/build/host-native-test/`, with CTest logs under `Testing/Temporary/`.
 
 Find the files actually produced in the checkout:
 

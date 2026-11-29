@@ -174,7 +174,7 @@ class ProjectionTestActivity : Activity() {
     }
 }
 
-/** No production component or permission is needed: the instrumentation APK owns the foreground lifetime. */
+/** The test APK declares the MediaProjection foreground service and its permissions and owns the foreground lifetime. */
 class ProjectionTestService : Service() {
     private var run: ProjectionTestRun? = null
 

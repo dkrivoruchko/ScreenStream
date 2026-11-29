@@ -49,7 +49,7 @@ import io.screenstream.core.capture.ScreenCaptureAccess
 import io.screenstream.core.manager.StreamingModuleActionReceiver
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.core.module.StreamingModuleNotifications
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CompletableJob
@@ -111,6 +111,7 @@ internal class WebRtcStreamingService(
     private val versionName by lazy {
         runCatching { service.packageManager.getPackageInfo("com.google.android.gms", 0).versionName }.getOrNull() ?: "-"
     }
+
     // Worker cleanup can outlive the Android Service.
     private val receiverContext = service.applicationContext
     private val powerManager: PowerManager by lazy { service.application.getSystemService(PowerManager::class.java) }

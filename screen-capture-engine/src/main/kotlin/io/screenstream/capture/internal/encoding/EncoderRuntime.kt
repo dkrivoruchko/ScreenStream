@@ -54,8 +54,8 @@ internal sealed interface EncoderRuntimeCreation {
 /**
  * Owns one layout-compatible carrier, optional framework bitmap, and backend readiness. A safely classified native
  * compressor rejection drops the current frame and disables later native compression for this session. A later
- * reconcile prepares the framework bitmap without retrying that frame; the retained native carrier may still be
- * converted for framework input or freed during retirement.
+ * reconcile prepares the framework bitmap without retrying that frame; the retained native carrier may still serve as
+ * framework input until runtime retirement frees it.
  */
 internal class EncoderRuntime private constructor(
     internal val layout: Rgba8888Layout,

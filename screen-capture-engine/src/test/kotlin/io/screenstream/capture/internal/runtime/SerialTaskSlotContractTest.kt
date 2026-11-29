@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 internal class SerialTaskSlotContractTest {
+    // Verification: RUN-01
     @Test
     fun enteredWrapperCannotRunBodyWhenDispatchLaterRejectsOrThrows() {
         exerciseEnteredWrapperRejection(dispatchFailure = null)

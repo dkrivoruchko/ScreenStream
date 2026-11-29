@@ -6,7 +6,7 @@ import android.media.projection.MediaProjection
 import android.os.Build
 import android.os.Handler
 import android.view.Surface
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import org.webrtc.CapturerObserver
 import org.webrtc.SurfaceTextureHelper
 import org.webrtc.ThreadUtils

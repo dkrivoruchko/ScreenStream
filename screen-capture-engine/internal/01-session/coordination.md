@@ -62,13 +62,13 @@ Stale evidence still settles its exact resources. It may also contribute the exp
 
 ## Execution lanes
 
-- Caller threads perform bounded validation, admission, and snapshot access. Physical capture, encoding, application callbacks, and cleanup run on their owner lanes.
+- Caller threads perform bounded validation, admission, and snapshot access. Physical capture, encoding, application callbacks, and cleanup run on their owner lanes. Caller and owner-callback threads can also post reserved wakes. See [Session](session.md#terminal-contenders-priority-and-claim) for pre-Control terminal publication.
 - Bootstrap performs potentially blocking lane start and Looper acquisition on the shared non-inline worker.
 - The Control `Handler` enters Coordinator turns. `SessionControlExecutor` owns Handler mechanics, not lifecycle, currentness, plans, schedules, statistics, or publication policy.
 - `MediaProjection.Callback` uses the explicit `projectionCallbackHandler` on the application's main Looper. Callback entry forwards typed Capture facts through the callback fence and identity-checked ingress; `onStop` also requests Capture retirement. This is a platform-notification destination, not a Coordinator turn or a physical-work lane. The main Looper lasts for the application process; the session does not create or retire it.
 - The Capture `Handler` serializes projection, Target, EGL/GLES, readback, and Capture retirement.
 - Metrics, Encoding, and Delivery use the shared non-inline worker through owner-local `SerialTaskSlot` instances. Metrics coalesces its attachment, refresh, close, and notification work into turns on its slot.
-- Startup and pacing delayed tasks are scheduling mechanisms. Lifecycle or Production owns their semantic identity.
+- The startup deadline task runs on a shared single-thread scheduler outside Control. Other startup checks run at first Control entry and during startup Control turns. Pacing uses a delayed Control `Handler` callback. Lifecycle and Production own the respective scheduling identities.
 
 ## Session gates
 
@@ -84,6 +84,8 @@ publicationGate → sessionGate
 
 `publicationGate` orders admission and publication reservations. `sessionGate` protects shared admission, currentness, terminal contenders, coalesced Control requests, and Link correlation. No path holding `sessionGate` may acquire `publicationGate`.
 
+Production's accounting, output, and cache calls made outside the gates rely on Control confinement instead: after Control transfer only the Control lane makes them, and terminal claim reads Production under both gates from that lane or, before transfer, while no Control turn can enter.
+
 The nested private-gate exceptions are narrow:
 
 - Metrics: a bounded immutable snapshot read.
@@ -97,7 +99,7 @@ Neither session gate encloses clock reads, Android or codec calls, callbacks, di
 
 ## Bounded ingress and Control turns
 
-Ingress requiring deferred reconciliation first stores its bounded fact or intent, marks Control work pending, and requests the sole immediate Control wake after releasing synchronization. A pending or entered wake absorbs further writes. A racing ingress is either included in the entered turn or leaves a successor request; it must not disappear between consuming work and releasing the wake.
+Ingress requiring deferred reconciliation first stores its bounded fact or intent and marks Control work pending. The sole immediate wake can be reserved before terminal claim, once a Control executor is installed and while there is no ordinary publication, pending wake, or entered turn. The caller posts a reserved wake outside the gates. A pending wake or an entered turn absorbs further writes. Entry and normal exit transfer responsibility under the session gate, so racing ingress either enters that turn's work or leaves a successor request. A caught turn `Exception` before terminal claim offers `InternalFailure` through terminal arbitration and marks pending work. Exit can reserve a successor for terminal progress. Once the terminal claim has been recorded, the exception propagates. On an uncontained throwable the turn only releases its entry bookkeeping.
 
 The bounded stores are:
 
@@ -117,19 +119,25 @@ Control may consume Delivery closure only after the [stage/release/ready protoco
 
 Keep four boundaries separate: submission acceptance, task entry, an operation's returned result, and physical slot release. Android's [`Handler.post()`](https://developer.android.com/reference/kotlin/android/os/Handler#post) distinguishes acceptance from definite rejection; acceptance is not a task-entry or progress receipt.
 
-Install the exact runnable and retained resources before submission can expose entry. Definite rejection releases only the exact never-entered request. Accepted work remains retained until real entry and the owner's release condition. A queued task fenced by retirement may later enter an inert path; it must not be treated as an entered platform operation that returned.
+Install the exact runnable and retained resources before submission can expose entry. Definite rejection releases only the exact never-entered request. Whether an `Exception` thrown by a post call counts as definite rejection is boundary-specific: [Capture command posts](../02-capture/capture.md#commands-plans-and-identity) treat it as non-entry, while the [first Control post](session.md#bootstrap-and-first-control-entry) retains its roots until entry or cutoff settlement. Accepted work remains retained until real entry and the owner's release condition. A queued task fenced by retirement may later enter an inert path; it must not be treated as an entered platform operation that returned.
 
 `SerialTaskSlot` has one attempt and no queue. Its task body waits for the underlying dispatch call to resolve as accepted. Same-thread reentrant dispatch is a contract violation. Once acceptance is published, another thread may enter and release the task before `trySubmit()` returns. A normal task-body return clears the exact slot before invoking its release callback. A throwing or nonreturning body does not release the slot or authorize a successor; a throwing release callback is a later, distinct boundary.
 
-The [first Control rejection path](session.md#bootstrap-and-first-control-entry) offers a known `false` through pre-Control failure arbitration. It is definite non-entry, not unresolved accepted work, and provides no reason to retry or create a replacement lane.
+Encoding reconcile and accepted encode settlement retain the exact request until both the call return and matching callback fact are recorded, in either order. A synchronous rejection or discard settlement closes the matching request without an Encoding result. Terminal freeze drops ordinary callback correlation and preserves the exact loan required by an unresolved detached Capture read.
+
+See [Bootstrap and first Control entry](session.md#bootstrap-and-first-control-entry) for first-post entry evidence, retained task roots, and failure routing.
+
+After Control transfer, `false` or a caught post `Exception` can settle only the exact pending immediate wake. Settling that reservation fences its runnable from later semantic entry. A post return after the wake has already entered has no authority to settle it. While ordinary admission is open, settling the rejected wake offers `InternalFailure` through run-outcome arbitration. That offer can reserve a distinct wake for terminal progress. While a terminal contender is pending, apply the [logical stop completion](#logical-stop-completion) rule. After terminal claim, rejection has no effect on the run outcome or shared shutdown result.
 
 Physical owners settle their own resources and release private synchronization before returning facts. Delivery revokes a borrow on every actual callback exit; its ordinary callback-return proof and later physical closure are distinct, as specified in [Delivery](../03-output/delivery.md#borrowed-frame-lifetime). Capture return and Encoding loan settlement retain exact identity across terminal detach. Queue state, elapsed time, cancellation, terminal state, reference loss, and garbage collection cannot substitute for a real return.
 
 ## Ordinary publication
 
-Coordinator commits semantic state and installs one exact State or Stats reservation under `publicationGate → sessionGate`. It assigns the complete Flow value outside both gates, then reacquires the same lock order and settles that reservation. Only one ordinary publication can be in flight, so later ordinary publication and terminal claim cannot overtake it.
+Coordinator commits semantic state and installs one exact State or Stats reservation under `publicationGate → sessionGate`. It assigns the complete Flow value outside both gates, then reacquires the same lock order and settles that reservation. Only one ordinary reservation can be in flight. The admitted `start()` caller reserves `Starting` before Control transfer. Every later ordinary reservation is made inside an entered Control turn. A second reservation violates the publication invariant. Terminal claim and immediate-wake reservation defer while the ordinary reservation is outstanding. Normal settlement drives an already-pending terminal outcome on the publishing thread. After transfer, turn exit can request a wake for remaining deferred work.
 
-For `Active`, settlement rechecks ordinary admission, pending Control work, and the committed topology against a fresh Metrics snapshot. Only a still-current settlement opens production and grants startup success. [Session](session.md#first-active-and-start-settlement) explains why public assignment and successful `start()` completion can therefore be separated.
+If the assignment throws an `Exception`, Coordinator releases the exact reservation under the same gates and skips ordinary settlement. After transfer, the exception reaches the Control turn failure boundary. Before transfer, Coordinator offers `InternalFailure` when releasing the reservation, then drives the pending terminal outcome outside the gates even when an earlier contender retains priority. `start()` observes the shared startup outcome. A failed assignment may already have stored the Flow value. The `StateFlow` implementation can then stop notifying that flow's collectors of later values, while its `value` stays current. Other throwables follow the [shared failure boundary](session.md#exception-and-cancellation-boundaries).
+
+An `Active` reservation follows the same publication protocol. [Session](session.md#first-active-and-start-settlement) defines when its settlement opens production and grants startup success.
 
 Unlocked assignment does not mean asynchronous assignment. A collector may execute inline and delay reservation settlement. Collector presence, speed, cancellation, or reentry never supplies currentness or authorizes session work.
 
@@ -151,15 +159,17 @@ The irreversible [terminal claim](session.md#terminal-contenders-priority-and-cl
 final Stats → optional best-effort diagnostic → terminal State
 ```
 
-This is assignment invocation order, not atomic cross-flow observation or collector order. An ordinary diagnostic `Exception` is contained and cannot block terminal State. An uncontained throwable can interrupt the suffix; the protocol does not promise its remaining publication or cleanup steps then ran.
+This is assignment invocation order, not atomic cross-flow observation or collector order. An ordinary diagnostic `Exception` is contained and cannot block terminal State. Any other throwable can interrupt the suffix, including an `Exception` from a final Stats or terminal State assignment whose collector dispatcher throws; the protocol does not promise its remaining publication, startup settlement, or cleanup steps then ran.
 
 Observation closes no Flow, waits for no collector acknowledgment, and provides no alternate publisher or cleanup continuation. Late return evidence may complete an independent registration obligation without restoring session publication authority.
 
 ## Logical stop completion
 
-Coordinator signals its parentless terminal-publication deferred after terminal Flow assignment and the terminal-owned startup settlement attempt, outside both session gates. It also creates one `ProjectionStopCompletion` and explicitly passes that identity through Bootstrap, Capture, and ProjectionOwner. The responsible owner completes it after recording the exact local stop return/failure or a required stop-dispatch failure. [Session retirement](session.md#retirement-and-later-sessions) defines the complete wait conjunction and outcome policy.
+Coordinator normally completes its parentless terminal-publication deferred after terminal Flow assignment and the terminal-owned startup settlement attempt. If an immediate Control wake required for an unclaimed terminal outcome fails to dispatch, Coordinator reserves the shared shutdown failure under the session gate and completes the deferred exceptionally. A prior terminal claim excludes a new wake failure. A prior wake failure remains the result even if a later turn publishes the terminal outcome before the rejecting thread notifies waiters.
 
-Notification runs outside ownership gates and the platform-call exception boundary: an immediate waiter can resume on the notifying thread, so ownership and public facts must already be recorded. These completion signals are independent of individual callers’ cancellation. Late owner results still settle their exact resources through the existing frozen correlation rules.
+Coordinator also creates one `ProjectionStopCompletion` and passes that identity through Bootstrap, Capture, and ProjectionOwner. The responsible owner records a physical projection-stop return or failure before reporting it. A required retirement-dispatch failure can complete the shared result directly under the [Session retirement rules](session.md#retirement-and-later-sessions), which define the complete wait conjunction and outcome policy.
+
+Notification runs outside ownership gates and the platform-call exception boundary. An immediate waiter can resume on the notifying thread. These completion signals are independent of individual callers’ cancellation. Late owner results still settle their exact resources through the existing frozen correlation rules.
 
 ## Progress limits
 
@@ -171,4 +181,4 @@ There is no watchdog, polling loop, inline Control fallback, replacement lane, e
 
 - [SessionCoordinator](../../src/main/kotlin/io/screenstream/capture/internal/session/SessionCoordinator.kt): reservations, exact return ingress, gates, and Control scheduling.
 - [SessionControlExecutor](../../src/main/kotlin/io/screenstream/capture/internal/session/SessionControlExecutor.kt), [SerialTaskSlot](../../src/main/kotlin/io/screenstream/capture/internal/runtime/SerialTaskSlot.kt), and [SessionObservationPublisher](../../src/main/kotlin/io/screenstream/capture/internal/session/SessionObservationPublisher.kt): execution and publication mechanics.
-- [Verification contracts](../04-testing/verification-contracts.md): `RUN-01`, `OBS-01`, `DEL-01`–`DEL-03`, and owner-specific contracts. Runtime primitive evidence does not replace owner settlement evidence.
+- [Verification contracts](../04-testing/verification-contracts.md): `RUN-01`, `OBS-01`, `DEL-01`–`DEL-03`, `SES-08` (Control wake failure and stop completion), `BSP-04` (first Control post rejection), and owner-specific contracts. Runtime primitive evidence does not replace owner settlement evidence.

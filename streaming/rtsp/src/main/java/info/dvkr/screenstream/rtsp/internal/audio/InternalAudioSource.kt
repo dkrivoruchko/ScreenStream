@@ -7,7 +7,7 @@ import android.media.projection.MediaProjection
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CoroutineDispatcher
 
 @RequiresApi(Build.VERSION_CODES.Q)

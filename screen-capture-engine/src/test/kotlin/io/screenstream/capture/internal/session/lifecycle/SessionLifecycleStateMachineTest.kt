@@ -23,7 +23,7 @@ internal class SessionLifecycleStateMachineTest {
         assertSame(firstDeadline, lifecycle.startupDeadlineCandidate)
     }
 
-    // Verification: SES-01
+    // Verification: API-03
     @Test
     fun firstActiveIsBlockedUntilBothBootstrapFactsAreRecorded() {
         val lifecycle = SessionLifecycle()
@@ -44,7 +44,7 @@ internal class SessionLifecycleStateMachineTest {
         )
     }
 
-    // Verification: SES-01
+    // Verification: API-03
     @Test
     fun bootstrapRequiresBothNormalTrueFactsInEitherOrder() {
         val workerFirst = SessionLifecycle()
@@ -64,7 +64,7 @@ internal class SessionLifecycleStateMachineTest {
         assertTrue(postFirst.bootstrapReady)
     }
 
-    // Verification: SES-01
+    // Verification: API-03
     @Test
     fun startupDeadlineIsStrictAndRejectsRegressedClock() {
         val lifecycle = SessionLifecycle()
@@ -76,7 +76,7 @@ internal class SessionLifecycleStateMachineTest {
         assertSame(SessionLifecycle.StartupCheck.Stale, lifecycle.checkStartupDeadline(deadline, 19L))
     }
 
-    // Verification: SES-01
+    // Verification: API-03
     @Test
     fun failedPostAssignmentCheckKeepsStartPendingUntilLaterActiveSettlement() = runTest {
         val lifecycle = SessionLifecycle()

@@ -96,7 +96,7 @@ internal class MjpegContentTest {
         setStatisticsContent(controller)
         compose.onNode(
             header and hasText(connectionCount, substring = true) and
-                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, resources.getString(R.string.mjpeg_collapsed)),
+                    SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, resources.getString(R.string.mjpeg_collapsed)),
         ).performClick()
         compose.onNode(
             header and SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, resources.getString(R.string.mjpeg_expanded)),

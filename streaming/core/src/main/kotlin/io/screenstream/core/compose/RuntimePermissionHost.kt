@@ -27,7 +27,7 @@ import io.screenstream.core.R
 import io.screenstream.core.permission.PermissionState
 import io.screenstream.core.permission.RuntimePermission
 import io.screenstream.core.permission.RuntimePermissions
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,7 +44,9 @@ private enum class PermissionPhase { Explanation, SystemDialog, Settings }
  * [initialRationaleHistory] seeds saveable history by Android permission name; later argument changes
  * do not replace it. [onRationaleObserved] reports the name and `true` for an observed rationale
  * recommendation, or `false` for a confirmed runtime grant, after updating local history.
- * Observations may repeat; the latest callback is used.
+ * Observations may repeat; the latest callback is used. When the Activity resumes with no active
+ * request, the host rechecks known permissions in its history and removes entries for confirmed
+ * runtime grants. Ordinary synchronous callback exceptions are ignored.
  */
 @Composable
 public fun RuntimePermissionHost(
@@ -80,12 +82,20 @@ public fun RuntimePermissionHost(
         }
     }
 
+    fun reportRationaleObservation(permission: RuntimePermission, observed: Boolean) {
+        try {
+            currentOnRationaleObserved(permission.androidPermission, observed)
+        } catch (_: Exception) {
+            // Local history already reflects the observation. Persistence belongs to the callback.
+        }
+    }
+
     fun clearRationaleHistoryIfGranted(permission: RuntimePermission) {
         if (!permission.isRequired(activity) || activity.checkSelfPermission(permission.androidPermission) != PackageManager.PERMISSION_GRANTED) {
             return
         }
         permissionsWithObservedRationale = permissionsWithObservedRationale - permission.androidPermission
-        currentOnRationaleObserved(permission.androidPermission, false)
+        reportRationaleObservation(permission, observed = false)
     }
 
     fun finishRequest() {
@@ -123,7 +133,7 @@ public fun RuntimePermissionHost(
         if (permission.androidPermission !in permissionsWithObservedRationale) {
             permissionsWithObservedRationale = permissionsWithObservedRationale + permission.androidPermission
         }
-        currentOnRationaleObserved(permission.androidPermission, true)
+        reportRationaleObservation(permission, observed = true)
     }
 
     // Always register: Android can deliver a result to a recreated Activity/root.
@@ -164,6 +174,13 @@ public fun RuntimePermissionHost(
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         val permission = activePermission
+        if (permission == null) {
+            RuntimePermission.entries.distinctBy(RuntimePermission::androidPermission).forEach { knownPermission ->
+                if (knownPermission.androidPermission in permissionsWithObservedRationale) {
+                    clearRationaleHistoryIfGranted(knownPermission)
+                }
+            }
+        }
         if (permission != null && requestPhase != PermissionPhase.SystemDialog &&
             (requestPhase == PermissionPhase.Settings || permission.isGranted(activity))
         ) {

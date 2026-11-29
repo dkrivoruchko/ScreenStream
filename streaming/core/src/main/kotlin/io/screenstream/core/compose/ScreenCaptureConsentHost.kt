@@ -25,7 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.screenstream.core.R
 import io.screenstream.core.capture.ScreenCaptureAccessImpl
 import io.screenstream.core.settings.StreamingSettingsStore
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ensureActive
@@ -35,13 +35,15 @@ import org.koin.core.parameter.parametersOf
 
 /**
  * Hosts capture education and the Android consent launcher for `ScreenCaptureAccess`. Mount once at the
- * Activity root, outside module screens. While resumed, the host is eligible for fresh consent; a submitted
- * request keeps its single launch and result association across pause and recreation.
+ * Activity root, outside module screens. Use the Activity's lifecycle and provide an Activity Result registry
+ * that restores its in-flight results across recreation. While resumed, the host is eligible for fresh
+ * consent; a submitted request keeps its single launch and result association across pause and recreation.
  *
- * Education is shown until accepted once. Acceptance is saved independently of consent or capture
- * success, and a failed save can show it again. When the host's Activity owns the result registry,
- * disposing the submitting launcher, including one restored after recreation, while that Activity is
- * finishing ends the request as HostUnavailable.
+ * The host saves education acceptance independently of consent or capture success. A later request skips
+ * education once acceptance is saved. A pending or failed save can lead to another prompt. See
+ * [ScreenCaptureAccess.requestConsent][io.screenstream.core.capture.ScreenCaptureAccess.requestConsent] for read
+ * failures. When the host's Activity owns the result registry, disposing the submitting launcher, including one
+ * restored after recreation, while that Activity is finishing ends the request as HostUnavailable.
  * Other terminal losses, such as before the launcher mounts, are not detected; with a different registry,
  * a warning is logged and this hook is disabled. Runtime permission requests use [RuntimePermissionHost].
  */
@@ -101,10 +103,18 @@ private fun ConsentRequestLauncher(
     val educationGateOpen = submitted || educationGate == true
 
     LaunchedEffect(settings, access, token, requestKey) {
-        settings.initialize()
+        if (submitted || educationGate != null || !access.canSubmit(requestKey, token)) return@LaunchedEffect
+        val completed = try {
+            settings.read().screenCaptureEducationCompleted
+        } catch (cause: Exception) {
+            if (cause is CancellationException) throw cause
+            coroutineContext.ensureActive()
+            access.failEducationRead(requestKey, token, cause)
+            return@LaunchedEffect
+        }
         coroutineContext.ensureActive()
         if (educationGate == null && access.canSubmit(requestKey, token)) {
-            educationGate = settings.screenCaptureEducationCompleted
+            educationGate = completed
         }
     }
 
@@ -145,8 +155,10 @@ private fun ConsentRequestLauncher(
         try {
             launcher.launch(intent)
         } catch (cause: Throwable) {
-            // A synchronous result may already have consumed the request; failures remain keyed to that request.
-            if (!access.failLaunch(requestKey, cause)) throw cause
+            // Cancellation or a synchronous result can settle the request before the launcher throws.
+            if (!access.failLaunch(requestKey, cause) && (cause is CancellationException || cause !is Exception)) {
+                throw cause
+            }
         }
     }
 }

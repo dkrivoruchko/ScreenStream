@@ -22,7 +22,7 @@ import kotlin.time.Duration
  *     results later suppressed as stale. Cached-first output does not count.
  * @property producedFrameCount fresh output commits, whether or not a consumer exists. Cached-first
  *     delivery does not count.
- * @property frameProductionDrops returned production results dropped as stale or failed before final freeze.
+ * @property frameProductionDrops stale-work and production-failure counts accumulated before final freeze.
  * @property droppedDeliveries consumer-busy opportunities and callback failures processed before final freeze.
  * @property averageProducedFps `(producedFrameCount - 1) / elapsedSeconds` across the first-to-latest output-commit
  *     interval, including suspension and deep sleep. It is finite and nonnegative, is zero with fewer than two commits
@@ -145,7 +145,8 @@ public class ScreenCaptureStats private constructor(
  * final statistics freeze. Producing output when no consumer is registered is not a frame-production drop.
  *
  * @property byStaleWork otherwise-successful work suppressed solely because its identity was stale.
- * @property byFailure a returned production failure processed before final freeze, even if its identity was stale.
+ * @property byFailure failed reads, failed encodes, and input-settlement failures associated with returned reads,
+ *     including obsolete work processed before final freeze. A failed read and its settlement failure count once.
  */
 public class ScreenCaptureFrameProductionDropStats private constructor(
     public val byStaleWork: Long,
@@ -186,8 +187,8 @@ public class ScreenCaptureFrameProductionDropStats private constructor(
 /**
  * Immutable structural cumulative delivery drop counts.
  *
- * Each component and [total] saturates at [Long.MAX_VALUE]. Producing without a consumer is not a delivery drop,
- * and a delivery scheduling failure is a session failure rather than a drop.
+ * Each component and [total] saturates at [Long.MAX_VALUE]. Producing without a consumer is not a delivery drop, and a
+ * definitely rejected callback submission adds no delivery drop.
  *
  * @property byConsumerBusy a delivery opportunity that occurred while the prior handoff was still occupied.
  * @property byCallbackFailure an entered consumer callback that threw an [Exception] and whose exact failure was

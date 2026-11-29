@@ -60,9 +60,11 @@ public fun interface CaptureMetricsSource {
         /**
          * Reports normal completion and freezes the current availability for this subscription.
          *
-         * Current positive metrics remain usable after completion, even before handle close settles. Completion with
-         * no current positive metrics remains unavailable and cannot later revive. The session attempts to close the
-         * handle at most once, but closure is independent and not guaranteed. Calls after completion are ignored.
+         * Current positive metrics remain usable after completion, even before handle close settles. Completion with no
+         * current positive metrics remains unavailable and cannot later revive. Once the handle is adopted, completion
+         * without available metrics can fail startup with [ScreenCaptureProblem.CaptureUnavailable] before the first
+         * [ScreenCaptureState.Active]. The session attempts to close the handle at most once, but closure is
+         * independent and not guaranteed. Calls after completion are ignored.
          */
         public fun onComplete()
 
@@ -88,11 +90,13 @@ public fun interface CaptureMetricsSource {
          * ID, but that reported object never replaces [display]. Later association loss reports `null`; a later valid
          * same-ID association may recover.
          *
-         * Every subscription registers independently. Calling `close()` fences new ingress synchronously and performs
-         * or observes the subscription's single unregister attempt; repeated or concurrent calls do not retry it or
-         * wait for callbacks, worker work, or broader resource release. A live close [Exception] may fail the session.
-         * A handle returned after that session has retired is still given one close attempt, and callbacks after
-         * retirement are ignored.
+         * Every subscription registers independently. Direct callers of [subscribe] must handle a thrown setup
+         * exception and an [Observer.onFailure] callback. The callback can run before [subscribe] returns. Calling
+         * close fences new observations synchronously and performs or waits for the single display-listener unregister
+         * attempt. It can throw a recorded cleanup failure. Repeated or concurrent calls do not retry cleanup. An
+         * entered observer or in-flight window-context cleanup can outlive close. A live close [Exception] may fail the
+         * session. A handle returned after that session has retired is still given one close attempt, and callbacks
+         * after retirement are ignored.
          *
          * @param context context whose application context supplies display services.
          * @param display exact display object used as the metrics read target.
@@ -110,10 +114,10 @@ public fun interface CaptureMetricsSource {
  * Immutable positive capture dimensions and density reported by a [CaptureMetricsSource].
  *
  * On API levels 24 through 33, these dimensions and density are authoritative capture geometry. On API level 34 and
- * later, width and height are provisional until the first valid projection resize. After that, projection resize
- * callbacks determine width and height, including later resizes; source dimensions do not override them. Source
- * density and availability remain necessary. The session cannot become [ScreenCaptureState.Active] before that
- * resize. Instances use structural equality and hashing.
+ * later, width and height are provisional until the session adopts the first valid projection resize. Each adopted
+ * projection resize determines width and height. Source dimensions do not override them. Source density and
+ * availability remain necessary. The session cannot become [ScreenCaptureState.Active] before that first adoption.
+ * Instances use structural equality and hashing.
  *
  * @property widthPx positive source width in pixels.
  * @property heightPx positive source height in pixels.

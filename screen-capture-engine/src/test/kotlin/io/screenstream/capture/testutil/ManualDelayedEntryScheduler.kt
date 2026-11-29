@@ -37,6 +37,7 @@ internal enum class ScheduledTaskState {
 internal class ManualDelayedEntryScheduler(
     initialOutcome: ScheduleOutcome = ScheduleOutcome.Accept,
     threadName: String = "ScreenCaptureEngine-Test-Deadline",
+    private val afterOutcomeSelected: ((Runnable) -> Unit)? = null,
 ) : DelayedEntryScheduler, AutoCloseable {
     internal class TaskHandle internal constructor(
         internal val task: Runnable,
@@ -109,42 +110,24 @@ internal class ManualDelayedEntryScheduler(
     private var defaultOutcome: ScheduleOutcome = initialOutcome
     private var closed: Boolean = false
 
-    override fun trySchedule(task: Runnable, delayNanos: Long): Boolean {
+    override fun trySchedule(task: Runnable, delayNanos: Long): Boolean = synchronized(monitor) {
         require(delayNanos >= 0L) { "delayNanos must be non-negative" }
-        val outcome = synchronized(monitor) {
-            if (closed) ScheduleOutcome.Reject else outcomeQueue.removeFirstOrNull() ?: defaultOutcome
-        }
-        return when (outcome) {
+        val outcome = if (closed) ScheduleOutcome.Reject else outcomeQueue.removeFirstOrNull() ?: defaultOutcome
+        // Lets the harness test pause a submitter while it still owns the monitor.
+        afterOutcomeSelected?.invoke(task)
+        val kind = when (outcome) {
             ScheduleOutcome.Accept -> {
-                synchronized(monitor) {
-                    if (closed) {
-                        submissions += Submission(ScheduleAttemptKind.Rejected)
-                        return@synchronized false
-                    }
-                    val handle = TaskHandle(task, delayNanos)
-                    scheduledTasks.addLast(handle)
-                    submissions += Submission(ScheduleAttemptKind.Accepted)
-                    monitor.notifyAll()
-                    true
-                }
+                scheduledTasks.addLast(TaskHandle(task, delayNanos))
+                ScheduleAttemptKind.Accepted
             }
 
-            ScheduleOutcome.Reject -> {
-                synchronized(monitor) {
-                    submissions += Submission(ScheduleAttemptKind.Rejected)
-                    monitor.notifyAll()
-                }
-                false
-            }
-
-            is ScheduleOutcome.Throw -> {
-                synchronized(monitor) {
-                    submissions += Submission(ScheduleAttemptKind.Thrown)
-                    monitor.notifyAll()
-                }
-                throw outcome.failure
-            }
+            ScheduleOutcome.Reject -> ScheduleAttemptKind.Rejected
+            is ScheduleOutcome.Throw -> ScheduleAttemptKind.Thrown
         }
+        submissions += Submission(kind)
+        monitor.notifyAll()
+        if (outcome is ScheduleOutcome.Throw) throw outcome.failure
+        outcome == ScheduleOutcome.Accept
     }
 
     internal fun enqueue(outcome: ScheduleOutcome) = synchronized(monitor) {

@@ -17,8 +17,51 @@ internal class NativeJpegProductionLifecycleTest {
     // Verification: ENC-04
     @Test
     fun copiedSegmentWithUnsafeEvidenceAbortsWithoutPayloadAndReusesExactCarrier() {
+        assertNativeFailure(ScreenCaptureProblem.InternalFailure, expectedCopiedByteCount = 3) { _, sink, _ ->
+            val segment = ByteBuffer.allocateDirect(3).apply {
+                put(1.toByte())
+                put(2.toByte())
+                put(3.toByte())
+                flip()
+            }
+            sink.copySegment(segment, segment.remaining())
+        }
+    }
+
+    // Verification: ENC-04
+    @Test
+    fun nativeOutOfMemoryReturnsResourceExhaustedAfterCleanSettlement() {
+        assertNativeFailure(ScreenCaptureProblem.ResourceExhausted, expectedCopiedByteCount = 0) { _, _, resultBlock ->
+            writeNativeOutOfMemory(resultBlock)
+        }
+    }
+
+    // Verification: ENC-04
+    @Test
+    fun nativeOutOfMemoryReturnsInternalFailureWhenCarrierSettlementIsRefused() {
+        assertNativeFailure(ScreenCaptureProblem.InternalFailure, expectedCopiedByteCount = 0) { exactInput, _, resultBlock ->
+            // Prematurely return the exact loan while compression still owns it. The production return then
+            // reaches the real carrier and is refused as a duplicate despite otherwise coherent OOM evidence.
+            assertTrue(exactInput.carrier.releaseAfterEncodingReturn(exactInput))
+            writeNativeOutOfMemory(resultBlock)
+        }
+    }
+
+    private fun writeNativeOutOfMemory(resultBlock: ByteBuffer) {
+        resultBlock.putLong(0, 7L) // Accepted native bytes with no Java sink copies.
+        resultBlock.putLong(8, 2L)
+    }
+
+    private fun assertNativeFailure(
+        expectedProblem: ScreenCaptureProblem,
+        expectedCopiedByteCount: Int,
+        arrangeNativeReturn: (EncodingInput, NativeSegmentSink, ByteBuffer) -> Unit,
+    ) {
         ControlledNonInlineDispatcher().use { dispatcher ->
-            val nativeJpeg = CopiedSegmentUnsafeEvidenceFacade()
+            lateinit var exactInput: EncodingInput
+            val nativeJpeg = RecordingNativeJpegFacade { sink, resultBlock ->
+                arrangeNativeReturn(exactInput, sink, resultBlock)
+            }
             val productionFactory = RecordingNativeProductionFactory()
             val owner = EncodingOwner(
                 workerDispatcher = dispatcher,
@@ -34,24 +77,23 @@ internal class NativeJpegProductionLifecycleTest {
                 unsettledInput = requireInput(owner) { result ->
                     check(returned.compareAndSet(null, result))
                 }
-                val exactCarrier = unsettledInput.carrier
-                val exactWritableView = unsettledInput.writableView
-                fillOpaqueRgba(unsettledInput)
+                exactInput = unsettledInput
+                fillOpaqueRgba(exactInput)
 
-                assertSame(EncodingInputSettlement.Accepted, unsettledInput.encode(jpegQuality = 80))
+                assertSame(EncodingInputSettlement.Accepted, exactInput.encode(jpegQuality = 80))
                 unsettledInput = null
                 enterOne(dispatcher)
 
                 val failed = returned.get() as? EncodingResult.Failed
-                    ?: error("Unsafe Native evidence did not return an owner failure")
-                assertSame(ScreenCaptureProblem.InternalFailure, failed.problem)
+                    ?: error("Native production did not return an owner failure")
+                assertSame(expectedProblem, failed.problem)
                 assertNull(failed.cause)
-                productionFactory.assertAbortedWithoutPayload()
-                nativeJpeg.assertOneCompressionWithOneCopiedSegment()
+                productionFactory.assertAbortedWithoutPayloadAndNativeEnabled(expectedCopiedByteCount)
+                nativeJpeg.assertOneCompression()
 
                 unsettledInput = requireInput(owner) { fail("discarded successor returned a production result") }
-                assertSame(exactCarrier, unsettledInput.carrier)
-                assertSame(exactWritableView, unsettledInput.writableView)
+                assertSame(exactInput.carrier, unsettledInput.carrier)
+                assertSame(exactInput.writableView, unsettledInput.writableView)
                 assertSame(EncodingInputSettlement.Settled, unsettledInput.discard())
                 unsettledInput = null
             } finally {
@@ -111,12 +153,9 @@ internal class NativeJpegProductionLifecycleTest {
     }
 
     private class RecordingNativeProductionFactory : EncodingProductionFactory {
-        private var transaction: NativeEncodedTransaction? = null
+        private var production: NativeJpegProduction? = null
 
-        override fun createNativeTransaction(): NativeEncodedTransaction {
-            check(transaction == null)
-            return NativeEncodedTransaction().also { transaction = it }
-        }
+        override fun createNativeTransaction(): NativeEncodedTransaction = NativeEncodedTransaction()
 
         override fun createFrameworkTransaction(): FrameworkEncodedTransaction =
             throw AssertionError("Native production test created a Framework transaction")
@@ -135,7 +174,10 @@ internal class NativeJpegProductionLifecycleTest {
             jpegQuality = jpegQuality,
             healthCell = healthCell,
             nativeJpeg = nativeJpeg,
-        )
+        ).also {
+            check(production == null)
+            production = checkNotNull(it)
+        }
 
         override fun createFrameworkProduction(
             runtime: EncoderRuntime,
@@ -145,18 +187,21 @@ internal class NativeJpegProductionLifecycleTest {
         ): FrameworkJpegProduction =
             throw AssertionError("Native production test created Framework production")
 
-        fun assertAbortedWithoutPayload() {
-            val exact = checkNotNull(transaction)
-            assertSame(ManagedEncodedTransaction.State.Aborted, exact.state)
-            assertNull(exact.committedPayload)
+        fun assertAbortedWithoutPayloadAndNativeEnabled(expectedCopiedByteCount: Int) {
+            val exact = checkNotNull(production)
+            assertSame(ManagedEncodedTransaction.State.Aborted, exact.transaction.state)
+            assertEquals(expectedCopiedByteCount, exact.transaction.byteCount)
+            assertNull(exact.transaction.committedPayload)
+            assertSame(NativeHealthCell.State.Enabled, exact.healthCell.state)
         }
     }
 
-    private class CopiedSegmentUnsafeEvidenceFacade : NativeJpegFacade {
+    private class RecordingNativeJpegFacade(
+        private val arrangeNativeReturn: (NativeSegmentSink, ByteBuffer) -> Unit,
+    ) : NativeJpegFacade {
         private var carrier: ByteBuffer? = null
         private var freeCount: Int = 0
         private var compressionCount: Int = 0
-        private var copiedSegmentCount: Int = 0
 
         override fun resolveAvailability(): NativeJpegProcess.Availability = NativeJpegProcess.Availability.Available
 
@@ -189,19 +234,11 @@ internal class NativeJpegProductionLifecycleTest {
             check(carrier === carrierBuffer)
             check(NativeJpegProcess.hasExactResultShape(resultBlock))
             compressionCount += 1
-            val segment = ByteBuffer.allocateDirect(3).apply {
-                put(1.toByte())
-                put(2.toByte())
-                put(3.toByte())
-                flip()
-            }
-            sink.copySegment(segment, segment.remaining())
-            copiedSegmentCount += 1
+            arrangeNativeReturn(sink, resultBlock)
         }
 
-        fun assertOneCompressionWithOneCopiedSegment() {
+        fun assertOneCompression() {
             assertEquals(1, compressionCount)
-            assertEquals(1, copiedSegmentCount)
         }
 
         fun assertCarrierFreedExactlyOnce() {

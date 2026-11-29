@@ -77,6 +77,8 @@ Global mode uses WebRTC and the public ScreenStream signaling service to connect
 
 Both the signaling server and web client are open-source and available in the [ScreenStreamWeb](https://github.com/dkrivoruchko/ScreenStreamWeb) repository. The hosted web client is available at [screenstream.io](https://screenstream.io) and works with modern desktop and mobile browsers that support WebRTC.
 
+Opening the web client from the app fills in the Stream ID. Enter the stream password in the web client to join.
+
 Global mode offers the following functionality:
 
 - Uses WebRTC technology.
@@ -133,7 +135,7 @@ To contribute a translation, translate the following five files:
 1. [streaming/webrtc/src/main/res/values/strings.xml](streaming/webrtc/src/main/res/values/strings.xml)
 1. [streaming/rtsp/src/main/res/values/strings.xml](streaming/rtsp/src/main/res/values/strings.xml)
 
-Keep the same key order and blank-line placement as the English source files, and preserve all formatting placeholders such as `%1$s` and `%1$d`.
+Preserve the order and grouping of translatable keys in the English source files and keep formatting placeholders such as `%1$s` and `%1$d` intact.
 
 Please submit a [pull request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request). If that is not possible, you can send the translated files to the developer via e-mail at <dkrivoruchko@gmail.com>.
 

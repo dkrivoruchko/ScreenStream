@@ -45,6 +45,7 @@ namespace {
         std::size_t failAllocationCall = 0;
         std::size_t throwAllocationCall = 0;
         AllocationException allocationException = AllocationException::None;
+        bool compressorReachedException = false;
         bool freeContractViolation = false;
         std::vector<std::size_t> allocationRequestSizes;
         std::vector<void *> liveAllocations;
@@ -260,14 +261,14 @@ namespace {
             NativeSegmentWriter writer(&trackedAllocate, &trackedFree);
             require(!NativeSegmentWriter::write(
                     &writer,
-                    reinterpret_cast<const void *>(static_cast<std::uintptr_t>(1)),
+                    &byte,
                     static_cast<std::size_t>(INT_MAX) + 1U
             ), "single callback above Int.MAX_VALUE succeeded");
             require(writer.fault() == WriterFault::NativeOutOfMemory, "size overflow did not record OOM");
             require(writer.producedByteCount() == 0 && writer.firstSegment() == nullptr,
                     "size overflow mutated accepted progress");
             require(ledger.allocationCalls == 0,
-                    "size overflow reached allocation after the invalid data address");
+                    "size overflow reached allocation");
             require(writer.freezeAfterCompression(), "size-overflow writer graph was inconsistent");
         }
         {
@@ -655,6 +656,26 @@ namespace {
         throw std::runtime_error("compressor failed after writing");
     }
 
+    template<typename CompressorException>
+    int throwAfterWriterAllocationFailure(
+            const AndroidBitmapInfo *,
+            std::int32_t,
+            const void *,
+            std::int32_t,
+            std::int32_t,
+            void *context,
+            screenstream::jpeg::CompressWriteFunction writeFunction
+    ) {
+        const std::uint8_t partial[] = {9, 8, 7};
+        require(writeFunction(context, partial, sizeof(partial)), "pre-OOM partial write failed");
+        // The append needs one more segment even after consuming the live tail's spare capacity.
+        const std::array<std::uint8_t, kNativeSegmentPayloadCapacity> deniedBytes{};
+        require(!writeFunction(context, deniedBytes.data(), deniedBytes.size()),
+                "injected segment allocation denial was accepted");
+        activeLedger->compressorReachedException = true;
+        throw CompressorException{};
+    }
+
     // Verification: ENC-04
     void testCompressFramePropagatesResultFreezeBytesAndFault() {
         const std::uint8_t pixel = 0;
@@ -682,8 +703,12 @@ namespace {
                     "rejecting compressor result code mismatch");
             require(result.writerFrozen, "faulted compress writer did not freeze consistently");
             require(result.writerFault == WriterFault::NativeOutOfMemory, "compress OOM fault mismatch");
+            require(screenstream::jpeg::classifyInitialWireStatus(result, false) == NativeWireStatus::NativeOutOfMemory,
+                    "writer allocation denial without a compressor exception lost its OOM classification");
             require(result.producedByteCount == 0, "failed callback contributed bytes");
             require(writer.firstSegment() == nullptr, "failed callback linked a segment");
+            require(writer.close() && writer.closed(), "writer allocation denial did not close cleanly");
+            requireEverySuccessfulAllocationFreedExactlyOnce(ledger, "writer OOM left live allocations");
         }
     }
 
@@ -852,6 +877,24 @@ namespace {
                         NativeWireStatus::InternalFailure,
                 },
                 {
+                        "unfrozen writer with OOM",
+                        WriterFault::NativeOutOfMemory,
+                        ANDROID_BITMAP_RESULT_JNI_EXCEPTION,
+                        0,
+                        false,
+                        false,
+                        NativeWireStatus::InternalFailure,
+                },
+                {
+                        "unfrozen writer with OOM and pending throwable",
+                        WriterFault::NativeOutOfMemory,
+                        ANDROID_BITMAP_RESULT_JNI_EXCEPTION,
+                        0,
+                        false,
+                        true,
+                        NativeWireStatus::InternalFailure,
+                },
+                {
                         "bad parameter result",
                         WriterFault::None,
                         ANDROID_BITMAP_RESULT_BAD_PARAMETER,
@@ -882,10 +925,13 @@ namespace {
             const char *name;
             screenstream::jpeg::CompressorFunction compressor;
             bool writesPartialBytes;
+            bool priorWriterOutOfMemory;
         };
         const std::vector<ExceptionCase> exceptionCases = {
-                {"bad_alloc before write",                 &badAllocBeforeWriteCompressor,       false},
-                {"ordinary exception after partial write", &ordinaryAfterPartialWriteCompressor, true},
+                {"bad_alloc before write",                            &badAllocBeforeWriteCompressor,                     false, false},
+                {"ordinary exception after partial write",            &ordinaryAfterPartialWriteCompressor,               true,  false},
+                {"bad_alloc after writer allocation denial",          &throwAfterWriterAllocationFailure<std::bad_alloc>, true,  true},
+                {"ordinary exception after writer allocation denial", &throwAfterWriterAllocationFailure<std::exception>, true,  true},
         };
         const std::uint8_t pixel = 0;
         const std::uint8_t laterByte = 1;
@@ -894,8 +940,16 @@ namespace {
 
         for (const ExceptionCase &exceptionCase: exceptionCases) {
             AllocationLedger ledger;
+            if (exceptionCase.priorWriterOutOfMemory) ledger.failAllocationCall = 2;
             ActiveLedger active(ledger);
+            const std::string context = std::string(exceptionCase.name) + ": ";
             const std::int64_t expectedByteCount = exceptionCase.writesPartialBytes ? 3 : 0;
+            const WriterFault expectedFault = exceptionCase.priorWriterOutOfMemory ?
+                                              WriterFault::NativeOutOfMemory : WriterFault::InternalFailure;
+            const NativeWireStatus expectedWireStatus = exceptionCase.priorWriterOutOfMemory ?
+                                                        NativeWireStatus::NativeOutOfMemory : NativeWireStatus::InternalFailure;
+            const NativeWireStatus expectedWithThrowable = exceptionCase.priorWriterOutOfMemory ?
+                                                           NativeWireStatus::JavaThrowable : NativeWireStatus::InternalFailure;
             {
                 NativeSegmentWriter writer(&trackedAllocate, &trackedFree);
                 const CompressionResult result = screenstream::jpeg::compressFrame(
@@ -905,43 +959,46 @@ namespace {
                 );
 
                 require(result.androidBitmapResult == ANDROID_BITMAP_RESULT_BAD_PARAMETER,
-                        std::string(exceptionCase.name) + ": exception escaped into a result code");
-                require(result.writerFrozen, std::string(exceptionCase.name) + ": writer was not frozen");
-                require(result.writerFault == WriterFault::InternalFailure,
-                        std::string(exceptionCase.name) + ": exception was not an internal failure");
+                        context + "contained exception produced an unexpected result code");
+                require(result.writerFrozen, context + "writer was not frozen");
+                require(result.writerFault == expectedFault && writer.fault() == expectedFault,
+                        context + "writer did not preserve the first fault");
+                require(screenstream::jpeg::classifyInitialWireStatus(result, false) == expectedWireStatus,
+                        context + "initial wire status did not preserve the first fault");
+                require(screenstream::jpeg::classifyInitialWireStatus(result, true) == expectedWithThrowable,
+                        context + "initial wire status with a pending Throwable lost precedence");
                 require(result.producedByteCount == expectedByteCount,
-                        std::string(exceptionCase.name) + ": accepted byte count changed");
-                require(writer.fault() == WriterFault::InternalFailure,
-                        std::string(exceptionCase.name) + ": internal failure was not sticky");
+                        context + "accepted byte count changed");
                 require(writer.producedByteCount() == expectedByteCount,
-                        std::string(exceptionCase.name) + ": writer count disagreed with result");
+                        context + "writer count disagreed with result");
                 if (exceptionCase.writesPartialBytes) {
-                    requireValidObservedAllocationRequests(
-                            ledger,
-                            std::string(exceptionCase.name) + ": invalid partial allocation request"
-                    );
-                    require(adoptFrozen(writer, result.producedByteCount) == std::vector<std::uint8_t>({9, 8, 7}),
-                            std::string(exceptionCase.name) + ": accepted partial bytes were not frozen exactly");
+                    requireValidObservedAllocationRequests(ledger, context + "invalid partial allocation request");
+                    require(ledger.allocationCalls == (exceptionCase.priorWriterOutOfMemory ? 2U : 1U),
+                            context + "expected segment allocation history did not run");
+                    if (exceptionCase.priorWriterOutOfMemory) {
+                        require(ledger.compressorReachedException, context + "compressor did not reach the arranged throw");
+                    }
+                    const NativeSegment *const segment = writer.firstSegment();
+                    require(segment != nullptr && segment->segmentByteCount == expectedByteCount &&
+                            segment->payload()[0] == 9 && segment->payload()[1] == 8 && segment->payload()[2] == 7,
+                            context + "accepted partial bytes were not retained exactly until close");
+                    require(ledger.liveAllocations.size() == 1 && ledger.freeCalls == 0,
+                            context + "partial segment did not remain live until close");
                 } else {
-                    require(writer.firstSegment() == nullptr,
-                            std::string(exceptionCase.name) + ": pre-write exception published a segment");
-                    require(ledger.allocationCalls == 0,
-                            std::string(exceptionCase.name) + ": pre-write exception allocated");
+                    require(writer.firstSegment() == nullptr, context + "pre-write exception published a segment");
+                    require(ledger.allocationCalls == 0, context + "pre-write exception allocated");
                 }
 
                 require(!NativeSegmentWriter::write(&writer, &laterByte, 1),
-                        std::string(exceptionCase.name) + ": frozen writer accepted a later write");
-                require(writer.fault() == WriterFault::InternalFailure,
-                        std::string(exceptionCase.name) + ": later rejection overwrote internal failure");
+                        context + "frozen writer accepted a later write");
+                require(writer.fault() == expectedFault, context + "later rejection overwrote the first fault");
                 require(writer.producedByteCount() == expectedByteCount,
-                        std::string(exceptionCase.name) + ": later rejection changed accepted count");
-                require(writer.close() && writer.closed(),
-                        std::string(exceptionCase.name) + ": writer did not close");
+                        context + "later rejection changed accepted count");
+                require(writer.close() && writer.closed(), context + "writer did not close");
                 requireEverySuccessfulAllocationFreedExactlyOnce(ledger,
-                                                                 std::string(exceptionCase.name) + ": close did not free allocations exactly once");
+                                                                 context + "close did not free allocations exactly once");
             }
-            requireEverySuccessfulAllocationFreedExactlyOnce(ledger,
-                                                             std::string(exceptionCase.name) + ": destructor repeated or missed cleanup");
+            requireEverySuccessfulAllocationFreedExactlyOnce(ledger, context + "destructor repeated or missed cleanup");
         }
     }
 

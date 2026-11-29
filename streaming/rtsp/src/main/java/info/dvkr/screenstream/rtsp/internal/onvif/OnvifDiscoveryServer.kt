@@ -2,7 +2,7 @@ package info.dvkr.screenstream.rtsp.internal.onvif
 
 import android.content.Context
 import android.net.wifi.WifiManager
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

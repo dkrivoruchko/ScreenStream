@@ -11,6 +11,7 @@ import io.screenstream.capture.JpegBackendPolicy
 import io.screenstream.capture.ScreenCaptureSession
 import io.screenstream.capture.ScreenCaptureState
 import io.screenstream.capture.internal.metrics.SessionMetricsSourceSelection
+import io.screenstream.capture.internal.runtime.ElapsedRealtimeClock
 import io.screenstream.capture.internal.runtime.HandlerTaskPoster
 import io.screenstream.capture.internal.runtime.HandlerThreadPlatform
 import io.screenstream.capture.internal.session.SessionCoordinator
@@ -53,10 +54,11 @@ internal class CoordinatorMetricsHarness(
     source: ControllableMetricsSource,
     platform: CapturePlatformFixture,
     platformSdkInt: Int,
+    executionClock: ElapsedRealtimeClock = { 0L },
 ) : AutoCloseable {
     private val handlerEnvironment = ManualHandlerEnvironment()
     private val workerDispatcher = ControlledNonInlineDispatcher(workerThreadCount = 2)
-    private val delayedEntryScheduler = ManualDelayedEntryScheduler()
+    internal val delayedEntryScheduler = ManualDelayedEntryScheduler()
 
     private val coordinator = SessionCoordinator(
         metricsSourceSelection = SessionMetricsSourceSelection.Explicit(source),
@@ -65,7 +67,7 @@ internal class CoordinatorMetricsHarness(
         handlerThreadPlatform = handlerEnvironment,
         handlerTaskPoster = handlerEnvironment,
         delayedEntryScheduler = delayedEntryScheduler,
-        executionClock = { 0L },
+        executionClock = executionClock,
         currentEpochMillis = { 0L },
         platformSdkInt = platformSdkInt,
         projectionPlatform = platform.projectionPlatform,

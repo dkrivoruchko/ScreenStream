@@ -49,6 +49,7 @@ internal class SessionHarness(
     jpegBackendPolicy: JpegBackendPolicy = JpegBackendPolicy.FrameworkOnly,
     nativeJpeg: NativeJpegFacade = NativeJpegProcess,
     projection: MediaProjection? = null,
+    internal val delayedEntryScheduler: ManualDelayedEntryScheduler = ManualDelayedEntryScheduler(),
 ) : AutoCloseable {
     internal enum class BootstrapMode {
         FailFast,
@@ -238,6 +239,7 @@ internal class SessionHarness(
         private var capturePosts = 0
         private var firstControlPostAttempted = false
         private var beforeNextControlPost: (() -> Unit)? = null
+        private var afterNextControlCallbackRemoval: (() -> Unit)? = null
 
         fun registerHandler(handler: Handler) = synchronized(gate) {
             when {
@@ -247,7 +249,12 @@ internal class SessionHarness(
             }
         }
 
+        private var nextControlPostOutcome: DispatchOutcome = DispatchOutcome.Accept
         private var nextCapturePostOutcome: DispatchOutcome = DispatchOutcome.Accept
+
+        fun setNextControlPostOutcome(outcome: DispatchOutcome) = synchronized(gate) {
+            nextControlPostOutcome = outcome
+        }
 
         fun setNextCapturePostOutcome(outcome: DispatchOutcome) = synchronized(gate) {
             nextCapturePostOutcome = outcome
@@ -282,6 +289,13 @@ internal class SessionHarness(
                     beforeNextControlPost?.also {
                         beforeNextControlPost = null
                         it()
+                    }
+                    val outcome = nextControlPostOutcome
+                    nextControlPostOutcome = DispatchOutcome.Accept
+                    when (outcome) {
+                        DispatchOutcome.Accept -> Unit
+                        DispatchOutcome.Reject -> return@synchronized false
+                        is DispatchOutcome.Throw -> throw outcome.failure
                     }
                     controlTasks.addLast(task)
                 }
@@ -318,11 +332,14 @@ internal class SessionHarness(
             }
         }
 
-        override fun removeCallbacks(handler: Handler, task: Runnable) = synchronized(gate) {
-            check(handler === controlHandler)
-            controlTasks.removeAll { it === task }
-            delayedControlTasks.removeAll { it === task }
-            Unit
+        override fun removeCallbacks(handler: Handler, task: Runnable) {
+            val afterRemoval = synchronized(gate) {
+                check(handler === controlHandler)
+                controlTasks.removeAll { it === task }
+                delayedControlTasks.removeAll { it === task }
+                afterNextControlCallbackRemoval.also { afterNextControlCallbackRemoval = null }
+            }
+            afterRemoval?.invoke()
         }
 
         fun enterNextControl(): Boolean = takeNext(controlTasks)?.let {
@@ -345,6 +362,11 @@ internal class SessionHarness(
         fun runBeforeNextControlPost(action: () -> Unit) = synchronized(gate) {
             check(beforeNextControlPost == null) { "A before-Control-post action is already armed" }
             beforeNextControlPost = action
+        }
+
+        fun runAfterNextControlCallbackRemoval(action: () -> Unit) = synchronized(gate) {
+            check(afterNextControlCallbackRemoval == null) { "An after-Control-callback-removal action is already armed" }
+            afterNextControlCallbackRemoval = action
         }
 
         fun pendingCaptureCount(): Int = synchronized(gate) { captureTasks.size }
@@ -373,7 +395,6 @@ internal class SessionHarness(
         initialOutcome = workerOutcome,
         workerThreadCount = workerThreadCount,
     )
-    internal val delayedEntryScheduler = ManualDelayedEntryScheduler()
 
     private val metricsSubscriptions = AtomicInteger()
     private val metricsSubscribeEntered = CountDownLatch(1)
@@ -522,6 +543,9 @@ internal class SessionHarness(
 
     internal fun claimNextCaptureTask(): Runnable? = checkNotNull(manualHandlerTaskPoster).claimNextCapture()
 
+    internal fun setNextControlPostOutcome(outcome: DispatchOutcome) =
+        checkNotNull(manualHandlerTaskPoster).setNextControlPostOutcome(outcome)
+
     internal fun setNextCapturePostOutcome(outcome: DispatchOutcome) =
         checkNotNull(manualHandlerTaskPoster).setNextCapturePostOutcome(outcome)
 
@@ -534,6 +558,10 @@ internal class SessionHarness(
 
     internal fun runBeforeNextControlPost(action: () -> Unit) {
         checkNotNull(manualHandlerTaskPoster).runBeforeNextControlPost(action)
+    }
+
+    internal fun runAfterNextControlCallbackRemoval(action: () -> Unit) {
+        checkNotNull(manualHandlerTaskPoster).runAfterNextControlCallbackRemoval(action)
     }
 
     internal fun driveUntil(condition: () -> Boolean) {

@@ -16,9 +16,10 @@ import io.screenstream.capture.internal.session.production.SessionReadBridge
  *
  * The link records request identity, source opportunity, resize evidence, and the one outstanding
  * raw-frame read. It deliberately owns no capture policy or session-currentness decision; those
- * remain with [SessionCoordinator]. A detached read is retained only until its exact late real return or matching
- * definite pre-entry dispatch rejection settles its loan, without reviving terminal session state.
- * `Locked` methods require the coordinator's session gate and tolerate a callback arriving before submission returns.
+ * remain with [SessionCoordinator]. The Link clears a detached read on its exact late Capture return or matching
+ * definite pre-entry dispatch rejection. Coordinator then attempts to discard the loan outside the session gate without
+ * reopening session work. `Locked` methods require the coordinator's session gate and tolerate a callback arriving
+ * before submission returns.
  */
 internal class SessionCaptureLink(
     private val coordinator: SessionCoordinator,

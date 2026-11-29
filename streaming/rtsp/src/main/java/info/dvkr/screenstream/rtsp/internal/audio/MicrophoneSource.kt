@@ -2,7 +2,7 @@ package info.dvkr.screenstream.rtsp.internal.audio
 
 import android.Manifest
 import androidx.annotation.RequiresPermission
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CoroutineDispatcher
 
 internal class MicrophoneSource(

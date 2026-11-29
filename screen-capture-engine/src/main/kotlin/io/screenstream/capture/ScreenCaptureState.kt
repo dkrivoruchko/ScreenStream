@@ -86,12 +86,13 @@ public sealed interface ScreenCaptureState {
     /**
      * Capture is reconciling a request or engine-observed change that invalidated the committed output plan.
      *
-     * The engine publishes this state before the first resulting reconfiguration effect. Output production is
-     * paused, although a previously admitted callback may still finish with its earlier immutable frame.
+     * When an adopted parameter update takes capture out of [Active], the engine assigns this state before
+     * dispatching the resulting reconfiguration work. Fresh output production is paused. A previously admitted
+     * callback may still enter and finish with its earlier immutable frame.
      *
      * @property requestedParameters the latest requested parameter snapshot being reconciled.
-     * @property lastOutputInfo the historical last-committed output; it does not describe current
-     *     availability.
+     * @property lastOutputInfo the output plan of the last assigned [Active] state, kept as history; it does
+     *     not describe current availability or prove that a JPEG was produced.
      * @property isCapturedContentVisible the latest informational visibility observation, or `null` when no
      *     observation is available.
      */
@@ -144,12 +145,13 @@ public sealed interface ScreenCaptureState {
      * [ScreenCaptureProblem.CaptureUnavailable], or [ScreenCaptureProblem.ResourceExhausted]. There is no retry timer;
      * changed metrics, a projection resize, or [ScreenCaptureSession.updateParameters] may request reevaluation. An
      * equal settled request can request one reevaluation under the conditions documented by
-     * [ScreenCaptureSession.updateParameters]. A callback already entered with an earlier immutable frame may finish.
+     * [ScreenCaptureSession.updateParameters]. A previously admitted callback may still enter or finish with its
+     * earlier immutable frame.
      *
      * @property requestedParameters the latest requested parameter snapshot retained while paused.
      * @property problem the stable, caller-facing reason capture is currently unavailable.
-     * @property lastOutputInfo the historical last-committed output; it does not describe current
-     *     availability.
+     * @property lastOutputInfo the output plan of the last assigned [Active] state, kept as history; it does
+     *     not describe current availability or prove that a JPEG was produced.
      * @property isCapturedContentVisible the latest informational visibility observation, or `null` when no
      *     observation is available.
      */
@@ -203,13 +205,15 @@ public sealed interface ScreenCaptureState {
     /**
      * A permanent, non-failure terminal state.
      *
-     * The value freezes the latest durably accepted request and the last committed output history, even if no
-     * preceding [Running] value exposed that request. It ends capture authority but does not confirm callback
-     * return, resource release, or other physical cleanup.
+     * The value freezes the requested parameters and the last [Active] output plan, even if no preceding
+     * [Running] value exposed those parameters. It ends capture authority but does not confirm callback return,
+     * resource release, or other physical cleanup.
      *
      * @property reason the stable reason the session stopped.
-     * @property requestedParameters the latest durably accepted requested parameters at terminal selection.
-     * @property lastOutputInfo the historical last-committed output, or `null` if none was committed.
+     * @property requestedParameters the latest durably accepted requested parameters at terminal selection, or
+     *     [ScreenCaptureParameters] defaults if no start was accepted.
+     * @property lastOutputInfo the output plan of the last assigned [Active] state, or `null` if none was
+     *     assigned; it does not prove that a JPEG was produced.
      */
     public class Stopped private constructor(
         public val reason: ScreenCaptureStopReason,
@@ -251,13 +255,15 @@ public sealed interface ScreenCaptureState {
     /**
      * A permanent terminal state selected because capture failed.
      *
-     * The value freezes the latest durably accepted request and the last committed output history, even if no
-     * preceding [Running] value exposed that request. It ends capture authority but does not confirm callback
-     * return, resource release, or other physical cleanup.
+     * The value freezes the requested parameters and the last [Active] output plan, even if no preceding
+     * [Running] value exposed those parameters. It ends capture authority but does not confirm callback return,
+     * resource release, or other physical cleanup.
      *
      * @property problem the stable, caller-facing failure semantics.
-     * @property requestedParameters the latest durably accepted requested parameters at terminal selection.
-     * @property lastOutputInfo the historical last-committed output, or `null` if none was committed.
+     * @property requestedParameters the latest durably accepted requested parameters at terminal selection, or
+     *     [ScreenCaptureParameters] defaults if no start was accepted.
+     * @property lastOutputInfo the output plan of the last assigned [Active] state, or `null` if none was
+     *     assigned; it does not prove that a JPEG was produced.
      */
     public class Failed private constructor(
         public val problem: ScreenCaptureProblem,

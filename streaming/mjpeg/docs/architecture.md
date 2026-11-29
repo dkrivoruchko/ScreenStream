@@ -122,8 +122,8 @@ HTTP delivery opens one listener for each permitted address. Each listener is in
 
 Each address row offers actions to open, copy, share or show a QR code for the address:
 
-- When the app has a **ready link** for the row, the actions use it. A ready link becomes available only after the row's listener is listening and the current access settings have been applied, and some addresses don't get one even then. With PIN protection on, the ready link carries the token, so it admits the viewer directly.
-- Otherwise the actions use the **plain address**, and a protected stream asks the viewer for the PIN.
+- Opening an address uses the **plain address**. A browser that hasn't signed in to that address asks for the PIN when protection is on.
+- Copy, share and QR use the **ready link** when available and fall back to the plain address. A ready link becomes available only after the row's listener is listening and the current access settings have been applied, and some addresses don't get one even then. With PIN protection on, the ready link carries the token, so it admits the viewer directly.
 
 Start is available when all of these hold:
 

@@ -14,8 +14,9 @@ import kotlinx.coroutines.CompletableDeferred
  * This owner never invokes application callbacks or accesses frame bytes; physical handoff belongs to
  * `DeliveryOwner`. Offer and cutoff results are evidence about one exact registration and handoff, not callback-return,
  * task-release, or physical-cleanup receipts. A matching `CutoffBeforeEntry` may nevertheless complete semantic
- * unregister. Outside terminal claim, only semantic completion of unregister removes the registration and permits a
- * replacement; terminal claim logically detaches it and forbids replacement without claiming any physical receipt.
+ * unregister. While registration admission is open, semantic unregister detachment permits replacement. The first
+ * accepted terminal contender closes registration admission. Terminal claim detaches any remaining registration while
+ * preserving its independent completion obligation.
  */
 internal class SessionDelivery {
     internal sealed interface RegistrationResult {
@@ -105,7 +106,8 @@ internal class SessionDelivery {
             if (admissionToken !== token) return@synchronized false
             when (result) {
                 DeliveryCutoff.NoHandoff -> when {
-                    // A cutoff racing an unreturned offer permits one successor only if that offer later returns accepted.
+                    // A first NoHandoff and acceptance of the exact offer can arrive in either order and permit one
+                    // successor cutoff.
                     cutoffState == CutoffState.SuccessorCalling -> cutoffState = CutoffState.Effective
                     cutoffState == CutoffState.Effective -> Unit
                     offerAccepted -> {
@@ -361,6 +363,7 @@ internal class SessionDelivery {
             return CachedFirstOffer.Skipped
         }
         if ((current.offer != null) || !isPhysicalHandoffFree) {
+            current.cachedFirstPending = false
             return CachedFirstOffer.ConsumerBusy
         }
         val callback = checkNotNull(current.callback)

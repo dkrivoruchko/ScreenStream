@@ -52,7 +52,7 @@ import io.screenstream.core.manager.StreamingModuleActionReceiver
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.core.module.StreamingModuleNotifications
 import io.screenstream.core.permission.RuntimePermission
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineDispatcher
@@ -245,23 +245,27 @@ internal class RtspStreamingService(
     }
 
     private class ActiveProjection(
-        val mediaProjection: MediaProjection,
         val virtualDisplay: VirtualDisplay,
         val videoEncoder: VideoEncoder,
-        var captureSurface: Surface,
+        private var captureSurface: Surface?,
         var audioEncoder: AudioEncoder? = null,
         var deviceConfiguration: Configuration,
         val onVideoReconfigureStart: () -> Unit = {}
     ) {
-        fun stop(projectionCallback: MediaProjection.Callback) {
-            videoEncoder.stop()
-            virtualDisplay.surface = null
-            virtualDisplay.release()
-            runCatching { captureSurface.release() }
+        private var stopped = false
+        private var cleanupFailure: Throwable? = null
 
-            audioEncoder?.stop()
-
-            mediaProjection.unregisterCallback(projectionCallback)
+        fun stop() {
+            if (stopped) {
+                cleanupFailure?.let { throw it }
+                return
+            }
+            stopped = true
+            val surface = captureSurface
+            val audio = audioEncoder
+            captureSurface = null
+            audioEncoder = null
+            releaseOwnedMedia(virtualDisplay, surface, audio)
         }
 
         fun reconfigureVideo(
@@ -272,18 +276,58 @@ internal class RtspStreamingService(
             densityDpi: Int,
             h264Profile: RtspSettings.Values.H264Profile = RtspSettings.Values.H264Profile.AUTO
         ) {
-            val oldSurface = captureSurface
-            onVideoReconfigureStart()
-            virtualDisplay.surface = null
-            videoEncoder.stop()
-            videoEncoder.prepare(width, height, fps, bitRate, h264Profile)
-            val inputSurfaceTexture = videoEncoder.inputSurfaceTexture ?: throw IllegalStateException("VideoEncoder input surface is null")
-            val newSurface = Surface(inputSurfaceTexture)
-            virtualDisplay.resize(width, height, densityDpi)
-            virtualDisplay.surface = newSurface
-            captureSurface = newSurface
-            runCatching { oldSurface.release() }
-            videoEncoder.start()
+            try {
+                onVideoReconfigureStart()
+                videoEncoder.closeFrameAdmission()
+                virtualDisplay.surface = null
+                val oldSurface = captureSurface
+                captureSurface = null
+                releaseOwnedMedia(null, oldSurface, null)
+                videoEncoder.prepare(width, height, fps, bitRate, h264Profile).getOrThrow()
+                val inputSurfaceTexture = checkNotNull(videoEncoder.inputSurfaceTexture) { "VideoEncoder input surface is null" }
+                val newSurface = Surface(inputSurfaceTexture)
+                captureSurface = newSurface
+                virtualDisplay.resize(width, height, densityDpi)
+                virtualDisplay.surface = newSurface
+                videoEncoder.start()
+            } catch (cause: Throwable) {
+                runCatching { stop() }.onFailure { if (it !== cause) cause.addSuppressed(it) }
+                throw cause
+            }
+        }
+
+        private fun releaseOwnedMedia(display: VirtualDisplay?, surface: Surface?, audio: AudioEncoder?) {
+            runCatching { releaseMedia(display, surface, videoEncoder, audio) }.onFailure { cause ->
+                val previous = cleanupFailure
+                if (previous == null) cleanupFailure = cause
+                else if (previous !== cause) previous.addSuppressed(cause)
+            }
+            cleanupFailure?.let { throw it }
+        }
+
+        companion object {
+            fun releaseMedia(
+                virtualDisplay: VirtualDisplay?,
+                captureSurface: Surface?,
+                videoEncoder: VideoEncoder?,
+                audioEncoder: AudioEncoder?,
+            ) {
+                var failure: Throwable? = null
+                fun release(action: () -> Unit) {
+                    runCatching(action).onFailure { cause ->
+                        val previous = failure
+                        if (previous == null) failure = cause
+                        else if (previous !== cause) previous.addSuppressed(cause)
+                    }
+                }
+                release { videoEncoder?.closeFrameAdmission() }
+                release { virtualDisplay?.surface = null }
+                release { virtualDisplay?.release() }
+                release { captureSurface?.release() }
+                release { videoEncoder?.stop() }
+                release { audioEncoder?.stop() }
+                failure?.let { throw it }
+            }
         }
     }
 
@@ -748,7 +792,11 @@ internal class RtspStreamingService(
         data class CapturedContentResize(val width: Int, val height: Int, val attempt: StreamingModule.CaptureAttemptId) :
             InternalEvent(Priority.RECOVER_IGNORE)
 
-        data class Error(val error: RtspError, val attempt: StreamingModule.CaptureAttemptId? = null) : InternalEvent(Priority.RECOVER_IGNORE)
+        data class Error(
+            val error: RtspError,
+            val attempt: StreamingModule.CaptureAttemptId? = null,
+            val sourceVideoCodec: MediaCodec? = null,
+        ) : InternalEvent(Priority.RECOVER_IGNORE)
         data object Heartbeat : InternalEvent(Priority.DESTROY_IGNORE)
         data class Destroy(val destroyJob: CompletableJob) : InternalEvent(Priority.DESTROY_IGNORE)
 
@@ -1045,6 +1093,9 @@ internal class RtspStreamingService(
             else -> null
         }
         if (observationAttempt != null && (captureAttempt?.id != observationAttempt || captureAttempt?.stopRequested == true)) return
+        if (event is InternalEvent.Error && event.sourceVideoCodec != null &&
+            projectionState.active?.videoEncoder?.isCodecActive(event.sourceVideoCodec) != true
+        ) return
         when (event) {
             InternalEvent.Heartbeat -> {
                 if (!closing) sendEvent(InternalEvent.Heartbeat, timeout = 1000)
@@ -1281,6 +1332,11 @@ internal class RtspStreamingService(
                     val projectionCallback = projectionCallback(attempt)
                     attempt.callback = projectionCallback
                     val isStartupStillValid = { isAttemptCurrent(attempt) }
+                    var virtualDisplay: VirtualDisplay? = null
+                    var captureSurface: Surface? = null
+                    var preparedVideoEncoder: VideoEncoder? = null
+                    var audioEncoder: AudioEncoder? = null
+                    var committed = false
                     val buildPipeline: () -> Boolean = buildPipeline@{
                         if (!isStartupStillValid()) return@buildPipeline false
                         // TODO Starting from Android R, if your application requests the SYSTEM_ALERT_WINDOW permission, and the user has
@@ -1291,8 +1347,6 @@ internal class RtspStreamingService(
                         MasterClock.reset()
                         MasterClock.ensureStarted()
 
-                        var virtualDisplay: VirtualDisplay? = null
-                        var captureSurface: Surface? = null
                         val deviceConfiguration = Configuration(service.resources.configuration)
                         val videoEncoderInfo = attempt.videoEncoder
                         val videoCapabilities = videoEncoderInfo.capabilities.videoCapabilities!!
@@ -1321,9 +1375,22 @@ internal class RtspStreamingService(
                             },
                             onVideoFrame = onFrame,
                             onFps = { sendEvent(InternalEvent.OnVideoFps(it, attempt.id)) },
-                            onError = {
-                                log.w("VideoEncoder.onError", cause = it)
-                                sendEvent(InternalEvent.Error(it.toVideoPipelineError(), attempt.id))
+                            onError = { failure ->
+                                val codecError = failure.cause as? MediaCodec.CodecException
+                                log.w(
+                                    "VideoEncoder.onError",
+                                    "RTSP video pipeline failed stage=${failure.stage} codec=${failure.codec} mime=${failure.mime} " +
+                                        "width=${failure.width} height=${failure.height} fps=${failure.fps} bitrate=${failure.bitrate} " +
+                                        "codecErrorCode=${codecError?.errorCode} recoverable=${codecError?.isRecoverable} transient=${codecError?.isTransient}",
+                                    failure.cause,
+                                )
+                                if (failure.cleanupFailed) {
+                                    cleanupFailed = true
+                                    invalidateConsentReuse(attempt.id)
+                                }
+                                failure.sourceCodec?.let { codec ->
+                                    sendEvent(InternalEvent.Error(failure.cause.toVideoPipelineError(), attempt.id, codec))
+                                }
                             }
                         ).apply {
                             if (!isStartupStillValid()) return@buildPipeline false
@@ -1333,11 +1400,10 @@ internal class RtspStreamingService(
                                 fps = settings.videoFps.coerceIn(videoCapabilities.supportedFrameRates.toClosedRange()),
                                 bitRate = settings.videoBitrateBits.coerceIn(videoCapabilities.bitrateRange.toClosedRange()),
                                 h264Profile = settings.videoH264Profile
-                            )
+                            ).getOrThrow()
+                            preparedVideoEncoder = this
                             if (!isStartupStillValid()) {
                                 log.i("StartProjection", "Startup invalidated before virtual display creation.")
-                                stop()
-                                mediaProjection.unregisterCallback(projectionCallback)
                                 return@buildPipeline false
                             }
 
@@ -1358,9 +1424,6 @@ internal class RtspStreamingService(
                             if (virtualDisplay == null || !isStartupStillValid()) {
                                 val reason = if (virtualDisplay == null) "virtualDisplay is null" else "startup invalidated"
                                 log.i("startDisplayCapture", "$reason. Stopping projection.")
-                                stop()
-                                mediaProjection.unregisterCallback(projectionCallback)
-                                runCatching { captureSurface?.release() }
                                 return@buildPipeline false
                             }
 
@@ -1370,10 +1433,9 @@ internal class RtspStreamingService(
                         val microphoneEnabledForSession = wantsMicrophoneForSession && audioCaptureAllowed
                         val deviceAudioEnabledForSession = wantsDeviceAudioForSession
                         val audioEnabledForSession = microphoneEnabledForSession || deviceAudioEnabledForSession
-                        var audioEncoder: AudioEncoder? = null
                         if (audioEnabledForSession) {
                             val audioEncoderInfo = attempt.audioEncoder!!
-                            audioEncoder = AudioEncoder(
+                            AudioEncoder(
                                 log = log,
                                 codecInfo = audioEncoderInfo,
                                 onAudioInfo = { params ->
@@ -1389,7 +1451,7 @@ internal class RtspStreamingService(
                                     log.w("AudioEncoder.onError", cause = it)
                                     sendEvent(InternalEvent.Error(it.toAudioPipelineError(), attempt.id))
                                 }
-                            ).apply {
+                            ).also { audioEncoder = it }.apply {
                                 val requestedBitrate = settings.audioBitrateBits
                                 val requestedStereo = settings.stereoAudio
                                 val paramsFromSettings = when (audioEncoderInfo.codec) {
@@ -1435,23 +1497,14 @@ internal class RtspStreamingService(
 
                         if (!isStartupStillValid()) {
                             log.i("StartProjection", "Startup invalidated after encoder startup.")
-                            videoEncoder.stop()
-                            virtualDisplay?.surface = null
-                            virtualDisplay?.release()
-                            runCatching { captureSurface?.release() }
-                            audioEncoder?.stop()
-                            mediaProjection.unregisterCallback(projectionCallback)
                             return@buildPipeline false
                         }
 
                         projectionState.active = ActiveProjection(
-                            mediaProjection = mediaProjection,
                             virtualDisplay = virtualDisplay!!,
                             videoEncoder = videoEncoder,
                             captureSurface = captureSurface ?: run {
                                 log.i("StartProjection", "captureSurface is null. Stopping projection.")
-                                videoEncoder.stop()
-                                mediaProjection.unregisterCallback(projectionCallback)
                                 return@buildPipeline false
                             },
                             audioEncoder = audioEncoder,
@@ -1462,6 +1515,7 @@ internal class RtspStreamingService(
                                 clientController?.beginVideoReconfigure()
                             }
                         )
+                        committed = true
                         resizeActor?.close()
                         resizeActor = ResizeConflateActor(
                             projection = projectionState.active!!,
@@ -1476,7 +1530,19 @@ internal class RtspStreamingService(
                         }
                         true
                     }
-                    check(buildPipeline()) { "RTSP projection startup interrupted" }
+                    try {
+                        check(buildPipeline()) { "RTSP projection startup interrupted" }
+                    } catch (cause: Throwable) {
+                        if (!committed) {
+                            runCatching { ActiveProjection.releaseMedia(virtualDisplay, captureSurface, preparedVideoEncoder, audioEncoder) }
+                                .onFailure { cleanupFailure ->
+                                    cleanupFailed = true
+                                    invalidateConsentReuse(attempt.id)
+                                    if (cause !== cleanupFailure) cause.addSuppressed(cleanupFailure)
+                                }
+                        }
+                        throw cause
+                    }
                     if (!isAttemptCurrent(attempt)) {
                         stopStream(stopServer = false)
                         return
@@ -1672,7 +1738,7 @@ internal class RtspStreamingService(
             attempt.projectionState.waitingForPermission = false
             val projection = attempt.projection
             val callback = attempt.callback
-            if (callback != null) bestEffort { attempt.projectionState.active?.stop(callback) }
+            bestEffort { attempt.projectionState.active?.stop() }
             if (callback != null && projection != null) bestEffort { projection.unregisterCallback(callback) }
             bestEffort { projection?.stop() }
             bestEffort { captureAccess.finishProjectionCreation(attempt.id) }

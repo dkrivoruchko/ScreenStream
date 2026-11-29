@@ -9,12 +9,13 @@ import android.opengl.GLES20
 import io.screenstream.capture.ScreenCaptureProblem
 
 /**
- * Owns one EGL initialization, binding, context, pbuffer, and their GL namespace. GLES work requires the binding
- * thread and exact current display/context/read-surface/draw-surface tuple. Ordinary command success still requires a
- * clean postprobe; failure poisons the context, with a typed [CaptureBoundaryFailure] taking precedence. An [Error]
- * bypasses postprobe. Cleanup failure and retained residue are separate evidence: namespace-destruction proof retires
- * only this owner's GL names. Unbind runs on the binding thread; uncertain releases are attempted once, and denying
- * initialization release is irreversible.
+ * Owns one EGL initialization, binding, context, pbuffer, and their GL namespace. GLES work requires the binding thread
+ * and the exact display/context/read-surface/draw-surface tuple verified at initial bind; later groups check the
+ * recorded binding, health, and thread. Ordinary command success still requires a clean postprobe; any failure poisons
+ * the context. A contained command [Exception] outranks the postprobe, and a typed [CaptureBoundaryFailure] keeps its
+ * problem. An [Error] bypasses postprobe. Cleanup failure and retained residue are separate evidence:
+ * namespace-destruction proof retires only this owner's GL names. Unbind runs on the binding thread; uncertain releases
+ * are attempted once, and denying initialization release is irreversible.
  */
 internal class EglOwner(
     private val egl: EglPlatform = AndroidEglPlatform,

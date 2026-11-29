@@ -144,9 +144,10 @@ namespace screenstream::jpeg {
             bool compressionLeftPendingJavaThrowable
     ) noexcept;
 
-    // Calls the compressor when it and the pixels are present, then freezes the writer so later nonempty writes
-    // fail, and reports the compressor result, writer fault, and produced count. It neither drains nor closes the
-    // writer; the caller owns transfer and cleanup.
+    // Calls the compressor when it and the pixels are present, then attempts to freeze the writer.
+    // Reports the freeze outcome, first writer fault, accepted byte count, and compressor result code.
+    // The result keeps ANDROID_BITMAP_RESULT_BAD_PARAMETER when the compressor is skipped or throws.
+    // The caller owns transfer and cleanup.
     CompressionResult compressFrame(
             const NativeFrameDescriptor &descriptor,
             CompressorFunction compressor,

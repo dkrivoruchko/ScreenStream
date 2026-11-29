@@ -29,6 +29,7 @@ class _jthrowable : public _jobject {
 };
 
 typedef _jobject *jobject;
+typedef _jobject *jweak;
 typedef _jclass *jclass;
 typedef _jthrowable *jthrowable;
 
@@ -76,6 +77,12 @@ struct JNINativeInterface {
     void *(*GetDirectBufferAddress)(JNIEnv *, jobject);
 
     jlong (*GetDirectBufferCapacity)(JNIEnv *, jobject);
+
+    jweak (*NewWeakGlobalRef)(JNIEnv *, jobject);
+
+    void (*DeleteWeakGlobalRef)(JNIEnv *, jweak);
+
+    jboolean (*IsSameObject)(JNIEnv *, jobject, jobject);
 };
 
 struct _JNIEnv {
@@ -126,6 +133,18 @@ struct _JNIEnv {
 
     jlong GetDirectBufferCapacity(jobject buffer) {
         return functions->GetDirectBufferCapacity(this, buffer);
+    }
+
+    jweak NewWeakGlobalRef(jobject object) {
+        return functions->NewWeakGlobalRef(this, object);
+    }
+
+    void DeleteWeakGlobalRef(jweak reference) {
+        functions->DeleteWeakGlobalRef(this, reference);
+    }
+
+    jboolean IsSameObject(jobject first, jobject second) {
+        return functions->IsSameObject(this, first, second);
     }
 };
 

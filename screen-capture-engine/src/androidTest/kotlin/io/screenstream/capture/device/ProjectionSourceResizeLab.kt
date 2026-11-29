@@ -15,7 +15,7 @@ internal data class LabSize(val width: Int, val height: Int) {
     override fun toString(): String = "${width}x$height"
 }
 
-/** Physical panel mode and effective logical override are separate from projection/native producer buffers. */
+/** Records the initial display size and optional logical override reported by WindowManager. */
 internal data class LabSizeState(val physical: LabSize, val overrideSize: LabSize?) {
     val effective: LabSize get() = overrideSize ?: physical
 }

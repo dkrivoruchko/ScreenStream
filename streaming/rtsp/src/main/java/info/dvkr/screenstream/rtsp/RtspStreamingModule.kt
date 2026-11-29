@@ -1,8 +1,8 @@
 package info.dvkr.screenstream.rtsp
 
-import android.app.Service
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.core.module.StreamingModuleNotifications
+import io.screenstream.core.module.StreamingModuleService
 import org.koin.core.annotation.Singleton
 
 /** Metadata only; the admitted Service creates each native controller. */
@@ -19,7 +19,7 @@ internal class RtspStreamingModule : StreamingModule {
         benefitsRes = R.array.rtsp_method_benefits,
         thingsToKnowRes = R.array.rtsp_method_things_to_know,
     )
-    override val serviceClass: Class<out Service> = RtspModuleService::class.java
+    override val serviceClass: Class<out StreamingModuleService> = RtspModuleService::class.java
     override val foregroundSlot: StreamingModuleNotifications.ForegroundSlot = object : StreamingModuleNotifications.ForegroundSlot {
         override val id: Int = 300
     }

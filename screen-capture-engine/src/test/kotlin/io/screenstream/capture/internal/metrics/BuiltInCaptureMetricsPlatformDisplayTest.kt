@@ -360,13 +360,63 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
         ControlledNonInlineDispatcher().use { dispatcher ->
             val fixture = Fixture(dispatcher)
             val observer = RecordingObserver()
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 640, 480) }
             val handle = fixture.source.subscribe(observer)
             enterOne(dispatcher)
+            val initial = checkNotNull(observer.changes().single())
             val oldCallback = checkNotNull(fixture.platform.registeredContextCallback)
 
+            val unavailable = listOf(initial, null)
+            fixture.platform.getDisplayOverride = { displayManager, id ->
+                assertEquals(unavailable, observer.changes())
+                displayManager.getDisplay(id)
+            }
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 800, 600) }
+
+            // Unregister starts after the worker claims the invalidation, before it can publish unavailable.
+            val unregisterEntered = CountDownLatch(1)
+            val allowUnregisterReturn = CountDownLatch(1)
+            fixture.platform.contextCallbackUnregisterHook = {
+                unregisterEntered.countDown()
+                check(allowUnregisterReturn.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    "entered context callback unregistration was not released"
+                }
+            }
             fixture.platform.triggerRemoved(fixture.displayId)
-            enterOne(dispatcher)
-            enterOne(dispatcher)
+            fixture.platform.triggerAdded(fixture.displayId)
+            val invalidationTask = dispatcher.enterNext() ?: error("epoch invalidation task was not retained")
+            try {
+                assertTrue(unregisterEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                // A callback already selected for delivery can return while unregistration is blocked.
+                fixture.platform.triggerContextConfigurationChanged(oldCallback)
+                fixture.platform.triggerChanged(fixture.displayId)
+            } finally {
+                allowUnregisterReturn.countDown()
+            }
+            invalidationTask.awaitSuccessfulCompletion()
+            fixture.platform.contextCallbackUnregisterHook = null
+            assertEquals(unavailable, observer.changes())
+
+            val recoveryReadEntered = CountDownLatch(1)
+            val allowRecoveryReadReturn = CountDownLatch(1)
+            fixture.platform.maximumBoundsHook = {
+                recoveryReadEntered.countDown()
+                check(allowRecoveryReadReturn.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    "entered recovery Metrics read was not released"
+                }
+            }
+            val recoveryTask = dispatcher.enterNext() ?: error("recovery Metrics task was not retained")
+            try {
+                assertTrue(recoveryReadEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                // The successor has claimed the earlier Changed. Only the retired callback arrives during this read.
+                fixture.platform.triggerContextConfigurationChanged(oldCallback)
+            } finally {
+                allowRecoveryReadReturn.countDown()
+            }
+            recoveryTask.awaitSuccessfulCompletion()
+            fixture.platform.maximumBoundsHook = null
+            fixture.platform.getDisplayOverride = null
+            assertEquals(listOf(initial, null, CaptureMetrics(800, 600, initial.densityDpi)), observer.changes())
             val currentCallback = checkNotNull(fixture.platform.registeredContextCallback)
             assertNotSame(oldCallback, currentCallback)
             assertEquals(listOf(oldCallback), fixture.platform.unregisteredContextCallbacks())
@@ -387,6 +437,120 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
             assertEquals(listOf(oldCallback, currentCallback), fixture.platform.unregisteredContextCallbacks())
             assertEquals(1, fixture.platform.unregisterCount.get())
             assertTrue(observer.failures().isEmpty())
+        }
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
+    fun selectionValidationLossPublishesUnavailableBeforeRecoveryDespiteConcurrentDisplayChange() {
+        assertEarlyValidationLossPublishesUnavailableBeforeRecovery(validityChecksBeforeLoss = 0)
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
+    fun preReadValidationLossPublishesUnavailableBeforeRecoveryDespiteConcurrentDisplayChange() {
+        // Let the fixed target and its association pass the initial selection check.
+        assertEarlyValidationLossPublishesUnavailableBeforeRecovery(validityChecksBeforeLoss = 2)
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
+    fun validationLossPublishesUnavailableBeforeRecoveryDespiteConcurrentDisplayChange() {
+        ControlledNonInlineDispatcher().use { dispatcher ->
+            val fixture = Fixture(dispatcher)
+            val observer = RecordingObserver()
+            val displayValid = AtomicBoolean(true)
+            fixture.platform.isValidOverride = { displayValid.get() }
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 640, 480) }
+            fixture.source.subscribe(observer).use {
+                enterOne(dispatcher)
+                val initial = checkNotNull(observer.changes().single())
+                val unavailable = listOf(initial, null)
+                val retiredCallback = checkNotNull(fixture.platform.registeredContextCallback)
+                val unregisterEntered = CountDownLatch(1)
+                val allowUnregisterReturn = CountDownLatch(1)
+
+                // An ordinary Changed starts the read. Its positive bounds lose validation before publication.
+                fixture.platform.maximumBoundsOverride = {
+                    displayValid.set(false)
+                    Rect(0, 0, 700, 500)
+                }
+                fixture.platform.contextCallbackUnregisterHook = {
+                    unregisterEntered.countDown()
+                    check(allowUnregisterReturn.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                        "entered context callback unregistration was not released"
+                    }
+                }
+                fixture.platform.triggerChanged(fixture.displayId)
+                val lostEpochTask = dispatcher.enterNext() ?: error("display change task was not retained")
+                try {
+                    assertTrue(unregisterEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                    fixture.platform.getDisplayOverride = { displayManager, id ->
+                        assertEquals(unavailable, observer.changes())
+                        displayManager.getDisplay(id)
+                    }
+                    fixture.platform.maximumBoundsOverride = { Rect(0, 0, 800, 600) }
+                    displayValid.set(true)
+                    // Only a matching Changed arrives during retirement. No Remove or Add supplies invalidation.
+                    fixture.platform.triggerChanged(fixture.displayId)
+                } finally {
+                    allowUnregisterReturn.countDown()
+                }
+                lostEpochTask.awaitSuccessfulCompletion()
+                fixture.platform.contextCallbackUnregisterHook = null
+
+                assertEquals(listOf(retiredCallback), fixture.platform.unregisteredContextCallbacks())
+                assertEquals(unavailable, observer.changes())
+                enterOne(dispatcher)
+                assertEquals(listOf(initial, null, CaptureMetrics(800, 600, initial.densityDpi)), observer.changes())
+                assertTrue(fixture.platform.routeDisplays().all { it === fixture.display })
+                assertTrue(observer.failures().isEmpty())
+            }
+        }
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
+    fun pendingChangeSuppressesInvalidGeometryButPreservesObservedDisplayLoss() {
+        ControlledNonInlineDispatcher().use { dispatcher ->
+            val fixture = Fixture(dispatcher)
+            val observer = RecordingObserver()
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 640, 480) }
+            fixture.source.subscribe(observer).use {
+                enterOne(dispatcher)
+                val initial = checkNotNull(observer.changes().single())
+                val initialCallback = checkNotNull(fixture.platform.registeredContextCallback)
+
+                fixture.platform.maximumBoundsOverride = {
+                    fixture.platform.triggerChanged(fixture.displayId)
+                    Rect()
+                }
+                fixture.platform.triggerChanged(fixture.displayId)
+                enterOne(dispatcher)
+                assertEquals(listOf(initial), observer.changes())
+                assertTrue(fixture.platform.unregisteredContextCallbacks().isEmpty())
+
+                // The first validity query after bounds reports a brief loss. Later queries already see recovery.
+                val invalidOnNextCheck = AtomicBoolean()
+                fixture.platform.isValidOverride = { !invalidOnNextCheck.getAndSet(false) }
+                fixture.platform.maximumBoundsOverride = {
+                    invalidOnNextCheck.set(true)
+                    fixture.platform.triggerChanged(fixture.displayId)
+                    Rect(0, 0, 700, 500)
+                }
+                enterOne(dispatcher)
+                assertEquals(listOf(initial, null), observer.changes())
+                assertEquals(listOf(initialCallback), fixture.platform.unregisteredContextCallbacks())
+
+                fixture.platform.maximumBoundsOverride = { Rect(0, 0, 800, 600) }
+                enterOne(dispatcher)
+                assertEquals(listOf(initial, null, CaptureMetrics(800, 600, initial.densityDpi)), observer.changes())
+                assertTrue(observer.failures().isEmpty())
+            }
         }
     }
 
@@ -777,6 +941,47 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
         }
     }
 
+    private fun assertEarlyValidationLossPublishesUnavailableBeforeRecovery(validityChecksBeforeLoss: Int) {
+        ControlledNonInlineDispatcher().use { dispatcher ->
+            val fixture = Fixture(dispatcher)
+            val observer = RecordingObserver()
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 640, 480) }
+
+            fixture.source.subscribe(observer).use {
+                enterOne(dispatcher)
+                val initial = checkNotNull(observer.changes().single())
+                val retiredCallback = checkNotNull(fixture.platform.registeredContextCallback)
+                val routeCount = fixture.platform.routeEvents().size
+
+                val validityChecks = AtomicInteger()
+                fixture.platform.isValidOverride = { validityChecks.getAndIncrement() < validityChecksBeforeLoss }
+                fixture.platform.contextCallbackUnregisterHook = {
+                    fixture.platform.contextCallbackUnregisterHook = null
+                    fixture.platform.isValidOverride = null
+                    fixture.platform.maximumBoundsOverride = { Rect(0, 0, 800, 600) }
+                    // The matching Changed makes refresh pending before retirement can publish unavailable.
+                    fixture.platform.triggerChanged(fixture.displayId)
+                }
+
+                fixture.platform.triggerChanged(fixture.displayId)
+                enterOne(dispatcher)
+
+                assertEquals(listOf(initial, null), observer.changes())
+                assertEquals(listOf(retiredCallback), fixture.platform.unregisteredContextCallbacks())
+                val invalidTurnGeometryReads = fixture.platform.routeEvents().drop(routeCount).filter {
+                    (it == ROUTE_MAXIMUM_BOUNDS) || (it == ROUTE_DISPLAY_CONTEXT)
+                }
+                assertTrue("Invalid turn read geometry: $invalidTurnGeometryReads", invalidTurnGeometryReads.isEmpty())
+
+                enterOne(dispatcher)
+
+                val recovered = CaptureMetrics(800, 600, initial.densityDpi)
+                assertEquals(listOf(initial, null, recovered), observer.changes())
+                assertTrue(observer.failures().isEmpty())
+            }
+        }
+    }
+
     private fun assertInitialDispatchFailure(
         outcome: DispatchOutcome,
         expectedFailure: Class<out Exception>?,
@@ -998,6 +1203,9 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
         var contextCallbackRegistrationFailure: Exception? = null
 
         @Volatile
+        var contextCallbackUnregisterHook: (() -> Unit)? = null
+
+        @Volatile
         var contextCallbackUnregisterFailure: Exception? = null
 
         @Volatile
@@ -1086,6 +1294,7 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
             synchronized(routeGate) {
                 recordedUnregisteredContextCallbacks += callback
             }
+            contextCallbackUnregisterHook?.invoke()
             contextCallbackUnregisterFailure?.let { throw it }
         }
 

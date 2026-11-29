@@ -29,7 +29,7 @@ android {
 
 dependencies {
     implementation(projects.analytics)
-    implementation(projects.foundation)
+    implementation(projects.shared)
     implementation(projects.streaming.core)
 
     implementation(platform(libs.androidx.compose.bom))

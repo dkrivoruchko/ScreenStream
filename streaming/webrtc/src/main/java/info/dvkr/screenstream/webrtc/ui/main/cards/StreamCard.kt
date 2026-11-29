@@ -70,7 +70,7 @@ import androidx.core.net.toUri
 import info.dvkr.screenstream.webrtc.R
 import info.dvkr.screenstream.webrtc.ui.WebRtcState
 import io.screenstream.core.module.StreamingModule.Ui.ModalHost
-import io.screenstream.foundation.qr.generateQRBitmap
+import io.screenstream.shared.qr.generateQRBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -110,10 +110,11 @@ internal fun StreamCard(
                 )
             }
 
-            val fullAddress = state.signalingServerUrl + "/?id=${state.streamId}#p=${state.streamPassword}"
+            val viewerAddress = state.signalingServerUrl + "/?id=${state.streamId}"
+            val fullAddress = "$viewerAddress#p=${state.streamPassword}"
             val context = LocalContext.current
             fun openInBrowser() {
-                val intent = Intent(Intent.ACTION_VIEW, fullAddress.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val intent = Intent(Intent.ACTION_VIEW, viewerAddress.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 val messageId = try {
                     context.startActivity(intent)
                     return
