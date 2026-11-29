@@ -90,6 +90,7 @@ When you leave MJPEG mode, viewers are disconnected.
 Viewers can start watching without instructions. These tips help when someone asks:
 
 - **To read small text,** choose **Original size**. **Fit to window** shows the whole picture, and **Fit to width** fills the width.
+- **To show or hide auto-hiding overlays,** tap the image on a touchscreen. The overlays you reveal hide again after a few seconds of inactivity. This also works in fullscreen and when the viewer shows the last frame.
 - **To keep watching while using other apps,** choose **Picture in picture** where the browser offers it. The floating window updates less often than the page. Some browsers ask the viewer to select Picture in picture a second time to open it.
 - **If the picture won't load or keeps freezing,** open **More** and switch **Streaming method** from **MJPEG** to **JPEG**, which loads separate pictures one after another. **More** also shows the connection status, any notice from your phone and the size of the picture being received.
 - **Notices explain pauses.** The page tells viewers when you're confirming the sharing prompt, when you've stopped or paused, or when the stream failed, so they know their own connection isn't the problem.

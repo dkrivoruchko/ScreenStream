@@ -1004,7 +1004,7 @@ function createPresentation(viewportLayout, callbacks) {
     const methodButtons = ['mjpeg', 'jpeg'].map(method => ({ method, button: byId('method-' + method) }));
     let tooltipButton = null, hoveredControl = null, touchUntil = 0;
     let display = null, mode = 'fit', image = null, width = 0, height = 0;
-    let inactivity = null, interacting = false, menuOpen = false;
+    let inactivity = null, interacting = false, menuOpen = false, imageTap = null, tapHidControls = false;
     let fullscreenAttempt = null;
     let selectedMethod = 'mjpeg', started = false, paused = false;
     const fullRequest = shell.requestFullscreen || shell.webkitRequestFullscreen;
@@ -1015,6 +1015,7 @@ function createPresentation(viewportLayout, callbacks) {
         return document.fullscreenElement || document.webkitFullscreenElement;
     }
     function showBlocks() {
+        tapHidControls = false;
         const changed = caption.classList.contains('autohidden') || controls.classList.contains('autohidden');
         caption.classList.remove('autohidden'); controls.classList.remove('autohidden');
         if (changed) { shell.classList.remove('hud-hiding'); layout(); }
@@ -1040,22 +1041,90 @@ function createPresentation(viewportLayout, callbacks) {
         return !shell.classList.contains('pointer-input') &&
             (controls.contains(document.activeElement) || menu.contains(document.activeElement));
     }
+    function autoHidingBlocks() {
+        const blocks = [];
+        if (!display) return blocks;
+        if (!caption.hidden && display.titleLayout.presentation === 'overlay' && display.titleLayout.autoHide) blocks.push(caption);
+        if (!controls.hidden && display.controlsLayout.presentation === 'overlay' && display.controlsLayout.autoHide) blocks.push(controls);
+        return blocks;
+    }
+    function hideBlocks(blocks) {
+        if (!blocks.length) return;
+        blocks.forEach(block => block.classList.add('autohidden'));
+        if (blocks.indexOf(controls) !== -1) hideTooltip();
+        shell.classList.add('hud-hiding'); layout();
+    }
+    function clearInactivity() { clearTimeout(inactivity); inactivity = null; }
     function activity() {
         if (paused) return;
         showBlocks();
-        clearTimeout(inactivity);
+        clearInactivity();
         inactivity = setTimeout(() => {
             inactivity = null;
-            if (!display || interacting || menuOpen || hoveredControl || holdsFocus()) return;
-            let changed = false;
-            if (display.titleLayout.presentation === 'overlay' && display.titleLayout.autoHide) {
-                caption.classList.add('autohidden'); changed = true;
-            }
-            if (display.controlsLayout.presentation === 'overlay' && display.controlsLayout.autoHide) {
-                controls.classList.add('autohidden'); hideTooltip(); changed = true;
-            }
-            if (changed) { shell.classList.add('hud-hiding'); layout(); }
+            if (interacting || menuOpen || hoveredControl || holdsFocus()) return;
+            hideBlocks(autoHidingBlocks());
         }, 4000);
+    }
+    function canTapImage() {
+        return image && !paused && !menuOpen && !holdsFocus() && !shell.classList.contains('access-screen');
+    }
+    function rejectImageTap() { if (imageTap) imageTap.valid = false; }
+    function clearImageTap() {
+        if (!imageTap) return;
+        const target = imageTap.target;
+        imageTap = null;
+        target.removeEventListener('touchmove', moveTouch);
+        target.removeEventListener('touchend', endTouch);
+        target.removeEventListener('touchcancel', endTouch);
+    }
+    function startTouch(event) {
+        const point = event.touches.length === 1 ? event.touches[0] : null;
+        const candidate = point && point.touchType !== 'stylus' && event.target === image && canTapImage() && autoHidingBlocks().length;
+        touchUntil = Date.now() + 1000;
+        shell.classList.add('pointer-input'); hoveredControl = null; hideTooltip(); interacting = true;
+        if (point) clearImageTap();
+        else rejectImageTap();
+        if (!candidate) { activity(); return; }
+        imageTap = {
+            target: image, id: point.identifier, x: point.clientX, y: point.clientY, time: event.timeStamp,
+            scrollLeft: viewport.scrollLeft, scrollTop: viewport.scrollTop, valid: true
+        };
+        // JPEG polling can detach the starting image before the touch ends on it.
+        image.addEventListener('touchmove', moveTouch, { passive: true });
+        image.addEventListener('touchend', endTouch, { passive: false });
+        image.addEventListener('touchcancel', endTouch);
+    }
+    function nearTapStart(tap, point) {
+        return Math.hypot(point.clientX - tap.x, point.clientY - tap.y) <= 10;
+    }
+    function moveTouch(event) {
+        if (!imageTap || !imageTap.valid) return;
+        const point = event.touches[0];
+        if (event.touches.length === 1 && point.identifier === imageTap.id && nearTapStart(imageTap, point)) return;
+        rejectImageTap(); activity();
+    }
+    function endTouch(event) {
+        touchUntil = Date.now() + 1000;
+        interacting = event.touches.length > 0;
+        const tap = imageTap;
+        const point = tap && Array.prototype.find.call(event.changedTouches, touch => touch.identifier === tap.id);
+        // Document capture removes the target listener before it can settle a connected image twice.
+        if (point || !interacting) clearImageTap();
+        else rejectImageTap();
+        if (!point || !tap.valid || interacting || event.type !== 'touchend' || !event.cancelable || event.defaultPrevented ||
+            !nearTapStart(tap, point) || !canTapImage() ||
+            viewport.scrollLeft !== tap.scrollLeft || viewport.scrollTop !== tap.scrollTop ||
+            document.elementFromPoint(point.clientX, point.clientY) !== image) { activity(); return; }
+        const blocks = autoHidingBlocks();
+        if (!blocks.length) { activity(); return; }
+        // Even a stationary hold can generate a click at the release point after the overlays appear.
+        event.preventDefault();
+        if (!event.defaultPrevented || event.timeStamp - tap.time > 350) { activity(); return; }
+        if (blocks.some(block => !block.classList.contains('autohidden'))) {
+            // Hiding the controls can itself make a button lose focus or pointer hover.
+            tapHidControls = blocks.indexOf(controls) !== -1;
+            clearInactivity(); hideBlocks(blocks);
+        } else activity();
     }
     function sizeImage() {
         viewport.classList.toggle('view-fit', mode === 'fit');
@@ -1198,6 +1267,7 @@ function createPresentation(viewportLayout, callbacks) {
     function configure(value, force) {
         // Unchanged snapshots must not reset the viewer's inactivity timer.
         if (!force && sameDisplay(display, value)) return;
+        rejectImageTap();
         display = value;
         shell.classList.remove('access-screen');
         const background = applyBackground();
@@ -1216,6 +1286,7 @@ function createPresentation(viewportLayout, callbacks) {
         activity(); layout();
     }
     function setFrame(value, w, h) {
+        if (!value) rejectImageTap();
         image = value;
         width = w; height = h;
         pictureInPicture.setImage(value);
@@ -1229,6 +1300,7 @@ function createPresentation(viewportLayout, callbacks) {
         hideTooltip(); activity();
     }
     function toggleMenu() {
+        rejectImageTap();
         hideTooltip();
         if (menuOpen) { closeMenu(true); return; }
         menuOpen = true; menu.hidden = false; more.setAttribute('aria-expanded', 'true');
@@ -1312,6 +1384,7 @@ function createPresentation(viewportLayout, callbacks) {
             if (menuOpen && !menu.contains(event.target) && !more.contains(event.target)) closeMenu(false);
         });
         document.addEventListener('keydown', event => {
+            rejectImageTap();
             touchUntil = 0;
             shell.classList.remove('pointer-input');
             activity();
@@ -1323,13 +1396,12 @@ function createPresentation(viewportLayout, callbacks) {
             if (controls.contains(document.activeElement)) showTooltip(document.activeElement);
         });
         document.addEventListener('mousemove', activity);
-        document.addEventListener('touchstart', () => {
-            touchUntil = Date.now() + 1000;
-            shell.classList.add('pointer-input'); hoveredControl = null; hideTooltip(); interacting = true; activity();
-        });
-        ['touchend', 'touchcancel'].forEach(name => document.addEventListener(name, () => {
-            touchUntil = Date.now() + 1000; interacting = false; activity();
-        }));
+        document.addEventListener('touchstart', startTouch, { passive: true });
+        document.addEventListener('touchmove', moveTouch, { passive: true });
+        document.addEventListener('touchend', endTouch, { capture: true, passive: false });
+        document.addEventListener('touchcancel', endTouch, true);
+        document.addEventListener('dragstart', rejectImageTap);
+        document.addEventListener('contextmenu', rejectImageTap);
         document.addEventListener('mousedown', () => { shell.classList.add('pointer-input'); hideTooltip(); interacting = true; activity(); });
         document.addEventListener('mouseup', () => { interacting = false; activity(); });
         const buttons = controls.querySelectorAll('button');
@@ -1339,19 +1411,29 @@ function createPresentation(viewportLayout, callbacks) {
                 if (Date.now() < touchUntil) return;
                 hoveredControl = button; showTooltip(button); activity();
             });
-            button.addEventListener('mouseleave', () => { hoveredControl = null; hideTooltip(); activity(); });
+            button.addEventListener('mouseleave', () => {
+                hoveredControl = null; hideTooltip();
+                if (!tapHidControls) activity();
+            });
             button.addEventListener('focus', () => {
                 activity();
                 if (!shell.classList.contains('pointer-input')) showTooltip(button);
             });
-            button.addEventListener('blur', () => { hideTooltip(); activity(); });
+            button.addEventListener('blur', () => {
+                hideTooltip();
+                if (!tapHidControls) activity();
+            });
         }
         viewportLayout.watch(layout);
     }
     return { start, configure, setFrame, revokeFrame, render, closeMenu, activity,
         resume: () => { paused = false; activity(); },
-        pause: () => { paused = true; clearTimeout(inactivity); inactivity = null; fullscreenAttempt = null; interacting = false; hoveredControl = null; hideTooltip(); pictureInPicture.stop(); },
+        pause: () => {
+            paused = true; clearImageTap(); clearInactivity(); fullscreenAttempt = null;
+            interacting = false; hoveredControl = null; hideTooltip(); pictureInPicture.stop();
+        },
         accessDenied: () => {
+            rejectImageTap();
             hoveredControl = null;
             shell.classList.add('access-screen');
             shell.style.backgroundColor = '';
