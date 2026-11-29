@@ -1,0 +1,34 @@
+ScreenStream membagikan layar perangkat Anda kepada orang lain. Tampilkan slide, demokan aplikasi, atau pandu seseorang melalui penyiapan sementara mereka menonton di browser web atau pemutar video. Versi F-Droid bebas iklan.
+
+Pilih MJPEG untuk menonton di browser, atau RTSP untuk pemutar video dan server media dengan suara opsional.
+
+Mode MJPEG untuk menonton di browser
+
+Perangkat Anda berfungsi sebagai server web kecil. Penonton memindai kode QR atau membuka link yang ditampilkan di aplikasi pada browser desktop atau seluler, tanpa aplikasi atau akun. Cocok untuk layar ruang rapat, TV keluarga, atau berbagi cepat dengan orang di sekitar.
+
+• Berfungsi tanpa internet jika penonton dapat menjangkau perangkat Anda, misalnya di Wi-Fi yang sama, melalui hotspot perangkat, atau lewat tethering USB
+• Bagikan seluruh layar, atau satu aplikasi saja jika versi Android Anda menyediakan pilihan itu
+• Pangkas, ubah ukuran, putar, atau cerminkan gambar, serta atur kualitas JPEG dan kecepatan frame
+• Tambahkan PIN enam digit opsional, dan undang penonton dengan link atau kode QR yang dilindungi agar mereka bisa masuk tanpa mengetiknya
+• Statistik langsung di aplikasi menampilkan kecepatan frame, penonton yang terhubung, dan data keluar
+
+MJPEG hanya mengirim gambar, tanpa suara. Koneksinya menggunakan HTTP tanpa enkripsi, jadi gunakan jaringan yang Anda percayai. Setiap penonton menerima salinan stream tersendiri, sehingga makin banyak penonton, makin banyak data yang digunakan.
+
+Mode RTSP untuk pemutar dan server media
+
+RTSP cocok untuk menonton di pemutar video, streaming dengan suara, atau menambahkan layar Anda ke penyiapan streaming yang sudah ada.
+
+• Mode server memungkinkan pemutar seperti VLC membuka alamat yang ditampilkan di aplikasi dan terhubung langsung ke perangkat Anda, tanpa perlu internet
+• Mode klien memublikasikan stream ke server media RTSP seperti MediaMTX, termasuk server yang memerlukan nama pengguna dan sandi
+• Tambahkan audio mikrofon, audio internal, atau keduanya
+• Sesuaikan format video dan audio, ukuran, serta kualitas untuk pemutar atau server Anda
+
+Pemutar atau server Anda harus mendukung RTSP dan format yang Anda pilih. Dalam mode klien, perangkat Anda harus dapat menjangkau server. Audio internal memerlukan Android 10 atau yang lebih baru dan hanya direkam jika Android dan aplikasi sumber mengizinkannya.
+
+RTSP menggunakan video H.264 atau H.265 dan audio OPUS, AAC, atau G.711, tergantung dukungan perangkat. Mode klien mendukung RTSPS terenkripsi melalui TCP. Mode server menawarkan penemuan ONVIF opsional untuk stream H.264.
+
+Persyaratan
+
+• Android 7.0 atau yang lebih baru
+• Jaringan yang cepat dan stabil memberikan hasil terbaik, dan jeda bergantung pada mode, perangkat, dan jaringan
+• Wi-Fi tamu dan publik serta beberapa operator seluler dapat menghalangi penonton terhubung langsung ke perangkat Anda

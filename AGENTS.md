@@ -24,6 +24,12 @@ ScreenStream has Local (MJPEG, video only), Global (WebRTC), and RTSP modes. RTS
 - Each locale must preserve its module's English `values/strings.xml` key order, blank-line placement, and formatting placeholders (such as `%1$s`).
 - Use compact AOSP-style UI terms; prefer “stream”/“device”. Use standard loanwords where appropriate.
 
+## F-Droid Listing
+
+- See the [F-Droid listing guide](fastlane/README.md) for the metadata layout, editing workflow, and catalog overrides.
+- Use the root [README.md](README.md) as the source of truth for the product overview, and use the relevant streaming module documentation for mode-specific behavior, requirements, and limitations. Adapt the listing to the `FDroid` flavor.
+- When a change to the app, README, or module documentation affects a claim in the listing, update the relevant `short_description.txt` and `full_description.txt` under `fastlane/metadata/android/en-US/` and bring the existing Fastlane translations into sync in the same change. Keep short descriptions within 80 characters and full descriptions within 4,000 characters.
+
 ## Configuration & Tools
 
 - Keep `local.properties` uncommitted. Never hardcode credentials or use `debug-key.jks` for release signing.

@@ -1,0 +1,34 @@
+ScreenStream shares your device screen with other people. Show slides, demo an app or walk someone through a setup while they watch in a web browser or a video player. The F-Droid version is ad-free.
+
+Choose MJPEG to watch in a browser, or RTSP for video players and media servers with optional sound.
+
+MJPEG mode for browser viewing
+
+Your device works as a small web server. Viewers scan a QR code or open the link shown in the app in a desktop or mobile browser, with no app or account. It suits a meeting-room screen, a family TV or quick sharing with people nearby.
+
+• Works without internet when viewers can reach your device, for example on the same Wi-Fi, through its hotspot or over USB tethering
+• Share the whole screen, or a single app when your Android version offers that choice
+• Crop, resize, rotate or mirror the picture, and set JPEG quality and frame rate
+• Add an optional six-digit PIN, and invite viewers with protected links or QR codes that let them in without typing it
+• Live statistics in the app show the frame rate, connected viewers and outgoing data
+
+MJPEG sends pictures only, without sound. The connection uses unencrypted HTTP, so use a network you trust. Each viewer receives a separate copy of the stream, so more viewers use more data.
+
+RTSP mode for players and media servers
+
+RTSP suits watching in a video player, streaming with sound or adding your screen to an existing streaming setup.
+
+• Server mode lets players such as VLC open the address shown in the app and connect directly to your device, with no internet needed
+• Client mode publishes the stream to an RTSP media server such as MediaMTX, including servers that require a username and password
+• Add microphone audio, device audio or both
+• Adjust video and audio formats, size and quality for your player or server
+
+Your player or server must support RTSP and the formats you choose. In client mode, your device must be able to reach the server. Device audio requires Android 10 or later and is captured only when Android and the source app allow it.
+
+RTSP uses H.264 or H.265 video and OPUS, AAC or G.711 audio, depending on device support. Client mode supports encrypted RTSPS over TCP. Server mode offers optional ONVIF discovery for H.264 streams.
+
+Requirements
+
+• Android 7.0 or later
+• A fast, stable network gives the best results, and delay depends on the mode, the device and the network
+• Guest and public Wi-Fi and some mobile carriers may block viewers from connecting directly to your device
