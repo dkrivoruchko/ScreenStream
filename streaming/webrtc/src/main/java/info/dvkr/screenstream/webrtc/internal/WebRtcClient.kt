@@ -1,7 +1,7 @@
 package info.dvkr.screenstream.webrtc.internal
 
 import info.dvkr.screenstream.webrtc.ui.WebRtcState
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import org.webrtc.CandidatePairChangeEvent
 import org.webrtc.DataChannel
 import org.webrtc.IceCandidate

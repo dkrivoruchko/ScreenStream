@@ -369,7 +369,8 @@ internal class SessionProduction(creationElapsedRealtimeNanos: Long) {
     internal fun recordCallbackFailure() = recordStatsMutation(statsAccumulator::recordCallbackFailure)
 
     internal fun prepareStats(publicationNanos: Long): StatsCandidate? {
-        // Activity samples the interval from the previous publication (or construction); there is no periodic timer.
+        // Activity checks cadence against the clock sample stored at the previous ordinary Stats commit.
+        // The initial reference is the session-creation sample. There is no periodic timer.
         require(publicationNanos >= 0L)
         if (!statsAccumulator.hasUnpublishedChanges || terminalCommitted) return null
         val eligibleAt = Math.addExact(lastStatsPublicationNanos, ElapsedRealtimeClock.NANOS_PER_SECOND)

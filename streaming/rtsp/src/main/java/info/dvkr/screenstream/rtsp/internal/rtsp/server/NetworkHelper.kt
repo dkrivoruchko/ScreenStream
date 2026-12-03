@@ -10,7 +10,7 @@ import info.dvkr.screenstream.rtsp.internal.RtspNetInterface
 import info.dvkr.screenstream.rtsp.settings.RtspSettings
 import info.dvkr.screenstream.rtsp.settings.RtspSettings.Values.AddressMask
 import info.dvkr.screenstream.rtsp.settings.RtspSettings.Values.InterfaceMask
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import org.koin.core.annotation.Singleton
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject

@@ -19,10 +19,10 @@ import java.nio.FloatBuffer
 
 /**
  * The shader maps GL's first readback row directly to the output top. Inverse mirror, rotation, and crop map into
- * source coordinates; after texel-center clamping, one `1 - y` conversion precedes the OES transform. No later
- * vertical row flip occurs. Clamping limits sampling at the selected rect but cannot undo upstream resampling or
- * establish a privacy boundary. RGB is quantized to RGB8 before optional round-half-up integer grayscale; output
- * alpha is opaque.
+ * source coordinates; after retained-edge clamping (texel centers on cut sides), one `1 - y` conversion precedes the
+ * OES transform. No later vertical row flip occurs. Clamping limits sampling at the selected rect but cannot undo
+ * upstream resampling or establish a privacy boundary. RGB is quantized to RGB8 before optional grayscale. The shader
+ * evaluates the round-half-up RGB8 reference in floating point. Output alpha is opaque.
  */
 internal class GLRenderer(
     private val eglOwner: EglOwner,

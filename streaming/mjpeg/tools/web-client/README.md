@@ -20,7 +20,7 @@ npm run check   # fail if the asset is stale; writes nothing
 npm test        # preview and build fixtures, viewer owner tests
 ```
 
-`npm test` runs two Node suites. The preview fixtures exercise the preview harness and the builder. The [owner tests](test) load the authored access, application, connection, media and picture-in-picture scripts from `src/` into a Node `vm` context and drive them with mock timers and small doubles for browser objects and neighboring owners. They don't run the packaged page or its `page.js` wiring in a browser, so image decoding and MJPEG rendering, native timer scheduling, cookies, fullscreen, native picture-in-picture entry and user activation, layout, focus, screen readers and reduced motion still need the [browser checks](#browser-checks). The Kotlin suite has its own [run instructions](../../internal/03-testing/01-testing.md#running-local-tests).
+`npm test` runs two Node suites. The preview fixtures exercise the preview harness and the builder. The [owner tests](test) load the authored access, application, connection, media, picture-in-picture and presentation scripts from `src/` into a Node `vm` context and drive them with mock timers and small doubles for browser objects and neighboring owners. They don't run the packaged page or its `page.js` wiring in a browser, so image decoding and MJPEG rendering, native timer scheduling and touch events, cookies, fullscreen, native picture-in-picture entry and user activation, layout, focus, screen readers and reduced motion still need the [browser checks](#browser-checks). The Kotlin suite has its own [run instructions](../../internal/03-testing/01-testing.md#running-local-tests).
 
 ## Preview
 
@@ -39,6 +39,7 @@ After changing viewer behavior, use the standalone `/viewer` in a current browse
 3. Switch to **Normal stream** and back to **PIN required**. Confirm the viewer asks for the PIN again. Submit wrong PINs by pressing Enter while the field is focused until a block starts. Keep the viewer focused and wait without further interaction. Check that the countdown is visible, the screen reader announces the block once and announces when entry is available again, and focus returns to the field.
 4. For an access link, select **PIN required** and open `/viewer?token=…` with `delivery.credentials.token` from `/__preview/api/state`. Verify that the browser lands on `/viewer` with access through its cookie and the token disappears from the address bar.
 5. In **Normal stream**, set **Inactive stream image** to **Last frame**. Open **Picture in picture** where available, then switch to **Stream stopped**. Check that the same floating window keeps displaying the retained image. Change the image orientation and confirm that the window shows the replacement frame. Select **App logo** and check that the floating window closes.
+6. On a touchscreen, tap the displayed image in MJPEG and JPEG, in normal view and in fullscreen where offered. Check repeat taps, the four-second idle hide, a separate bar beside an auto-hiding overlay, and **Last frame** after stopping. Check taps on the controls and outside **More**, then scroll in **Original size** or **Fit to width** and try a pinch on the image.
 
 ## Browser compatibility
 

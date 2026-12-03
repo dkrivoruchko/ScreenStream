@@ -1,8 +1,8 @@
 package io.screenstream.mjpeg
 
-import android.app.Service
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.core.module.StreamingModuleNotifications
+import io.screenstream.core.module.StreamingModuleService
 import org.koin.core.annotation.Singleton
 
 /**
@@ -27,7 +27,7 @@ internal class MjpegStreamingModule : StreamingModule {
         benefitsRes = R.array.mjpeg_method_benefits,
         thingsToKnowRes = R.array.mjpeg_method_things_to_know,
     )
-    override val serviceClass: Class<out Service> = MjpegStreamingModuleService::class.java
+    override val serviceClass: Class<out StreamingModuleService> = MjpegStreamingModuleService::class.java
     override val foregroundSlot: StreamingModuleNotifications.ForegroundSlot = object : StreamingModuleNotifications.ForegroundSlot {
         override val id: Int = 400
     }

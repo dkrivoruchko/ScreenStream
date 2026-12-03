@@ -5,7 +5,7 @@ import androidx.annotation.StringRes
 import io.screenstream.core.StreamingModuleManager
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.core.module.StreamingModuleNotifications
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.flow.StateFlow
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -14,8 +14,9 @@ import org.koin.core.parameter.parametersOf
 /**
  * Manager policy for the generic problem notification of the current instance; [notifications] builds and
  * delivers it. An operation error or unresponsive health of one instance forms a single warning episode
- * with one delivery attempt; detail changes and re-enabled delivery do not repost it. Terminal failure
- * replaces the warning, and every other state cancels the notification.
+ * with one delivery attempt; detail changes and re-enabled delivery do not repost it. The deduplication key
+ * is the instance, terminal flag and message resource, or null for cancellation. The first target and each
+ * change are attempted once, including when the provider throws.
  */
 internal class ModuleErrorNotificationCoordinator(private val notifications: StreamingModuleNotifications) : KoinComponent {
     private val log: Logger by inject { parametersOf(this) }

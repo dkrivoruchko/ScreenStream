@@ -12,10 +12,11 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Owns three independent Flow timelines. Off-gate assignments may run collectors immediately. Final statistics,
- * optional diagnostic, and terminal state are assigned in that order but are not an atomic cross-flow observation.
- * The diagnostic lock allocates sequence IDs only; emission can reorder or be lost. Diagnostic clock, construction,
- * and emission contain ordinary [Exception], while [Error] follows normal propagation.
+ * Owns three independent Flow timelines. Off-gate assignments may run collectors immediately. Terminal publication
+ * assigns final statistics, attempts any optional diagnostic, then assigns terminal state. Observers can see these
+ * effects independently. The diagnostic lock allocates sequence IDs only; emission can reorder or be lost. The
+ * diagnostic emission attempt contains [Exception] from clock sampling, event construction, and emission. Other
+ * throwables propagate.
  */
 internal class SessionObservationPublisher(private val currentEpochMillis: () -> Long) {
     internal class DiagnosticRequest(

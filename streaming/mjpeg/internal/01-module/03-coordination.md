@@ -240,7 +240,7 @@ An address row gets a **ready link** only when all of these hold:
 - settings have been applied;
 - the address can be written portably in a URL. Deprecated IPv6 site-local addresses (`fec0::/10`) can't; IPv6 link-local addresses never reach a row.
 
-With protection on, the link carries the `token` that HTTP has applied, read separately from HTTP's server list. Without a ready link, open, copy, share and QR use the plain address, and a protected stream asks for the PIN. Copied links are marked as sensitive for the clipboard. [Links the app shares](../../docs/server.md#links-the-app-shares) owns the link formats.
+With protection on, the ready link carries the `token` that HTTP has applied, read separately from HTTP's server list. Copy, share and QR use the ready link when available and fall back to the plain address. Open always uses the plain address. A browser that hasn't signed in to a protected address asks for the PIN. Copied links are marked as sensitive for the clipboard. [Links the app shares](../../docs/server.md#links-the-app-shares) owns the link formats.
 
 The controller reports operation errors through `Status.error`:
 

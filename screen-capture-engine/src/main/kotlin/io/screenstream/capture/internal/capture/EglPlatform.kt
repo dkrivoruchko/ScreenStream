@@ -31,7 +31,8 @@ internal interface EglPlatform {
 
     fun destroySurface(display: EGLDisplay, surface: EGLSurface): Boolean
 
-    // Balance only this owner's successful initialize; no process-wide EGL reference-count assumption is required.
+    // Balance this owner's successful initialization. Shared-display safety relies on Android's display reference
+    // counting and on each client balancing only its own initialization.
     fun releaseDisplayInitialization(display: EGLDisplay): Boolean
 
     fun releaseThread(): Boolean

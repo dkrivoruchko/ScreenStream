@@ -25,8 +25,9 @@ import io.screenstream.capture.internal.runtime.ProductionRuntime
  * The graph uses dedicated handlers for session control and physical capture, and an application main-looper handler
  * for projection notifications that can outlive those lanes. Bootstrap retains each constructed resource until the
  * first Control entry transfers ownership through [BootstrapOwnership]. If terminal cutoff wins first, Bootstrap
- * remains responsible for stopping the untransferred projection and retiring the constructed lanes. Projection stop
- * completion reports the stop call's result before the remaining lane cleanup.
+ * remains responsible for stopping the untransferred projection and retiring the constructed lanes. A Bootstrap
+ * retirement path that claims the projection stop reports its result before proceeding to its own lane cleanup. A
+ * rejected cleanup dispatch can also complete the shared result if Bootstrap observes an unclaimed stop obligation.
  */
 internal class SessionBootstrap(
     private val coordinator: SessionCoordinator,
@@ -95,7 +96,8 @@ internal class SessionBootstrap(
         } catch (failure: Exception) {
             failure
         }
-        // Only an untransferred, unclaimed stop depends on this dispatch; otherwise its owner reports completion.
+        // Report dispatch failure only if Bootstrap observes an unclaimed stop it owns. Capture owns completion after
+        // transfer.
         if (failure != null && ownership.hasUnclaimedProjectionStop()) projectionStopCompletion.failed(failure)
     }
 

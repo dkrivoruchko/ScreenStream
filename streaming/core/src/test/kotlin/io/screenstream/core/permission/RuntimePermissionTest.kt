@@ -4,8 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.app.Application
 import android.app.NotificationManager
+import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.ActivityCompat
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -18,7 +20,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [34])
+@Config(sdk = [34])
 internal class RuntimePermissionTest {
     private val app: Application get() = RuntimeEnvironment.getApplication()
 
@@ -68,22 +70,118 @@ internal class RuntimePermissionTest {
 
     // Cases: CORE-PERM-02
     @Test
-    fun rationaleAndSettingsHintsDoNotInventPermanentDenialFromAFirstRequest() {
+    fun audioRationaleAndSettingsHintsUseTheCurrentGrantAndSuppliedHistory() {
         val owner = Robolectric.buildActivity(PermissionActivity::class.java).setup()
         try {
             val activity = owner.get()
             shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
             assertFalse(RuntimePermission.Microphone.shouldShowRationale(activity))
             assertFalse(RuntimePermission.Microphone.suggestsSettings(activity, emptyList()))
-            activity.rationale = true
+            activity.permissionsWithRationale.add(Manifest.permission.POST_NOTIFICATIONS)
+            assertFalse(RuntimePermission.DeviceAudio.shouldShowRationale(activity))
+            activity.permissionsWithRationale.add(Manifest.permission.RECORD_AUDIO)
             assertTrue(RuntimePermission.DeviceAudio.shouldShowRationale(activity))
             assertFalse(RuntimePermission.DeviceAudio.suggestsSettings(activity, listOf(Manifest.permission.RECORD_AUDIO)))
-            activity.rationale = false
+            activity.permissionsWithRationale.remove(Manifest.permission.RECORD_AUDIO)
             assertTrue(RuntimePermission.RecordAudio.suggestsSettings(activity, listOf(Manifest.permission.RECORD_AUDIO)))
             assertFalse(RuntimePermission.RecordAudio.suggestsSettings(activity, listOf(Manifest.permission.POST_NOTIFICATIONS)))
             shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
-            activity.rationale = true
+            assertFalse(RuntimePermission.Microphone.suggestsSettings(activity, listOf(Manifest.permission.RECORD_AUDIO)))
+            activity.permissionsWithRationale.add(Manifest.permission.RECORD_AUDIO)
             assertFalse(RuntimePermission.Microphone.shouldShowRationale(activity))
+        } finally {
+            owner.pause().stop().destroy()
+        }
+    }
+
+    // Cases: CORE-PERM-02
+    @Test
+    @Config(sdk = [37])
+    fun localNetworkRationaleRequiresTheRuntimeGrantForThisTarget() {
+        val owner = Robolectric.buildActivity(PermissionActivity::class.java).setup()
+        try {
+            val activity = owner.get()
+            val permission = RuntimePermission.LocalNetwork
+            val permissionName = permission.androidPermission
+            shadowOf(app).denyPermissions(permissionName)
+            activity.permissionsWithRationale.add(permissionName)
+
+            for (target in listOf(36, 37)) {
+                activity.applicationInfo.targetSdkVersion = target
+                assertEquals(
+                    PackageManager.PERMISSION_DENIED,
+                    activity.checkSelfPermission(permissionName),
+                    "Permission grant at target SDK $target",
+                )
+                assertTrue(
+                    ActivityCompat.shouldShowRequestPermissionRationale(activity, permissionName),
+                    "AndroidX rationale at target SDK $target",
+                )
+                assertEquals(target == 37, permission.shouldShowRationale(activity), "Core rationale at target SDK $target")
+            }
+        } finally {
+            owner.pause().stop().destroy()
+        }
+    }
+
+    // Cases: CORE-PERM-02
+    @Test
+    @Config(sdk = [36, 37])
+    fun localNetworkHistorySuggestsSettingsOnlyWhenTheDeniedGrantIsRequired() {
+        val owner = Robolectric.buildActivity(PermissionActivity::class.java).setup()
+        try {
+            val activity = owner.get()
+            val permission = RuntimePermission.LocalNetwork
+            val history = setOf(permission.androidPermission)
+            shadowOf(app).denyPermissions(permission.androidPermission)
+            assertEquals(PackageManager.PERMISSION_DENIED, activity.checkSelfPermission(permission.androidPermission))
+            for (target in listOf(36, 37)) {
+                activity.applicationInfo.targetSdkVersion = target
+                assertEquals(Build.VERSION.SDK_INT >= 37 && target >= 37, permission.suggestsSettings(activity, history))
+            }
+        } finally {
+            owner.pause().stop().destroy()
+        }
+    }
+
+    // Cases: CORE-PERM-02
+    @Test
+    @Config(sdk = [30, 31, 32])
+    fun rationaleAndSettingsUseApplicationPackageManagerOnApi31() {
+        val owner = Robolectric.buildActivity(PermissionActivity::class.java).setup()
+        try {
+            val activity = owner.get()
+            val permission = RuntimePermission.RecordAudio
+            val permissionName = permission.androidPermission
+            val rationaleHistory = listOf(permissionName)
+            val packageManager = shadowOf(app.packageManager)
+            val usesApplicationPackageManager = Build.VERSION.SDK_INT == Build.VERSION_CODES.S
+            shadowOf(app).denyPermissions(permissionName)
+
+            packageManager.setShouldShowRequestPermissionRationale(permissionName, true)
+            assertEquals(usesApplicationPackageManager, permission.shouldShowRationale(activity))
+            assertEquals(!usesApplicationPackageManager, permission.suggestsSettings(activity, rationaleHistory))
+
+            packageManager.setShouldShowRequestPermissionRationale(permissionName, false)
+            activity.permissionsWithRationale.add(permissionName)
+            assertEquals(!usesApplicationPackageManager, permission.shouldShowRationale(activity))
+            assertEquals(usesApplicationPackageManager, permission.suggestsSettings(activity, rationaleHistory))
+        } finally {
+            owner.pause().stop().destroy()
+        }
+    }
+
+    // Cases: CORE-PERM-02
+    @Test
+    @Config(sdk = [32, 33])
+    fun deniedNotificationRationaleRequiresARuntimeGrantOnThisSdk() {
+        val owner = Robolectric.buildActivity(PermissionActivity::class.java).setup()
+        try {
+            val activity = owner.get()
+            shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            activity.permissionsWithRationale.add(Manifest.permission.POST_NOTIFICATIONS)
+            assertEquals(PackageManager.PERMISSION_DENIED, activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS))
+            assertEquals(Build.VERSION.SDK_INT >= 33, RuntimePermission.Notifications.shouldShowRationale(activity))
         } finally {
             owner.pause().stop().destroy()
         }
@@ -133,6 +231,7 @@ internal class RuntimePermissionTest {
 }
 
 internal class PermissionActivity : Activity() {
-    var rationale: Boolean = false
-    override fun shouldShowRequestPermissionRationale(permission: String): Boolean = rationale
+    val permissionsWithRationale = mutableSetOf<String>()
+
+    override fun shouldShowRequestPermissionRationale(permission: String): Boolean = permission in permissionsWithRationale
 }

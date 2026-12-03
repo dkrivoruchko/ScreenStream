@@ -12,6 +12,7 @@
 #include <cstring>
 #include <iostream>
 #include <memory>
+#include <new>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -45,6 +46,11 @@ namespace {
         Buffer,
         Sink,
         Throwable,
+        Weak,
+    };
+
+    enum class CompressorException {
+        None, BadAlloc, Ordinary
     };
 
     struct FakeReference final : _jclass {
@@ -53,6 +59,7 @@ namespace {
         jlong capacity = -1;
         bool local = false;
         bool active = true;
+        FakeReference *referent = nullptr;
         std::string className;
     };
 
@@ -81,16 +88,25 @@ namespace {
         jthrowable failureThrowable = nullptr;
         jthrowable pendingThrowable = nullptr;
         jthrowable failNextDirectViewWith = nullptr;
+        jthrowable failNextWeakRefWith = nullptr;
         jthrowable sinkThrowable = nullptr;
+        jthrowable compressorThrowable = nullptr;
         bool compressorRequestsOversizedWrite = false;
+        bool failWriterClose = false;
+        screenstream::jpeg::NativeSegmentWriter *writerToInvalidate = nullptr;
+        bool invalidatedFrozenSegment = false;
         bool forbiddenCallWhilePending = false;
         std::size_t copyCalls = 0;
         std::size_t failCopyCall = 0;
+        std::size_t directViewCalls = 0;
+        std::size_t liveWeakReferences = 0;
 
         std::vector<std::uint8_t> compressorBytes = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77};
         std::int32_t compressorResult = ANDROID_BITMAP_RESULT_SUCCESS;
+        CompressorException compressorException = CompressorException::None;
         bool compressorDescriptorMatched = false;
         bool compressorWriteSucceeded = false;
+        bool compressorReachedException = false;
         std::size_t compressorEntryCalls = 0;
 
         const void *expectedPixels = nullptr;
@@ -272,12 +288,24 @@ namespace {
     }
 
     jboolean fakeExceptionCheck(JNIEnv *environment) {
-        return stateOf(environment).pendingThrowable == nullptr ? JNI_FALSE : JNI_TRUE;
+        FakeJniState &state = stateOf(environment);
+        if (auto *writer = std::exchange(state.writerToInvalidate, nullptr)) {
+            // The first check after the compressor returns follows freeze. Leave the chain linked for real cleanup.
+            auto *segment = writer->firstSegment();
+            if (writer->fault() == screenstream::jpeg::WriterFault::NativeOutOfMemory &&
+                segment != nullptr && segment->segmentByteCount > 0 &&
+                static_cast<std::size_t>(segment->segmentByteCount) == state.compressorBytes.size()) {
+                segment->segmentByteCount = 0;
+                state.invalidatedFrozenSegment = true;
+            }
+        }
+        return state.pendingThrowable == nullptr ? JNI_FALSE : JNI_TRUE;
     }
 
     jobject fakeNewDirectByteBuffer(JNIEnv *environment, void *address, jlong capacity) {
         FakeJniState &state = stateOf(environment);
         if (rejectForbiddenPendingCall(state)) return nullptr;
+        ++state.directViewCalls;
         if (state.failNextDirectViewWith != nullptr) {
             state.pendingThrowable = state.failNextDirectViewWith;
             state.failNextDirectViewWith = nullptr;
@@ -301,6 +329,44 @@ namespace {
         FakeReference *reference = state.findReference(buffer);
         if (reference == nullptr || reference->kind != ReferenceKind::Buffer || !reference->active) return -1;
         return reference->capacity;
+    }
+
+    jweak fakeNewWeakGlobalRef(JNIEnv *environment, jobject object) {
+        FakeJniState &state = stateOf(environment);
+        if (rejectForbiddenPendingCall(state)) return nullptr;
+        if (state.failNextWeakRefWith != nullptr) {
+            state.pendingThrowable = state.failNextWeakRefWith;
+            state.failNextWeakRefWith = nullptr;
+            return nullptr;
+        }
+        FakeReference *referent = state.findReference(object);
+        if (referent == nullptr || !referent->active) return nullptr;
+        FakeReference *reference = state.makeReference(ReferenceKind::Weak);
+        reference->referent = referent;
+        ++state.liveWeakReferences;
+        return reference;
+    }
+
+    void fakeDeleteWeakGlobalRef(JNIEnv *environment, jweak reference) {
+        FakeJniState &state = stateOf(environment);
+        FakeReference *stored = state.findReference(reference);
+        if (stored == nullptr || stored->kind != ReferenceKind::Weak || !stored->active) {
+            state.forbiddenCallWhilePending = true;
+            return;
+        }
+        stored->active = false;
+        --state.liveWeakReferences;
+    }
+
+    jboolean fakeIsSameObject(JNIEnv *environment, jobject first, jobject second) {
+        FakeJniState &state = stateOf(environment);
+        if (rejectForbiddenPendingCall(state)) return JNI_FALSE;
+        const auto referentOf = [&state](jobject object) {
+            FakeReference *reference = state.findReference(object);
+            if (reference == nullptr || !reference->active) return static_cast<FakeReference *>(nullptr);
+            return reference->kind == ReferenceKind::Weak ? reference->referent : reference;
+        };
+        return referentOf(first) == referentOf(second) ? JNI_TRUE : JNI_FALSE;
     }
 
     jint fakeGetEnv(JavaVM *vm, void **environment, jint version) {
@@ -331,6 +397,9 @@ namespace {
             &fakeNewDirectByteBuffer,
             &fakeGetDirectBufferAddress,
             &fakeGetDirectBufferCapacity,
+            &fakeNewWeakGlobalRef,
+            &fakeDeleteWeakGlobalRef,
+            &fakeIsSameObject,
     };
 
     const JNIInvokeInterface invocationFunctions = {
@@ -573,16 +642,35 @@ namespace {
         require(carrierReference != nullptr && carrierReference->kind == ReferenceKind::Buffer &&
                 carrierReference->address != nullptr && carrierReference->capacity == 64,
                 "native carrier was not the exact positive direct range");
+        require(harness.state.liveWeakReferences == 1, "carrier identity was not retained");
+        jobject alias = harness.makeBuffer(carrierReference->address, carrierReference->capacity);
+        packet.free(environment, nullptr, alias);
+        require(harness.state.pendingThrowable != nullptr &&
+                harness.state.thrownClassName == "java/lang/IllegalArgumentException" &&
+                harness.state.liveWeakReferences == 1,
+                "a different direct view consumed the carrier owner");
+        harness.state.pendingThrowable = nullptr;
         packet.free(environment, nullptr, carrier);
+        require(harness.state.pendingThrowable == nullptr && harness.state.liveWeakReferences == 0,
+                "free did not consume the exact carrier owner");
+        packet.free(environment, nullptr, carrier);
+        require(harness.state.pendingThrowable != nullptr &&
+                harness.state.thrownClassName == "java/lang/IllegalArgumentException",
+                "free accepted an already released carrier");
+        harness.state.pendingThrowable = nullptr;
         environment->DeleteLocalRef(carrier);
         requireCleanLocalsAndJniUse(harness.state, "carrier lifecycle");
 
-        require(packet.allocate(environment, nullptr, 0) == nullptr, "invalid carrier size was accepted");
-        require(harness.state.pendingThrowable != nullptr &&
-                harness.state.thrownClassName == "java/lang/IllegalArgumentException",
-                "invalid carrier size did not use the declared exception");
-        harness.state.pendingThrowable = nullptr;
-        requireCleanLocalsAndJniUse(harness.state, "invalid carrier size");
+        const std::size_t directViewCalls = harness.state.directViewCalls;
+        for (const jlong invalidSize: {jlong{0}, static_cast<jlong>(INT_MAX) + 1}) {
+            require(packet.allocate(environment, nullptr, invalidSize) == nullptr, "invalid carrier size was accepted");
+            require(harness.state.pendingThrowable != nullptr &&
+                    harness.state.thrownClassName == "java/lang/IllegalArgumentException" &&
+                    harness.state.directViewCalls == directViewCalls,
+                    "invalid carrier size was not rejected before direct-view creation");
+            harness.state.pendingThrowable = nullptr;
+            requireCleanLocalsAndJniUse(harness.state, "invalid carrier size");
+        }
 
         const jthrowable directViewThrowable = harness.state.makeThrowable("java/lang/OutOfMemoryError");
         harness.state.failNextDirectViewWith = directViewThrowable;
@@ -592,6 +680,15 @@ namespace {
                 "carrier direct-view Throwable was replaced or cleared");
         harness.state.pendingThrowable = nullptr;
         requireCleanLocalsAndJniUse(harness.state, "carrier direct-view failure");
+
+        const jthrowable ownerThrowable = harness.state.makeThrowable("java/lang/OutOfMemoryError");
+        harness.state.failNextWeakRefWith = ownerThrowable;
+        require(packet.allocate(environment, nullptr, 48) == nullptr &&
+                sameReference(harness.state.pendingThrowable, ownerThrowable) &&
+                harness.state.liveWeakReferences == 0,
+                "carrier owner registration did not preserve its Throwable and roll back");
+        harness.state.pendingThrowable = nullptr;
+        requireCleanLocalsAndJniUse(harness.state, "carrier owner registration failure");
 
         jobject pendingCarrier = packet.allocate(environment, nullptr, 32);
         require(pendingCarrier != nullptr, "pending-entry cleanup carrier allocation failed");
@@ -770,6 +867,7 @@ namespace {
         {
             CompressionFixture fixture;
             fixture.harness.state.compressorRequestsOversizedWrite = true;
+            fixture.harness.state.compressorBytes.clear();
             fixture.harness.state.compressorResult = ANDROID_BITMAP_RESULT_ALLOCATION_FAILED;
             fixture.invoke();
 
@@ -784,11 +882,76 @@ namespace {
                     "oversized callback left a Throwable");
             requireCleanLocalsAndJniUse(fixture.harness.state, "oversized callback");
         }
+        for (const bool failClose: {false, true}) {
+            CompressionFixture fixture;
+            FakeJniState &state = fixture.harness.state;
+            const std::string context = failClose ? "failed close after writer OOM" : "clean close after writer OOM";
+            state.compressorRequestsOversizedWrite = true;
+            state.compressorResult = ANDROID_BITMAP_RESULT_ALLOCATION_FAILED;
+            state.failWriterClose = failClose;
+            fixture.invoke();
+
+            require(!state.compressorWriteSucceeded, context + ": oversized compressor callback was accepted");
+            require(state.invalidatedFrozenSegment == failClose, context + ": close fault injection did not match setup");
+            require(fixture.producedByteCount() == 7, context + ": wire did not preserve the seven-byte prefix");
+            const auto expectedStatus = failClose ? kInternalFailureStatus : kNativeOutOfMemoryStatus;
+            require(fixture.status() == expectedStatus,
+                    context + ": unexpected final wire status " + std::to_string(fixture.status()));
+            require(state.directViewCalls == 0 && state.copyCalls == 0 && state.copiedBytes.empty(),
+                    context + ": writer OOM entered segment transfer");
+            require(state.pendingThrowable == nullptr, context + ": compression left a Throwable");
+            requireCleanLocalsAndJniUse(state, context);
+        }
+    }
+
+    // Verification: ENC-04
+    void testCompressorExceptionPreservesWirePrecedenceWithoutCopying() {
+        struct ExceptionCase final {
+            const char *name;
+            CompressorException compressorException;
+            bool writerOutOfMemory;
+            bool pendingThrowable;
+            std::int64_t expectedStatus;
+        };
+        const std::array<ExceptionCase, 4> cases = {{
+                                                            {"bad_alloc with no writer fault", CompressorException::BadAlloc, false, false,
+                                                             kInternalFailureStatus},
+                                                            {"ordinary exception with pending Throwable and no writer OOM", CompressorException::Ordinary,
+                                                             false, true, kInternalFailureStatus},
+                                                            {"ordinary exception after writer OOM", CompressorException::Ordinary, true, false,
+                                                             kNativeOutOfMemoryStatus},
+                                                            {"bad_alloc after writer OOM with pending Throwable", CompressorException::BadAlloc, true, true,
+                                                             kJavaThrowableStatus},
+                                                    }};
+        // Here the native callback's checked-size OOM drives the registered JNI path. Allocation denial is injected
+        // independently through the real writer's tracked allocator in native_jpeg_runtime_test.
+        for (const ExceptionCase &exceptionCase: cases) {
+            CompressionFixture fixture;
+            FakeJniState &state = fixture.harness.state;
+            const std::string context = std::string(exceptionCase.name) + ": ";
+            const jthrowable original = exceptionCase.pendingThrowable ?
+                                        state.makeThrowable("java/lang/RuntimeException") : nullptr;
+            state.compressorRequestsOversizedWrite = exceptionCase.writerOutOfMemory;
+            state.compressorException = exceptionCase.compressorException;
+            state.compressorThrowable = original;
+            fixture.invoke();
+
+            require(state.compressorReachedException, context + "compressor did not reach the arranged throw");
+            require(fixture.status() == exceptionCase.expectedStatus, context + "unexpected final wire status");
+            require(fixture.producedByteCount() == static_cast<std::int64_t>(state.compressorBytes.size()),
+                    context + "wire did not preserve accepted bytes");
+            require(state.compressorWriteSucceeded == !exceptionCase.writerOutOfMemory,
+                    context + "writer callback did not return the arranged outcome");
+            require(sameReference(state.pendingThrowable, original), context + "pending Throwable identity changed");
+            require(state.directViewCalls == 0 && state.copyCalls == 0 && state.copiedBytes.empty(),
+                    context + "failed compression entered segment transfer");
+            requireCleanLocalsAndJniUse(state, exceptionCase.name);
+        }
     }
 
     using TestFunction = void (*)();
 
-    const std::array<std::pair<const char *, TestFunction>, 6> tests = {{
+    const std::array<std::pair<const char *, TestFunction>, 7> tests = {{
                                                                                 {"JNI_OnLoad packet/failures",
                                                                                  &testOnLoadRegistersFrozenPacketAndFailuresReturnJniErr},
                                                                                 {"carrier/capability/pending entries",
@@ -799,6 +962,8 @@ namespace {
                                                                                  &testSecondCopyFailureStopsTransferAndPreservesThrowable},
                                                                                 {"compress rejection/overflow",
                                                                                  &testCompressorRejectionAndCallbackOverflowDoNotCopy},
+                                                                                {"compressor exception wire precedence",
+                                                                                 &testCompressorExceptionPreservesWirePrecedenceWithoutCopying},
                                                                         }};
 
 }
@@ -833,22 +998,34 @@ extern "C" int AndroidBitmap_compress(
     if (!state.compressorDescriptorMatched) return ANDROID_BITMAP_RESULT_BAD_PARAMETER;
 
     if (state.compressorRequestsOversizedWrite) {
+        require(function(userContext, state.compressorBytes.data(), state.compressorBytes.size()),
+                "pre-OOM prefix was not accepted");
+        const std::uint8_t byte = 0;
         state.compressorWriteSucceeded = function(
                 userContext,
-                reinterpret_cast<const void *>(static_cast<std::uintptr_t>(1)),
+                &byte,
                 static_cast<std::size_t>(INT_MAX) + 1U
         );
-        return state.compressorResult;
+    } else {
+        const std::size_t midpoint = state.compressorBytes.size() / 2;
+        const bool firstAccepted = function(userContext, state.compressorBytes.data(), midpoint);
+        const bool secondAccepted = function(
+                userContext,
+                state.compressorBytes.data() + midpoint,
+                state.compressorBytes.size() - midpoint
+        );
+        state.compressorWriteSucceeded = firstAccepted && secondAccepted;
     }
 
-    const std::size_t midpoint = state.compressorBytes.size() / 2;
-    const bool firstAccepted = function(userContext, state.compressorBytes.data(), midpoint);
-    const bool secondAccepted = function(
-            userContext,
-            state.compressorBytes.data() + midpoint,
-            state.compressorBytes.size() - midpoint
-    );
-    state.compressorWriteSucceeded = firstAccepted && secondAccepted;
+    if (state.compressorThrowable != nullptr) state.pendingThrowable = state.compressorThrowable;
+    if (state.compressorException != CompressorException::None) {
+        state.compressorReachedException = true;
+        if (state.compressorException == CompressorException::BadAlloc) throw std::bad_alloc();
+        throw std::runtime_error("injected compressor failure");
+    }
+    if (state.failWriterClose) {
+        state.writerToInvalidate = static_cast<screenstream::jpeg::NativeSegmentWriter *>(userContext);
+    }
     return state.compressorResult;
 }
 

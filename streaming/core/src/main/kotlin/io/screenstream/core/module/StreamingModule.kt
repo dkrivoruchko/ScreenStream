@@ -1,6 +1,5 @@
 package io.screenstream.core.module
 
-import android.app.Service
 import androidx.annotation.AnyThread
 import androidx.annotation.ArrayRes
 import androidx.annotation.DrawableRes
@@ -40,13 +39,13 @@ public interface StreamingModule {
     /**
      * Immutable resource IDs for a streaming method's selection and details UI.
      *
-     * @property iconRes Monochrome method icon used in the selected-method card and chooser.
-     * @property titleRes Method title used in the selected-method card, chooser, and details header.
+     * @property iconRes Monochrome icon identifying the streaming method.
+     * @property titleRes Localized streaming method title.
      * @property summaryRes Short explanation shown in the chooser.
-     * @property introRes Introduction shown in the details body.
+     * @property introRes Introduction for the method details.
      * @property conditionsRes Concise requirements and limitations shown in the chooser.
-     * @property benefitsRes List of benefits shown in the details body.
-     * @property thingsToKnowRes List of requirements and limitations shown in the details body.
+     * @property benefitsRes List of benefits for the method details.
+     * @property thingsToKnowRes List of requirements and limitations for the method details.
      */
     @Immutable
     public data class Description(
@@ -60,7 +59,7 @@ public interface StreamingModule {
     )
 
     /** Concrete [StreamingModuleService] subclass the manager starts to open this module. */
-    public val serviceClass: Class<out Service>
+    public val serviceClass: Class<out StreamingModuleService>
 
     /**
      * Stable foreground notification slot reserved for [serviceClass]. Its ID must be positive and
@@ -95,8 +94,8 @@ public interface StreamingModule {
      * @property isStreaming Whether capture is streaming, independently of consumers.
      * @property hasConsumer Whether a consumer is present, independently of capture.
      * @property captureAttempt Current accepted attempt, kept until its cleanup settles; null when none.
-     * @property error Current operation error that leaves the instance usable; null when none. A non-null
-     * value starts the manager's best-effort generic warning notification.
+     * @property error Current operation error that leaves the instance usable, or null when none. The manager
+     * uses the published error status for generic problem notifications.
      */
     @Immutable
     public data class Status(
@@ -145,7 +144,7 @@ public interface StreamingModule {
             public companion object {
                 private val Local = compositionLocalOf<ModalHost> { error("ModalHost is not provided") }
 
-                /** The host for the current pane. Reading outside [Provide] fails. */
+                /** The host for the current pane. Reading outside [Provide] throws [IllegalStateException]. */
                 public val current: ModalHost
                     @Composable get() = Local.current
 
@@ -180,9 +179,8 @@ public interface StreamingModule {
      * Controls one module instance and owns its work, UI, resources, and cleanup.
      *
      * The Service creates an inert controller, and the manager installs it before calling [startModule].
-     * Keep reference equality (do not override `equals`): the manager tracks installed controllers in a
-     * StateFlow. Cleanup remains this controller's responsibility through Service destruction and
-     * replacement of the instance.
+     * Keep reference equality (do not override `equals`). Cleanup remains this controller's responsibility
+     * through Service destruction and replacement of the instance.
      */
     public interface Controller {
         /** Immutable launch identity, equal to [ManagerHandle.instanceId]. */
@@ -201,7 +199,7 @@ public interface StreamingModule {
 
         /**
          * Requests capture Stop for exactly [attempt], ignoring other attempts. Stop leaves the instance
-         * open; processing and resource release complete after return. [fromNotification] marks the
+         * open. Return without waiting for Stop processing or resource release. [fromNotification] marks the
          * notification action.
          */
         @AnyThread
@@ -215,8 +213,9 @@ public interface StreamingModule {
         public fun requestRecovery(errorToken: Uuid): Unit = Unit
 
         /**
-         * Closes new work and starts cleanup. Must be idempotent, valid before [startModule], and
-         * independent of the control loop, which may be stalled.
+         * Closes new work, starts cleanup, and returns promptly without waiting for it. The manager may call
+         * this more than once. It must be idempotent, valid before [startModule], and independent of the
+         * control loop, which may be stalled.
          */
         @AnyThread
         public fun requestModuleShutdown()
@@ -235,7 +234,9 @@ public interface StreamingModule {
 
         /**
          * Called by the original Service from `onDestroy`, whether or not this controller requested the
-         * stop. Close admission promptly; cleanup stays with this controller.
+         * stop. Report terminal failure through [ManagerHandle.reportFailed] and ensure [requestModuleShutdown]
+         * runs. The manager ignores the failure report if it already requested shutdown. Cleanup stays with
+         * this controller.
          */
         @MainThread
         public fun onServiceDestroyed()
@@ -265,20 +266,24 @@ public interface StreamingModule {
             /**
              * Reports [status] after completed control work, including while idle, with a nondecreasing
              * `SystemClock.uptimeMillis` [heartbeatAtUptimeMillis]. Report at least once per second; take
-             * heartbeats from control progress so a stalled loop becomes unresponsive. The first report
-             * must meet the manager's startup deadline.
+             * heartbeats from control progress so a stalled loop becomes unresponsive. Startup requires
+             * the manager to apply a status report by the startup deadline. The deadline is three seconds from
+             * the manager's launch clock reading, taken before Service dispatch with `SystemClock.elapsedRealtime()`.
              *
-             * Reports are ignored once admission closes. The manager may coalesce pending reports and
-             * ignores timestamps older than the last applied one. A fresh report restores an unresponsive
-             * instance.
+             * The manager ignores new status reports once admission closes. It keeps the pending report with the
+             * greatest heartbeat timestamp, taking the last one queued if timestamps match, and ignores
+             * timestamps older than the last applied one. A queued status may be applied before a queued
+             * terminal failure for the same instance and affect the failure message. A queued status left
+             * over after Exit or replacement does not change the manager's published state. A fresh report
+             * restores an unresponsive instance.
              */
             @AnyThread
             public fun reportRunning(status: Status, heartbeatAtUptimeMillis: Long)
 
             /**
              * Declares terminal failure: closes admission and requests controller shutdown. [messageResource]
-             * is shown only after a status was accepted; startup failures use generic text. Ignored once
-             * shutdown has begun.
+             * can be shown once the manager has applied a status. Failures before the first applied status
+             * use generic text. Ignored once shutdown has begun.
              */
             @AnyThread
             public fun reportFailed(@StringRes messageResource: Int? = null)

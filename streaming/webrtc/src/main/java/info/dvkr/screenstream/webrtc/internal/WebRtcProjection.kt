@@ -14,7 +14,7 @@ import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.window.layout.WindowMetricsCalculator
 import info.dvkr.screenstream.webrtc.R
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.DefaultVideoDecoderFactory

@@ -19,8 +19,13 @@ import info.dvkr.screenstream.rtsp.internal.rtsp.packets.H264Packet
 import info.dvkr.screenstream.rtsp.internal.rtsp.packets.H265Packet
 import info.dvkr.screenstream.rtsp.internal.stripAnnexBStartCode
 import info.dvkr.screenstream.rtsp.settings.RtspSettings
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import java.nio.ByteBuffer
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
 
 internal class VideoEncoder(
     private val log: Logger,
@@ -28,13 +33,27 @@ internal class VideoEncoder(
     private val onVideoInfo: (codec: MediaCodec, sps: ByteArray, pps: ByteArray?, vps: ByteArray?) -> Unit,
     private val onVideoFrame: (MediaFrame.VideoFrame) -> Unit,
     private val onFps: (Int) -> Unit,
-    private val onError: (Throwable) -> Unit,
+    private val onError: (Failure) -> Unit,
 ) {
     private enum class State { IDLE, PREPARED, RUNNING, STOPPED }
+
+    internal data class Failure(
+        val cause: Throwable,
+        val stage: String,
+        val codec: String,
+        val mime: String,
+        val width: Int,
+        val height: Int,
+        val fps: Int,
+        val bitrate: Int,
+        val sourceCodec: MediaCodec?,
+        val cleanupFailed: Boolean = false,
+    )
 
     private data class StopSnapshot(
         val eglRenderer: EglRenderer?,
         val videoEncoder: MediaCodec?,
+        val stopCodec: Boolean,
         val handler: Handler?,
         val handlerThread: HandlerThread?
     )
@@ -56,6 +75,9 @@ internal class VideoEncoder(
     private var eglRenderer: EglRenderer? = null
     private var isCodecConfigSent: Boolean = false
     private var lastBitrate: Int? = null
+    private var preparedFps: Int = 0
+    private var codecIsTerminal: Boolean = false
+    private var acceptingCallbacks: Boolean = false
     private val adjustedBufferInfo = MediaCodec.BufferInfo()
 
     internal var width: Int = 0
@@ -73,28 +95,58 @@ internal class VideoEncoder(
         fps: Int,
         bitRate: Int,
         h264Profile: RtspSettings.Values.H264Profile = RtspSettings.Values.H264Profile.AUTO
-    ) {
-        runCatching {
-            synchronized(encoderLock) {
-                require(width % 2 == 0 && height % 2 == 0) { "Width and height must be even. Received: $width x $height" }
-                require(fps > 0) { "FPS must be > 0. Received: $fps" }
-                check(currentState == State.IDLE)
+    ): Result<Unit> {
+        synchronized(encoderLock) { check(currentState == State.IDLE) }
+        var stage = "prepare"
+        var cleanupFailed = false
+        fun recordCleanupFailure(cause: Throwable, failure: Throwable) {
+            cleanupFailed = true
+            if (failure !== cause) cause.addSuppressed(failure)
+        }
 
+        return runCatching {
+            synchronized(encoderLock) {
                 this.width = width
                 this.height = height
+                preparedFps = fps
+                lastBitrate = bitRate
+                codecIsTerminal = false
+                require(width % 2 == 0 && height % 2 == 0) { "Width and height must be even. Received: $width x $height" }
+                require(fps > 0) { "FPS must be > 0. Received: $fps" }
+
+                val callbackThread = HandlerThread("VideoEncoderHandler", Process.THREAD_PRIORITY_DISPLAY)
+                handlerThread = callbackThread
+                callbackThread.start()
+                val callbackHandler = Handler(callbackThread.looper)
+                handler = callbackHandler
 
                 val profileLevel = if (codecInfo.codec == Codec.Video.H264) {
                     codecInfo.capabilities.resolveH264ProfileLevel(profile = h264Profile, width = width, height = height, fps = fps, bitRate = bitRate)
                 } else {
                     null
                 }
+                fun createCandidate(format: MediaFormat): MediaCodec {
+                    stage = "configure"
+                    val candidate = MediaCodec.createByCodecName(codecInfo.name)
+                    try {
+                        stage = "setCallback"
+                        candidate.setCallback(createCodecCallback(), callbackHandler)
+                        stage = "configure"
+                        candidate.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                        return candidate
+                    } catch (cause: Throwable) {
+                        runCatching { candidate.release() }.onFailure { recordCleanupFailure(cause, it) }
+                        throw cause
+                    }
+                }
+
                 val encoder = try {
-                    createConfiguredEncoder(createFormat(width = width, height = height, fps = fps, bitRate = bitRate, profileLevel = profileLevel))
+                    createCandidate(createFormat(width = width, height = height, fps = fps, bitRate = bitRate, profileLevel = profileLevel))
                 } catch (cause: Throwable) {
-                    if (profileLevel == null) throw cause
+                    if (profileLevel == null || stage == "setCallback" || cleanupFailed) throw cause
                     log.w("VideoEncoder.prepare", "MediaCodec failed to configure with H.264 profile $h264Profile. Retrying with AUTO profile.", cause)
                     try {
-                        createConfiguredEncoder(createFormat(width = width, height = height, fps = fps, bitRate = bitRate))
+                        createCandidate(createFormat(width = width, height = height, fps = fps, bitRate = bitRate))
                     } catch (retryCause: Throwable) {
                         if (retryCause !== cause) retryCause.addSuppressed(cause)
                         throw retryCause
@@ -102,20 +154,30 @@ internal class VideoEncoder(
                 }
                 videoEncoder = encoder
 
-                eglRenderer = EglRenderer(log, width, height, encoder.createInputSurface(), onError).apply {
-                    setFps(fps)
+                stage = "createInputSurface"
+                val surface = encoder.createInputSurface()
+                stage = "eglInit"
+                val renderer = try {
+                    EglRenderer(log, width, height, surface) { cause ->
+                        synchronized(encoderLock) {
+                            if (!isCodecActive(encoder)) return@synchronized false
+                            reportFailure("eglRender", cause, encoder)
+                            true
+                        }
+                    }
+                } catch (cause: Throwable) {
+                    runCatching { surface.release() }.onFailure { recordCleanupFailure(cause, it) }
+                    throw cause
                 }
-
-                handlerThread = HandlerThread("VideoEncoderHandler", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
-                handler = Handler(handlerThread!!.looper)
-                encoder.setCallback(createCodecCallback(), handler)
-
-                lastBitrate = bitRate
+                eglRenderer = renderer
+                renderer.initialize()
+                renderer.setFps(fps)
                 currentState = State.PREPARED
             }
         }.onFailure { cause ->
-            stopInternal(force = true, logTag = "prepareCleanup")
-            onError(cause)
+            runCatching { stopInternal(force = true, logTag = "prepareCleanup") }
+                .onFailure { recordCleanupFailure(cause, it) }
+            reportFailure(stage, cause, sourceCodec = null, bitrate = bitRate, cleanupFailed = cleanupFailed)
         }
     }
 
@@ -145,17 +207,6 @@ internal class VideoEncoder(
         )
     }
 
-    private fun createConfiguredEncoder(format: MediaFormat): MediaCodec {
-        val encoder = MediaCodec.createByCodecName(codecInfo.name)
-        try {
-            encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            return encoder
-        } catch (cause: Throwable) {
-            runCatching { encoder.release() }.onFailure { if (it !== cause) cause.addSuppressed(it) }
-            throw cause
-        }
-    }
-
     internal fun start(): Unit = synchronized(encoderLock) {
         log.v("VideoEncoder.start")
         if (currentState != State.PREPARED) {
@@ -163,9 +214,15 @@ internal class VideoEncoder(
             return
         }
         isCodecConfigSent = false
-        eglRenderer?.startAsync()
-        videoEncoder?.start()
-        currentState = State.RUNNING
+        try {
+            checkNotNull(videoEncoder).start()
+            currentState = State.RUNNING
+            acceptingCallbacks = true
+            checkNotNull(eglRenderer).startAsync()
+        } catch (cause: Throwable) {
+            reportFailure("start", cause, sourceCodec = null)
+            throw cause
+        }
 
         log.v("VideoEncoder.start", "Done")
     }
@@ -176,6 +233,10 @@ internal class VideoEncoder(
         log.v("VideoEncoder.stop", "Done")
     }
 
+    internal fun closeFrameAdmission() = synchronized(encoderLock) {
+        acceptingCallbacks = false
+    }
+
     private fun stopInternal(force: Boolean, logTag: String): Boolean {
         val snapshot = synchronized(encoderLock) {
             if (!force && (currentState == State.IDLE || currentState == State.STOPPED)) {
@@ -183,54 +244,99 @@ internal class VideoEncoder(
                 return@synchronized null
             }
 
+            val stopCodec = currentState == State.RUNNING
+            acceptingCallbacks = false
             currentState = State.STOPPED
             isCodecConfigSent = false
             lastBitrate = null
 
-            StopSnapshot(eglRenderer, videoEncoder, handler, handlerThread).also {
+            StopSnapshot(eglRenderer, videoEncoder, stopCodec, handler, handlerThread).also {
                 eglRenderer = null
-                videoEncoder = null
                 handler = null
                 handlerThread = null
             }
         } ?: return false
 
-        snapshot.eglRenderer?.runCatching { stop() }?.onFailure {
-            log.w("VideoEncoder.$logTag", "Renderer stop failed", it)
+        val completion = CompletableFuture<Unit>()
+        fun finishStop(rendererFailure: Throwable?) {
+            val result = runCatching {
+                val codecFailure = runCatching { releaseCodec(snapshot, logTag) }.exceptionOrNull()
+                if (rendererFailure != null) {
+                    log.w("VideoEncoder.$logTag", "Renderer stop failed", rendererFailure)
+                    if (codecFailure != null && rendererFailure !== codecFailure) rendererFailure.addSuppressed(codecFailure)
+                    throw rendererFailure
+                }
+                codecFailure?.let { throw it }
+            }
+            try {
+                synchronized(encoderLock) { currentState = State.IDLE }
+            } finally {
+                result.fold(completion::complete, completion::completeExceptionally)
+            }
+        }
+        val rendererCleanup = snapshot.eglRenderer?.stop() ?: CompletableFuture.completedFuture(Unit)
+        rendererCleanup.whenCompleteAsync({ _, failure -> finishStop(failure) }, Dispatchers.IO.asExecutor())
+
+        // Timing out does not cancel the renderer or the codec release chained to it.
+        try {
+            completion.get(3000, TimeUnit.MILLISECONDS)
+        } catch (failure: ExecutionException) {
+            throw failure.cause ?: failure
+        }
+        return true
+    }
+
+    private fun releaseCodec(snapshot: StopSnapshot, logTag: String) {
+        var failure: Throwable? = null
+        fun release(action: () -> Unit) {
+            runCatching(action).onFailure { cause ->
+                val previous = failure
+                if (previous == null) failure = cause
+                else if (previous !== cause) previous.addSuppressed(cause)
+            }
         }
 
         snapshot.videoEncoder?.let { encoder ->
-            runCatching { encoder.stop() }.onFailure {
-                log.w("VideoEncoder.$logTag", "Codec stop failed", it)
+            val stopCodec = synchronized(encoderLock) {
+                videoEncoder = null
+                snapshot.stopCodec && !codecIsTerminal
             }
-            runCatching { encoder.release() }.onFailure {
-                log.w("VideoEncoder.$logTag", "Codec release failed", it)
+            if (stopCodec) release {
+                runCatching { encoder.stop() }
+                    .onFailure { log.w("VideoEncoder.$logTag", "Codec stop failed", it) }
+                    .getOrThrow()
+            }
+            release {
+                runCatching { encoder.release() }
+                    .onFailure { log.w("VideoEncoder.$logTag", "Codec release failed", it) }
+                    .getOrThrow()
             }
         }
 
-        snapshot.handler?.removeCallbacksAndMessages(null)
+        release { snapshot.handler?.removeCallbacksAndMessages(null) }
 
         snapshot.handlerThread?.apply {
-            quitSafely()
-            runCatching { join(250) }.onFailure {
-                log.w("VideoEncoder.$logTag", "handlerThread.join() interrupted", it)
+            release { quitSafely() }
+            release {
+                runCatching { join(250) }
+                    .onFailure { log.w("VideoEncoder.$logTag", "handlerThread.join() interrupted", it) }
+                    .getOrThrow()
             }
             if (isAlive) {
                 log.w("VideoEncoder.$logTag", "handlerThread.join() took too long, forcing a shutdown")
-                quit()
-                runCatching { join(250) }.onFailure {
-                    log.w("VideoEncoder.$logTag", "handlerThread forced join interrupted", it)
+                release { quit() }
+                release {
+                    runCatching { join(250) }
+                        .onFailure { log.w("VideoEncoder.$logTag", "handlerThread forced join interrupted", it) }
+                        .getOrThrow()
                 }
                 if (isAlive) {
                     log.w("VideoEncoder.$logTag", "Worker still alive after forced shutdown: name=$name, state=$state")
+                    release { error("Video encoder callback thread did not stop") }
                 }
             }
         }
-
-        synchronized(encoderLock) {
-            currentState = State.IDLE
-        }
-        return true
+        failure?.let { throw it }
     }
 
     internal fun setBitrate(newBitrate: Int): Unit = synchronized(encoderLock) {
@@ -272,7 +378,24 @@ internal class VideoEncoder(
     }
 
     internal fun isCodecActive(codec: MediaCodec): Boolean = synchronized(encoderLock) {
-        codec === videoEncoder && currentState == State.RUNNING
+        codec === videoEncoder && acceptingCallbacks
+    }
+
+    private fun reportFailure(
+        stage: String,
+        cause: Throwable,
+        sourceCodec: MediaCodec?,
+        bitrate: Int = checkNotNull(lastBitrate),
+        cleanupFailed: Boolean = false,
+    ) {
+        if (sourceCodec != null && cause is MediaCodec.CodecException) markTerminalIfNeeded(cause)
+        onError(Failure(cause, stage, codecInfo.name, codecInfo.codec.mimeType, width, height, preparedFps, bitrate, sourceCodec, cleanupFailed))
+    }
+
+    private fun markTerminalIfNeeded(cause: MediaCodec.CodecException) {
+        if (cause.errorCode == MediaCodec.CodecException.ERROR_RECLAIMED || (!cause.isRecoverable && !cause.isTransient)) {
+            codecIsTerminal = true
+        }
     }
 
     private fun createCodecCallback(): MediaCodec.Callback = object : MediaCodec.Callback() {
@@ -281,16 +404,27 @@ internal class VideoEncoder(
         }
 
         override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
+            var released = false
+            fun releaseBuffer() {
+                if (released) return
+                released = true
+                releaseOutputBufferSafely(codec, index)
+            }
+
             runCatching {
-                val videoFrame = synchronized(encoderLock) {
-                    val activeCodec = videoEncoder
-                    if (codec !== activeCodec || currentState != State.RUNNING || info.size == 0) {
-                        releaseOutputBufferSafely(codec, index)
+                synchronized(encoderLock) {
+                    if (!isCodecActive(codec)) {
+                        // The live codec may need its outstanding buffers back to unblock the final EGL swap.
+                        if (codec === videoEncoder && !codecIsTerminal) releaseBuffer()
+                        return
+                    }
+                    if (info.size == 0) {
+                        releaseBuffer()
                         return
                     }
 
                     val outputBuffer = codec.getOutputBuffer(index) ?: run {
-                        releaseOutputBufferSafely(codec, index)
+                        releaseBuffer()
                         return
                     }
 
@@ -311,12 +445,12 @@ internal class VideoEncoder(
                                 isCodecConfigSent = true
                             }
                         }
-                        releaseOutputBufferSafely(codec, index)
+                        releaseBuffer()
                         return
                     }
 
                     if (flags.hasFlag(MediaCodec.BUFFER_FLAG_END_OF_STREAM)) {
-                        releaseOutputBufferSafely(codec, index)
+                        releaseBuffer()
                         return
                     }
 
@@ -329,7 +463,7 @@ internal class VideoEncoder(
 
                     fpsCalculator.recordFrame()
 
-                    MediaFrame.VideoFrame(
+                    val videoFrame = MediaFrame.VideoFrame(
                         data = outputBuffer,
                         info = MediaFrame.Info(
                             offset = adjustedInfo.offset,
@@ -337,40 +471,47 @@ internal class VideoEncoder(
                             timestamp = adjustedInfo.presentationTimeUs,
                             isKeyFrame = isKeyFrame
                         ),
-                        releaseCallback = { releaseOutputBufferSafely(codec, index) }
+                        releaseCallback = ::releaseBuffer
                     )
+                    // The RTSP delivery path copies codec-owned bytes synchronously.
+                    try {
+                        onVideoFrame(videoFrame)
+                    } finally {
+                        releaseBuffer()
+                    }
                 }
-                onVideoFrame(videoFrame)
             }.onFailure { cause ->
-                if (!isCodecActive(codec)) {
-                    log.v(
-                        "VideoEncoder.CodecCallback.onOutputBufferAvailable",
-                        "Ignoring stale codec callback failure"
-                    )
-                    releaseOutputBufferSafely(codec, index)
-                    return@onFailure
-                }
+                synchronized(encoderLock) {
+                    if (!isCodecActive(codec)) {
+                        log.v(
+                            "VideoEncoder.CodecCallback.onOutputBufferAvailable",
+                            "Ignoring stale codec callback failure"
+                        )
+                        return@onFailure
+                    }
 
-                log.w("VideoEncoder.CodecCallback.onOutputBufferAvailable", "Codec callback failed", cause)
-                releaseOutputBufferSafely(codec, index)
-                if (isCodecActive(codec)) {
-                    onError(cause)
-                } else {
-                    log.v(
-                        "VideoEncoder.CodecCallback.onOutputBufferAvailable",
-                        "Ignoring callback failure after stop/reconfigure"
-                    )
+                    log.w("VideoEncoder.CodecCallback.onOutputBufferAvailable", "Codec callback failed")
+                    releaseBuffer()
+                    if (isCodecActive(codec)) {
+                        reportFailure("outputCallback", cause, codec)
+                    } else {
+                        log.v(
+                            "VideoEncoder.CodecCallback.onOutputBufferAvailable",
+                            "Ignoring callback failure after stop/reconfigure"
+                        )
+                    }
                 }
             }
         }
 
-        override fun onError(codec: MediaCodec, cause: MediaCodec.CodecException) {
+        override fun onError(codec: MediaCodec, cause: MediaCodec.CodecException): Unit = synchronized(encoderLock) {
             if (!isCodecActive(codec)) {
+                if (codec === videoEncoder) markTerminalIfNeeded(cause)
                 log.v("VideoEncoder.CodecCallback.onError", "Ignoring stale codec error")
                 return
             }
-            log.w("VideoEncoder.CodecCallback.onError", "Codec callback failed", cause)
-            onError(cause)
+            log.w("VideoEncoder.CodecCallback.onError", "Codec callback failed")
+            reportFailure("codecCallback", cause, codec)
         }
 
         override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat): Unit = synchronized(encoderLock) {

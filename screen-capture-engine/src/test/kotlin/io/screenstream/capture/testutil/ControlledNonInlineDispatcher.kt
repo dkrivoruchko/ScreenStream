@@ -34,6 +34,7 @@ internal class ControlledNonInlineDispatcher(
     initialOutcome: DispatchOutcome = DispatchOutcome.Accept,
     threadName: String = "ScreenCaptureEngine-Test-Worker",
     workerThreadCount: Int = 1,
+    private val afterOutcomeSelected: ((Runnable) -> Unit)? = null,
 ) : NonInlineDispatcher, AutoCloseable {
     init {
         require(workerThreadCount > 0) { "workerThreadCount must be positive" }
@@ -127,41 +128,23 @@ internal class ControlledNonInlineDispatcher(
     private var defaultOutcome: DispatchOutcome = initialOutcome
     private var closed: Boolean = false
 
-    override fun tryDispatch(task: Runnable): Boolean {
-        val outcome = synchronized(monitor) {
-            if (closed) DispatchOutcome.Reject else outcomeQueue.removeFirstOrNull() ?: defaultOutcome
-        }
-        return when (outcome) {
+    override fun tryDispatch(task: Runnable): Boolean = synchronized(monitor) {
+        val outcome = if (closed) DispatchOutcome.Reject else outcomeQueue.removeFirstOrNull() ?: defaultOutcome
+        // Lets the harness test pause a submitter while it still owns the monitor.
+        afterOutcomeSelected?.invoke(task)
+        val kind = when (outcome) {
             DispatchOutcome.Accept -> {
-                synchronized(monitor) {
-                    if (closed) {
-                        submissions += Submission(DispatchAttemptKind.Rejected)
-                        return@synchronized false
-                    }
-                    val handle = TaskHandle(task)
-                    acceptedTasks.addLast(handle)
-                    submissions += Submission(DispatchAttemptKind.Accepted)
-                    monitor.notifyAll()
-                    true
-                }
+                acceptedTasks.addLast(TaskHandle(task))
+                DispatchAttemptKind.Accepted
             }
 
-            DispatchOutcome.Reject -> {
-                synchronized(monitor) {
-                    submissions += Submission(DispatchAttemptKind.Rejected)
-                    monitor.notifyAll()
-                }
-                false
-            }
-
-            is DispatchOutcome.Throw -> {
-                synchronized(monitor) {
-                    submissions += Submission(DispatchAttemptKind.Thrown)
-                    monitor.notifyAll()
-                }
-                throw outcome.failure
-            }
+            DispatchOutcome.Reject -> DispatchAttemptKind.Rejected
+            is DispatchOutcome.Throw -> DispatchAttemptKind.Thrown
         }
+        submissions += Submission(kind)
+        monitor.notifyAll()
+        if (outcome is DispatchOutcome.Throw) throw outcome.failure
+        outcome == DispatchOutcome.Accept
     }
 
     internal fun enqueue(outcome: DispatchOutcome) = synchronized(monitor) {

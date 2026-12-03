@@ -7,6 +7,8 @@ import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
 import io.mockk.verify
+import io.screenstream.capture.testutil.ManualDelayedEntryScheduler
+import io.screenstream.capture.testutil.ScheduleAttemptKind
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.CapturePlatformFixture
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.FrameSnapshot
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.copyFrame
@@ -35,6 +37,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -155,6 +159,7 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
     private fun capacityHarness(
         platform: CapturePlatformFixture,
         platformSdkInt: Int = Build.VERSION_CODES.S_V2,
+        delayedEntryScheduler: ManualDelayedEntryScheduler = ManualDelayedEntryScheduler(),
     ): SessionHarness {
         every { platform.projectionPlatform.setSurface(any(), isNull()) } just Runs
         return SessionHarness(
@@ -166,9 +171,12 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
             eglPlatform = platform.eglPlatform,
             glesPlatform = platform.glesPlatform,
             targetPlatform = platform.targetPlatform,
+            delayedEntryScheduler = delayedEntryScheduler,
         )
     }
 
+    // Verification: API-03
+    // Verification: SES-01
     @Test
     @Config(sdk = [Build.VERSION_CODES.N])
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -205,6 +213,124 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
             assertZeroStats(harness.session.stats.value)
             assertEquals(initialStats, harness.session.stats.value)
             verify(exactly = 1) { projection.stop() }
+        }
+    }
+
+    // Verification: API-03
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun rejectedRearmWhileStartingFailsStart() = runTest {
+        SessionHarness(bootstrapMode = SessionHarness.BootstrapMode.ImmediateMetrics).use { harness ->
+            val start = async(start = CoroutineStart.UNDISPATCHED) {
+                runCatching { harness.session.start(ScreenCaptureParameters()) }
+            }
+            // Enter the accepted deadline early while Bootstrap is still queued.
+            harness.clock.setDefaultNanos(1_000_000_000L)
+            harness.delayedEntryScheduler.enqueueReject()
+            checkNotNull(harness.enterNextDelayedEntry()).awaitSuccessfulCompletion()
+
+            val failure = start.await().exceptionOrNull() as ScreenCaptureException
+            assertSame(ScreenCaptureProblem.InternalFailure, failure.problem)
+            assertSame(ScreenCaptureProblem.InternalFailure, (harness.session.state.value as ScreenCaptureState.Failed).problem)
+            assertEquals(
+                listOf(ScheduleAttemptKind.Accepted, ScheduleAttemptKind.Rejected),
+                harness.delayedEntryScheduler.submissions().map { it.kind },
+            )
+        }
+    }
+
+    // Verification: API-03
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.S_V2])
+    fun rearmRejectionReportedAfterFirstActiveLeavesSessionRunning() = runTest {
+        val rearmEntered = CountDownLatch(1)
+        val rearmMayReturn = CountDownLatch(1)
+        var firstSubmission = true
+        val scheduler = ManualDelayedEntryScheduler(afterOutcomeSelected = {
+            if (firstSubmission) {
+                firstSubmission = false
+            } else {
+                rearmEntered.countDown()
+                check(rearmMayReturn.await(5L, TimeUnit.SECONDS)) { "Rearm rejection was not released" }
+            }
+        })
+
+        capacityHarness(CapturePlatformFixture(), delayedEntryScheduler = scheduler).use { harness ->
+            val start = async(start = CoroutineStart.UNDISPATCHED) { harness.session.start(ScreenCaptureParameters()) }
+            harness.clock.setDefaultNanos(1_000_000_000L)
+            scheduler.enqueueReject()
+            val deadlineEntry = checkNotNull(harness.enterNextDelayedEntry())
+            val active = try {
+                // Let Control settle start while the scheduler is still returning the rejection.
+                check(rearmEntered.await(5L, TimeUnit.SECONDS)) { "Rearm submission did not enter" }
+                harness.driveUntil { harness.session.state.value is ScreenCaptureState.Active }
+                start.await()
+                harness.session.state.value as ScreenCaptureState.Active
+            } finally {
+                rearmMayReturn.countDown()
+            }
+            deadlineEntry.awaitSuccessfulCompletion()
+            assertEquals(
+                listOf(ScheduleAttemptKind.Accepted, ScheduleAttemptKind.Rejected),
+                scheduler.submissions().map { it.kind },
+            )
+            drainAcceptedSessionWork(harness)
+
+            assertSame(active, harness.session.state.value)
+        }
+    }
+
+    // Verification: API-03
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.S_V2])
+    fun rearmClockReturningAfterFirstActiveDoesNotRescheduleDeadline() = runTest {
+        val rearmClockEntered = CountDownLatch(1)
+        val rearmClockMayReturn = CountDownLatch(1)
+        capacityHarness(CapturePlatformFixture()).use { harness ->
+            val start = async(start = CoroutineStart.UNDISPATCHED) { harness.session.start(ScreenCaptureParameters()) }
+            val earlyNanos = 1_000_000_000L
+            harness.clock.setDefaultNanos(earlyNanos)
+            // Bootstrap stays queued while the delayed entry samples first and its rearm samples second.
+            harness.clock.enqueueValue(earlyNanos)
+            harness.clock.enqueueValue(earlyNanos) {
+                rearmClockEntered.countDown()
+                assertTrue("Rearm clock read was not released", rearmClockMayReturn.await(5L, TimeUnit.SECONDS))
+            }
+            val deadlineEntry = checkNotNull(harness.enterNextDelayedEntry())
+            val active = try {
+                assertTrue("Rearm clock read did not enter", rearmClockEntered.await(5L, TimeUnit.SECONDS))
+                harness.driveUntil { harness.session.state.value is ScreenCaptureState.Active }
+                start.await()
+                harness.session.state.value as ScreenCaptureState.Active
+            } finally {
+                rearmClockMayReturn.countDown()
+            }
+            deadlineEntry.awaitSuccessfulCompletion()
+            assertEquals(
+                listOf(ScheduleAttemptKind.Accepted),
+                harness.delayedEntryScheduler.submissions().map { it.kind },
+            )
+            drainAcceptedSessionWork(harness)
+            assertSame(active, harness.session.state.value)
+        }
+    }
+
+    // Verification: API-03
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.S_V2])
+    fun deadlineEnteredAfterFirstActiveLeavesClockUnreadAndSessionRunning() = runTest {
+        capacityHarness(CapturePlatformFixture()).use { harness ->
+            startActiveSession(harness, ScreenCaptureParameters())
+            drainAcceptedSessionWork(harness)
+            val active = harness.session.state.value as ScreenCaptureState.Active
+            val clockReads = harness.clock.readCount()
+            harness.clock.enqueueFailure(IllegalStateException("Obsolete deadline read the clock"))
+
+            checkNotNull(harness.enterNextDelayedEntry()).awaitSuccessfulCompletion()
+            drainAcceptedSessionWork(harness)
+
+            assertSame(active, harness.session.state.value)
+            assertEquals(clockReads, harness.clock.readCount())
         }
     }
 
@@ -270,6 +396,8 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
         }
     }
 
+    // Verification: MET-03
+    // Verification: SES-03
     @Test
     @Config(sdk = [Build.VERSION_CODES.N])
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -416,6 +544,7 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
         }
     }
 
+    // Verification: API-03
     @Test
     @Config(sdk = [Build.VERSION_CODES.N])
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -444,6 +573,7 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
         )
     }
 
+    // Verification: SES-02
     @Test
     @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE])
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -481,6 +611,7 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
         }
     }
 
+    // Verification: SES-03
     @Test
     @Config(sdk = [Build.VERSION_CODES.TIRAMISU])
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

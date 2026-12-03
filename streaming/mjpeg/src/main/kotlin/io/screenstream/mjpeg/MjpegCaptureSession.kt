@@ -17,12 +17,12 @@ import io.screenstream.capture.ScreenCaptureStats
 import io.screenstream.capture.ScreenCaptureStopReason
 import io.screenstream.core.capture.ScreenCaptureAccess
 import io.screenstream.core.module.StreamingModule
-import io.screenstream.foundation.logging.Logger
 import io.screenstream.mjpeg.MjpegCaptureSession.State.Failure
 import io.screenstream.mjpeg.MjpegCaptureSession.State.Status
 import io.screenstream.mjpeg.MjpegEngineState.Phase
 import io.screenstream.mjpeg.http.HttpDelivery
 import io.screenstream.mjpeg.settings.ImageSettings
+import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -459,7 +459,7 @@ internal class MjpegCaptureSession(
         } catch (cause: Throwable) {
             if (failureStage == "Startup.projection" && cause is SecurityException &&
                 cause.message == "Media projections require a foreground service of type " +
-                    "ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION"
+                "ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION"
             ) {
                 @SuppressLint("InlinedApi")
                 val requested = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION

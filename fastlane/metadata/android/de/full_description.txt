@@ -1,0 +1,34 @@
+ScreenStream teilt den Bildschirm Ihres Geräts mit anderen. Zeigen Sie Folien, führen Sie eine App vor oder begleiten Sie jemanden durch eine Einrichtung, während andere im Webbrowser oder in einem Videoplayer zusehen. Die F-Droid-Version ist werbefrei.
+
+Wählen Sie MJPEG zum Ansehen im Browser oder RTSP für Videoplayer und Medienserver mit optionalem Ton.
+
+MJPEG-Modus für die Wiedergabe im Browser
+
+Ihr Gerät arbeitet als kleiner Webserver. Zuschauer scannen einen QR-Code oder öffnen den in der App angezeigten Link in einem Browser auf dem Computer oder Mobilgerät, ohne App oder Konto. Das eignet sich für den Bildschirm im Besprechungsraum, den Fernseher der Familie oder schnelles Teilen mit Personen in der Nähe.
+
+• Funktioniert ohne Internet, wenn Zuschauer Ihr Gerät erreichen können, zum Beispiel im selben WLAN, über seinen Hotspot oder per USB-Tethering
+• Ganzen Bildschirm oder eine einzelne App teilen, wenn Ihre Android-Version diese Wahl bietet
+• Bild zuschneiden, skalieren, drehen oder spiegeln sowie JPEG-Qualität und Bildrate einstellen
+• Optionale sechsstellige PIN hinzufügen und Zuschauer mit geschützten Links oder QR-Codes einladen, die ohne Eingabe der PIN Zugang geben
+• Live-Statistiken in der App zeigen Bildrate, verbundene Zuschauer und ausgehende Daten
+
+MJPEG überträgt nur Bilder, ohne Ton. Die Verbindung nutzt unverschlüsseltes HTTP, verwenden Sie daher ein vertrauenswürdiges Netzwerk. Jeder Zuschauer erhält eine eigene Kopie des Streams, daher verbrauchen mehr Zuschauer mehr Daten.
+
+RTSP-Modus für Player und Medienserver
+
+RTSP eignet sich zum Ansehen in einem Videoplayer, zum Streamen mit Ton oder zum Einbinden Ihres Bildschirms in eine bestehende Streaming-Umgebung.
+
+• Im Servermodus öffnen Player wie VLC die in der App angezeigte Adresse und verbinden sich direkt mit Ihrem Gerät, ganz ohne Internet
+• Im Clientmodus wird der Stream an einen RTSP-Medienserver wie MediaMTX gesendet, auch an Server, die Benutzername und Passwort verlangen
+• Mikrofonton, internes Audio oder beides hinzufügen
+• Video- und Audioformate, Größe und Qualität an Ihren Player oder Server anpassen
+
+Ihr Player oder Server muss RTSP und die gewählten Formate unterstützen. Im Clientmodus muss Ihr Gerät den Server erreichen können. Internes Audio erfordert Android 10 oder höher und wird nur aufgenommen, wenn Android und die Quell-App dies erlauben.
+
+RTSP nutzt H.264- oder H.265-Video und OPUS-, AAC- oder G.711-Audio, je nach Unterstützung durch das Gerät. Der Clientmodus unterstützt verschlüsseltes RTSPS über TCP. Der Servermodus bietet optional ONVIF-Erkennung für H.264-Streams.
+
+Voraussetzungen
+
+• Android 7.0 oder höher
+• Ein schnelles, stabiles Netzwerk liefert die besten Ergebnisse, und die Verzögerung hängt vom Modus, vom Gerät und vom Netzwerk ab
+• Gast- und öffentliche WLANs sowie manche Mobilfunkanbieter können verhindern, dass sich Zuschauer direkt mit Ihrem Gerät verbinden

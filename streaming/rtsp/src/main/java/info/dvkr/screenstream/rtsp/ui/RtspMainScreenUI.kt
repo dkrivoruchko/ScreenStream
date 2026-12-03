@@ -54,7 +54,7 @@ import io.screenstream.core.module.StreamingModule.Ui.Section.Role
 import io.screenstream.core.module.StreamingModuleNotifications
 import io.screenstream.core.permission.PermissionState
 import io.screenstream.core.permission.RuntimePermission
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.job

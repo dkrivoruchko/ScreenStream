@@ -1,8 +1,8 @@
 package info.dvkr.screenstream.webrtc
 
-import android.app.Service
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.core.module.StreamingModuleNotifications
+import io.screenstream.core.module.StreamingModuleService
 import org.koin.core.annotation.Singleton
 
 /** Selection metadata only; the admitted Service creates each independent controller. */
@@ -19,7 +19,7 @@ internal class WebRtcStreamingModule : StreamingModule {
         benefitsRes = R.array.webrtc_method_benefits,
         thingsToKnowRes = R.array.webrtc_method_things_to_know,
     )
-    override val serviceClass: Class<out Service> = WebRtcModuleService::class.java
+    override val serviceClass: Class<out StreamingModuleService> = WebRtcModuleService::class.java
     override val foregroundSlot: StreamingModuleNotifications.ForegroundSlot = object : StreamingModuleNotifications.ForegroundSlot {
         override val id: Int = 200
     }

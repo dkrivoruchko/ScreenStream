@@ -43,7 +43,7 @@ By default there's no PIN, so anyone who can reach one of your addresses can wat
 With protection on, the PIN appears under Stream addresses, hidden until you tap **Show**. There are two ways to let someone in:
 
 - **Send a link or QR code.** When an address has a protected link ready, its copy, share and QR code buttons give that out; it lets the viewer straight in, so keep it as private as the PIN itself. Until then, and always for some IPv6 addresses, the buttons give out the plain address instead, and the viewer is asked for the PIN.
-- **Give out the PIN.** Anyone who opens the plain address, for example by typing it, is asked for the six-digit PIN. This suits a screen in a room, where you can simply read the PIN out.
+- **Give out the PIN.** Tapping the address in the app or typing it in a browser opens the plain address. A browser that hasn't signed in to that address asks for the six-digit PIN. This suits a screen in a room, where you can simply read the PIN out.
 
 Once a browser is in, it stays signed in to that address. A viewer who switches to another of your addresses is asked again.
 
@@ -90,6 +90,7 @@ When you leave MJPEG mode, viewers are disconnected.
 Viewers can start watching without instructions. These tips help when someone asks:
 
 - **To read small text,** choose **Original size**. **Fit to window** shows the whole picture, and **Fit to width** fills the width.
+- **To show or hide auto-hiding overlays,** tap the image on a touchscreen. The overlays you reveal hide again after a few seconds of inactivity. This also works in fullscreen and when the viewer shows the last frame.
 - **To keep watching while using other apps,** choose **Picture in picture** where the browser offers it. The floating window updates less often than the page. Some browsers ask the viewer to select Picture in picture a second time to open it.
 - **If the picture won't load or keeps freezing,** open **More** and switch **Streaming method** from **MJPEG** to **JPEG**, which loads separate pictures one after another. **More** also shows the connection status, any notice from your phone and the size of the picture being received.
 - **Notices explain pauses.** The page tells viewers when you're confirming the sharing prompt, when you've stopped or paused, or when the stream failed, so they know their own connection isn't the problem.

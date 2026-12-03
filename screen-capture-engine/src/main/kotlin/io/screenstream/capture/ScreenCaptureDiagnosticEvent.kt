@@ -3,11 +3,11 @@ package io.screenstream.capture
 /**
  * A best-effort, informational diagnostic event for one screen capture session.
  *
- * Events are published through the replay-free, positive-capacity, bounded, lossy, nonblocking
- * [ScreenCaptureSession.diagnosticEvents] flow. Diagnostics are non-authoritative: their presence, absence, content,
- * count, order, loss, and collector behavior are not lifecycle evidence and cannot be used as a cleanup receipt.
- * Sources and event names are extensible. Sequence exhaustion silently stops later diagnostic emission. Instances
- * retain identity equality.
+ * Events are published without suspension through the replay-free, bounded, lossy
+ * [ScreenCaptureSession.diagnosticEvents] flow. A collector can run inline with emission. Diagnostics are
+ * non-authoritative: their presence, absence, content, count, order, loss, and collector behavior are not lifecycle
+ * evidence and cannot be used as a cleanup receipt. Sources and event names are extensible. Sequence exhaustion
+ * silently stops later diagnostic emission. Instances retain identity equality.
  *
  * @property sequence a positive, nonrepeating, nonwrapping session-local identifier. Collectors may observe gaps,
  *     and the value does not guarantee delivery or observed ordering.

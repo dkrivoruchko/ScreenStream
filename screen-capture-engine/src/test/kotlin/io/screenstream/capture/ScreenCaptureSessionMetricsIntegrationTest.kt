@@ -5,6 +5,7 @@ import io.screenstream.capture.testutil.ControllableMetricsSource
 import io.screenstream.capture.testutil.ControlledNonInlineDispatcher
 import io.screenstream.capture.testutil.CoordinatorMetricsHarness
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.CapturePlatformFixture
+import io.screenstream.capture.testutil.SessionHarness
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -22,6 +23,7 @@ import org.robolectric.annotation.LooperMode
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.N])
@@ -254,6 +256,7 @@ internal class ScreenCaptureSessionMetricsIntegrationTest {
         }
     }
 
+    // Verification: API-03
     // Verification: MET-03
     // Verification: SES-03
     @Test
@@ -264,8 +267,9 @@ internal class ScreenCaptureSessionMetricsIntegrationTest {
         val initialMetrics = CaptureMetrics(widthPx = 8, heightPx = 6, densityDpi = 320)
         val recoveredMetrics = CaptureMetrics(widthPx = 8, heightPx = 6, densityDpi = 320)
         val parameters = ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0))
+        val clock = SessionHarness.ScriptedClock()
 
-        CoordinatorMetricsHarness(source, platform, Build.VERSION_CODES.N).use { harness ->
+        CoordinatorMetricsHarness(source, platform, Build.VERSION_CODES.N, executionClock = clock).use { harness ->
             val invalidated = AtomicBoolean()
             val startReturned = AtomicBoolean()
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -284,6 +288,9 @@ internal class ScreenCaptureSessionMetricsIntegrationTest {
                 harness.session.state.value
             }
             harness.driveUntil(source::isSubscribed)
+            val startupDeadline = checkNotNull(harness.delayedEntryScheduler.scheduledTasks().firstOrNull()) {
+                "Startup deadline was not accepted"
+            }
 
             source.emit(initialMetrics)
             harness.driveUntil { harness.session.state.value is ScreenCaptureState.Suspended }
@@ -294,6 +301,17 @@ internal class ScreenCaptureSessionMetricsIntegrationTest {
             assertFalse(startReturned.get())
             assertSame(ScreenCaptureProblem.CaptureUnavailable, suspended.problem)
             assertEquals(0, platform.sourceUpdateCount())
+
+            // Enter the original deadline past the startup cutoff with all other lanes held.
+            clock.setDefaultNanos(11.seconds.inWholeNanoseconds)
+            val clockReads = clock.readCount()
+            check(harness.delayedEntryScheduler.enter(startupDeadline)) { "Startup deadline did not enter" }
+            startupDeadline.awaitSuccessfulCompletion()
+            assertEquals(clockReads, clock.readCount())
+
+            harness.drainAcceptedWork()
+            assertEquals(suspended, harness.session.state.value)
+            assertFalse(start.isCompleted)
 
             source.emit(recoveredMetrics)
             harness.driveUntil { startReturned.get() }

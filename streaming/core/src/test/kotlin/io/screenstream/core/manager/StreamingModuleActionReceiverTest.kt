@@ -1,5 +1,6 @@
 package io.screenstream.core.manager
 
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -21,9 +22,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAppTask
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.uuid.Uuid
 
@@ -55,6 +59,27 @@ internal class StreamingModuleActionReceiverTest {
         assertEquals(listOf(Action.Exit(instance), Action.Stop(attempt, true), Action.Recover(instance, token)), manager.commands)
     }
 
+    // Cases: CORE-ACT-01
+    @Test
+    fun rejectedExitDispatchesWithoutActivityOrServiceSideEffects() {
+        manager.acceptExit = false
+        val application = RuntimeEnvironment.getApplication()
+        val activityManager = checkNotNull(application.getSystemService(ActivityManager::class.java))
+        val task = ShadowAppTask.newInstance()
+        shadowOf(activityManager).setAppTasks(listOf(task))
+        assertSame(task, activityManager.appTasks.single())
+
+        StreamingModuleActionReceiver.exitAction(application, instance).send()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf<Action>(Action.Exit(instance)), manager.commands)
+        assertFalse(shadowOf(task).isFinishedAndRemoved)
+        val appShadow = shadowOf(application)
+        assertNull(appShadow.nextStartedActivity)
+        assertNull(appShadow.nextStartedService)
+        assertNull(appShadow.nextStoppedService)
+    }
+
     // Cases: CORE-ACT-02
     @Test
     fun immutableExplicitActionsReuseOnlyTheSameTarget() {
@@ -83,9 +108,9 @@ internal class StreamingModuleActionReceiverTest {
     @Test
     fun nullUnknownAndMismatchedActionsDoNotDispatch() {
         receiver.onReceive(context, null)
-        receiver.onReceive(context, Intent("unknown"))
         val intents = actions().map { shadowOf(it).savedIntent }
         intents.forEachIndexed { index, intent ->
+            receiver.onReceive(context, Intent(intent).setAction("unknown"))
             receiver.onReceive(context, Intent(intent).setAction(intents[(index + 1) % intents.size].action))
             receiver.onReceive(context, Intent(intent).setData(null))
         }
@@ -137,11 +162,12 @@ internal class StreamingModuleActionReceiverTest {
 
     private class RecordingActionManager : StreamingModuleManager {
         val commands = mutableListOf<Action>()
+        var acceptExit = true
         override val modules = emptyList<StreamingModule>()
         override val state = MutableStateFlow<StreamingModuleManager.State>(StreamingModuleManager.State.NoModule)
         override fun exit(expectedInstanceId: StreamingModule.InstanceId?): Boolean {
             commands.add(Action.Exit(expectedInstanceId))
-            return true
+            return acceptExit
         }
 
         override fun requestStreamStop(attempt: StreamingModule.CaptureAttemptId, fromNotification: Boolean) {

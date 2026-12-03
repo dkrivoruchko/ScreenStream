@@ -1,6 +1,12 @@
 package io.screenstream.capture.internal.capture
 
+import android.graphics.SurfaceTexture
+import android.opengl.EGL14
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLSurface
 import android.os.Build
+import android.os.Handler
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.screenstream.capture.ColorMode
 import io.screenstream.capture.CropInsetsPx
@@ -16,9 +22,12 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
-/** Judges real renderer output with independent CPU geometry and every pixel from [RawPixelOracle]. */
+/** Judges real renderer output with [RawPixelOracle] and verifies fixture retirement on the capture thread. */
 @RunWith(AndroidJUnit4::class)
 internal class GLRendererRawPixelTest {
     // Verification: IMG-01
@@ -246,9 +255,144 @@ internal class GLRendererRawPixelTest {
                         expectedOutputWidthPx = 1,
                         expectedOutputHeightPx = 1,
                     ),
+                    requireProvisional = true,
                 ),
             ),
         )
+    }
+
+    @Test
+    fun interruptedSetupRetiresLateSuccessAndFailure() {
+        for (setupFailure in listOf(null, IllegalStateException("EGL setup failed after binding"))) {
+            val gate = CaptureGate()
+            val egl = RecordingEgl {
+                // EGL is current, but the fixture cannot publish the setup outcome before this gate returns.
+                gate.pause()
+                if (setupFailure != null) throw setupFailure
+            }
+            val caseName = if (setupFailure == null) "late-setup-success" else "late-setup-failure"
+            val fixture = CanvasRendererFixture(eglPlatform = egl)
+            val interruption = interruptRenderAndClose(fixture, gate, caseName)
+
+            assertEquals("$caseName: admitted read tickets", 0, fixture.admittedReadTicketCount)
+            assertEquals("$caseName: Canvas lock attempts", 0, fixture.canvasLockAttemptCount)
+            assertEquals(RETIREMENT_OPERATIONS, egl.retirement)
+            assertFalse(egl.bindingThread.isAlive)
+            if (setupFailure == null) {
+                assertTrue(interruption.suppressed.isEmpty())
+            } else {
+                assertSame(setupFailure, interruption.suppressed.single())
+            }
+        }
+    }
+
+    @Test
+    fun interruptedCleanupDrainsDisposalAfterShutdownRequest() {
+        val gate = CaptureGate()
+        val egl = RecordingEgl()
+        val target = object : TargetPlatform by AndroidTargetPlatform {
+            private lateinit var handler: Handler
+
+            override fun setFrameListener(
+                surfaceTexture: SurfaceTexture,
+                listener: SurfaceTexture.OnFrameAvailableListener,
+                handler: Handler,
+            ) {
+                this.handler = handler
+                AndroidTargetPlatform.setFrameListener(surfaceTexture, listener, handler)
+            }
+
+            override fun clearFrameListener(surfaceTexture: SurfaceTexture) {
+                AndroidTargetPlatform.clearFrameListener(surfaceTexture)
+                gate.pause()
+                // This turn is ahead of the disposal tail, even though shutdown has already been posted.
+                check(handler.post { egl.record("queued-lane-marker") })
+            }
+        }
+        val fixture = CanvasRendererFixture(eglPlatform = egl, targetPlatform = target)
+        val interruption = interruptRenderAndClose(fixture, gate, "late-disposal")
+
+        assertEquals("late-disposal: admitted read tickets", 1, fixture.admittedReadTicketCount)
+        assertEquals("late-disposal: Canvas lock attempts", 1, fixture.canvasLockAttemptCount)
+        assertEquals(listOf("queued-lane-marker") + RETIREMENT_OPERATIONS, egl.retirement)
+        assertFalse(egl.bindingThread.isAlive)
+        assertTrue(interruption.suppressed.isEmpty())
+    }
+
+    private fun interruptRenderAndClose(fixture: CanvasRendererFixture, gate: CaptureGate, caseName: String): Throwable {
+        data class RenderOutcome(val renderFailure: Throwable?, val shutdownRequestFailure: Throwable?)
+
+        val renderCase = fullCase(caseName, ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0)), 5, 3)
+        val renderResult = FutureTask {
+            val shutdownRequestFailure: Throwable?
+            val renderFailure = try {
+                runCatching {
+                    fixture.render(resolvePlan(renderCase), renderCase.oracleCase.targetImage, caseName)
+                }.exceptionOrNull()
+            } finally {
+                // Post behind render teardown even when the coordinator cannot wait for the caller.
+                shutdownRequestFailure = runCatching { fixture.requestClose() }.exceptionOrNull()
+            }
+            RenderOutcome(renderFailure, shutdownRequestFailure)
+        }
+        val caller = Thread(renderResult, "sce-img01-caller")
+        var renderOutcome: RenderOutcome? = null
+        var primary: Throwable? = null
+        var coordinatorInterrupted = false
+        fun recordFailure(failure: Throwable) {
+            val previous = primary
+            if (previous == null) {
+                primary = failure
+            } else if (previous !== failure) {
+                previous.addSuppressed(failure)
+            }
+        }
+
+        fun recordCoordinatorWaitFailure(failure: Throwable) {
+            if (failure is InterruptedException) coordinatorInterrupted = true
+            recordFailure(failure)
+        }
+
+        try {
+            caller.start()
+            gate.awaitEntry()
+            caller.interrupt()
+            // Completion includes the shutdown post, so the fence can append disposal after the marker.
+            val outcome = renderResult.get(GATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+            renderOutcome = outcome
+            val failure = outcome.renderFailure
+            if (failure !is InterruptedException) {
+                recordFailure(AssertionError("Expected a render wait interruption, got $failure", failure))
+            }
+            outcome.shutdownRequestFailure?.let(::recordFailure)
+        } catch (failure: Throwable) {
+            recordCoordinatorWaitFailure(failure)
+        } finally {
+            gate.release()
+            val joined = runCatching {
+                caller.join(GATE_TIMEOUT_MILLIS)
+            }.onFailure(::recordCoordinatorWaitFailure).isSuccess
+            val callerExited = !caller.isAlive
+            if (joined && !callerExited) {
+                recordFailure(IllegalStateException("$caseName render caller did not exit"))
+            }
+            // A retrieved result proves the caller is done with the fixture even if its thread is still alive.
+            if (renderOutcome != null || callerExited) {
+                if (renderOutcome == null && renderResult.isDone) {
+                    val outcome = runCatching { renderResult.get() }.onFailure(::recordCoordinatorWaitFailure).getOrNull()
+                    outcome?.renderFailure?.let(::recordFailure)
+                    outcome?.shutdownRequestFailure?.let(::recordFailure)
+                }
+                runCatching { fixture.close() }.onFailure(::recordFailure)
+            }
+        }
+        val interruption = renderOutcome?.renderFailure as? InterruptedException
+        if (primary != null && interruption != null && interruption.suppressed.isNotEmpty()) {
+            recordFailure(interruption)
+        }
+        if (coordinatorInterrupted) Thread.currentThread().interrupt()
+        primary?.let { throw it }
+        return checkNotNull(interruption)
     }
 
     private fun fullCase(
@@ -304,16 +448,7 @@ internal class GLRendererRawPixelTest {
             for (renderCase in cases) {
                 val oracleCase = renderCase.oracleCase
                 val expected = RawPixelOracle.expected(oracleCase)
-                val resolved = SessionPlanResolution.resolve(
-                    parameters = oracleCase.parameters,
-                    widthPx = oracleCase.logicalWidthPx,
-                    heightPx = oracleCase.logicalHeightPx,
-                    densityDpi = DENSITY_DPI,
-                    platformSdkInt = renderCase.resolverSdkInt,
-                    sourceDimensionsAreAuthoritative = renderCase.sourceDimensionsAreAuthoritative,
-                )
-                assertTrue("${oracleCase.name}: plan was rejected", resolved is SessionPlanResolution.Resolved)
-                val plan = (resolved as SessionPlanResolution.Resolved).capturePlan
+                val plan = resolvePlan(renderCase)
                 assertPlan(oracleCase, expected, plan)
                 val rendered = fixture.render(plan, oracleCase.targetImage, oracleCase.name)
                 assertPixels(renderCase, expected, rendered)
@@ -333,6 +468,24 @@ internal class GLRendererRawPixelTest {
                 }
             }
         }
+    }
+
+    private fun resolvePlan(renderCase: RenderCase): CapturePlan {
+        val oracleCase = renderCase.oracleCase
+        val resolved = SessionPlanResolution.resolve(
+            parameters = oracleCase.parameters,
+            widthPx = oracleCase.logicalWidthPx,
+            heightPx = oracleCase.logicalHeightPx,
+            densityDpi = DENSITY_DPI,
+            platformSdkInt = renderCase.resolverSdkInt,
+            sourceDimensionsAreAuthoritative = renderCase.sourceDimensionsAreAuthoritative,
+        )
+        assertTrue("${oracleCase.name}: plan was rejected", resolved is SessionPlanResolution.Resolved)
+        val resolvedPlan = resolved as SessionPlanResolution.Resolved
+        if (renderCase.requireProvisional) {
+            assertTrue("${oracleCase.name}: expected a provisional plan", resolvedPlan.isProvisional)
+        }
+        return resolvedPlan.capturePlan
     }
 
     private fun assertPlan(
@@ -430,6 +583,7 @@ internal class GLRendererRawPixelTest {
         val sourceDimensionsAreAuthoritative: Boolean,
         val oracleCase: RawPixelOracle.Case,
         val anchors: List<PixelAnchor> = emptyList(),
+        val requireProvisional: Boolean = false,
     )
 
     private class PixelAnchor(
@@ -446,10 +600,67 @@ internal class GLRendererRawPixelTest {
         val outputHeightPx: Int,
     )
 
+    private class CaptureGate {
+        private val entered = CountDownLatch(1)
+        private val released = CountDownLatch(1)
+
+        fun pause() {
+            entered.countDown()
+            check(released.await(GATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "Capture gate was not released" }
+        }
+
+        fun awaitEntry() {
+            assertTrue("Capture gate was not reached", entered.await(GATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+        }
+
+        fun release() {
+            released.countDown()
+        }
+    }
+
+    private class RecordingEgl(private val afterBind: () -> Unit = {}) : EglPlatform by AndroidEglPlatform {
+        val retirement = mutableListOf<String>()
+        lateinit var bindingThread: Thread
+            private set
+
+        override fun makeCurrent(display: EGLDisplay, surface: EGLSurface, context: EGLContext): Boolean {
+            val success = AndroidEglPlatform.makeCurrent(display, surface, context)
+            if (success) {
+                if (context === EGL14.EGL_NO_CONTEXT) {
+                    record("unbind")
+                } else {
+                    bindingThread = Thread.currentThread()
+                    afterBind()
+                }
+            }
+            return success
+        }
+
+        override fun destroyContext(display: EGLDisplay, context: EGLContext): Boolean =
+            AndroidEglPlatform.destroyContext(display, context).also { if (it) record("destroy-context") }
+
+        override fun destroySurface(display: EGLDisplay, surface: EGLSurface): Boolean =
+            AndroidEglPlatform.destroySurface(display, surface).also { if (it) record("destroy-pbuffer") }
+
+        override fun releaseDisplayInitialization(display: EGLDisplay): Boolean =
+            AndroidEglPlatform.releaseDisplayInitialization(display).also { if (it) record("release-display-initialization") }
+
+        override fun releaseThread(): Boolean =
+            AndroidEglPlatform.releaseThread().also { if (it) record("release-thread") }
+
+        fun record(operation: String) {
+            check(Thread.currentThread() === bindingThread) { "$operation did not run on the EGL binding thread" }
+            retirement += operation
+        }
+    }
+
     private companion object {
+        private const val GATE_TIMEOUT_MILLIS = 10_000L
         private const val DENSITY_DPI = 320
         private const val HIGH_PRECISION_TOLERANCE = 2
         private const val MEDIUM_PRECISION_TOLERANCE = 6
         private val REQUIRED_CROP = CropInsetsPx(left = 1, top = 0, right = 1, bottom = 1)
+        private val RETIREMENT_OPERATIONS =
+            listOf("unbind", "destroy-context", "destroy-pbuffer", "release-display-initialization", "release-thread")
     }
 }

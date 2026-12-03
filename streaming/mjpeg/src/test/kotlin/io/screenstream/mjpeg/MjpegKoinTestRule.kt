@@ -1,6 +1,6 @@
 package io.screenstream.mjpeg
 
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import org.junit.rules.ExternalResource
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin

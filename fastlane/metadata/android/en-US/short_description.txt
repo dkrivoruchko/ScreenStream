@@ -1,0 +1,1 @@
+Stream your screen to web browsers (MJPEG) and RTSP players

@@ -26,10 +26,11 @@ public object ScreenCaptureEngine {
      * observing any of the returned session's flows also does not start capture. The new session initially reports
      * [ScreenCaptureState.NotStarted] and zero-valued statistics.
      *
-     * A successful return transfers [mediaProjection] ownership to the session. The host must call
-     * [ScreenCaptureSession.stop] for every returned session, including one that never starts, or use
-     * [ScreenCaptureSession.requestStop] when it cannot await completion. If any fallible construction step throws,
-     * the caller retains the projection.
+     * Supply a [MediaProjection] that has not been stopped or used to create a virtual display. A successful return
+     * transfers [mediaProjection] ownership to the session. From then on, only the session may use or stop that
+     * projection. The host must call [ScreenCaptureSession.stop] for every returned session, including one that never
+     * starts, or use [ScreenCaptureSession.requestStop] when it cannot await completion. If any fallible construction
+     * step throws, the caller retains the projection.
      *
      * If [ScreenCaptureConfig.captureMetricsSource] is `null`, [context] is normalized to its application context
      * and used for a source that follows the current default display. If a source is supplied, its exact identity is

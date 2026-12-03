@@ -9,6 +9,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <new>
 
 namespace {
@@ -27,6 +30,9 @@ namespace {
     constexpr const char *kFacadeClassName = "io/screenstream/capture/internal/encoding/NativeJpegProcess";
     constexpr const char *kSinkMethodName = "copyNativeSegment";
     constexpr const char *kSinkMethodDescriptor = "(Ljava/nio/ByteBuffer;I)V";
+
+    std::mutex carrierOwnersMutex;
+    std::map<void *, jweak> carrierOwners;
 
     class ResultChannel final {
     public:
@@ -67,36 +73,44 @@ namespace {
     }
 
     jobject nativeAllocateCarrier(JNIEnv *env, jobject, jlong carrierByteCount) noexcept {
+        if (env == nullptr || env->ExceptionCheck()) return nullptr;
+        if (carrierByteCount <= 0 || carrierByteCount > std::numeric_limits<jint>::max()) {
+            throwNew(env, "java/lang/IllegalArgumentException", "native carrier byte count is invalid");
+            return nullptr;
+        }
+
+        jobject carrierBuffer = nullptr;
+        jweak owner = nullptr;
         try {
-            if (env == nullptr || env->ExceptionCheck()) return nullptr;
-            if (carrierByteCount <= 0 ||
-                static_cast<std::uint64_t>(carrierByteCount) > std::numeric_limits<std::size_t>::max()) {
-                throwNew(env, "java/lang/IllegalArgumentException", "native carrier byte count is invalid");
-                return nullptr;
-            }
-            const auto allocationSize = static_cast<std::size_t>(carrierByteCount);
-            void *allocation = std::malloc(allocationSize);
+            std::unique_ptr<void, decltype(&std::free)> allocation(
+                    std::malloc(static_cast<std::size_t>(carrierByteCount)), &std::free);
             if (allocation == nullptr) {
                 throwNew(env, "java/lang/OutOfMemoryError", "native carrier allocation failed");
                 return nullptr;
             }
-            jobject carrierBuffer = env->NewDirectByteBuffer(allocation, carrierByteCount);
+            carrierBuffer = env->NewDirectByteBuffer(allocation.get(), carrierByteCount);
             if (carrierBuffer == nullptr || env->ExceptionCheck()) {
-                std::free(allocation);
                 if (carrierBuffer != nullptr) env->DeleteLocalRef(carrierBuffer);
-                if (!env->ExceptionCheck()) {
-                    throwNew(env, "java/lang/IllegalStateException", "native carrier direct view creation failed");
-                }
+                throwNew(env, "java/lang/IllegalStateException", "native carrier direct view creation failed");
                 return nullptr;
             }
-            return carrierBuffer;
+            owner = env->NewWeakGlobalRef(carrierBuffer);
+            if (owner != nullptr && !env->ExceptionCheck()) {
+                std::lock_guard<std::mutex> lock(carrierOwnersMutex);
+                if (carrierOwners.emplace(allocation.get(), owner).second) {
+                    allocation.release();
+                    return carrierBuffer;
+                }
+            }
+            throwNew(env, "java/lang/IllegalStateException", "native carrier owner registration failed");
         } catch (const std::bad_alloc &) {
             throwNew(env, "java/lang/OutOfMemoryError", "native carrier allocation failed");
-            return nullptr;
         } catch (...) {
             throwNew(env, "java/lang/IllegalStateException", "native carrier allocation failed internally");
-            return nullptr;
         }
+        if (owner != nullptr) env->DeleteWeakGlobalRef(owner);
+        if (carrierBuffer != nullptr) env->DeleteLocalRef(carrierBuffer);
+        return nullptr;
     }
 
     void nativeFreeCarrier(JNIEnv *env, jobject, jobject carrierBuffer) noexcept {
@@ -113,14 +127,23 @@ namespace {
                 return;
             }
             const jlong capacity = env->GetDirectBufferCapacity(carrierBuffer);
-            if (env->ExceptionCheck() || capacity <= 0 ||
-                static_cast<std::uint64_t>(capacity) > std::numeric_limits<std::size_t>::max()) {
+            if (env->ExceptionCheck() || capacity <= 0 || capacity > std::numeric_limits<jint>::max()) {
                 if (!env->ExceptionCheck()) {
                     throwNew(env, "java/lang/IllegalArgumentException", "native carrier is not a positive direct range");
                 }
                 return;
             }
-            std::free(address);
+            {
+                std::lock_guard<std::mutex> lock(carrierOwnersMutex);
+                const auto owner = carrierOwners.find(address);
+                if (owner != carrierOwners.end() && env->IsSameObject(carrierBuffer, owner->second) == JNI_TRUE) {
+                    env->DeleteWeakGlobalRef(owner->second);
+                    carrierOwners.erase(owner);
+                    std::free(address);
+                    return;
+                }
+            }
+            throwNew(env, "java/lang/IllegalArgumentException", "native carrier is not a live allocation owner");
         } catch (...) {
             throwNew(env, "java/lang/IllegalStateException", "native carrier free failed internally");
         }
@@ -237,8 +260,8 @@ namespace {
                 finalWireStatus = NativeWireStatus::InternalFailure;
             }
 
-            // A stopped copy callback leaves the remaining native tail for close; produced bytes still describe the
-            // compressor output rather than the successfully copied managed prefix.
+            // A stopped transfer leaves the remaining native tail for close.
+            // The wire count still records the bytes accepted by the native writer.
             const bool closed = writer.close() && writer.closed();
             if (!closed || writer.fault() == WriterFault::InternalFailure ||
                 (finalWireStatus == NativeWireStatus::SafeCompressorRejection &&

@@ -1,51 +1,53 @@
 # ScreenStream Capture Engine
 
-ScreenStream Capture Engine is a Kotlin SDK for Android screen capture and image processing. It turns screen content into complete JPEG images, ready to save, analyze, or send to another device.
-
-It handles capture and image processing while giving your app control over the result:
-
-- **Ready-to-use JPEGs.** Complete images arrive with matching settings and dimensions for storage, analysis, or transport.
-- **Flexible image output.** Choose the framing, orientation, size, color, and JPEG quality your application needs.
-- **Live control.** Change image and timing settings without restarting capture.
-- **Efficient image processing.** Image transforms share one GPU pass. Only the final-size pixels are then copied back for JPEG encoding.
-- **Less wasted work.** The SDK checks whether another frame is due and selects the newest waiting image, reducing unnecessary processing.
-- **Reuse across frames.** Graphics and encoding resources are reused when settings allow. A newly registered consumer can receive the latest compatible JPEG without a new capture or encode.
-- **Bounded frame delivery.** Slow frame callbacks do not build an SDK delivery backlog. JPEGs can be copied into new or reusable app storage.
-- **Resource management and monitoring.** The SDK coordinates capture resources and exposes lifecycle state, statistics, and diagnostics so your app can respond.
+ScreenStream Capture Engine is a Kotlin SDK for Android API 24 and later. It turns permitted screen content or, where Android supports it, app-window content into complete JPEG images with per-frame settings and geometry.
 
 Read the guides:
 
-- [Usage](docs/usage.md) — how to integrate and use the SDK, with examples and the complete public API contract.
+- [Usage](docs/usage.md) — host setup, integration examples, and the caller contract.
 - [Architecture](docs/architecture.md) — how the SDK works and why it is designed this way.
 
 ## Quick start
 
+Run this helper in a coroutine owned by your capture lifecycle; cancel that coroutine to request stop. `onJpeg` receives an app-owned copy on an engine worker. Hand it off promptly.
+
 ```kotlin
 suspend fun captureScreen(
-    context: Context,
-    mediaProjection: MediaProjection,
+    session: ScreenCaptureSession,
     onJpeg: (ByteArray) -> Unit,
-) {
-    val session = ScreenCaptureEngine.createSession(context, mediaProjection)
+): ScreenCaptureState {
+    var registration: FrameConsumerRegistration? = null
     try {
-        session.registerFrameConsumer { frame ->
-            // Runs on an engine worker; keep onJpeg nonblocking.
-            onJpeg(frame.toByteArray()) // An owned copy the app can keep.
+        registration = session.registerFrameConsumer { frame ->
+            onJpeg(frame.toByteArray())
         }
         session.start()
-        // Wait for capture to end; cancel this coroutine to request stop.
-        session.state.first {
+        return session.state.first {
             it is ScreenCaptureState.Stopped || it is ScreenCaptureState.Failed
         }
     } finally {
         withContext(NonCancellable) {
-            session.stop()
+            try {
+                session.stop()
+            } finally {
+                registration?.unregister()
+            }
         }
     }
 }
 ```
 
-See the [complete integration example](docs/usage.md#complete-lifecycle-integration) for error handling and registration cleanup.
+After your app meets the [Android host requirements](docs/usage.md#prepare-the-android-host), create the session, launch the helper, and install a completion hook so cancellation before the helper enters still requests shutdown:
+
+```kotlin
+val session = ScreenCaptureEngine.createSession(context, mediaProjection)
+val captureJob = ownerScope.launch {
+    onCaptureEnded(captureScreen(session, onJpeg))
+}
+captureJob.invokeOnCompletion { session.requestStop() }
+```
+
+If `createSession()` throws and you abandon the run, call `mediaProjection.stop()`. `onCaptureEnded` is your app's handler for the terminal state; the helper returns that state when the state wait and cleanup both succeed. If cleanup succeeds, a startup failure reported by `start()` propagates as `ScreenCaptureException`. With successful cleanup, an owner or Android stop that wins after start admission and before startup success is settled propagates as `CancellationException`. This can happen while the caller's job is still active. In that case, the launched coroutine completes as cancelled and `onCaptureEnded` is skipped. See [Startup details](docs/usage.md#startup-details) for cancellation handling and the [complete integration example](docs/usage.md#complete-lifecycle-integration) for separate capture and shutdown reporting.
 
 ## What your app owns
 
@@ -55,7 +57,7 @@ After `createSession()` succeeds, the SDK owns the projection. Your app controls
 
 Your app decides how to use, buffer, protect, and retain the JPEG copies. Audio capture, video encoding, storage, and transport are outside the SDK's scope.
 
-Supports Android API 24 and later. Current build settings are in the [module build configuration](build.gradle.kts).
+In this checkout, add `implementation(project(":screen-capture-engine"))` to the consuming Android module. See the [module build configuration](build.gradle.kts).
 
 ## Capture capabilities
 
@@ -67,19 +69,21 @@ Supports Android API 24 and later. Current build settings are in the [module bui
 
 ### Processing and delivery
 
-**Work per image.** The [GPU pipeline](docs/architecture.md#one-final-size-processing-path) combines cropping, sizing, rotation, mirroring, and color processing in one pass. It then copies only those final-size pixels from the GPU for JPEG encoding. Graphics and encoding resources are reused while they remain suitable for the current settings. [JPEG encoding](docs/usage.md#session-configuration) supports the Android framework encoder and an optional native compressor.
+**Work per image.** The [GPU pipeline](docs/architecture.md#one-final-size-processing-path) combines cropping, sizing, rotation, mirroring, and color processing in one pass and copies only the final-size pixels back for JPEG encoding. Graphics and encoding resources are reused while they suit the current settings. Encoding uses the Android framework encoder or an [optional native compressor](docs/usage.md#session-configuration). Combining transforms avoids a full intermediate image for each step.
 
 **Output timing.** [Timing controls](docs/usage.md#frame-timing) let you process images as they become available, cap the output rate, or sample less often. The engine checks whether a frame is due before copying pixels from the GPU and encoding it, and keeps the newest waiting image.
 
-**Frame handoff.** A session supports at most one current frame consumer, registered with `registerFrameConsumer()`. The frame object passed to its callback is a temporary SDK-owned view: read its metadata or [copy its JPEG bytes](docs/usage.md#handle-jpeg-frames) only while that callback is running and on the same thread. The copy can use a new array or your own reusable buffer.
-
-For that registration, at most one callback can be running or waiting to run. Later delivery opportunities are skipped while it is busy, rather than queued. Your app controls any queue it creates with the copied bytes.
+**Frame handoff.** A session delivers JPEGs to at most one current consumer, registered with `registerFrameConsumer()`. Its callback receives a borrowed frame: read metadata or copy the bytes, into a new array or your own reusable buffer, during the callback and on its thread. While capture is `Active`, a new consumer may first receive a compatible cached JPEG. At most one callback per registration can be running or waiting to enter; while that handoff is occupied, later delivery opportunities are skipped, so slow callbacks build no SDK backlog. Your app controls any queue it creates with the copies. See [frame handling](docs/usage.md#handle-jpeg-frames).
 
 ### Monitoring and recovery
 
-**Run state.** Follow capture through active operation, settings changes, pauses, and completion with a Kotlin Flow. When a recoverable problem pauses new output, the session enters `Suspended` and remains available for recovery. It may resume after settings or capture conditions change. Resubmitting the current desired settings with `updateParameters()` can also [request reevaluation](docs/usage.md#retry-suspended-capture). This does not guarantee that another capture attempt will start or succeed, and the SDK does not retry continuously.
+**Run state.** A Kotlin Flow reports startup, active output, settings changes, pauses, and completion. A `Suspended` session can resume when settings or capture conditions change. Resubmitting eligible settings can request reevaluation; a retry can be superseded before a capture attempt starts or leave the session suspended. The SDK has no retry timer. [Lifecycle states](docs/usage.md#lifecycle-states) · [Retry suspended capture](docs/usage.md#retry-suspended-capture)
 
 **Output health.** [Statistics](docs/usage.md#monitor-capture) report session totals for produced frames and production or delivery drops. They also show average output rate, processing times, and JPEG size, plus the latest JPEG size. Diagnostics add troubleshooting context; state and the SDK's stable problem categories guide [error handling and recovery](docs/usage.md#handle-errors-and-recovery).
+
+## Design
+
+The engine keeps two questions apart: is this work still useful to the run, and has the component using its resources finished? A newer request can make an image obsolete at once, but it cannot make an Android call, an encoder, or an app callback return. The engine discards stale work before it becomes output and releases resources only when it has evidence that no outstanding work can still use them. [Architecture](docs/architecture.md) explains this model.
 
 ## Practical limits
 

@@ -1,0 +1,1 @@
+Bildschirm an Webbrowser (MJPEG) und RTSP-Player streamen

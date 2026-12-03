@@ -403,14 +403,14 @@ internal class SessionDeliveryLifecycleTest {
 
     // Verification: DEL-02
     @Test
-    fun missingCachedFrameSkipsOneShotCachedFirstCheck() {
+    fun missingCachedFrameSkipsOneShotCheckEvenWhenHandoffIsOccupied() {
         val delivery = SessionDelivery()
         acceptedRegistration(delivery)
         val check = delivery.beginCachedFirstCheck() ?: error("cached-first check was not prepared")
 
         assertSame(
             SessionDelivery.CachedFirstOffer.Skipped,
-            delivery.settleCachedFirstCheck(check, frame = null, isPhysicalHandoffFree = true),
+            delivery.settleCachedFirstCheck(check, frame = null, isPhysicalHandoffFree = false),
         )
         assertTrue(delivery.beginCachedFirstCheck() == null)
     }

@@ -13,12 +13,15 @@ import android.provider.Settings
 import androidx.annotation.MainThread
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.core.app.ActivityCompat
 import androidx.core.net.toUri
 import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Runtime permissions used by streaming modules. Each entry selects a request explanation; entries sharing
- * [androidPermission] share one grant, [PermissionState], and request slot.
+ * [androidPermission] share one grant, one [PermissionState] and any active request.
+ *
+ * @property androidPermission Android manifest permission name shared by all aliases of the same grant.
  */
 @Stable
 @SuppressLint("InlinedApi")
@@ -32,10 +35,10 @@ public enum class RuntimePermission(public val androidPermission: String) {
     /** General RECORD_AUDIO explanation, sharing grant, state and request UI with the audio aliases. */
     RecordAudio(Manifest.permission.RECORD_AUDIO),
 
-    /** Microphone explanation for the same RECORD_AUDIO grant and request slot. */
+    /** Microphone explanation for the same RECORD_AUDIO grant, state and request. */
     Microphone(Manifest.permission.RECORD_AUDIO),
 
-    /** Device-audio explanation for the same RECORD_AUDIO grant and request slot. */
+    /** Device-audio explanation for the same RECORD_AUDIO grant, state and request. */
     DeviceAudio(Manifest.permission.RECORD_AUDIO);
 
     /** Whether this OS and target SDK require a runtime grant for this permission. */
@@ -59,22 +62,29 @@ public enum class RuntimePermission(public val androidPermission: String) {
      * distinguish a first request from permanent denial.
      */
     public fun shouldShowRationale(activity: Activity): Boolean =
-        isRequired(activity) && activity.checkSelfPermission(androidPermission) == PackageManager.PERMISSION_DENIED &&
-                activity.shouldShowRequestPermissionRationale(androidPermission)
+        isRequiredAndDenied(activity) && ActivityCompat.shouldShowRequestPermissionRationale(activity, androidPermission)
 
     /**
-     * Whether a request should open settings: [Notifications] are disabled app-wide although the runtime
-     * grant is held or not required, or this permission showed a rationale before (it is listed in
-     * [permissionsWithObservedRationale]) and no longer does, which suggests but does not prove permanent denial.
+     * Whether a request should open settings. This applies when [Notifications] are disabled app-wide
+     * and the runtime grant is held or unnecessary, or when a required, denied permission in
+     * [permissionsWithObservedRationale] no longer shows a rationale. The history hints at possible
+     * permanent denial.
      */
     public fun suggestsSettings(activity: Activity, permissionsWithObservedRationale: Collection<String>): Boolean =
         (this == Notifications && !isGranted(activity) &&
                 (!isRequired(activity) || activity.checkSelfPermission(androidPermission) == PackageManager.PERMISSION_GRANTED)) ||
-                (androidPermission in permissionsWithObservedRationale && !activity.shouldShowRequestPermissionRationale(androidPermission))
+                (androidPermission in permissionsWithObservedRationale && isRequiredAndDenied(activity) &&
+                        !ActivityCompat.shouldShowRequestPermissionRationale(activity, androidPermission))
+
+    private fun isRequiredAndDenied(activity: Activity): Boolean =
+        isRequired(activity) && activity.checkSelfPermission(androidPermission) == PackageManager.PERMISSION_DENIED
 
     /**
      * Opens app notification settings for [Notifications] on API 26+, otherwise app details. The caller
-     * handles launch exceptions, settles its request on failure or return, and then rechecks availability.
+     * handles launch failure, settles its request on failure or return, and then rechecks availability.
+     *
+     * @throws ActivityNotFoundException if Android finds no Activity for the selected settings destination.
+     * @throws SecurityException if Android refuses the settings launch for security reasons.
      */
     @Throws(ActivityNotFoundException::class, SecurityException::class)
     public fun openSettings(activity: Activity) {
@@ -98,7 +108,7 @@ public enum class PermissionState {
     /** Offer an explanation and request; Android decides whether to show another prompt. */
     Requestable,
 
-    /** The next request opens settings; see [RuntimePermission.suggestsSettings]. */
+    /** The last published check suggested settings. See [RuntimePermission.suggestsSettings]. */
     SettingsSuggested,
 
     /** This Android permission owns app request UI; the host may be showing its explanation, system dialog, or settings. */

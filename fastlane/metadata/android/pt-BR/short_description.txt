@@ -1,0 +1,1 @@
+Transmita sua tela para navegadores web (MJPEG) e players RTSP

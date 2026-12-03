@@ -29,14 +29,15 @@ internal class MetricsSnapshot(
  * Per-session owner of metrics-source attachment, callback ingress, the current immutable snapshot, and exact
  * subscription-handle retirement.
  *
- * Source callbacks may arrive inline, reentrantly, concurrently, and from arbitrary threads. They are serialized by
- * the owner gate and coalesced onto one queue-less worker slot. The exact returned handle is adopted before later
- * fallible work. Readiness requires positive metrics plus the exact adopted handle. Positive metrics followed by
- * completion remain usable before close settles; a close [Exception] can still fail a live source. The owner makes at
- * most one close attempt, including for a handle returned after completion or retirement, and does not claim
- * successful closure when that attempt fails. A worker release may arrive before its submit call returns and is
- * retained in explicit bookkeeping. Session may read [MetricsSnapshot] while holding its session gate, so this owner
- * must never acquire a Session lock or call Session while its own gate is held.
+ * Source callbacks may arrive inline, reentrantly, concurrently, and from arbitrary threads. They are serialized by the
+ * owner gate and coalesced onto one queue-less worker slot. The exact returned handle is adopted before later fallible
+ * work. Readiness requires positive metrics and adoption of the exact handle, with the attachment neither failed nor
+ * retired. Completion with positive metrics preserves readiness independently of close settlement. A close [Exception]
+ * can still fail a completed attachment while the owner is unretired. The owner makes at most one close attempt,
+ * including for a handle returned after completion or retirement, and does not claim successful closure when that
+ * attempt fails. A worker release may arrive before its submit call returns and is retained in explicit bookkeeping.
+ * Session may read [MetricsSnapshot] while holding its session gate, so this owner must never acquire a Session lock or
+ * call Session while its own gate is held.
  */
 internal class SessionMetricsOwner(
     workerDispatcher: NonInlineDispatcher,

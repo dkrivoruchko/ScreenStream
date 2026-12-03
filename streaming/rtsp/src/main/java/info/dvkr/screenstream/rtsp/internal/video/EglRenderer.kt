@@ -14,11 +14,15 @@ import android.os.HandlerThread
 import android.os.Process
 import android.view.Surface
 import info.dvkr.screenstream.rtsp.internal.MasterClock
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToLong
 import kotlin.system.measureTimeMillis
@@ -28,11 +32,12 @@ internal class EglRenderer(
     private val width: Int,
     private val height: Int,
     private val encoderSurface: Surface,
-    private val onError: (Throwable) -> Unit,
+    private val onError: (Throwable) -> Boolean,
 ) {
 
     private companion object {
         private const val RECORDABLE_ANDROID = 0x3142
+        private const val INITIALIZATION_TIMEOUT_MILLIS = 3000L
 
         private val MVP_MATRIX = FloatArray(16).apply {
             Matrix.setIdentityM(this, 0)
@@ -89,6 +94,7 @@ internal class EglRenderer(
     private val handler: Handler = Handler(handlerThread.looper)
 
     private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
+    private var eglInitialized = false
     private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
     private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
 
@@ -110,21 +116,35 @@ internal class EglRenderer(
     private var nextRenderTimeMs = 0.0
 
     private val errorOccurred = AtomicBoolean(false)
+    private val stopRequested = AtomicBoolean(false)
+    private val stopCompletion = CompletableFuture<Unit>()
 
     internal val inputSurfaceTexture: SurfaceTexture
         get() = surfaceTexture ?: throw IllegalStateException("SurfaceTexture is not initialized.")
 
-    init {
+    internal fun initialize() {
         log.v("EglRenderer.init")
-        val latch = CountDownLatch(1)
-        handler.post {
-            runSafely {
-                eglSetup(encoderSurface)
-                createGLObjects()
+        val completion = CompletableFuture<Unit>()
+        check(handler.post {
+            val result = runCatching {
+                var failure: Throwable? = null
+                runSafely(onFailure = {
+                    failure = it
+                    true
+                }) {
+                    check(!stopRequested.get()) { "EGL initialization was abandoned" }
+                    eglSetup(encoderSurface)
+                    createGLObjects()
+                }
+                failure?.let { throw it }
             }
-            latch.countDown()
+            result.fold(completion::complete, completion::completeExceptionally)
+        }) { "EGL initialization could not be queued" }
+        try {
+            completion.get(INITIALIZATION_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+        } catch (failure: ExecutionException) {
+            throw failure.cause ?: failure
         }
-        latch.await()
         log.v("EglRenderer.init", "Done")
     }
 
@@ -132,13 +152,14 @@ internal class EglRenderer(
         log.v("EglRenderer.startAsync")
 
         if (isRendering.compareAndSet(false, true)) {
-            handler.post(renderFrameTask)
+            check(handler.post(renderFrameTask)) { "EGL rendering could not be queued" }
         } else {
             log.w("EglRenderer.start", "Renderer is already started.")
         }
     }
 
-    fun stop() {
+    fun stop(): CompletableFuture<Unit> {
+        if (!stopRequested.compareAndSet(false, true)) return stopCompletion
         log.v("EglRenderer.stop")
 
         val wasRendering = isRendering.getAndSet(false)
@@ -146,35 +167,77 @@ internal class EglRenderer(
             log.w("EglRenderer.stop", "Renderer is not running.")
         }
 
-        val isHandlerThread = Thread.currentThread() == handlerThread.looper?.thread
-        if (isHandlerThread) {
-            stopOnHandlerThread()
-        } else {
-            val latch = CountDownLatch(1)
-            val posted = handler.post {
-                runCatching { stopOnHandlerThread() }.onFailure { log.e("EglRenderer.stop", "Failed to stop on handler thread.", it) }
-                latch.countDown()
+        val cleanup = Runnable {
+            val result = runCatching {
+                releaseAll { release ->
+                    release {
+                        runCatching { stopOnHandlerThread() }
+                            .onFailure { log.e("EglRenderer.stop", "Failed to stop on handler thread.", it) }
+                            .getOrThrow()
+                            .getOrThrow()
+                    }
+                    release { releaseEncoderSurface() }
+                    release { handlerThread.quitSafely() }
+                }
+                log.v("EglRenderer.stop", "Done")
             }
-            if (posted) {
-                latch.await()
-            }
+            result.fold(stopCompletion::complete, stopCompletion::completeExceptionally)
         }
-
-        runCatching { encoderSurface.release() }.onFailure { log.e("EglRenderer.stop", "Failed to release encoder surface.", it) }
-
-        log.v("EglRenderer.stop", "Done")
+        if (Thread.currentThread() === handlerThread) cleanup.run()
+        else if (!handler.post(cleanup)) {
+            // A quitting looper cannot accept cleanup. Wait for its last GL call to return before
+            // releasing the input surface or allowing the waiting codec owner to release its codec.
+            CompletableFuture.runAsync({
+                val failure = IllegalStateException("EGL cleanup could not be queued")
+                var interrupted = false
+                runCatching {
+                    while (handlerThread.isAlive) {
+                        try {
+                            handlerThread.join()
+                        } catch (cause: InterruptedException) {
+                            if (!interrupted) failure.addSuppressed(cause)
+                            interrupted = true
+                        }
+                    }
+                    releaseEncoderSurface()
+                }.onFailure { failure.addSuppressed(it) }
+                stopCompletion.completeExceptionally(failure)
+                if (interrupted) Thread.currentThread().interrupt()
+            }, Dispatchers.IO.asExecutor())
+        }
+        return stopCompletion
     }
 
-    private fun stopOnHandlerThread() {
-        handler.removeCallbacksAndMessages(null)
+    private fun releaseEncoderSurface() {
+        runCatching { encoderSurface.release() }
+            .onFailure { log.e("EglRenderer.stop", "Failed to release encoder surface.", it) }
+            .getOrThrow()
+    }
 
+    private fun stopOnHandlerThread(): Result<Unit> {
         val surfaceTextureToRelease = surfaceTexture
-        surfaceTextureToRelease?.setOnFrameAvailableListener(null)
         surfaceTexture = null
 
-        runCatching { releaseGL(surfaceTextureToRelease) }.onFailure { log.e("EglRenderer.stop", "Failed to release GL resources.", it) }
+        return runCatching {
+            releaseAll { release ->
+                release { handler.removeCallbacks(renderFrameTask) }
+                release { surfaceTextureToRelease?.setOnFrameAvailableListener(null) }
+                release { releaseGL() }
+                release { surfaceTextureToRelease?.release() }
+            }
+        }.onFailure { log.e("EglRenderer.stop", "Failed to release GL resources.", it) }
+    }
 
-        handlerThread.quitSafely()
+    private fun releaseAll(block: (release: (() -> Unit) -> Unit) -> Unit) {
+        var failure: Throwable? = null
+        block { action ->
+            runCatching(action).onFailure { cause ->
+                val previous = failure
+                if (previous == null) failure = cause
+                else if (previous !== cause) previous.addSuppressed(cause)
+            }
+        }
+        failure?.let { throw it }
     }
 
     internal fun setFps(fps: Int) {
@@ -185,16 +248,16 @@ internal class EglRenderer(
         }
     }
 
-    private inline fun runSafely(block: () -> Unit) {
+    private fun runSafely(onFailure: (Throwable) -> Boolean = onError, block: () -> Unit) {
         if (errorOccurred.get()) return
         runCatching {
             block()
         }.onFailure { cause ->
             if (errorOccurred.compareAndSet(false, true)) {
-                log.w("EglRenderer.runSafely", "Render operation failed", cause)
                 isRendering.set(false)
-                handler.removeCallbacksAndMessages(null)
-                onError(cause)
+                handler.removeCallbacks(renderFrameTask)
+                val forwarded = onFailure(cause)
+                log.w("EglRenderer.runSafely", "Render operation failed", cause.takeUnless { forwarded })
             }
         }
     }
@@ -275,6 +338,7 @@ internal class EglRenderer(
         if (!EGL14.eglInitialize(eglDisplay, version, 0, version, 1)) {
             throw RuntimeException("Unable to initialize EGL14")
         }
+        eglInitialized = true
 
         val attribList = intArrayOf(
             EGL14.EGL_RED_SIZE, 8,
@@ -343,7 +407,7 @@ internal class EglRenderer(
         GLES20.glViewport(0, 0, width, height)
     }
 
-    private fun releaseGL(surfaceTextureToRelease: SurfaceTexture?) {
+    private fun releaseGL() {
         log.v("EglRenderer.releaseGL")
 
         check(Thread.currentThread() == handlerThread.looper?.thread) { "All GL calls must be on EglRenderer HandlerThread!" }
@@ -353,39 +417,51 @@ internal class EglRenderer(
             return
         }
 
-        if (eglDisplay != EGL14.EGL_NO_DISPLAY && eglContext != EGL14.EGL_NO_CONTEXT) {
-            if (!EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)) {
-                log.w("EglRenderer.releaseGL", "Failed to make EGL context current during release")
+        releaseAll { release ->
+            var canDeleteGlObjects = false
+            release {
+                canDeleteGlObjects = eglContext != EGL14.EGL_NO_CONTEXT && eglSurface != EGL14.EGL_NO_SURFACE &&
+                        EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
+            }
+            if (canDeleteGlObjects) {
+                if (programId != 0) release { GLES20.glDeleteProgram(programId) }
+                if (textureId != -1) release { GLES20.glDeleteTextures(1, intArrayOf(textureId), 0) }
+            }
+            programId = 0
+            textureId = -1
+
+            release {
+                if (eglContext != EGL14.EGL_NO_CONTEXT &&
+                    !EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                ) {
+                    log.w("EglRenderer.releaseGL", "Failed to make EGL context current during release")
+                    error("EGL context could not be unbound")
+                }
             }
 
-            if (programId != 0) {
-                GLES20.glDeleteProgram(programId)
-                programId = 0
+            if (eglSurface != EGL14.EGL_NO_SURFACE) {
+                release {
+                    val destroyed = runCatching { EGL14.eglDestroySurface(eglDisplay, eglSurface) }
+                        .onFailure { log.w("EglRenderer.releaseGL", "Failed to destroy EGL surface.", it) }
+                        .getOrThrow()
+                    check(destroyed) { "eglDestroySurface failed" }
+                }
+                eglSurface = EGL14.EGL_NO_SURFACE
             }
-            if (textureId != -1) {
-                GLES20.glDeleteTextures(1, intArrayOf(textureId), 0)
-                textureId = -1
+            if (eglContext != EGL14.EGL_NO_CONTEXT) {
+                release {
+                    val destroyed = runCatching { EGL14.eglDestroyContext(eglDisplay, eglContext) }
+                        .onFailure { log.w("EglRenderer.releaseGL", "Failed to destroy EGL context.", it) }
+                        .getOrThrow()
+                    check(destroyed) { "eglDestroyContext failed" }
+                }
+                eglContext = EGL14.EGL_NO_CONTEXT
             }
+            release { check(EGL14.eglReleaseThread()) { "eglReleaseThread failed" } }
+            if (eglInitialized) release { check(EGL14.eglTerminate(eglDisplay)) { "eglTerminate failed" } }
+            eglDisplay = EGL14.EGL_NO_DISPLAY
+            eglInitialized = false
         }
-
-        if (eglSurface != EGL14.EGL_NO_SURFACE) {
-            runCatching { EGL14.eglDestroySurface(eglDisplay, eglSurface) }
-                .onFailure { log.w("EglRenderer.releaseGL", "Failed to destroy EGL surface.", it) }
-            eglSurface = EGL14.EGL_NO_SURFACE
-        }
-        if (eglContext != EGL14.EGL_NO_CONTEXT) {
-            runCatching { EGL14.eglDestroyContext(eglDisplay, eglContext) }
-                .onFailure { log.w("EglRenderer.releaseGL", "Failed to destroy EGL context.", it) }
-            eglContext = EGL14.EGL_NO_CONTEXT
-        }
-        if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
-            EGL14.eglReleaseThread()
-            EGL14.eglTerminate(eglDisplay)
-        }
-        eglDisplay = EGL14.EGL_NO_DISPLAY
-
-        surfaceTextureToRelease?.release()
-        surfaceTexture = null
 
         log.v("EglRenderer.releaseGL", "Done")
     }

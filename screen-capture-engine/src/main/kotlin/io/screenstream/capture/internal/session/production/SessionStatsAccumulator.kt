@@ -37,9 +37,9 @@ internal class SessionStatsAccumulator {
         require(durationNanos >= 0L)
         if (readbackSampleCount == Long.MAX_VALUE) return
         readbackSampleCount += 1L
-        val previousMean = meanReadbackDurationNanos
+        val previousDuration = meanReadbackDurationNanos.nanoseconds
         meanReadbackDurationNanos = nextFiniteMean(meanReadbackDurationNanos, durationNanos.toDouble(), readbackSampleCount)
-        if (meanReadbackDurationNanos != previousMean) hasUnpublishedChanges = true
+        if (meanReadbackDurationNanos.nanoseconds != previousDuration) hasUnpublishedChanges = true
     }
 
     internal fun recordEncodeSuccess(durationNanos: Long, encodedByteCount: Int) {

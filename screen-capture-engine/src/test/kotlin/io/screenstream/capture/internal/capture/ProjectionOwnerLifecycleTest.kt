@@ -73,7 +73,10 @@ internal class ProjectionOwnerLifecycleTest {
         )
 
         assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.registerCallback())
-        assertSame(ProjectionOwner.VirtualDisplayCreationResult.Created, owner.createVirtualDisplay(widthPx = 1080, heightPx = 1920, densityDpi = 420, surface = surface))
+        assertSame(
+            ProjectionOwner.VirtualDisplayCreationResult.Created,
+            owner.createVirtualDisplay(widthPx = 1080, heightPx = 1920, densityDpi = 420, surface = surface)
+        )
         assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.resizeIfChanged(widthPx = 720, heightPx = 1280, densityDpi = 320))
         assertThrows(IllegalStateException::class.java) {
             owner.createVirtualDisplay(widthPx = 1080, heightPx = 1920, densityDpi = 420, surface = surface)
@@ -121,22 +124,36 @@ internal class ProjectionOwnerLifecycleTest {
         val surface = mockk<Surface>()
         val owner = owner(mockk(), platform, callbackSink = callbacks)
         assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.registerCallback())
-        assertSame(ProjectionOwner.VirtualDisplayCreationResult.Created,
-            owner.createVirtualDisplay(widthPx = 540, heightPx = 1200, densityDpi = 420, surface = surface))
+        assertSame(
+            ProjectionOwner.VirtualDisplayCreationResult.Created,
+            owner.createVirtualDisplay(widthPx = 540, heightPx = 1200, densityDpi = 420, surface = surface)
+        )
 
-        assertSame(ProjectionOwner.ProjectionOperationResult.Success,
-            owner.resizeIfChanged(widthPx = 540, heightPx = 1200, densityDpi = 420))
+        assertSame(
+            ProjectionOwner.ProjectionOperationResult.Success,
+            owner.resizeIfChanged(widthPx = 540, heightPx = 1200, densityDpi = 420)
+        )
         assertTrue(platform.resizeConfigurations.isEmpty())
-        assertSame(ProjectionOwner.ProjectionOperationResult.Success,
-            owner.resizeIfChanged(widthPx = 540, heightPx = 1200, densityDpi = 480))
-        assertSame(ProjectionOwner.ProjectionOperationResult.Success,
-            owner.resizeIfChanged(widthPx = 810, heightPx = 1800, densityDpi = 480))
-        assertSame(ProjectionOwner.ProjectionOperationResult.Success,
-            owner.resizeIfChanged(widthPx = 810, heightPx = 1800, densityDpi = 480))
-        assertSame(ProjectionOwner.ProjectionOperationResult.Success,
-            owner.resizeIfChanged(widthPx = 810, heightPx = 1200, densityDpi = 480))
-        assertSame(ProjectionOwner.ProjectionOperationResult.Success,
-            owner.resizeIfChanged(widthPx = 540, heightPx = 1200, densityDpi = 480))
+        assertSame(
+            ProjectionOwner.ProjectionOperationResult.Success,
+            owner.resizeIfChanged(widthPx = 540, heightPx = 1200, densityDpi = 480)
+        )
+        assertSame(
+            ProjectionOwner.ProjectionOperationResult.Success,
+            owner.resizeIfChanged(widthPx = 810, heightPx = 1800, densityDpi = 480)
+        )
+        assertSame(
+            ProjectionOwner.ProjectionOperationResult.Success,
+            owner.resizeIfChanged(widthPx = 810, heightPx = 1800, densityDpi = 480)
+        )
+        assertSame(
+            ProjectionOwner.ProjectionOperationResult.Success,
+            owner.resizeIfChanged(widthPx = 810, heightPx = 1200, densityDpi = 480)
+        )
+        assertSame(
+            ProjectionOwner.ProjectionOperationResult.Success,
+            owner.resizeIfChanged(widthPx = 540, heightPx = 1200, densityDpi = 480)
+        )
         platform.registeredCallbacks.single().onCapturedContentResize(1080, 2400)
 
         assertEquals(listOf(Triple(540, 1200, 420)), platform.creationConfigurations)

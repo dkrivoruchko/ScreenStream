@@ -253,6 +253,8 @@ A primary message clears any transient notice, such as a fullscreen or picture-i
 
 Bars reserve their measured space, and overlays cover the image. Only overlays set to auto-hide disappear, after four seconds without interaction. They stay visible while a pointer is pressed or over a control, while the menu is open, or while keyboard focus is in the controls or menu.
 
+A short, single-finger tap on the displayed image hides every enabled auto-hiding overlay if any is visible. When all are hidden, a tap reveals them and starts the same four-second idle timer. The viewer checks the release against the current image because JPEG polling can replace the element during a tap. For a stationary release on the image, it suppresses the browser's follow-up click before revealing any controls. Only a short tap toggles the overlays. Scroll, pinch, drag, native context menus and control actions keep their existing event handling.
+
 The viewport owner intersects the layout size, the visual viewport when the page isn't zoomed (or the window size where `visualViewport` is missing), and the CSS safe-area insets, keeping a small margin at the top and bottom. Floating keyboards and older browsers can report geometry that doesn't reveal occlusion. A page inside an iframe can't see what covers the outer browser.
 
 ## Fullscreen and picture in picture

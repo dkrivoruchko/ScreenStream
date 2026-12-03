@@ -25,9 +25,9 @@ import kotlin.time.Duration.Companion.milliseconds
  * @property colorMode output color conversion. Defaults to [ColorMode.Color].
  * @property frameRate frame-production policy. [FrameRate.MaxFps] limits fresh-frame admission and output commits;
  *     [FrameRate.SamplingInterval] limits fresh-frame admission only. Defaults to [FrameRate.Auto].
- * @property jpegQuality JPEG encoder quality hint in [JPEG_QUALITY_RANGE]. Defaults to `80`.
- *     Changing it invalidates payload bytes encoded at the previous quality. Different encoders or
- *     devices need not produce identical bytes for the same value.
+ * @property jpegQuality JPEG encoder quality hint in [JPEG_QUALITY_RANGE]. Defaults to `80`. Adopting a different
+ *     quality makes cached bytes encoded at the previous quality ineligible for reuse. Different encoders or devices
+ *     need not produce identical bytes for the same value.
  * @throws IllegalArgumentException if [jpegQuality] is outside its valid range.
  */
 public class ScreenCaptureParameters(
@@ -243,10 +243,10 @@ public sealed interface OutputSize {
     /**
      * Derives final image dimensions from positive target bounds.
      *
-     * The default [ContentMode.AspectFit] preserves the oriented aspect ratio without padding, so
-     * one final dimension may be smaller than its bound. For example, a `1920×1080` image fitted
-     * within `1280×1280` becomes `1280×720`. [ContentMode.Stretch] uses the exact supplied width
-     * and height and can distort the image.
+     * The default [ContentMode.AspectFit] uses a common scale for the oriented dimensions before pixel rounding and
+     * adds no padding, so one final dimension may be smaller than its bound. For example, a `1920×1080` image fitted
+     * within `1280×1280` becomes `1280×720`. [ContentMode.Stretch] uses the exact supplied width and height and can
+     * distort the image.
      *
      * @property widthPx positive target width in pixels.
      * @property heightPx positive target height in pixels.
@@ -354,6 +354,7 @@ public enum class ColorMode {
  * Frame-production policy whose variants are immutable structural values.
  *
  * [MaxFps] caps fresh-frame admission and output commits. [SamplingInterval] limits only fresh-frame admission.
+ * Adopting a different frame-rate policy resets both pacing histories.
  */
 public sealed interface FrameRate {
 
@@ -388,10 +389,8 @@ public sealed interface FrameRate {
     }
 
     /**
-     * Samples fresh source frames no more often than [interval].
-     *
-     * The first eligible source frame is admitted immediately; later fresh samples follow the
-     * interval.
+     * Limits fresh-frame admission to at least [interval] between grants under the current pacing history. The first
+     * eligible source frame can be admitted immediately.
      *
      * @property interval sampling interval in [SAMPLING_INTERVAL_RANGE].
      * @throws IllegalArgumentException if [interval] is outside [SAMPLING_INTERVAL_RANGE].

@@ -27,9 +27,9 @@ internal interface NativeJpegFacade {
 }
 
 /**
- * Process-lifetime receiver and facade for the Native JPEG JNI and wire ABI. Only library loading is classified by
- * [NativeJpegAvailabilityCell]; later JNI call failures retain normal propagation. The facade retains no session
- * state and the library is never unloaded.
+ * Receiver and facade for the Native JPEG JNI and wire ABI, scoped to the defining class. [NativeJpegAvailabilityCell]
+ * classifies library loading. Later JNI failures follow their invocation boundary. The receiver retains no session
+ * state. The SDK leaves library unloading to the runtime.
  */
 internal class NativeJpegProcess private constructor() {
     internal enum class Availability { Available, CleanUnavailable, Poisoned, }

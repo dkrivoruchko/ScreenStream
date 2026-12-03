@@ -26,12 +26,12 @@ import androidx.compose.ui.test.performClick
 import io.screenstream.core.compose.LocalRuntimePermissions
 import io.screenstream.core.permission.PermissionState
 import io.screenstream.core.permission.RuntimePermission
-import io.screenstream.foundation.qr.generateQRBitmap
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.networkaddress.AddressFamily
 import io.screenstream.mjpeg.networkaddress.InterfaceType
 import io.screenstream.mjpeg.settings.SecretValue
 import io.screenstream.mjpeg.ui.main.StreamAddressesContent
+import io.screenstream.shared.qr.generateQRBitmap
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,7 +51,7 @@ internal class StreamAddressesUiTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun actionsUseAppliedUrlAndCopyMenuClosesWhenItFallsBackToThePlainEndpoint() {
+    fun openUsesPlainEndpointWhileShareAndCopyUseTheAppliedUrlWhenAvailable() {
         val row = mutableStateOf(address(accessUrl = SecretValue("$ENDPOINT_URL?token=$ENCODED_TOKEN")))
         val clipboard = RecordingClipboard()
         val intents = mutableListOf<Intent>()
@@ -266,12 +266,12 @@ internal class StreamAddressesUiTest {
         compose.runOnIdle { assertEquals(listOf(RuntimePermission.LocalNetwork, RuntimePermission.LocalNetwork), permissions.requests) }
     }
 
-    private fun assertOpenShareAndCopy(expectedUrl: String, intents: MutableList<Intent>, clipboard: RecordingClipboard) {
+    private fun assertOpenShareAndCopy(expectedSharedUrl: String, intents: MutableList<Intent>, clipboard: RecordingClipboard) {
         compose.onNodeWithText(ENDPOINT_URL).performClick()
         compose.runOnIdle {
             val openIntent = intents.removeFirst()
             assertEquals(Intent.ACTION_VIEW, openIntent.action)
-            assertEquals(expectedUrl, openIntent.dataString)
+            assertEquals(ENDPOINT_URL, openIntent.dataString)
             assertTrue(openIntent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
             assertTrue(intents.isEmpty())
         }
@@ -282,11 +282,11 @@ internal class StreamAddressesUiTest {
             val shareIntent = checkNotNull(chooserIntent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java))
             assertEquals(Intent.ACTION_SEND, shareIntent.action)
             assertEquals("text/plain", shareIntent.type)
-            assertEquals(expectedUrl, shareIntent.getStringExtra(Intent.EXTRA_TEXT))
+            assertEquals(expectedSharedUrl, shareIntent.getStringExtra(Intent.EXTRA_TEXT))
             assertTrue(intents.isEmpty())
         }
         compose.onNodeWithContentDescription(text(R.string.mjpeg_address_copy_description, ENDPOINT_URL)).performClick()
-        assertClipboard(clipboard, expectedUrl)
+        assertClipboard(clipboard, expectedSharedUrl)
     }
 
     private fun copyMenuLink(labelRes: Int) {

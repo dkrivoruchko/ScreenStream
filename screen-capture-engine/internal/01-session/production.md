@@ -33,9 +33,11 @@ Coordinator follows this sequence for fresh work:
 6. Consume Encoding's settled result and account its mechanical work. Only a complete immutable payload that still belongs to current admitted production may become output.
 7. Commit output identity and metadata, then ask Session Delivery to offer that exact published frame. The handoff token is installed before physical submission can expose callback entry.
 
+Installing a Read consumes the Link's source-opportunity bit. A matching failed Read return restores it when Capture reports the source unconsumed, ordinary admission is open, and the installed plan and source identities still match. A successful Apply that replaces the source identity clears the old opportunity. Definite pre-entry rejection permits discard of the exact loan and leaves the committed fresh cadence in place. A Read rejected during Capture retirement leaves the source opportunity consumed.
+
 The bridge has a single settlement decision. Before Capture request installation, Coordinator may directly discard the exact unentered loan. After installation, only a matching real return or definite pre-entry submission rejection permits settlement. A normal return is recorded once and claimed once. Terminal freeze can detach an unresolved bridge; its exact late return or exact late rejection can then claim detached settlement once. Acceptance, timeout, cancellation, reference loss, and terminal state are not substitute proofs.
 
-A filled read records readback duration before deciding whether to encode. An obsolete filled read is discarded and counted as stale. A stop-only admission change discards otherwise-current input without marking it stale. Failed and cutoff reads settle through their typed paths. The [accounting table](#accounting-before-terminal-freeze) separates those samples from output eligibility.
+The [accounting table](#accounting-before-terminal-freeze) defines the samples, drops, and encode-or-discard decision for each returned read outcome.
 
 Encoding can return a mechanically complete payload after its request becomes obsolete. It owns transaction completion, not semantic currentness. Production retains the returned payload as unpublished output only for the exact matching record; Coordinator then checks revision, plan, and admission. It never relabels old bytes with a newer configuration. An entered Capture read or encode that never returns continues to retain its exact loan and resource dependencies; there is no timeout-generated successor.
 
@@ -82,9 +84,9 @@ Production retains at most one pacing wake with a target time and configuration 
 
 - A pacing wake is replaced only by a strictly earlier target. Coordinator removes the previous Handler callback and posts the new logical identity outside session gates. A fresh-read or fresh-output commit clears its logical pacing wake.
 - Entry clears the posted identity, settles only a matching logical wake, and requests Control only if admission and revision still permit it. Obsolete identity cannot authorize current work.
-- A current scheduling failure clears that exact wake and offers `InternalFailure`. An obsolete scheduling result cannot clear a successor wake or fail it.
+- A current scheduling failure clears that exact wake and offers `InternalFailure`. An obsolete scheduling result cannot clear a successor wake or fail it. Scheduling-failure settlement checks that the exact wake still matches both the logical and posted identities. A newer pending revision alone leaves those identities in place, so the scheduling failure can still offer `InternalFailure` through terminal arbitration.
 
-Posting computes `max(0, targetNanos - sampledNowNanos)` with checked subtraction and converts the remainder to ceiling milliseconds for the Control Handler. Clock calls, callback removal, and posting occur outside session gates. Entry requests a Control turn that recomputes production eligibility instead of treating Handler timing as a grant.
+Posting computes `max(0, targetNanos - sampledNowNanos)` with checked subtraction and converts the remainder to ceiling milliseconds for the Control Handler. The eligibility target uses elapsed realtime, which includes deep sleep. `Handler.postDelayed` uses uptime, so deep sleep can postpone callback entry even after the eligibility target has passed. Other Control activity can recheck eligibility before that callback enters. Clock calls, callback removal, and posting occur outside session gates. Entry requests a Control turn that recomputes production eligibility instead of treating Handler timing as a grant.
 
 ## Output identity and cache compatibility
 
@@ -101,32 +103,34 @@ Reuse also requires current production readiness: the physical Capture configura
 
 Raw parameter object identity is not the cache comparison. Image-affecting values still matter even if two requests happen to resolve to the same physical Capture rectangle and output shape. A `frameRate`-only update can preserve the payload and the old published frame; cached-first then keeps that frame's older `outputInfo`, while the next fresh output uses current applied metadata. [Usage](../../docs/usage.md#read-frame-identity-and-output-information) explains how callers interpret these snapshots.
 
-Incompatible image changes, affected geometry/readiness changes, suspension, and terminal commitment invalidate relevant cache state. An already-admitted callback still retains its own exact frame independently. Cache eligibility permits an offer; it does not guarantee a consumer or free delivery slot.
+Invalidate the cache when Control adopts image-incompatible parameter values, when a Metrics or resize change publishes `Reconfiguring` for a previously effective plan, on suspension, on the Native-health transition above, and at terminal claim. A frame can remain retained during convergence. Every cached-first offer still requires the current readiness and image-compatibility checks above. An already-admitted callback retains its exact frame independently. [Delivery](../03-output/delivery.md#consumer-replacement-and-unregister) owns the registration and handoff rules.
 
 ## Accounting before terminal freeze
 
-Selecting a physical result, incorporating its measurements, committing output, and assigning Stats are different events. Once a result has been selected for consumption, a racing stop can close ordinary admission without removing its eligible mechanical sample. Revision, plan, or record obsolescence is assessed separately.
+Selecting a physical result, incorporating its measurements, committing output, and assigning Stats are different events. Once a result has been selected for consumption, a racing terminal contender can close ordinary admission without removing its eligible mechanical sample. Revision, plan, or record obsolescence is assessed separately.
 
 The result handlers use these rules before final freeze:
 
 | Consumed evidence | Accounting and continuation |
 | --- | --- |
-| Filled Capture read | Add its successful readback duration. Current admitted input may encode; obsolete input adds stale-work drop and discards; stop alone discards otherwise-current input without a stale drop. |
+| Filled Capture read | Add its successful readback duration. Current admitted input may encode; obsolete input adds stale-work drop and discards; terminal admission closure alone discards otherwise-current input without a stale drop. |
 | Failed Capture read | Add a production-failure drop, then discard the exact input. Currentness/owner-invalidating scope determines the session failure consequence. |
 | Cutoff-inert Capture read | Discard and clear its production; the cutoff itself adds no readback sample or drop. |
-| Successful Encoding result | Add encode count, duration, and byte-size samples before currentness is decided. Obsolete or mismatched production adds stale-work drop; otherwise-current output suppressed only by stop does not. |
+| Successful Encoding result | Add encode count, duration, and byte-size samples before currentness is decided. Obsolete or mismatched production adds stale-work drop; otherwise-current output suppressed only by terminal admission closure does not. |
 | Framework `FrameFailed` | Add one production-failure drop and clear production; retain the backend's safely settled availability. |
 | Native `ReadinessChanged` | Add one production-failure drop and clear production. While admission remains open, invalidate affected readiness/cache for later reconciliation. |
 | Encoding `Failed` | Add one production-failure drop and clear production. Offer terminal failure only when its production is current and admitted. |
 | Encoding `CutoffInert` | The defensive handler records a stale-work drop and clears production if consumed before freeze; it supplies no successful encode sample. In normal session wiring, Encoding retirement starts after freeze, so its cutoff results cannot enter session accounting. |
-| Exact input-settlement failure | Add a production-failure drop unless its failed Capture read already supplied that drop; apply currentness to the failure consequence. |
+| Input settlement fails while consuming a selected Capture read | Add one production-failure drop unless the failed read already added it. Apply currentness separately to the settlement failure's run-outcome consequence. |
+| Revision adoption discards a completed older-revision unpublished fresh payload | Add one stale-work drop and clear the production. Keep the successful encode sample already recorded. |
 | Fresh output commit | Increment produced count and update its first/latest output times, whether or not a consumer receives it. |
-| Session Delivery reports consumer busy | Add one delivery-busy drop for that eligible opportunity. |
+| Session Delivery reports consumer busy | Add one delivery-busy drop for that eligible fresh or cached-first opportunity. |
+| Physical Delivery returns `Occupied` for a prepared offer | Add one delivery-busy drop and settle the offer as unentered. |
 | Selected callback-failure fact | Add one callback-failure drop; diagnostic emission is optional. |
 
-Source coalescing, pacing deferral, cached-first handoff, or output without a consumer do not themselves add a production drop. The absence of a consumer does not count as delivery busy. A definite current Delivery submission rejection follows session failure handling, not fabricated callback-failure accounting.
+Source coalescing, pacing deferral, cached-first handoff, or output without a consumer do not themselves add a production drop. The absence of a consumer does not count as delivery busy. A definite current Delivery submission rejection follows session failure handling, not fabricated callback-failure accounting. Input-acquisition failure, bridge-construction failure, discard of uninstalled input, and definite Read dispatch rejection contribute zero readback or encode samples and zero production drops. Any failure follows its applicable session failure boundary.
 
-During terminal handling, Coordinator consumes recorded Delivery facts and exact returned Capture reads before claim. A selected Encoding result may also finish accounting after stop offers; terminal handling does not harvest an unselected Encoding result merely because it has returned. The final snapshot describes evidence incorporated before freeze, not every operation eventually completed. After `commitTerminal`, Production ignores accounting calls and drops its semantic record/cache/wake references. Outstanding physical loans remain with their exact owners/bridges for late settlement, without changing final statistics.
+The [terminal claim sequence](session.md#terminal-contenders-priority-and-claim) defines which returned facts terminal handling can still select and how already-selected Encoding work finishes accounting. The final snapshot describes evidence incorporated before freeze, not every operation eventually completed. After `commitTerminal`, Production ignores accounting calls and drops its semantic record/cache/wake references. Outstanding physical loans remain with their exact owners/bridges for late settlement, without changing final statistics.
 
 ## Statistics calculation and publication
 
@@ -150,9 +154,9 @@ Compute the ratio in binary64; use `Double.MAX_VALUE` if the result is nonfinite
 
 Counters saturate at `Long.MAX_VALUE`; public drop totals use saturating addition. Saturated successful sample counts freeze their associated means. Encoded saturation still permits `lastEncodedByteCount` to change. Produced saturation stops count and first/latest timestamp advancement, so FPS freezes. These internal accumulation rules do not authorize wrapping an output sequence to produce another frame.
 
-The dirty flag tracks changes to exposed statistics. For example, a readback whose mean is unchanged need not publish a new public value solely because its private sample count advanced. Stats candidates retain an exact statistics generation and are revalidated before commitment.
+The dirty flag tracks changes to exposed statistics. For example, a readback that leaves the exposed rounded mean unchanged need not publish a new public value solely because its private sample count advanced. Stats candidates retain an exact statistics generation and are revalidated before commitment.
 
-Ordinary publication is activity-driven. On a naturally entered eligible Active Control turn, sample elapsed realtime and require changed statistics plus at least one second since the time sample of the previous committed ordinary snapshot, initially the session-creation sample. The checked deadline is `lastStatsPublicationNanos + 1,000,000,000`. Committing a still-current candidate clears the dirty flag, records that sample as the new publication time, and reserves its complete snapshot before unlocked Flow assignment.
+Ordinary publication is activity-driven. When Control reaches the Stats stage, it samples elapsed realtime before checking settled Active admission. A clock exception offers `InternalFailure`. Candidate preparation requires a nonnegative sample, changed statistics, and at least one second since the previous committed ordinary snapshot's sample, initially the session-creation sample. Invalid time evidence or checked deadline overflow during candidate preparation also offers `InternalFailure`. The checked deadline is `lastStatsPublicationNanos + 1,000,000,000`. Committing a still-current candidate clears the dirty flag, records that sample as the new publication time, and reserves its complete snapshot before unlocked Flow assignment.
 
 Physical assignment and collector observation may occur later; they have no minimum-spacing promise. There is no Stats-only wake, periodic heartbeat, or catch-up. Ineligible or suspended turns leave changes pending. Terminal publication bypasses cadence and assigns the frozen final Stats before terminal State through [the publication protocol](coordination.md#terminal-publication).
 

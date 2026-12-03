@@ -80,8 +80,10 @@ internal class ScreenCaptureSessionTopologyTest {
     // Verification: SES-03
     // Verification: TGT-03
     @Test
-    @Config(sdk = [Build.VERSION_CODES.S_V2, Build.VERSION_CODES.TIRAMISU,
-        Build.VERSION_CODES.UPSIDE_DOWN_CAKE, Build.VERSION_CODES.CINNAMON_BUN])
+    @Config(
+        sdk = [Build.VERSION_CODES.S_V2, Build.VERSION_CODES.TIRAMISU,
+            Build.VERSION_CODES.UPSIDE_DOWN_CAKE, Build.VERSION_CODES.CINNAMON_BUN]
+    )
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun downscaledDisplayExtentDoesNotReplaceAuthoritativeSourceGeometry() = runTest {
         val platform = CapturePlatformFixture()

@@ -40,3 +40,6 @@ captures/
 .idea
 
 .kotlin/
+
+# macOS Finder metadata
+.DS_Store

@@ -23,11 +23,16 @@ import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.p
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.requestStopAndDrainSession
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.startActiveSession
 import io.screenstream.capture.testutil.SessionHarness
+import io.screenstream.capture.testutil.withStateCollectorDispatchFailure
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -43,6 +48,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration.Companion.seconds
 
 /*
  * Public active-session terminal-fence evidence through the real Coordinator, Capture, Delivery, cache, and Links.
@@ -624,16 +630,26 @@ internal class ScreenCaptureSessionTerminalFenceTest {
     // Verification: SES-08
     @Test
     @Config(sdk = [Build.VERSION_CODES.N])
-    fun cancelledStopWaiterDoesNotCancelSharedCompletionOrRetryProjectionStop() = runTest {
+    fun enteredControlTurnCarriesShutdownForRemainingWaiter() = runTest {
         val platform = CapturePlatformFixture()
         projectionStopHarness(platform).use { harness ->
             startActiveSession(harness, PROJECTION_STOP_PARAMETERS)
+            drainAcceptedSessionWork(harness)
             // Bootstrap no longer owns the projection. Rejection of its redundant prefix cleanup cannot fail stop.
             harness.workerDispatcher.enqueueReject()
-            val cancelled = async(UnconfinedTestDispatcher(testScheduler)) { harness.session.stop() }
-            val surviving = async(UnconfinedTestDispatcher(testScheduler)) { harness.session.stop() }
-            cancelled.cancelAndJoin()
+            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            lateinit var cancelled: Deferred<Unit>
+            lateinit var surviving: Deferred<Unit>
+            harness.session.registerFrameConsumer { }
+            harness.clock.enqueueValue(0L) {
+                // The entered turn can finish shutdown. A post attempted here would be rejected.
+                harness.setNextControlPostOutcome(DispatchOutcome.Reject)
+                cancelled = async(dispatcher) { harness.session.stop() }
+                surviving = async(dispatcher) { harness.session.stop() }
+                cancelled.cancel()
+            }
             driveControlOnlyUntilTerminal(harness)
+            assertTrue(runCatching { cancelled.await() }.exceptionOrNull() is CancellationException)
             assertFalse(surviving.isCompleted)
             check(harness.enterNextCaptureTask())
             surviving.await()
@@ -644,7 +660,117 @@ internal class ScreenCaptureSessionTerminalFenceTest {
     }
 
     // Verification: SES-08
-    // Verification: CAP-05
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun stopRequestedAtControlTurnExitWaitsForSuccessor() = runTest {
+        val platform = CapturePlatformFixture()
+        val parameters = PROJECTION_STOP_PARAMETERS.copy(frameRate = FrameRate.MaxFps(10))
+        projectionStopHarness(platform, delayedControlOutcome = SessionHarness.DelayedControlOutcome.Accept).use { harness ->
+            startActiveSession(harness, parameters)
+            harness.clock.setDefaultNanos(1_000_000_000L)
+            primeCachedFrame(harness, platform, rgbaSeed = 31)
+            drainAcceptedSessionWork(harness)
+
+            // This source opportunity waits for pacing. Leave its delayed Control task unentered.
+            harness.clock.setDefaultNanos(1_050_000_000L)
+            platform.deliverSourceFrame(rgbaSeed = 32)
+            drainAcceptedSessionWork(harness)
+
+            lateinit var stopped: Deferred<Unit>
+            harness.runAfterNextControlCallbackRemoval {
+                // Fresh capture cleared the pending pacing wake. Control removes it after the final terminal check.
+                stopped = async(start = CoroutineStart.UNDISPATCHED) { harness.session.stop() }
+            }
+            harness.clock.setDefaultNanos(1_200_000_000L)
+            // Wake Control for the now-eligible source opportunity without entering the delayed task.
+            harness.session.registerFrameConsumer { }
+            check(harness.enterNextControlTask())
+
+            // Hold the accepted successor before entry. No Capture work enters during this interval.
+            assertFalse(stopped.isCompleted)
+            assertTrue(harness.session.state.value is ScreenCaptureState.Active)
+            check(harness.enterNextControlTask())
+            val terminal = harness.session.state.value as ScreenCaptureState.Stopped
+            assertSame(ScreenCaptureStopReason.Requested, terminal.reason)
+            drainAcceptedSessionWork(harness)
+            withTimeout(1.seconds) { stopped.await() }
+            verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+        }
+    }
+
+    // Verification: SES-08
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun requiredControlRejectionFailsSharedWaitBeforeTerminalPublication() = runTest {
+        val platform = CapturePlatformFixture()
+        projectionStopHarness(platform).use { harness ->
+            startActiveSession(harness, PROJECTION_STOP_PARAMETERS)
+            drainAcceptedSessionWork(harness)
+            val active = harness.session.state.value
+            val activeStats = harness.session.stats.value
+            lateinit var cancelled: Deferred<Unit>
+            lateinit var surviving: Deferred<Result<Unit>>
+            harness.runBeforeNextControlPost {
+                // Both stop calls join the wake reserved by the update before the poster rejects it.
+                cancelled = async(start = CoroutineStart.UNDISPATCHED) { harness.session.stop() }
+                surviving = async(start = CoroutineStart.UNDISPATCHED) { runCatching { harness.session.stop() } }
+                cancelled.cancel()
+            }
+            harness.setNextControlPostOutcome(DispatchOutcome.Reject)
+            harness.session.updateParameters(PROJECTION_STOP_PARAMETERS.copy(jpegQuality = 75))
+
+            assertTrue(runCatching { cancelled.await() }.exceptionOrNull() is CancellationException)
+            assertInternalStopFailure(withTimeout(1.seconds) { surviving.await() })
+            assertInternalStopFailure(runCatching { withTimeout(1.seconds) { harness.session.stop() } })
+            assertTrue(runCatching { harness.session.registerFrameConsumer { } }.exceptionOrNull() is IllegalStateException)
+            assertEquals(active, harness.session.state.value)
+            assertEquals(activeStats, harness.session.stats.value)
+            verify(exactly = 0) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+
+            // A later real platform notification can progress retirement without changing the shared failure.
+            platform.deliverProjectionStopped()
+            requestStopAndDrainSession(harness)
+            val stopped = harness.session.state.value as ScreenCaptureState.Stopped
+            assertSame(ScreenCaptureStopReason.ProjectionStopped, stopped.reason)
+            verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+            assertInternalStopFailure(runCatching { withTimeout(1.seconds) { harness.session.stop() } })
+        }
+    }
+
+    // Verification: SES-08
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun requiredControlPostExceptionFailsStopWhileStartupIsPending() = runTest {
+        val platform = CapturePlatformFixture()
+        projectionStopHarness(platform).use { harness ->
+            val startup = async(start = CoroutineStart.UNDISPATCHED) {
+                runCatching { harness.session.start(PROJECTION_STOP_PARAMETERS) }
+            }
+            harness.driveUntil { harness.pendingCaptureTaskCount() != 0 }
+            // Capture Open is accepted after the transfer to Control. Hold it to keep startup unsettled.
+            val lateOpen = checkNotNull(harness.claimNextCaptureTask())
+            drainAcceptedSessionWork(harness)
+            harness.setNextControlPostOutcome(DispatchOutcome.Throw(IllegalStateException("Control post failed")))
+
+            assertInternalStopFailure(runCatching { withTimeout(1.seconds) { harness.session.stop() } })
+            assertSame(ScreenCaptureState.Starting, harness.session.state.value)
+            assertFalse(startup.isCompleted)
+            verify(exactly = 0) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+
+            // The real Open return gives Control a later opportunity to finish the requested shutdown.
+            lateOpen.run()
+            requestStopAndDrainSession(harness)
+            assertTrue(withTimeout(1.seconds) { startup.await() }.exceptionOrNull() is CancellationException)
+        }
+    }
+
+    private fun assertInternalStopFailure(result: Result<Unit>) {
+        val failure = result.exceptionOrNull()
+        assertTrue("Expected ScreenCaptureException, got $failure", failure is ScreenCaptureException)
+        assertSame(ScreenCaptureProblem.InternalFailure, (failure as ScreenCaptureException).problem)
+    }
+
+    // Verification: SES-08
     @Test
     @Config(sdk = [Build.VERSION_CODES.N])
     fun stopSettlesPendingStartupAndMakesLateAcceptedOpenInert() = runTest {
@@ -673,6 +799,51 @@ internal class ScreenCaptureSessionTerminalFenceTest {
     // Verification: SES-08
     @Test
     @Config(sdk = [Build.VERSION_CODES.N])
+    fun reconfiguringDispatchFailureFailsRunAfterSuccessfulStart() = runTest {
+        checkReconfiguringDispatchFailure(requestStopBeforeThrow = false)
+    }
+
+    // Verification: SES-08
+    // Verification: SES-02
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun reconfiguringDispatchFailurePreservesReentrantStopAfterSuccessfulStart() = runTest {
+        checkReconfiguringDispatchFailure(requestStopBeforeThrow = true)
+    }
+
+    private suspend fun TestScope.checkReconfiguringDispatchFailure(requestStopBeforeThrow: Boolean) {
+        val platform = CapturePlatformFixture()
+        projectionStopHarness(platform).use { harness ->
+            val session = harness.session
+            startActiveSession(harness, PROJECTION_STOP_PARAMETERS)
+            withStateCollectorDispatchFailure(
+                session.state,
+                matchesPublication = { it is ScreenCaptureState.Reconfiguring },
+                beforeThrow = { if (requestStopBeforeThrow) session.requestStop() },
+            ) {
+                session.updateParameters(PROJECTION_STOP_PARAMETERS.copy(jpegQuality = 75))
+                // Let terminal arbitration finish before stop() can offer Requested itself.
+                driveControlOnlyUntilTerminal(harness)
+                val terminal = session.state.value
+                if (requestStopBeforeThrow) {
+                    assertSame(ScreenCaptureStopReason.Requested, (terminal as ScreenCaptureState.Stopped).reason)
+                } else {
+                    assertSame(ScreenCaptureProblem.InternalFailure, (terminal as ScreenCaptureState.Failed).problem)
+                }
+
+                val stop = async(start = CoroutineStart.UNDISPATCHED) { session.stop() }
+                assertFalse(stop.isCompleted)
+                drainAcceptedSessionWork(harness)
+                withTimeout(1.seconds) { stop.await() }
+                verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+                verify(exactly = 0) { platform.projection.stop() }
+            }
+        }
+    }
+
+    // Verification: SES-08
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
     fun rejectedCaptureRetirementFailsStopWithoutRetry() = runTest {
         val platform = CapturePlatformFixture()
         projectionStopHarness(platform).use { harness ->
@@ -688,8 +859,12 @@ internal class ScreenCaptureSessionTerminalFenceTest {
         }
     }
 
-    private fun projectionStopHarness(platform: CapturePlatformFixture): SessionHarness = SessionHarness(
+    private fun projectionStopHarness(
+        platform: CapturePlatformFixture,
+        delayedControlOutcome: SessionHarness.DelayedControlOutcome = SessionHarness.DelayedControlOutcome.FailFast,
+    ): SessionHarness = SessionHarness(
         bootstrapMode = SessionHarness.BootstrapMode.ImmediateMetrics,
+        delayedControlOutcome = delayedControlOutcome,
         metrics = CaptureMetrics(widthPx = 8, heightPx = 6, densityDpi = 320),
         platformSdkInt = Build.VERSION_CODES.N,
         projection = platform.projection,

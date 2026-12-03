@@ -40,11 +40,11 @@ android {
 }
 
 dependencies {
-    implementation(projects.foundation)
+    implementation(projects.shared)
 
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.compose.runtime)
-    implementation(libs.androidx.compose.ui)
+    api(platform(libs.androidx.compose.bom))
+    api(libs.androidx.compose.runtime)
+    api(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
 
     implementation(libs.androidx.activity.compose)
@@ -52,9 +52,11 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.lifecycle.runtime.compose)
 
+    api(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.core)
 
+    api(libs.koin.core)
     implementation(libs.koin.android)
     implementation(libs.koin.compose)
     implementation(libs.koin.annotations)
@@ -63,8 +65,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
     // Espresso 3.7 fixes InputManager access on API 37 and is used directly for pressBack.
-    // Five JVM test files also use ActivityScenario from transitive AndroidX Test Core.
     testImplementation(libs.androidx.test.espresso.core)
 
     testImplementation(libs.androidx.compose.ui.test.junit4)

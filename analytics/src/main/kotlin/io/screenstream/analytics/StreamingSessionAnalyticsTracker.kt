@@ -109,6 +109,7 @@ public class StreamingSessionAnalyticsTracker(
                 phase = Phase.Finished
                 pendingOutcome = null
             }
+
             Phase.Admitted -> if (pendingOutcome != null) applyStartupOutcome()
             Phase.Started, Phase.Finished -> Unit
         }
@@ -128,6 +129,7 @@ public class StreamingSessionAnalyticsTracker(
                     permissionEducationShown = permissionEducationShown,
                     startFailGroup = outcome.group,
                 )
+
                 StartupOutcome.Aborted -> StreamingAnalyticsEvent.StreamStartAborted(
                     streamMode = streamMode,
                     entryPoint = entryPoint,

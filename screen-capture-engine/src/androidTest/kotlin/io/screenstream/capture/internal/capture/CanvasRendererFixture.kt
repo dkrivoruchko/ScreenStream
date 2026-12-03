@@ -12,14 +12,28 @@ import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
-/** Owns the real Canvas-to-GLES path and exact thread-affine graphics retirement for raw-pixel tests. */
-internal class CanvasRendererFixture : TargetOwner.SourceSink, CaptureCallbackBoundary {
+/** Owns the real Canvas-to-GLES path and exact thread-affine graphics retirement for serial raw-pixel tests. */
+internal class CanvasRendererFixture(
+    private val eglPlatform: EglPlatform = AndroidEglPlatform,
+    private val targetPlatform: TargetPlatform = AndroidTargetPlatform,
+) : TargetOwner.SourceSink, CaptureCallbackBoundary {
     private val captureThread = HandlerThread("sce-img01-renderer").apply { start() }
     private val captureHandler = Handler(captureThread.looper)
     private val pendingTicket = AtomicReference<ReadTicket?>()
+    private val readTicketAdmissions = AtomicInteger()
+    private val canvasLockAttempts = AtomicInteger()
     private val closed = AtomicBoolean(false)
+    @Volatile private var quitOutcome: Result<Unit>? = null
+    private var abandonedCleanup: BlockingCommand<Unit>? = null
+
+    val admittedReadTicketCount: Int
+        get() = readTicketAdmissions.get()
+
+    val canvasLockAttemptCount: Int
+        get() = canvasLockAttempts.get()
 
     fun render(
         plan: CapturePlan,
@@ -27,13 +41,14 @@ internal class CanvasRendererFixture : TargetOwner.SourceSink, CaptureCallbackBo
         caseName: String,
     ): Frame {
         check(!closed.get())
-        val resources = runOnCaptureThread("$caseName setup") { openResources(plan) }
+        val resources = acquireResources(plan, caseName)
         var primaryFailure: Throwable? = null
         try {
             reportPrecision(caseName, resources.precision, selectedOutcome = "selected/attempted")
             val carrier = ByteBuffer.allocateDirect(plan.rgbaCarrierByteCount)
             val ticket = ReadTicket(caseName, resources.renderer, carrier)
             check(pendingTicket.compareAndSet(null, ticket)) { "$caseName: another frame ticket is pending" }
+            readTicketAdmissions.incrementAndGet()
             postTargetImage(resources.target.producerSurface, targetImage, ticket)
             ticket.await()
             reportPrecision(caseName, resources.precision, selectedOutcome = "exercised")
@@ -70,17 +85,40 @@ internal class CanvasRendererFixture : TargetOwner.SourceSink, CaptureCallbackBo
         pendingTicket.getAndSet(null)?.fail(failure)
     }
 
-    fun close() {
+    /** Queues shutdown after the serial caller has left [render]. */
+    fun requestClose() {
         if (!closed.compareAndSet(false, true)) return
         pendingTicket.getAndSet(null)?.fail(AssertionError("renderer harness closed with a pending frame ticket"))
-        val quitAccepted = captureThread.quitSafely()
-        captureThread.join(TIMEOUT_MILLIS)
-        check(quitAccepted) { "Capture HandlerThread rejected quitSafely" }
-        check(!captureThread.isAlive) { "Capture HandlerThread did not terminate within $TIMEOUT_MILLIS ms" }
+        // The serial caller posts this behind any accepted fence. That fence can still enqueue its immediate
+        // disposal turn, which quitSafely will drain even when this marker runs first.
+        check(captureHandler.post {
+            quitOutcome = runCatching {
+                check(captureThread.quitSafely()) { "Capture HandlerThread rejected quitSafely" }
+            }
+        }) { "Capture HandlerThread rejected the shutdown marker" }
+    }
+
+    fun close() {
+        requestClose()
+        try {
+            captureThread.join(TIMEOUT_MILLIS)
+        } catch (failure: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw failure
+        }
+        if (captureThread.isAlive) {
+            throw AssertionError(
+                "Capture HandlerThread did not terminate within $TIMEOUT_MILLIS ms", quitOutcome?.exceptionOrNull()
+            )
+        }
+        checkNotNull(quitOutcome) { "Capture HandlerThread exited before its shutdown marker ran" }.getOrThrow()
+        val cleanup = abandonedCleanup
+        abandonedCleanup = null
+        cleanup?.claimOutcome()?.getOrThrow()
     }
 
     private fun openResources(plan: CapturePlan): OpenedResources {
-        val eglOwner = EglOwner()
+        val eglOwner = EglOwner(egl = eglPlatform)
         var targetOwner: TargetOwner? = null
         var renderer: GLRenderer? = null
         try {
@@ -91,6 +129,7 @@ internal class CanvasRendererFixture : TargetOwner.SourceSink, CaptureCallbackBo
                 sourceSink = this,
                 callbackBoundary = this,
                 platformSdkInt = Build.VERSION.SDK_INT,
+                platform = targetPlatform,
             )
             targetOwner = openedTarget
             openedTarget.open(plan)
@@ -133,6 +172,7 @@ internal class CanvasRendererFixture : TargetOwner.SourceSink, CaptureCallbackBo
         var unlockEntered = false
         var canvas: android.graphics.Canvas? = null
         try {
+            canvasLockAttempts.incrementAndGet()
             canvas = surface.lockCanvas(null)
             canvasLocked = true
             assertEquals("${ticket.caseName}: Canvas width", targetImage.widthPx, canvas.width)
@@ -177,13 +217,13 @@ internal class CanvasRendererFixture : TargetOwner.SourceSink, CaptureCallbackBo
             pendingTicket.getAndSet(null)?.fail(AssertionError("$caseName: source did not settle before listener fence"))
             val disposeAccepted = try {
                 captureHandler.post {
-                    val report = retireOnCaptureThread(
-                        eglOwner = resources.eglOwner,
-                        targetOwner = resources.target,
-                        renderer = resources.renderer,
-                        listenerRemoval = listenerRemoval,
-                    )
                     try {
+                        val report = retireOnCaptureThread(
+                            eglOwner = resources.eglOwner,
+                            targetOwner = resources.target,
+                            renderer = resources.renderer,
+                            listenerRemoval = listenerRemoval,
+                        )
                         report.throwIfAny("$caseName: owner cleanup was not exact")
                         completion.succeed(Unit)
                     } catch (failure: Throwable) {
@@ -197,7 +237,13 @@ internal class CanvasRendererFixture : TargetOwner.SourceSink, CaptureCallbackBo
             if (!disposeAccepted) completion.fail(AssertionError("$caseName: cleanup tail post was rejected"))
         }
         if (!fenceAccepted) completion.fail(AssertionError("$caseName: listener-fence post was rejected"))
-        completion.await()
+        val outcome = try {
+            completion.awaitOutcome()
+        } catch (failure: Throwable) {
+            abandonedCleanup = completion
+            throw failure
+        }
+        outcome.getOrThrow()
     }
 
     private fun retireOnCaptureThread(
@@ -266,11 +312,34 @@ internal class CanvasRendererFixture : TargetOwner.SourceSink, CaptureCallbackBo
         return failures
     }
 
-    private fun <T> runOnCaptureThread(name: String, action: () -> T): T {
-        val command = BlockingCommand(name, action)
-        val accepted = captureHandler.post(command)
-        if (!accepted) command.fail(AssertionError("$name post was rejected"))
-        return command.await()
+    private fun acquireResources(plan: CapturePlan, caseName: String): OpenedResources {
+        val setup = BlockingCommand("$caseName setup") { openResources(plan) }
+        if (!captureHandler.post(setup)) throw AssertionError("$caseName setup post was rejected")
+
+        val outcome = try {
+            setup.awaitOutcome()
+        } catch (failure: Throwable) {
+            // The same handler orders this after setup, including when setup finished as the wait failed.
+            // No producer or read ticket was started. Retire in one turn that quitSafely can drain.
+            try {
+                check(captureHandler.post {
+                    try {
+                        setup.claimOutcome().fold(
+                            onSuccess = { resources ->
+                                retireOnCaptureThread(resources.eglOwner, resources.target, resources.renderer).addTo(failure)
+                            },
+                            onFailure = failure::addSuppressed,
+                        )
+                    } catch (cleanupFailure: Throwable) {
+                        failure.addSuppressed(cleanupFailure)
+                    }
+                }) { "$caseName abandoned setup cleanup post was rejected" }
+            } catch (cleanupFailure: Throwable) {
+                failure.addSuppressed(cleanupFailure)
+            }
+            throw failure
+        }
+        return outcome.getOrThrow()
     }
 
     private fun reportPrecision(
@@ -331,6 +400,7 @@ internal class CanvasRendererFixture : TargetOwner.SourceSink, CaptureCallbackBo
         private sealed interface Outcome<out T> {
             class Value<T>(val value: T) : Outcome<T>
             class Failed(val failure: Throwable) : Outcome<Nothing>
+            data object Claimed : Outcome<Nothing>
         }
 
         private val completion = CountDownLatch(1)
@@ -353,15 +423,21 @@ internal class CanvasRendererFixture : TargetOwner.SourceSink, CaptureCallbackBo
             if (outcome.compareAndSet(null, Outcome.Failed(failure))) completion.countDown()
         }
 
-        fun await(): T {
+        fun await(): T = awaitOutcome().getOrThrow()
+
+        fun awaitOutcome(): Result<T> {
             if (!completion.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
                 throw AssertionError("$name did not settle within $TIMEOUT_MILLIS ms")
             }
-            return when (val settled = checkNotNull(outcome.get())) {
-                is Outcome.Value -> settled.value
-                is Outcome.Failed -> throw settled.failure
-            }
+            return claimOutcome()
         }
+
+        fun claimOutcome(): Result<T> =
+            when (val settled = outcome.getAndSet(Outcome.Claimed)) {
+                is Outcome.Value -> Result.success(settled.value)
+                is Outcome.Failed -> Result.failure(settled.failure)
+                null, Outcome.Claimed -> error("$name has no unclaimed outcome")
+            }
     }
 
     private class FailureReport {

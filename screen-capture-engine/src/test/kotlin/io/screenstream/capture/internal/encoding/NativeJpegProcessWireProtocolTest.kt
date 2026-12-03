@@ -20,8 +20,8 @@ internal class NativeJpegProcessWireProtocolTest {
         assertEquals(0, block.position())
         assertEquals(ByteOrder.nativeOrder(), block.order())
         assertTrue(NativeJpegProcess.hasExactResultShape(block))
-        assertEquals(NativeJpegProcess.NATIVE_RESULT_PENDING, NativeJpegProcess.readProducedByteCount(block))
-        assertEquals(NativeJpegProcess.NATIVE_RESULT_PENDING, block.getLong(8))
+        assertEquals(-1L, block.getLong(0))
+        assertEquals(-1L, block.getLong(8))
         assertEquals(NativeJpegProcess.NativeWireStatus.Unknown, NativeJpegProcess.readNativeWireStatus(block))
     }
 

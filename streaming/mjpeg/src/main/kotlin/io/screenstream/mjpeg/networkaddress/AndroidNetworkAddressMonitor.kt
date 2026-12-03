@@ -10,10 +10,10 @@ import android.net.TetheringInterface
 import android.net.TetheringManager
 import android.os.Build
 import androidx.annotation.RequiresApi
-import io.screenstream.foundation.logging.Logger
 import io.screenstream.mjpeg.networkaddress.AndroidNetworkAddressSource.InterfaceAddresses
 import io.screenstream.mjpeg.networkaddress.AndroidNetworkAddressSource.ScanResult
 import io.screenstream.mjpeg.networkaddress.AndroidNetworkAddressSource.Snapshot
+import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher

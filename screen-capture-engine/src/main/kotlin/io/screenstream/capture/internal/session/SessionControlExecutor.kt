@@ -15,12 +15,16 @@ internal class SessionControlExecutor(
     private val handlerTaskPoster: HandlerTaskPoster,
 ) {
     internal fun enterTurn() {
+        var dispatchPendingWork = false
         try {
             coordinator.enterControlTurn(this)
+            dispatchPendingWork = true
         } catch (failure: Exception) {
-            if (!coordinator.onControlTurnFailure(this, failure)) throw failure
+            dispatchPendingWork = coordinator.onControlTurnFailure(this, failure)
+            if (!dispatchPendingWork) throw failure
+        } finally {
+            coordinator.finishControlTurn(this, dispatchPendingWork)
         }
-        coordinator.finishControlTurn(this)
     }
 
     internal fun post(task: Runnable): Boolean = handlerTaskPoster.post(controlHandler, task)

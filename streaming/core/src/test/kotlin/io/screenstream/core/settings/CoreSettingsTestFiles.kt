@@ -11,8 +11,14 @@ import java.io.File
 
 /** One owner per path; seed before construction and inspect only after admitted writes settle. */
 internal class CoreSettingsTestContext(base: Context, private val directory: File) : ContextWrapper(base) {
+    @Volatile
+    var filesDirFailure: (() -> Exception)? = null
+
     override fun getApplicationContext(): Context = this
-    override fun getFilesDir(): File = directory
+    override fun getFilesDir(): File {
+        filesDirFailure?.let { throw it() }
+        return directory
+    }
 }
 
 internal suspend fun seedCoreSettings(context: Context, json: String) {

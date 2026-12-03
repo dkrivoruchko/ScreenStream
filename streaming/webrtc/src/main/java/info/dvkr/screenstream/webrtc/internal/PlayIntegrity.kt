@@ -11,7 +11,7 @@ import com.google.android.play.core.integrity.StandardIntegrityManager
 import com.google.android.play.core.integrity.model.StandardIntegrityErrorCode
 import info.dvkr.screenstream.webrtc.R
 import info.dvkr.screenstream.webrtc.ui.WebRtcError
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import okhttp3.CacheControl
 import okhttp3.Call
 import okhttp3.Callback

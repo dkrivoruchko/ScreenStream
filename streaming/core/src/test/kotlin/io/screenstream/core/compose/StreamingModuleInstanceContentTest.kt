@@ -84,7 +84,6 @@ internal class StreamingModuleInstanceContentTest {
     fun setUp() {
         val application = RuntimeEnvironment.getApplication()
         val settings = StreamingSettingsStore(CoreSettingsTestContext(application, temporaryFolder.newFolder()))
-        runBlocking { withTimeout(5.seconds) { settings.initialize() } }
         val context = object : ContextWrapper(application) {
             override fun startService(service: Intent): ComponentName {
                 startIntent = Intent(service)
@@ -93,7 +92,6 @@ internal class StreamingModuleInstanceContentTest {
         }
         manager = StreamingModuleManagerImpl(listOf(module), context, settings, ContentNotifications(), dispatcher)
         scenario = launchCoreComposeHost {
-            // These checkpoints test the manager's rendering decision, not an undocumented invalidation signal.
             val owner = contentLifecycle.value ?: LocalLifecycleOwner.current
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 key(checkpoint.intValue) {
@@ -109,13 +107,22 @@ internal class StreamingModuleInstanceContentTest {
 
     @After
     fun tearDown() {
-        compose.runOnIdle {
-            manager.exit()
-            controllers.forEach { it.cleanup.complete(true) }
-            scheduler.runCurrent()
+        try {
+            if (::scenario.isInitialized) {
+                compose.runOnIdle {
+                    manager.exit()
+                    controllers.forEach { it.cleanup.complete(true) }
+                    scheduler.runCurrent()
+                }
+                compose.waitUntil("manager Exit completes after Controller cleanup", 5_000) {
+                    scheduler.runCurrent()
+                    manager.state.value == StreamingModuleManager.State.Closed
+                }
+            }
+        } finally {
+            if (::scenario.isInitialized) scenario.close()
+            CoreComposeTestActivity.content = null
         }
-        scenario.close()
-        CoreComposeTestActivity.content = null
     }
 
     // Cases: CORE-UI-11
@@ -134,7 +141,7 @@ internal class StreamingModuleInstanceContentTest {
         compose.onNodeWithText("fallback").assertDoesNotExist()
     }
 
-    // Cases: CORE-UI-11, CORE-UI-12
+    // Cases: CORE-UI-11
     @Test
     fun controllerFactoryFailureLeavesExactFailedIdentityOnFallback() {
         compose.runOnIdle {
@@ -148,6 +155,28 @@ internal class StreamingModuleInstanceContentTest {
         compose.onNodeWithText("fallback").assertExists()
         compose.onNodeWithTag("module-content").assertDoesNotExist()
         assertTrue(controllers.isEmpty())
+    }
+
+    // Cases: CORE-UI-12
+    @Test
+    fun activeCollectionRevokesMountedContentWhenTheInstanceFails() {
+        val controller = open()
+        show(controller.instanceId)
+        scenario.onActivity { assertTrue(it.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+        compose.onNodeWithText(controller.label).assertExists()
+        compose.onNodeWithText("fallback").assertDoesNotExist()
+
+        compose.runOnIdle {
+            controller.handle.reportFailed()
+            scheduler.runCurrent()
+            assertFalse(controller.handle.isCurrent())
+            assertEquals(StreamingModuleManager.State.Failed(controller.instanceId), manager.state.value)
+        }
+
+        // Keep the same requested identity, fallback input and composition key through revocation.
+        compose.onNodeWithText("fallback").assertExists()
+        compose.onNodeWithTag("module-content").assertDoesNotExist()
+        assertFalse(controller.cleanup.isCompleted)
     }
 
     // Cases: CORE-UI-12
@@ -180,14 +209,16 @@ internal class StreamingModuleInstanceContentTest {
             scheduler.runCurrent()
             assertFalse(old.handle.isCurrent())
         }
-        show(old.instanceId)
         compose.onNodeWithText("fallback").assertExists()
         compose.onNodeWithText(old.label).assertDoesNotExist()
         compose.runOnIdle {
             old.cleanup.complete(true)
             scheduler.runCurrent()
         }
-        compose.waitUntil(5_000) { scheduler.runCurrent(); startIntent != null }
+        compose.waitUntil(5_000) {
+            scheduler.runCurrent()
+            startIntent != null
+        }
         val replacement = deliver()
         assertNotEquals(old.instanceId, replacement.instanceId)
         show(old.instanceId)
@@ -201,7 +232,6 @@ internal class StreamingModuleInstanceContentTest {
             manager.exit(replacement.instanceId)
             scheduler.runCurrent()
         }
-        show(replacement.instanceId)
         compose.onNodeWithText("fallback").assertExists()
         compose.onNodeWithText(replacement.label).assertDoesNotExist()
     }
@@ -218,7 +248,10 @@ internal class StreamingModuleInstanceContentTest {
             old.cleanup.complete(true)
             scheduler.runCurrent()
         }
-        compose.waitUntil(5_000) { scheduler.runCurrent(); startIntent != null }
+        compose.waitUntil(5_000) {
+            scheduler.runCurrent()
+            startIntent != null
+        }
         val replacement = deliver()
 
         // Keep the same composition checkpoint and a stopped collector as the requested launch changes.

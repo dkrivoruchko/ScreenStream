@@ -63,13 +63,14 @@ import java.util.concurrent.CancellationException
 /**
  * Permanent transaction root for one screen-capture session.
  *
- * Returned leaf facts are first correlated through their typed links, including stale facts needed to settle exact
- * physical ownership. Identity and currentness are then revalidated before a fact may affect live session semantics.
+ * The Capture, Encoding, and Delivery links correlate facts with the exact operations or resources they concern.
+ * Coordinator reads Metrics snapshots directly. Revision-scoped effects require currentness. Stale results can still
+ * supply eligible accounting or owner-health evidence.
  *
- * Cross-domain work is serialized in `publicationGate -> sessionGate` order. Platform, codec, callback, cleanup,
- * clock, dispatch, waiting, payload, and Flow-assignment work must run with both gates released. Methods suffixed `Locked`
- * require `sessionGate`; both Control turns and callbacks use them, and a callback may arrive before its submit call
- * returns.
+ * When a decision needs both gates, acquire `publicationGate` before `sessionGate`. Platform, codec, callback, cleanup,
+ * clock, dispatch, waiting, payload, and Flow-assignment work must run with both gates released. Methods suffixed
+ * `Locked` require `sessionGate`; both Control turns and callbacks use them, and a callback may arrive before its
+ * submit call returns.
  */
 internal class SessionCoordinator(
     private val metricsSourceSelection: SessionMetricsSourceSelection,
@@ -159,7 +160,9 @@ internal class SessionCoordinator(
     private var controlExecutor: SessionControlExecutor? = null
     private var controlWorkPending = false
     private var pendingControlWake: ImmediateControlWake? = null
+    private var controlTurnEntered = false
     private var terminalPublicationClaimed = false
+    private var terminalControlWakeFailure: ScreenCaptureException? = null
     private var ordinaryPublication: OrdinaryPublication? = null
     private var postedPacingWake: SessionProduction.PacingWake? = null
     private lateinit var captureLink: SessionCaptureLink
@@ -175,8 +178,8 @@ internal class SessionCoordinator(
         requestStop()
         currentCoroutineContext().ensureActive()
         terminalPublicationCompletion.await()
-        // Active can reserve its successful startup outcome before completing it outside the session gates.
-        // A racing terminal publication then has no startup settlement of its own to complete.
+        // When Active settlement issues startup success, Control completes the shared result outside the gates.
+        // Terminal claim issues a startup settlement only if none has already been issued.
         lifecycle.startWaiter.awaitCompletion()
         projectionStopCompletion.awaitCompletion()
     }
@@ -391,6 +394,7 @@ internal class SessionCoordinator(
                     controlExecutor = executor
                     controlWorkPending = true
                     ownership.commitFirstControlTransfer()
+                    controlTurnEntered = true
                     entry
                 }
 
@@ -433,40 +437,33 @@ internal class SessionCoordinator(
     }
 
     internal fun enterControlTurn(candidate: SessionControlExecutor) {
-        val admitted = synchronized(sessionGate) {
-            if (controlExecutor !== candidate || lifecycle.isTerminal) return@synchronized false
+        synchronized(sessionGate) {
+            check(controlExecutor === candidate && controlTurnEntered)
             controlWorkPending = false
-            true
         }
-        if (!admitted) return
-        runControlTurn(candidate)
+        runControlTurn()
     }
 
-    internal fun onControlTurnFailure(candidate: SessionControlExecutor, failure: Exception): Boolean {
-        var wake: ImmediateControlWake? = null
-        val handled = serializePublication {
+    internal fun onControlTurnFailure(candidate: SessionControlExecutor, failure: Exception): Boolean =
+        serializePublication {
             synchronized(sessionGate) {
                 if (controlExecutor !== candidate || terminalPublicationClaimed) return@synchronized false
                 offerTerminalLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, failure))
                 controlWorkPending = true
-                wake = requestControlWakeLocked()
                 true
             }
         }
-        postControlWake(wake)
-        return handled
-    }
 
-    internal fun finishControlTurn(candidate: SessionControlExecutor) {
+    internal fun finishControlTurn(candidate: SessionControlExecutor, dispatchPendingWork: Boolean) {
         val wake = synchronized(sessionGate) {
-            if (controlExecutor !== candidate || !controlWorkPending || lifecycle.isTerminal) return
-            requestControlWakeLocked()
+            check(controlExecutor === candidate && controlTurnEntered)
+            controlTurnEntered = false
+            if (dispatchPendingWork && controlWorkPending) requestControlWakeLocked() else null
         }
         postControlWake(wake)
     }
 
-    private fun runControlTurn(executor: SessionControlExecutor) {
-        check(synchronized(sessionGate) { controlExecutor === executor })
+    private fun runControlTurn() {
         checkStartupDeadlineOnControl()
         if (synchronized(sessionGate) { lifecycle.isTerminalPending }) {
             finishTerminal()
@@ -756,7 +753,7 @@ internal class SessionCoordinator(
                     synchronized(sessionGate) {
                         if (!lifecycle.isOrdinaryAdmissionOpen || !decision.isCurrent(topology)) return@synchronized
                         topology.commitRejectedPlan(decision)
-                        if (lifecycle.isFirstActiveRequired) {
+                        if (lifecycle.isFirstActiveRequired || (decision.problem == ScreenCaptureProblem.InternalFailure)) {
                             progress = offerTerminalProgressLocked(
                                 SessionLifecycle.TerminalDecision.Failed(decision.problem, decision.cause),
                             )
@@ -1307,8 +1304,9 @@ internal class SessionCoordinator(
     }
 
     private fun consumeRead(read: SessionReadBridge) {
-        // A selected successful read is mechanical accounting even after stop closes ordinary admission; stop alone
-        // does not make its production identity stale. Semantic currentness separately decides encoding and output.
+        // A selected successful read is mechanical accounting even after a terminal contender closes ordinary
+        // admission; that closure alone does not make its production identity stale. Semantic currentness separately
+        // decides encoding and output.
         val result = read.requireClaimedResult()
         var semanticCurrent = false
         var ordinaryAdmissionOpen: Boolean
@@ -1608,11 +1606,7 @@ internal class SessionCoordinator(
                 cache.isCurrent(production) && readiness.isCachedImageCurrent(topology, cache.frame.outputInfo) -> cache.frame
                 else -> return@synchronized null
             }
-            val currentHandoff = deliveryLink.currentHandoffLocked()
-            val isPhysicalHandoffFree = currentHandoff == null && !deliveryLink.hasPendingOfferLocked()
-            if (!isPhysicalHandoffFree && currentHandoff?.registrationId != cachedFirstCheck.registration.id) {
-                return@synchronized null
-            }
+            val isPhysicalHandoffFree = deliveryLink.currentHandoffLocked() == null && !deliveryLink.hasPendingOfferLocked()
             delivery.settleCachedFirstCheck(cachedFirstCheck, frame, isPhysicalHandoffFree)
         } ?: return
         when (offer) {
@@ -1942,8 +1936,9 @@ internal class SessionCoordinator(
                         check(encodingLink.canFreezeTerminalLocked(currentRead?.record, currentRead?.input))
                     }
 
-                    // Returned reads and recorded delivery facts are consumed before freeze. An unresolved read loan is
-                    // detached for exact late settlement; this does not claim every unconsumed encoder operation drained.
+                    // Terminal handling consumes exact returned reads, recorded callback failures, and ready Delivery
+                    // closures before freeze. Freeze detaches unresolved reads for exact late settlement and drops
+                    // unselected Encoding facts.
                     if (::deliveryLink.isInitialized) deliveryLink.freezeTerminalLocked()
                     if (::captureLink.isInitialized) {
                         captureLink.freezeTerminalLocked(currentRead)
@@ -1979,7 +1974,14 @@ internal class SessionCoordinator(
                 terminalState = terminalPublication.state,
             )
             terminalPublication.lifecycle.startSettlement?.complete()
-            terminalPublicationCompletion.complete(Unit)
+            // The terminal claim rules out a new wake failure. A previously reserved failure still wins even if
+            // its dispatcher has not notified the shared wait yet.
+            val wakeFailure = synchronized(sessionGate) { terminalControlWakeFailure }
+            if (wakeFailure == null) {
+                terminalPublicationCompletion.complete(Unit)
+            } else {
+                terminalPublicationCompletion.completeExceptionally(wakeFailure)
+            }
             terminalPublication.delivery.settlement?.complete()
             delivery.completeTerminalRegistration(terminalPublication.delivery)
             controlExecutor?.removeCallbacks(pacingWakeTask)
@@ -2098,48 +2100,79 @@ internal class SessionCoordinator(
     }
 
     private fun armStartupDeadline(deadline: SessionLifecycle.StartupDeadline) {
+        if (!synchronized(sessionGate) { lifecycle.isStartupDeadlineCurrent(deadline) }) return
         val nowNanos = try {
             executionClock.nowNanos()
         } catch (failure: Exception) {
-            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
+            offerStartupDeadlineFailure(deadline, failure)
             return
         }
         if (nowNanos < deadline.acceptedStartNanos) {
-            offerFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("Elapsed realtime regressed while arming"))
+            offerStartupDeadlineFailure(deadline, IllegalStateException("Elapsed realtime regressed while arming"))
             return
         }
+        if (!synchronized(sessionGate) { lifecycle.isStartupDeadlineCurrent(deadline) }) return
         val task = Runnable { enterStartupDeadline(deadline) }
         val accepted = try {
             delayedEntryScheduler.trySchedule(task, maxOf(0L, deadline.deadlineNanos - nowNanos))
         } catch (failure: Exception) {
-            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
+            offerStartupDeadlineFailure(deadline, failure)
             return
         }
         if (!accepted) {
-            offerFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("Startup deadline scheduling was rejected"))
+            offerStartupDeadlineFailure(deadline, IllegalStateException("Startup deadline scheduling was rejected"))
         }
     }
 
     private fun enterStartupDeadline(deadline: SessionLifecycle.StartupDeadline) {
+        if (!synchronized(sessionGate) { lifecycle.isStartupDeadlineCurrent(deadline) }) return
         val nowNanos = try {
             executionClock.nowNanos()
         } catch (failure: Exception) {
-            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
+            offerStartupDeadlineFailure(deadline, failure)
             return
         }
-        when (synchronized(sessionGate) { lifecycle.checkStartupDeadline(deadline, nowNanos) }) {
-            SessionLifecycle.StartupCheck.ClockRegressed ->
-                offerFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("Elapsed realtime regressed at startup deadline"))
+        var rearm = false
+        val progress = serializePublication {
+            synchronized(sessionGate) {
+                when (lifecycle.checkStartupDeadline(deadline, nowNanos)) {
+                    SessionLifecycle.StartupCheck.ClockRegressed -> offerTerminalProgressLocked(
+                        SessionLifecycle.TerminalDecision.Failed(
+                            ScreenCaptureProblem.InternalFailure,
+                            IllegalStateException("Elapsed realtime regressed at startup deadline"),
+                        ),
+                    )
 
-            SessionLifecycle.StartupCheck.DeadlineExpired -> offerFailure(ScreenCaptureProblem.CaptureUnavailable, null)
-            SessionLifecycle.StartupCheck.Eligible -> armStartupDeadline(deadline)
-            SessionLifecycle.StartupCheck.Stale -> Unit
+                    SessionLifecycle.StartupCheck.DeadlineExpired -> offerTerminalProgressLocked(
+                        SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.CaptureUnavailable, null),
+                    )
+
+                    SessionLifecycle.StartupCheck.Eligible -> {
+                        rearm = true
+                        null
+                    }
+
+                    SessionLifecycle.StartupCheck.Stale -> null
+                }
+            }
         }
+        continueTerminalProgress(progress)
+        if (rearm) armStartupDeadline(deadline)
+    }
+
+    private fun offerStartupDeadlineFailure(deadline: SessionLifecycle.StartupDeadline, cause: Exception) {
+        val progress = serializePublication {
+            synchronized(sessionGate) {
+                if (!lifecycle.isStartupDeadlineCurrent(deadline)) return@synchronized null
+                offerTerminalProgressLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, cause))
+            }
+        }
+        continueTerminalProgress(progress)
     }
 
     private fun requestControlWakeLocked(): ImmediateControlWake? {
         val executor = controlExecutor ?: return null
-        if (lifecycle.isTerminal || ordinaryPublication != null || pendingControlWake != null) return null
+        if (lifecycle.isTerminal || ordinaryPublication != null || controlTurnEntered || pendingControlWake != null) return null
         return ImmediateControlWake(this, executor).also { pendingControlWake = it }
     }
 
@@ -2160,18 +2193,34 @@ internal class SessionCoordinator(
         val entered = synchronized(sessionGate) {
             if (pendingControlWake !== wake) return@synchronized false
             pendingControlWake = null
+            if (lifecycle.isTerminal) return@synchronized false
+            check(!controlTurnEntered)
+            controlTurnEntered = true
             true
         }
         if (entered) wake.executor.enterTurn()
     }
 
     private fun settleRejectedWake(wake: ImmediateControlWake, failure: Exception) {
-        val shouldFail = synchronized(sessionGate) {
-            if (pendingControlWake !== wake) return@synchronized false
+        val shutdownFailure = ScreenCaptureException.create(ScreenCaptureProblem.InternalFailure, failure)
+        val failRun = synchronized(sessionGate) {
+            if (pendingControlWake !== wake) return
             pendingControlWake = null
-            lifecycle.isOrdinaryAdmissionOpen
+            when {
+                lifecycle.isOrdinaryAdmissionOpen -> true
+                lifecycle.isTerminalPending && terminalControlWakeFailure == null -> {
+                    terminalControlWakeFailure = shutdownFailure
+                    false
+                }
+
+                else -> return
+            }
         }
-        if (shouldFail) offerFailure(ScreenCaptureProblem.InternalFailure, failure)
+        if (failRun) {
+            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
+        } else {
+            terminalPublicationCompletion.completeExceptionally(shutdownFailure)
+        }
     }
 
     private fun checkedNowNanos(): Long {
@@ -2387,16 +2436,33 @@ internal class SessionCoordinator(
     }
 
     private fun publishOrdinary(publication: OrdinaryPublication): OrdinaryPublicationSettlement {
-        // The Flow assignment runs off-gate; the same reservation is settled afterward. Until then, a reentrant
-        // immediate collector cannot claim or settle it, and competing wakes and terminal claim are deferred. Active
-        // revalidates topology and metrics before settlement. Assignment implies no frame.
-        when (publication) {
-            is OrdinaryPublication.State -> observations.publishState(publication.value)
-            is OrdinaryPublication.Active -> observations.publishState(publication.value)
-            is OrdinaryPublication.Stats -> observations.publishStats(publication.value)
+        // Flow assignment runs off-gate. On normal return, settle the exact reservation. A caught Exception
+        // releases it without ordinary settlement. While the reservation is outstanding, a reentrant collector
+        // cannot claim or settle it, and immediate wake reservation and terminal claim are deferred.
+        // Settlement of an Active reservation that opens or reopens production revalidates topology and the exact
+        // Metrics snapshot. Frame production is a separate step.
+        try {
+            when (publication) {
+                is OrdinaryPublication.State -> observations.publishState(publication.value)
+                is OrdinaryPublication.Active -> observations.publishState(publication.value)
+                is OrdinaryPublication.Stats -> observations.publishStats(publication.value)
+            }
+        } catch (failure: Exception) {
+            val beforeControl = serializePublication {
+                synchronized(sessionGate) {
+                    check(ordinaryPublication === publication)
+                    ordinaryPublication = null
+                    if (controlExecutor != null) return@synchronized false
+                    offerTerminalLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, failure))
+                    true
+                }
+            }
+            if (!beforeControl) throw failure
+            // A previously accepted contender can already be waiting for this reservation to clear.
+            finishTerminal()
+            return OrdinaryPublicationSettlement(false, null)
         }
 
-        var wake: ImmediateControlWake? = null
         var finishTerminal = false
         var startSettlement: SessionLifecycle.StartSettlement? = null
         val canContinue = serializePublication {
@@ -2415,11 +2481,9 @@ internal class SessionCoordinator(
                     controlWorkPending = true
                 }
                 finishTerminal = lifecycle.isTerminalPending
-                if (!finishTerminal && controlWorkPending) wake = requestControlWakeLocked()
                 mayContinueOrdinaryWork && !finishTerminal
             }
         }
-        postControlWake(wake)
         if (finishTerminal) finishTerminal()
         return OrdinaryPublicationSettlement(canContinue, startSettlement)
     }

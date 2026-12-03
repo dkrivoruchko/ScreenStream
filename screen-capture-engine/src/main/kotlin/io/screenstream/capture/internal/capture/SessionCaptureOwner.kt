@@ -20,7 +20,8 @@ import java.nio.ByteBuffer
  * session and accepts already-dispatched notifications after unregister.
  *
  * Unreturned operations and ambiguous failures, including surface replacement, retain every possibly owned resource
- * until physical evidence permits release. Retirement fences new work and callbacks and attempts cleanup once.
+ * until physical evidence permits release. An Apply that invalidates the installed graph fences further Apply, Read,
+ * and source opportunities. Retirement fences new work and callbacks and attempts cleanup once.
  * Projection stop completion is reported before callback unregister and graphics cleanup; it does not establish that
  * those later steps finished or that an entered operation returned.
  */
@@ -123,6 +124,7 @@ internal class SessionCaptureOwner(
     private var retiringTarget: TargetOwner? = null
     private var renderer: GLRenderer? = null
     private var installedPlan: CapturePlan? = null
+    private var graphInvalidated = false
     private var retirement: RetirementState = RetirementState.Available
     private var activeCommand: Command? = null
 
@@ -193,7 +195,8 @@ internal class SessionCaptureOwner(
                 ordinaryPost = posted
             }
         }
-        // Do not clear from a finally block: Error or nonreturn leaves entry uncertain and the posted root retained.
+        // A non-Exception or nonreturn from post supplies no non-entry proof. Leave any unresolved root for the posted
+        // task to settle.
         val accepted = try {
             handlerTaskPoster.post(captureHandler, posted)
         } catch (failure: Exception) {
@@ -230,6 +233,10 @@ internal class SessionCaptureOwner(
             }
         } catch (failure: Exception) {
             retireFailedCommand(command, failure)
+        }
+        val applyFailure = (result as? CommandResult.Apply)?.result as? CaptureApplyResult.Failed
+        if ((installedPlan != null) && (applyFailure?.scope == CaptureFailureScope.OwnerInvalidated)) {
+            graphInvalidated = true
         }
         activeCommand = null
         return result
@@ -304,12 +311,12 @@ internal class SessionCaptureOwner(
         val projection = projectionOwner
         val egl = eglOwner
         val glRenderer = renderer
-        if ((retirement !== RetirementState.Available) || (oldPlan == null) || (oldTarget == null) ||
-            (projection == null) || (egl == null) || (glRenderer == null)
+        if (graphInvalidated || (retirement !== RetirementState.Available) || (oldPlan == null) ||
+            (oldTarget == null) || (projection == null) || (egl == null) || (glRenderer == null)
         ) {
             return CaptureApplyResult.Failed(
                 problem = ScreenCaptureProblem.CaptureUnavailable,
-                cause = CapturePhysicalException("Capture is not open"),
+                cause = CapturePhysicalException("Capture is not available for an entered apply"),
                 scope = CaptureFailureScope.OwnerInvalidated,
             )
         }
@@ -466,8 +473,8 @@ internal class SessionCaptureOwner(
         val glRenderer = renderer
         val currentPlan = installedPlan
         val egl = eglOwner
-        if ((retirement !== RetirementState.Available) || (target == null) || (glRenderer == null) ||
-            (currentPlan == null) || (egl == null)
+        if (graphInvalidated || (retirement !== RetirementState.Available) || (target == null) ||
+            (glRenderer == null) || (currentPlan == null) || (egl == null)
         ) {
             return CaptureReadResult.Failed(
                 problem = ScreenCaptureProblem.InternalFailure,
@@ -771,7 +778,7 @@ internal class SessionCaptureOwner(
 
     override fun onSourceAvailable(availability: SourceAvailability) {
         checkCaptureThread()
-        if ((retirement === RetirementState.Available) &&
+        if (!graphInvalidated && (retirement === RetirementState.Available) &&
             (availability === targetOwner?.sourceAvailability) && availability.markAvailable()
         ) {
             val identity = checkNotNull(targetIdentity)

@@ -44,7 +44,7 @@ android {
 
     testOptions {
         unitTests.all {
-            // Robolectric's API 37 FileDescriptor interceptor accesses JDK SharedSecrets during setup.
+            // Allow Robolectric's FileDescriptor interceptor to access JDK SharedSecrets via reflection.
             it.jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
             it.javaLauncher.set(
                 javaToolchains.launcherFor {

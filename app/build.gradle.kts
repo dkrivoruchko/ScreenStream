@@ -41,8 +41,8 @@ android {
         applicationId = "info.dvkr.screenstream"
         minSdk = rootProject.extra["minSdkVersion"] as Int
         targetSdk = rootProject.extra["targetSdkVersion"] as Int
-        versionCode = 45003
-        versionName = "4.5.3"
+        versionCode = 45004
+        versionName = "4.5.4"
 
         ndk.abiFilters.addAll(listOf("armeabi-v7a", "x86", "arm64-v8a", "x86_64"))
     }
@@ -127,7 +127,7 @@ dependencies {
     coreLibraryDesugaring(libs.android.tools.desugar)
 
     implementation(projects.analytics)
-    implementation(projects.foundation)
+    implementation(projects.shared)
     implementation(projects.streaming.core)
     implementation(projects.streaming.mjpeg)
     implementation(projects.streaming.rtsp)
@@ -145,6 +145,8 @@ dependencies {
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    // Includes the fix for predictive back events dispatched to a disconnected input (b/515890298).
+    implementation(libs.androidx.navigationevent.compose)
     implementation(libs.androidx.window.core)
 
     implementation(libs.kotlinx.coroutines.android)

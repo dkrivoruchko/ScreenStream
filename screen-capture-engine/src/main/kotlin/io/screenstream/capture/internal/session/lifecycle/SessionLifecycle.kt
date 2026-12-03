@@ -8,9 +8,9 @@ import kotlinx.coroutines.CompletableDeferred
  * Exclusive semantic owner of start admission, startup eligibility, pause state, terminal priority, and start
  * settlement for one session.
  *
- * The coordinator serializes access to this owner. Reservation objects are provisional evidence: public assignment
- * and subsequent settlement must revalidate the exact reservation. Terminal selection closes ordinary admission
- * before claim, while claim permanently freezes the chosen outcome and the remaining start settlement.
+ * The coordinator serializes access to this owner. An `Active` reservation is provisional. After public assignment,
+ * settlement must match the exact token and recheck whether production can proceed. Terminal selection closes ordinary
+ * admission before claim, while claim permanently freezes the chosen outcome and the remaining start settlement.
  */
 internal class SessionLifecycle {
     internal sealed interface StartupCheck {
@@ -93,7 +93,7 @@ internal class SessionLifecycle {
 
     private enum class Phase { NotStarted, Starting, Running, Terminal, }
 
-    // Once assigned, first-Active eligibility is never rearmed; an invalidated assignment keeps start pending.
+    // Reserving the first Active consumes the startup deadline. If settlement is invalidated, start stays pending.
     private enum class FirstActiveState { AwaitingAssignment, AssignedStartPending, StartEntitlementConsumed, }
 
     internal enum class BootstrapFactResult { Recorded, Ready, Stale, }
@@ -142,12 +142,12 @@ internal class SessionLifecycle {
             (firstActiveState == FirstActiveState.AwaitingAssignment) && !startupDeadlineExpired
         }
 
+    internal fun isStartupDeadlineCurrent(expected: StartupDeadline): Boolean =
+        (startupDeadline === expected) && (phase == Phase.Starting) &&
+                (firstActiveState == FirstActiveState.AwaitingAssignment) && !startupDeadlineExpired && (terminalDecision == null)
+
     internal fun checkStartupDeadline(expected: StartupDeadline, sampledNanos: Long): StartupCheck {
-        if ((startupDeadline !== expected) || (phase != Phase.Starting) ||
-            (firstActiveState != FirstActiveState.AwaitingAssignment) || startupDeadlineExpired || (terminalDecision != null)
-        ) {
-            return StartupCheck.Stale
-        }
+        if (!isStartupDeadlineCurrent(expected)) return StartupCheck.Stale
         if (sampledNanos < expected.acceptedStartNanos) return StartupCheck.ClockRegressed
         if (sampledNanos < expected.deadlineNanos) return StartupCheck.Eligible
         startupDeadlineExpired = true

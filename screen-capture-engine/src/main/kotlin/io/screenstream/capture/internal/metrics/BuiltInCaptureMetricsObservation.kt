@@ -28,10 +28,12 @@ internal fun interface BuiltInMetricsOwnerDispatcher {
 /**
  * Physical built-in display observation with either direct Metrics-owner turns or a guarded public worker dispatcher.
  * Initial public-dispatch rejection throws from `subscribe` before a handle is returned; later rejection is contained
- * as observation failure. `DIRTY` refreshes coalesce; `EPOCH_INVALIDATED` publishes unavailable before a fresh display
- * association, with current signals and epoch identity revalidated through callback admission. An unregister requested
- * while a DisplayEpoch window-context callback is registering is deferred until that attempt returns. `closeResources`
- * fences ingress and makes one cleanup attempt without waiting for callbacks or draining dispatch.
+ * as observation failure. `DIRTY` refreshes coalesce. While observer admission remains open, claimed epoch invalidation
+ * and detected selected-display loss transition to unavailable before a fresh association, even with pending refresh
+ * signals. A metrics read revalidates epoch identity and display validity afterward. Ordinary refresh results check
+ * pending signals at callback admission. WindowContext refresh admission is atomic with epoch changes. Unregister
+ * requested while a DisplayEpoch window-context callback is registering is deferred until that attempt returns.
+ * `closeResources` fences ingress and makes one cleanup attempt without waiting for callbacks or draining dispatch.
  */
 internal class BuiltInCaptureMetricsObservation private constructor(
     private val source: BuiltInCaptureMetricsSource,
@@ -60,9 +62,7 @@ internal class BuiltInCaptureMetricsObservation private constructor(
         } else {
             object : ComponentCallbacks {
                 override fun onConfigurationChanged(newConfig: Configuration) {
-                    if (displayEpoch.get() === this@DisplayEpoch) {
-                        requestRefresh(invalidateEpoch = false)
-                    }
+                    requestWindowContextRefresh(this@DisplayEpoch)
                 }
 
                 @Suppress("OVERRIDE_DEPRECATION")
@@ -276,6 +276,7 @@ internal class BuiltInCaptureMetricsObservation private constructor(
     private val ownerDrainTask = Runnable { drainOneTurn(publicAttempt = null) }
     private val legacyDimensions = Point()
 
+    private val epochGate = Any()
     private val displayEpoch = AtomicReference<DisplayEpoch?>()
     private var publishedAvailability = PublishedAvailability.NotPublished
 
@@ -363,13 +364,23 @@ internal class BuiltInCaptureMetricsObservation private constructor(
 
     private fun requestRefresh(invalidateEpoch: Boolean) {
         val requestedSignals = DIRTY or if (invalidateEpoch) EPOCH_INVALIDATED else 0
+        if (markRefreshRequested(requestedSignals)) scheduleDrain()
+    }
+
+    private fun requestWindowContextRefresh(epoch: DisplayEpoch) {
+        val admitted = synchronized(epochGate) {
+            (displayEpoch.get() === epoch) && markRefreshRequested(DIRTY)
+        }
+        if (admitted) scheduleDrain()
+    }
+
+    private fun markRefreshRequested(requestedSignals: Int): Boolean {
         while (true) {
             val current = signals.get()
-            if ((current and OPEN) == 0) return
+            if ((current and OPEN) == 0) return false
             val next = current or requestedSignals
-            if ((next == current) || signals.compareAndSet(current, next)) break
+            if ((next == current) || signals.compareAndSet(current, next)) return true
         }
-        scheduleDrain()
     }
 
     private fun scheduleDrain() {
@@ -517,7 +528,7 @@ internal class BuiltInCaptureMetricsObservation private constructor(
     private fun performRefresh(epochInvalidated: Boolean) {
         if (epochInvalidated) {
             retireDisplayEpoch()?.let { throw it }
-            publishUnavailable()
+            publishUnavailable(requireCurrentRefresh = false)
             requestRefresh(invalidateEpoch = false)
             return
         }
@@ -525,20 +536,23 @@ internal class BuiltInCaptureMetricsObservation private constructor(
         val selectedDisplay = source.resolveSelectedDisplay()
         if ((selectedDisplay == null) || !source.isSelectedDisplayValid(selectedDisplay)) {
             retireDisplayEpoch()?.let { throw it }
-            publishUnavailable()
+            publishUnavailable(requireCurrentRefresh = false)
             return
         }
 
         var readEpoch = displayEpoch.get()
         if ((readEpoch != null) && (readEpoch.display !== selectedDisplay)) {
-            if (displayEpoch.compareAndSet(readEpoch, null)) {
+            if (detachDisplayEpoch(readEpoch)) {
                 readEpoch.closeCallback()?.let { throw it }
             }
             readEpoch = null
         }
         if (readEpoch == null) {
             val createdEpoch = createEpoch(selectedDisplay)
-            if (((signals.get() and OPEN) == 0) || !displayEpoch.compareAndSet(null, createdEpoch)) {
+            val installed = synchronized(epochGate) {
+                ((signals.get() and OPEN) != 0) && displayEpoch.compareAndSet(null, createdEpoch)
+            }
+            if (!installed) {
                 createdEpoch.closeCallback()?.let { throw it }
                 return
             }
@@ -550,22 +564,28 @@ internal class BuiltInCaptureMetricsObservation private constructor(
             }
         }
         val exactReadEpoch = readEpoch
-        if (!source.isSelectedDisplayValid(exactReadEpoch.display)) {
-            if (displayEpoch.compareAndSet(exactReadEpoch, null)) {
+        val readDisplay = exactReadEpoch.display
+        if (!source.isSelectedDisplayValid(readDisplay) || !source.platform.isValid(readDisplay)) {
+            if (detachDisplayEpoch(exactReadEpoch)) {
                 exactReadEpoch.closeCallback()?.let { throw it }
             }
-            publishUnavailable()
+            publishUnavailable(requireCurrentRefresh = false)
             requestRefresh(invalidateEpoch = false)
             return
         }
 
         val metrics = readMetrics(exactReadEpoch)
+        val displayValidAfterRead = source.platform.isValid(readDisplay)
         val epochInvalidatedDuringRead = (signals.get() and EPOCH_INVALIDATED) != 0
-        if ((displayEpoch.get() !== exactReadEpoch) || epochInvalidatedDuringRead || !source.isSelectedDisplayValid(exactReadEpoch.display)) {
-            if (displayEpoch.compareAndSet(exactReadEpoch, null)) {
+        if (displayEpoch.get() !== exactReadEpoch) return
+
+        // A pending invalidation reports unavailable when a successor turn claims it.
+        val displayLost = !epochInvalidatedDuringRead && (!displayValidAfterRead || !source.isSelectedDisplayValid(readDisplay))
+        if (epochInvalidatedDuringRead || displayLost) {
+            if (detachDisplayEpoch(exactReadEpoch)) {
                 exactReadEpoch.closeCallback()?.let { throw it }
             }
-            publishUnavailable()
+            if (displayLost) publishUnavailable(requireCurrentRefresh = false)
             requestRefresh(invalidateEpoch = false)
             return
         }
@@ -585,7 +605,6 @@ internal class BuiltInCaptureMetricsObservation private constructor(
     }
 
     private fun readMetrics(readEpoch: DisplayEpoch): CaptureMetrics? {
-        if (!source.platform.isValid(readEpoch.display)) return null
         val widthPx: Int
         val heightPx: Int
         // API 24-30 read the selected Display directly. On API 30, AOSP getMaximumWindowMetrics() also derives its
@@ -602,7 +621,6 @@ internal class BuiltInCaptureMetricsObservation private constructor(
         val densityDpi = source.platform
             .createDisplayContext(source.applicationContext, readEpoch.display)
             .resources.configuration.densityDpi
-        if (!source.platform.isValid(readEpoch.display)) return null
         return if ((widthPx > 0) && (heightPx > 0) && (densityDpi > 0)) {
             CaptureMetrics(widthPx, heightPx, densityDpi)
         } else {
@@ -626,9 +644,9 @@ internal class BuiltInCaptureMetricsObservation private constructor(
         leaveObserverCallback()
     }
 
-    private fun publishUnavailable() {
+    private fun publishUnavailable(requireCurrentRefresh: Boolean = true) {
         if (publishedAvailability === PublishedAvailability.Unavailable) return
-        if (!admitObserverCallback(closeIngress = false, requireCurrentRefresh = true)) return
+        if (!admitObserverCallback(closeIngress = false, requireCurrentRefresh = requireCurrentRefresh)) return
         publishedAvailability = PublishedAvailability.Unavailable
         try {
             sink.onMetricsChanged(null)
@@ -730,11 +748,18 @@ internal class BuiltInCaptureMetricsObservation private constructor(
         return failure
     }
 
-    private fun retireDisplayEpoch(): Exception? = displayEpoch.getAndSet(null)?.closeCallback()
+    private fun detachDisplayEpoch(expectedEpoch: DisplayEpoch): Boolean = synchronized(epochGate) {
+        displayEpoch.compareAndSet(expectedEpoch, null)
+    }
+
+    private fun retireDisplayEpoch(): Exception? {
+        val retiredEpoch = synchronized(epochGate) { displayEpoch.getAndSet(null) }
+        return retiredEpoch?.closeCallback()
+    }
 
     private fun clearWorkerStateAfterClose() {
         if (listenerState.get() === ListenerState.Closed) {
-            displayEpoch.set(null)
+            synchronized(epochGate) { displayEpoch.set(null) }
         }
     }
 

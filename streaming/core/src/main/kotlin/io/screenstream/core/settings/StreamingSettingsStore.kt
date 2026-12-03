@@ -4,17 +4,12 @@ import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.datastore.preferences.preferencesDataStoreFile
 import io.screenstream.core.module.StreamingModule
-import io.screenstream.foundation.logging.Logger
-import io.screenstream.foundation.settings.JsonPreferencesStore
+import io.screenstream.shared.logging.Logger
+import io.screenstream.shared.settings.JsonPreferencesStore
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.koin.core.annotation.Singleton
@@ -24,7 +19,7 @@ import org.koin.core.parameter.parametersOf
 
 /**
  * Process-wide streaming settings in `streaming_settings.preferences_pb`, created when Koin starts.
- * Loading begins at construction; call [initialize] before reading [data].
+ * Storage is accessed on demand by [read] and [updateData].
  */
 @Singleton(createdAtStart = true)
 internal class StreamingSettingsStore(
@@ -46,28 +41,22 @@ internal class StreamingSettingsStore(
         produceFile = { context.preferencesDataStoreFile("streaming_settings") },
         failureReporter = { stage, message, cause -> log.e(stage, message, cause) },
     )
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher)
 
-    @Volatile
-    private var readyData: StateFlow<Data>? = null
-    private val preparation: Deferred<Unit> = scope.async {
-        readyData = storage.data.stateIn(scope)
-    }
+    /**
+     * Reads one settings snapshot. Missing settings yield defaults. Recoverable I/O or decoding failures
+     * can also yield defaults, including when repair fails. Other failures and caller cancellation
+     * propagate. A later call starts a fresh read.
+     */
+    internal suspend fun read(): Data = withContext(dispatcher) { storage.data.first() }
 
-    /** Suspends until the first stored value is loaded; cancelling a caller does not cancel loading. */
-    internal suspend fun initialize(): Unit = preparation.await()
-
-    /** Latest loaded value; throws before [initialize] completes and can briefly lag a completed edit. */
-    internal val data: StateFlow<Data>
-        get() = checkNotNull(readyData) { "StreamingSettingsStore.initialize() must complete before reading data" }
-
-    /** Atomically transforms the stored value; the edit completes even if the caller is cancelled. Failures propagate. */
+    /**
+     * Runs the admitted edit as an atomic read-modify-write independently of caller cancellation. A normal return
+     * means the edit is durable. A cancelled caller may receive cancellation after a successful commit. Transform
+     * and storage failures propagate to an active caller.
+     */
     internal suspend fun updateData(transform: Data.() -> Data): Unit = withContext(NonCancellable + dispatcher) {
         storage.updateData(transform)
     }
-
-    internal val screenCaptureEducationCompleted: Boolean
-        get() = data.value.screenCaptureEducationCompleted
 
     internal suspend fun markEducationCompleted(): Unit = updateData {
         copy(screenCaptureEducationCompleted = true)

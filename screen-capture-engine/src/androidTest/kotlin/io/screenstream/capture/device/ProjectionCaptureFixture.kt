@@ -8,6 +8,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -23,6 +24,7 @@ import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureProblem
 import io.screenstream.capture.ScreenCaptureSession
 import io.screenstream.capture.ScreenCaptureState
+import io.screenstream.capture.ScreenCaptureStats
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +42,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.milliseconds
 
-/** Real external work is bounded for the test; a timeout is never a physical settlement receipt. */
+/** Uses cooperative timeouts for checkpoint and cleanup waits. A timeout supplies no physical settlement receipt. */
 internal class ProjectionCaptureFixture private constructor(
     private val history: String,
     private val planned: List<String>,
@@ -50,6 +52,7 @@ internal class ProjectionCaptureFixture private constructor(
     private val device = UiDevice.getInstance(instrumentation)
     private val run = ProjectionTestRun()
     private val frames = Channel<OwnedProjectionFrame>(4, BufferOverflow.DROP_OLDEST)
+    private val frameCallbacks = AtomicReference(FrameCallbacks())
     private val observerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val observations = ArrayDeque<String>()
     private val evidence = ProjectionEvidence(context, device, run.id)
@@ -72,6 +75,9 @@ internal class ProjectionCaptureFixture private constructor(
     private var previousSequence = 0L
     private var registryInstalled = false
     private var lastExpected: ProjectionExpectation? = null
+    private var publicStartReturnedNanos: Long? = null
+    private var firstFrameWait: FirstFrameWait? = null
+    private var statsAfterStop: ScreenCaptureStats? = null
 
     val display: ProjectionDisplay get() = checkNotNull(run.drawn).display
 
@@ -123,16 +129,29 @@ internal class ProjectionCaptureFixture private constructor(
             created.diagnosticEvents.collect { event -> record("diagnostic=$event") }
         }
         registration = created.registerFrameConsumer { frame ->
+            // The registration serializes callbacks. Publish each milestone for the instrumentation thread.
+            val previous = frameCallbacks.get()
+            val entered = previous.copy(
+                callbackCount = previous.callbackCount + 1,
+                firstCallbackEntryNanos = previous.firstCallbackEntryNanos ?: SystemClock.elapsedRealtimeNanos(),
+            )
+            frameCallbacks.set(entered)
             // All borrowed access and the ownership copy occur on the receiving callback thread.
             val owned = OwnedProjectionFrame(
                 run.id, frame.toByteArray(), frame.sequence,
                 frame.outputTimestampElapsedRealtimeNanos, frame.outputInfo
             )
-            frames.trySend(owned)
+            if (frames.trySend(owned).isSuccess) {
+                frameCallbacks.set(entered.copy(
+                    successfulSendCount = entered.successfulSendCount + 1,
+                    firstSuccessfulSendNanos = entered.firstSuccessfulSendNanos ?: SystemClock.elapsedRealtimeNanos(),
+                ))
+            }
             run.signal()
         }
         evidence.text("start-input", "parameters=$parameters\nconfig=ScreenCaptureConfig()\n")
         bounded("completed public start") { created.start(parameters) }
+        publicStartReturnedNanos = SystemClock.elapsedRealtimeNanos()
         run.receipt("public-start-returned")
     }
 
@@ -142,8 +161,9 @@ internal class ProjectionCaptureFixture private constructor(
 
     private suspend fun checkImage(name: String, parameters: ScreenCaptureParameters, update: Boolean): Unit = stage(name) {
         healthy()
+        val firstWait = if (firstFrameWait == null) FirstFrameWait(name).also { firstFrameWait = it } else null
         if (update) checkNotNull(session).updateParameters(parameters)
-        var scene = qualifyNative(name, drawScene())
+        var scene = qualifyNative(name, drawScene(), firstWait)
         if (captureInitialDisplay == null) captureInitialDisplay = scene.display
         val requiredDisplay = expectedDisplay
         check(requiredDisplay == null || scene.display == requiredDisplay) { "Unrequested source geometry change: expected=$requiredDisplay actual=${scene.display}" }
@@ -158,13 +178,13 @@ internal class ProjectionCaptureFixture private constructor(
         stageResults[name] = "input-and-applied-state-qualified"
         val lowerSequence = previousSequence
         var latest: OwnedProjectionFrame? = null
-        var matched: OwnedProjectionFrame? = null
+        var matched: MatchedFrame? = null
         var firstMatched: OwnedProjectionFrame? = null
-        var verdict: ProjectionImageVerdict? = null
-        var passed = false
+        var waitTimedOut: Boolean? = null
         var awaitFailure: Throwable? = null
         try {
-            passed = withTimeoutOrNull(CHECKPOINT_MS.milliseconds) {
+            if (firstWait != null) firstWait.startedNanos = SystemClock.elapsedRealtimeNanos()
+            waitTimedOut = withTimeoutOrNull<Unit>(CHECKPOINT_MS.milliseconds) {
                 while (true) {
                     healthy()
                     val candidate = frames.receive()
@@ -173,28 +193,37 @@ internal class ProjectionCaptureFixture private constructor(
                     if (currentScene() != scene) {
                         val requalified = qualifyNative("$name-requalified-${candidate.sequence}", scene)
                         check(requalified.display == scene.display) { "Unrequested source geometry change during image qualification" }
+                        if (requalified != scene) matched = null
                         scene = requalified
                         expected = ProjectionExpectation(scene, parameters)
                         lastExpected = expected
                         evidence.text("$name-input-${candidate.sequence}", "expected=$expected\nscene=$scene\n")
                     }
                     if (!expected.matches(candidate.outputInfo)) continue
-                    matched = candidate
-                    if (firstMatched == null) firstMatched = candidate
                     val result = ProjectionImageOracle.inspect(candidate, expected)
-                    verdict = result
                     if (currentScene() != scene) continue
-                    if (result.passed) return@withTimeoutOrNull true
+                    matched = MatchedFrame(candidate, result)
+                    if (firstMatched == null) firstMatched = candidate
+                    if (result.passed) return@withTimeoutOrNull
                 }
-                @Suppress("UNREACHABLE_CODE")
-                false
-            } == true
-            check(passed || currentScene() == scene) { "$name source scene changed before image qualification completed" }
-            if (!passed && matched != null) {
-                imageFailures += AssertionError("$name image/scene failure: ${verdict?.errors}; evidence=${evidence.directory.absolutePath}")
+            } == null
+            if (firstWait != null) firstWait.outcome = readWaitOutcome(waitTimedOut)
+            check(!waitTimedOut || currentScene() == scene) { "$name source scene changed before image qualification completed" }
+            val finalMatch = matched
+            if (waitTimedOut && finalMatch != null) {
+                if (finalMatch.verdict.passed) {
+                    throw AssertionError(
+                        "$name JPEG checkpoint timed out with a passing oracle pair retained for sequence " +
+                                "${finalMatch.frame.sequence}; evidence=${evidence.directory.absolutePath}"
+                    )
+                }
+                imageFailures += AssertionError(
+                    "$name image/scene failure: ${finalMatch.verdict.errors}; evidence=${evidence.directory.absolutePath}"
+                )
             }
         } catch (failure: Throwable) {
             awaitFailure = failure
+            if (firstWait != null && firstWait.outcome == null) firstWait.outcome = readWaitOutcome(waitTimedOut)
             throw failure
         } finally {
             var evidenceFailure: Throwable? = null
@@ -209,8 +238,14 @@ internal class ProjectionCaptureFixture private constructor(
             // Persist available snapshots even when the owner/oracle fails while awaiting its next frame.
             preserve { firstMatched?.let { evidence.frame("$name-first-matched", it) } }
             preserve { latest?.let { evidence.frame("$name-latest", it) } }
-            preserve { matched?.let { evidence.frame("$name-matched", it) } }
-            preserve { evidence.text("$name-frame-await", "passed=$passed\nverdict=$verdict\nfailure=${awaitFailure?.stackTraceToString()}\n") }
+            preserve { matched?.let { evidence.frame("$name-matched", it.frame) } }
+            preserve {
+                evidence.text(
+                    "$name-frame-await",
+                    "passed=${waitTimedOut == false}\nwaitTimedOut=$waitTimedOut\n" +
+                            "verdict=${matched?.verdict}\nfailure=${awaitFailure?.stackTraceToString()}\n"
+                )
+            }
             evidenceFailure?.let { failure ->
                 if (awaitFailure != null) awaitFailure.addSuppressed(failure) else throw failure
             }
@@ -220,28 +255,54 @@ internal class ProjectionCaptureFixture private constructor(
         check(current is ScreenCaptureState.Active && expected.matches(current.outputInfo)) {
             "$name lost its healthy applied configuration: $current"
         }
+        val passed = waitTimedOut == false
         evidence.text(
-            "$name-verdict", "passed=$passed\nexpected=$expected\nlastVerdict=$verdict\n" +
+            "$name-verdict", "passed=$passed\nexpected=$expected\nlastVerdict=${matched?.verdict}\n" +
                     "reached=$reached\nstate=$current\n${observations()}\n${run.receipts.joinToString("\n")}\n"
         )
         val finalMatch = checkNotNull(matched) {
             "$name received no fresh frame with independent expected metadata; dependent stages are unreached"
         }
         stageResults[name] = if (passed) "exercised-image-pass" else "exercised-image-fail"
-        previousSequence = maxOf(previousSequence, finalMatch.sequence)
-        if (!passed && !geometryDiagnosticsCaptured &&
+        previousSequence = maxOf(previousSequence, finalMatch.frame.sequence)
+        if (!finalMatch.verdict.passed && !geometryDiagnosticsCaptured &&
             InstrumentationRegistry.getArguments().getString("engine.captureGeometryDiagnostics") == "true"
         ) {
             // When opted in, capture diagnostics once, after a source-qualified checkpoint failed its image oracle.
             geometryDiagnosticsCaptured = true
             try {
-                diagnosticFailures += evidence.captureGeometryDiagnostics(instrumentation.uiAutomation, history, name, finalMatch)
+                diagnosticFailures += evidence.captureGeometryDiagnostics(instrumentation.uiAutomation, history, name, finalMatch.frame)
             } catch (failure: Throwable) {
                 diagnosticFailures += failure
             }
         }
         // A qualified healthy owner may continue after an image failure; this is not a passing checkpoint.
     }
+
+    private class MatchedFrame(val frame: OwnedProjectionFrame, val verdict: ProjectionImageVerdict)
+
+    private data class FrameCallbacks(
+        val callbackCount: Long = 0,
+        val firstCallbackEntryNanos: Long? = null,
+        val successfulSendCount: Long = 0,
+        val firstSuccessfulSendNanos: Long? = null,
+    )
+
+    private class FirstFrameWait(val checkpoint: String) {
+        var nativeQualifiedNanos: Long? = null
+        var startedNanos: Long? = null
+        var outcome: WaitOutcome? = null
+    }
+
+    private class WaitOutcome(
+        val endedNanos: Long,
+        val timedOut: Boolean?,
+        val callbacks: FrameCallbacks,
+        val stats: ScreenCaptureStats?,
+    )
+
+    private fun readWaitOutcome(timedOut: Boolean?): WaitOutcome =
+        WaitOutcome(SystemClock.elapsedRealtimeNanos(), timedOut, frameCallbacks.get(), session?.stats?.value)
 
     suspend fun invalidCropAndRecover(name: String, invalid: ScreenCaptureParameters, valid: ScreenCaptureParameters) {
         stage(name) {
@@ -477,7 +538,7 @@ internal class ProjectionCaptureFixture private constructor(
         scene
     }
 
-    private suspend fun qualifyNative(name: String, scene: ProjectionScene): ProjectionScene {
+    private suspend fun qualifyNative(name: String, scene: ProjectionScene, firstWait: FirstFrameWait? = null): ProjectionScene {
         var qualifiedScene = scene
         var latest: Bitmap? = null
         var verdict: ProjectionImageVerdict? = null
@@ -512,6 +573,7 @@ internal class ProjectionCaptureFixture private constructor(
                 @Suppress("UNREACHABLE_CODE")
                 false
             } == true
+            if (qualified && firstWait != null) firstWait.nativeQualifiedNanos = SystemClock.elapsedRealtimeNanos()
             evidence.text("$name-native-oracle", "qualified=$qualified observations=$observations\nscene=$qualifiedScene\n$verdict\n")
             check(qualified) { "Native scene is unqualified: ${verdict?.errors}" }
             return qualifiedScene
@@ -636,7 +698,12 @@ internal class ProjectionCaptureFixture private constructor(
             }
         }
         run.closing = true
-        attempt("session stop containment") { session?.stop() }
+        attempt("session stop containment") {
+            session?.let { session ->
+                session.stop()
+                statsAfterStop = session.stats.value
+            }
+        }
         var consumerReturned = registration == null
         attempt("registration completion") { registration?.unregister(); consumerReturned = true }
         if (rotationControl.touched) {
@@ -713,6 +780,21 @@ internal class ProjectionCaptureFixture private constructor(
         )
     }
 
+    private fun reportFirstFrame() {
+        val wait = firstFrameWait
+        val outcome = wait?.outcome
+        val nominalDeadline = wait?.startedNanos?.plus(CHECKPOINT_MS.milliseconds.inWholeNanoseconds)
+        evidence.text(
+            "first-frame-receipt",
+            "history=$history\nrun=${run.id}\ncheckpoint=${wait?.checkpoint}\nclock=elapsedRealtimeNanos\n" +
+                    "publicStartReturnedNanos=$publicStartReturnedNanos\nnativeQualifiedNanos=${wait?.nativeQualifiedNanos}\n" +
+                    "jpegWaitStartedNanos=${wait?.startedNanos}\njpegWaitNominalDeadlineNanos=$nominalDeadline\n" +
+                    "jpegWaitEndedNanos=${outcome?.endedNanos}\njpegWaitTimedOut=${outcome?.timedOut}\n" +
+                    "callbacksAtWaitOutcome=${outcome?.callbacks}\nstatsAtWaitOutcome=${outcome?.stats}\n" +
+                    "callbacksAtExport=${frameCallbacks.get()}\nstatsAfterStop=$statsAfterStop\n"
+        )
+    }
+
     internal companion object {
         private const val CHECKPOINT_MS: Long = 15_000
         private const val CONSENT_MS: Long = 10_000
@@ -742,6 +824,12 @@ internal class ProjectionCaptureFixture private constructor(
                 }
                 try {
                     fixture.reportOutcome(primary)
+                } catch (failure: Throwable) {
+                    val previous = primary
+                    if (previous == null) primary = failure else previous.addSuppressed(failure)
+                }
+                try {
+                    fixture.reportFirstFrame()
                 } catch (failure: Throwable) {
                     val previous = primary
                     if (previous == null) primary = failure else previous.addSuppressed(failure)

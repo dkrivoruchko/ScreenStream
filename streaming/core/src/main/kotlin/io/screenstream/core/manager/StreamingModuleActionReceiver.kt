@@ -7,8 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import io.screenstream.core.StreamingModuleManager
 import io.screenstream.core.module.StreamingModule
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.get
+import org.koin.mp.KoinPlatform
 import kotlin.uuid.Uuid
 
 /**
@@ -16,27 +15,29 @@ import kotlin.uuid.Uuid
  * [StreamingModuleManager]. Each action's data URI encodes its exact target and keeps PendingIntents for
  * different targets distinct; malformed or non-canonical URIs are ignored.
  */
-public class StreamingModuleActionReceiver : BroadcastReceiver(), KoinComponent {
+public class StreamingModuleActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context?, intent: Intent?) {
         val receivedIntent = intent ?: return
         when (receivedIntent.action) {
             ACTION_EXIT -> {
                 val instance = receivedIntent.decodeExitInstance() ?: return
-                get<StreamingModuleManager>().exit(instance)
+                manager().exit(instance)
             }
 
             ACTION_STOP_STREAM -> {
                 val attempt = receivedIntent.decodeStopAttempt() ?: return
-                get<StreamingModuleManager>().requestStreamStop(attempt, fromNotification = true)
+                manager().requestStreamStop(attempt, fromNotification = true)
             }
 
             ACTION_RECOVER -> {
                 val (instance, errorToken) = receivedIntent.decodeRecovery() ?: return
-                get<StreamingModuleManager>().requestRecovery(instance, errorToken)
+                manager().requestRecovery(instance, errorToken)
             }
         }
     }
+
+    private fun manager(): StreamingModuleManager = KoinPlatform.getKoin().get()
 
     public companion object {
         private const val ACTION_STOP_STREAM: String = "io.screenstream.action.STOP_CAPTURE"

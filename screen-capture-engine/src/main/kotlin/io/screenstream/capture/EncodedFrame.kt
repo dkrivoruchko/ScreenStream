@@ -13,10 +13,10 @@ import androidx.annotation.IntRange
  * from [toByteArray] or [copyTo], and retain immutable metadata or scalar values only after reading
  * them inside the callback.
  *
- * A newly registered consumer may first receive the latest cached frame. That delivery preserves
- * the frame's original bytes, [outputInfo], [sequence], and [outputTimestampElapsedRealtimeNanos].
- * Production continues without a consumer, and busy consumers drop delivery opportunities, so the
- * first or next observed [sequence] may contain gaps.
+ * While capture is [ScreenCaptureState.Active], a newly registered consumer may first receive a compatible cached
+ * output commit. That delivery preserves the original bytes, [outputInfo], [sequence], and
+ * [outputTimestampElapsedRealtimeNanos]. Production continues without a consumer. An occupied delivery handoff can skip
+ * fresh or cached-first opportunities, so the first or next observed [sequence] may contain gaps.
  */
 public class EncodedFrame private constructor(private val access: Access) {
     internal interface Access {
@@ -56,11 +56,9 @@ public class EncodedFrame private constructor(private val access: Access) {
         get() = access.outputInfo()
 
     /**
-     * Positive sequence number local to the capture session, starting at one and never wrapping or
-     * repeating.
-     *
-     * Fresh output commits receive new values; cached delivery preserves the original value.
-     * Sequence exhaustion is reported by the session as [ScreenCaptureProblem.InternalFailure].
+     * Positive session-local output-commit sequence. Fresh commits start at one and never wrap or repeat. Cached
+     * delivery preserves the original sequence. Exhaustion offers [ScreenCaptureProblem.InternalFailure] as a terminal
+     * outcome.
      *
      * @throws IllegalStateException if accessed outside the receiving callback body or from a
      *     different thread.

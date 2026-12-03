@@ -3,7 +3,7 @@ package info.dvkr.screenstream.rtsp.internal.rtsp.packets
 import android.media.MediaCodec
 import info.dvkr.screenstream.rtsp.internal.MediaFrame
 import info.dvkr.screenstream.rtsp.internal.RtpFrame
-import io.screenstream.foundation.logging.Logger
+import io.screenstream.shared.logging.Logger
 import java.nio.ByteBuffer
 import kotlin.experimental.or
 

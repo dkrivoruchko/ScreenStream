@@ -443,6 +443,8 @@ internal class ScreenCaptureSessionFrameOutcomeIntegrationTest {
         }
     }
 
+    // Verification: SES-07
+    // Verification: SES-06
     @Test
     @Config(sdk = [Build.VERSION_CODES.TIRAMISU])
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
