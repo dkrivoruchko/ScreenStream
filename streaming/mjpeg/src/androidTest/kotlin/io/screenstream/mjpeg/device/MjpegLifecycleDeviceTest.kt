@@ -32,6 +32,7 @@ internal class MjpegLifecycleDeviceTest {
     @get:Rule
     val compose = createEmptyComposeRule()
 
+    // Cases: MJPEG-CFG-04
     @Test
     fun declinedSystemConsentKeepsIdleHttpAndAllowsFreshCapture() = with(MjpegDeviceTestSupport(compose)) {
         openHost().use { fixture ->
@@ -66,6 +67,7 @@ internal class MjpegLifecycleDeviceTest {
         }
     }
 
+    // Cases: MJPEG-CFG-04
     @Test
     fun lateConsentResultCannotRestartExitedInstanceAndNewInstanceCaptures() = with(MjpegDeviceTestSupport(compose)) {
         openHost().use { fixture ->
@@ -115,6 +117,7 @@ internal class MjpegLifecycleDeviceTest {
         }
     }
 
+    // Cases: MJPEG-CFG-04
     @Test
     @SdkSuppress(minSdkVersion = 35)
     fun systemProjectionChipStopRestoresIdleHttpAndRestartRequiresFreshConsent() = with(MjpegDeviceTestSupport(compose)) {

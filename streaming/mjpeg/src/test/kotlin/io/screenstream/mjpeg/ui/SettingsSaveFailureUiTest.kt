@@ -47,6 +47,7 @@ internal class SettingsSaveFailureUiTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
+    // Cases: MJPEG-SET-08
     @Test
     fun failedEditorSaveShowsAShortToastAndPreservesSavedBytesAndData() {
         val context = IsolatedSettingsContext(compose.activity, temporaryFolder.newFolder())

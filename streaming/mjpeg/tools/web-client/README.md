@@ -32,7 +32,7 @@ All tabs share one virtual device, with its settings and credentials. Loading th
 
 ## Browser checks
 
-After changing viewer behavior, use the standalone `/viewer` in a current browser. The panel's embedded viewer reloads when access changes.
+After changing viewer behavior, use the standalone `/viewer` in a current browser. A successful scenario change made in the panel reloads its embedded viewer when either scenario is **PIN required** or **PIN blocked**.
 
 1. Try MJPEG, JPEG, the sizing modes, keyboard navigation, and fullscreen where available. Restart the preview server on the same port and check that the viewer reconnects.
 2. In **PIN required**, submit an incomplete PIN and then six wrong digits. Check that the field receives focus and the error is announced with a screen reader. The wrong PIN should be selected. Paste the correct PIN in localized digits, such as `١٢٣٤٥٦`, and check that it replaces the selection and clears the error. Submit it and confirm the viewer opens.

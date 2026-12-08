@@ -24,6 +24,7 @@ The [monitor contract](../../src/main/kotlin/io/screenstream/mjpeg/networkaddres
 ```mermaid
 flowchart LR
     NotStarted --> Loading --> Observed
+    NotStarted --> Closed
     Observed -->|new inventory| Observed
     Loading --> Closed
     Observed --> Closed
@@ -78,7 +79,7 @@ A scan enumerates every native interface:
 - **Failed read.** Failing to read one interface's addresses puts that interface in the failed set, and the scan continues.
 - **Failed enumeration.** If enumeration itself throws, it is incomplete. This includes a failure to read an interface's name, and it happens in practice: older Android versions can throw for some virtual interfaces. A `null` enumeration counts as complete and empty.
 
-The scan then retries by name. After a complete enumeration it retries only the failed interfaces. After an incomplete one it retries every interface name the platform snapshot knows.
+The scan then retries by name. After complete enumeration it retries failed interfaces. After incomplete enumeration it considers every interface name the platform snapshot knows. In both cases it uses the successful reads it already has and skips those names.
 
 Callback addresses fill gaps only. They are added for an interface when the native read did not succeed and either enumeration was incomplete or that interface's read failed. A successful native read is always authoritative, even when callbacks report different addresses. Several networks can report addresses for the same interface.
 
@@ -86,7 +87,7 @@ A scan result is **complete** when enumeration was complete, no interface read f
 
 ## Evidence, freshness and retention
 
-The monitor keeps the addresses it already knows until current evidence confirms they are gone. If one unreadable scan could remove addresses, a single glitch would tear down working listeners and replace address identities.
+The monitor retains candidates when a scan leaves their presence uncertain. This keeps a single interface-read glitch from tearing down working listeners and replacing address identities.
 
 When a scan finishes, the monitor reads the platform revision again and compares it with the revision the scan started from:
 
@@ -97,21 +98,23 @@ flowchart LR
     Current -->|No| Keep["Keep missing<br/>candidate, rescan"]
     Absent -->|No| Keep
     Absent -->|Yes| Remove["Remove missing<br/>candidate"]
-    Keep --> Publish["Publish immutable<br/>inventory"]
-    Remove --> Publish
+    Keep --> Merge["Merge scan and<br/>retained candidates"]
+    Remove --> Merge
+    Merge --> Normalize["Normalize scoped<br/>IPv6 aliases"]
+    Normalize --> Publish["Publish immutable<br/>inventory"]
 ```
 
 A **candidate** is one IP address seen on one interface. When a scan finishes:
 
-- Fresh candidates from the scan are always added, even when the scan is stale. Unspecified, multicast and IPv6 link-local addresses are dropped first.
-- A previously known candidate that is missing from the scan is removed only when the scan is current and the interface's absence is confirmed. Absence is confirmed when the interface was read successfully, or when enumeration was complete and the interface is not in the failed set.
-- Otherwise the old candidate is kept, and its interface type is updated from the latest platform snapshot when that snapshot has one.
+- Supported candidates enter the merge even when the scan is stale. The monitor excludes unspecified, multicast and IPv6 link-local addresses before merging.
+- A missing candidate can be removed for native absence only with a current scan. A successful read of the interface confirms absence, as does complete enumeration when the interface is outside the failed set.
+- Otherwise the monitor retains the missing candidate for the merge and updates its interface type from the latest platform snapshot when that snapshot has one.
 
-The merged list puts fresh candidates before retained ones and keeps one candidate per interface and scoped IP. A scoped IPv6 candidate hides an unscoped copy of the same address on the same interface.
+The merge puts fresh candidates before retained ones and keeps one candidate per interface and scoped IP. Before publication, IPv6 alias normalization removes an unscoped candidate if a scoped candidate has the same address bytes on the same interface.
 
 A platform change on its own, with no scan, reclassifies known candidates straight away and publishes the result. A candidate whose interface has no type in the new snapshot keeps its previous type until address reads catch up.
 
-Each publication is a new immutable inventory, and selections from it are immutable too. `Loading` lasts until the first scan finishes. An inventory equal to the current one is not published again. Nothing is published once closing begins.
+Each publication is a new immutable inventory, and selections from it are immutable too. `Loading` lasts until the first scan finishes or discovery closes. The monitor suppresses inventories equal to the current one and stops publishing inventories once closing begins.
 
 ## Scheduling scans
 
@@ -173,7 +176,7 @@ This follows Android's [local network definition](https://developer.android.com/
 
 An **IP key** identifies a scoped IP. It contains the address bytes, the IPv6 scope ID and the name of the scoped interface. Two IPv6 addresses with the same bytes but different scopes are different keys.
 
-Each IP key gets an **address ID**, a number that increases within one monitor. All alternatives for that IP share the ID. The ID stays the same across filter edits, interface metadata changes and port edits. Once every candidate for the IP has been confirmed absent, the IP key is forgotten, and if the address returns it gets a new ID. A new module instance has a new monitor, so its IDs start again.
+Each IP key gets an **address ID**, a number that increases within one monitor. All alternatives for that IP share the ID. The ID stays the same across filter edits, interface metadata changes and port edits. Once every candidate for the IP has been confirmed absent, the IP key is forgotten, and if the address returns it gets a new ID. The monitor also forgets an unscoped IP key if IPv6 alias normalization removes its last candidate, which can happen during a stale scan. A new module instance has a new monitor, so its IDs start again.
 
 Address equality covers the ID, the IP key, the interface name and the interface type. When only metadata changes, the inventory publishes a changed address that keeps its ID.
 
@@ -185,7 +188,7 @@ HTTP delivery builds on this identity without sharing its lifetime:
 
 [HTTP delivery](../02-delivery/01-http-delivery.md) owns planned servers and bind behavior.
 
-Candidates and selections are ordered by:
+Each scan sorts its fresh candidates using the following order. The final selection is sorted the same way after choosing the first matching alternative for each IP key.
 
 1. interface name
 2. address byte length

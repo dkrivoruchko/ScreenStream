@@ -39,6 +39,7 @@ internal class MjpegLanPermissionTest {
     @get:Rule
     val compose = createEmptyComposeRule()
 
+    // Cases: MJPEG-CFG-04
     @Test
     fun localNetworkGrantAddsTheExternalEndpointWhileLoopbackSurvives() {
         val arguments = InstrumentationRegistry.getArguments()

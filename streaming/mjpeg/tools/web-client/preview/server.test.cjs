@@ -92,18 +92,18 @@ function connectStateClient(preview, cookie) {
         while (waiters.length) waiters.shift().reject(error);
     });
     socket.on('message', data => {
-        const value = data.toString();
-        messages.push(value);
-        if (waiters.length) { cursor += 1; waiters.shift().resolve(JSON.parse(value)); }
+        const text = data.toString();
+        messages.push(text);
+        if (waiters.length) { cursor += 1; waiters.shift().resolve(text); }
     });
     return {
         socket, messages, closed,
         async next(timeout = 2000) {
-            let value;
-            if (cursor < messages.length) value = JSON.parse(messages[cursor++]);
+            let text;
+            if (cursor < messages.length) text = messages[cursor++];
             else {
                 if (failure || ended) throw failure || new Error('WebSocket is closed');
-                value = await new Promise((resolve, reject) => {
+                text = await new Promise((resolve, reject) => {
                     const waiter = { resolve: value => { clearTimeout(timer); resolve(value); }, reject: error => { clearTimeout(timer); reject(error); } };
                     const timer = setTimeout(() => {
                         const index = waiters.indexOf(waiter);
@@ -113,6 +113,7 @@ function connectStateClient(preview, cookie) {
                     waiters.push(waiter);
                 });
             }
+            const value = JSON.parse(text);
             lastSnapshot = value;
             return value;
         },

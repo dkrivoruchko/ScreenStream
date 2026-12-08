@@ -4,7 +4,7 @@
 
 The web client has two halves. On Android, the **route adapter** (`WebRoutes` and `WebState`) installs HTTP delivery's routes into each listener and carries viewer state over WebSocket. In the browser, the **packaged page** reads that state, asks for a PIN when needed, shows the images and recovers from interruptions. The public [HTTP server guide](../../docs/server.md) owns the protocol both halves speak, and [Watching in the browser](../../docs/usage.md#watching-in-the-browser) owns the controls that viewers see.
 
-This guide explains, for maintainers, the adapter's ordering and parsing rules and the page's owners, timers and recovery rules. [HTTP delivery](01-http-delivery.md) makes every admission decision; the adapter only gathers the request facts that delivery needs and applies the result.
+This guide explains, for maintainers, the adapter's ordering and parsing rules and the page's owners, timers and recovery rules. The adapter checks request authority, applies the route's origin rules and passes the relevant credentials to [HTTP delivery](01-http-delivery.md) for its decision.
 
 ## Contents
 
@@ -70,7 +70,7 @@ A media request looks cross-origin when any of these holds:
 
 In that case the cookie is ignored, but the token still works.
 
-The packaged page never reads its own URL query; its only use of `location` is to build the `/ws` address. An access link's token is consumed by the server, which sets the `HttpOnly` cookie and redirects to `/`. The token leaves the address bar, and the page script never sees the token or the cookie. Everything the page does afterwards (`/ws`, media and `/pin`) is a same-origin request that relies on the cookie.
+The packaged page builds its `/ws` URL from the page's protocol and host. For a valid access link, the server sets the `HttpOnly` viewing cookie and redirects to `/`, removing the token from the address bar before the page loads. On a protected stream, `/ws` and media requests use the viewing cookie. The same-origin `POST /pin` verifies the submitted PIN.
 
 ### Peer identity
 
@@ -99,13 +99,13 @@ The Origin check runs before the body is read. The parser then works as follows:
 - the selected image kind;
 - the page settings.
 
-Equal values don't produce a new emission, so ordinary new frames of the same image kind don't wake state connections. The [public schema](../../docs/server.md#state-connection) owns the serialized fields and notice values. The page and server ship together, and the page rejects values it doesn't know (see [Connection](#connection-and-explicit-pin-submission)). A change to the schema's values must therefore update both in the same change.
+Equal values don't produce a new emission, so ordinary new frames of the same image kind don't wake state connections. The [public schema](../../docs/server.md#state-connection) owns the serialized fields and notice values. The page and server ship together. Update both when changing the allowed access, notice, image or layout values. See [Connection](#connection-and-explicit-pin-submission) for what the page validates.
 
 ### Connection flow
 
 1. **Origin.** If the request lacks a matching `Origin`, the adapter closes the connection with code `1008` and reason `Origin rejected`.
 2. **Admission.** Delivery decides admission. On denial, the adapter sends one JSON message, `pin_required` or `blocked` with `retryAfterMs`, then closes with `1000` and reason `Access required`.
-3. **Read-only guard.** An admitted connection starts a reader that waits for one incoming frame. Any application data closes the connection with `1008` and reason `Read-only connection`. That includes data that was already queued when admission completed. Ktor handles ping, pong and close frames itself, so they never reach the guard. When the incoming side ends or fails, the reader cancels the connection scope, which also stops a writer that is waiting for the next state.
+3. **Read-only guard.** An admitted connection starts a reader that waits for one incoming frame. If the reader receives a text or binary message, it closes the connection with `1008` and reason `Read-only connection`. That includes data that was already queued when admission completed. Ktor handles ping, pong and close frames itself, so they never reach the guard. When the incoming side ends or fails, the reader cancels the connection scope, which also stops a writer that is waiting for the next state.
 4. **State loop.** The writer reads the current state. If the state is null or carries another credential generation, the connection ends by cancellation. Otherwise the writer encodes the state, asks delivery once more whether the listener is current and the generation matches, and sends. It then waits for a different state, or for two seconds, whichever comes first. The two-second repeat is the liveness signal that the page relies on.
 
 Revocation, listener removal and shutdown end the connection by cancellation rather than through the voluntary close handshake. A reconnecting client learns the new requirement from its first message.
@@ -122,7 +122,7 @@ Revocation, listener removal and shutdown end the connection by cancellation rat
 | Send plus flush | 5 seconds |
 | Voluntary close plus joining the session | 5 seconds |
 
-These limits apply to particular queues and frames, not to all transport memory. The incoming setting bounds the queue of data frames that the handler reads. Under `CLOSE`, Ktor closes that queue once it reaches capacity, and frames already buffered stay readable ([`ChannelOverflow`](https://github.com/ktorio/ktor/blob/3.6.1/ktor-shared/ktor-websockets/common/src/io/ktor/websocket/WebSocketChannelsConfig.kt), [default session](https://github.com/ktorio/ktor/blob/3.6.1/ktor-shared/ktor-websockets/common/src/io/ktor/websocket/DefaultWebSocketSession.kt)). Overflow therefore doesn't guarantee that the physical connection closes before admission finishes or before the read-only guard reads a buffered frame. The app's contract is the one in the [connection flow](#connection-flow): after admission, application data closes with `1008`. Physical closure, call settlement and the close budget are separate facts, covered below.
+These limits apply to particular queues and frames, not to all transport memory. The incoming setting bounds the queue of data frames that the handler reads. Under `CLOSE`, Ktor closes that queue on overflow. The frames that remain buffered can still be read ([`ChannelOverflow`](https://github.com/ktorio/ktor/blob/3.6.2/ktor-shared/ktor-websockets/common/src/io/ktor/websocket/WebSocketChannelsConfig.kt), [default session](https://github.com/ktorio/ktor/blob/3.6.2/ktor-shared/ktor-websockets/common/src/io/ktor/websocket/DefaultWebSocketSession.kt)). Overflow therefore doesn't guarantee that the physical connection closes before admission finishes or before the read-only guard reads a buffered frame. Ktor can reject a frame before it reaches the handler. The [read-only guard](#connection-flow) issues `1008` when the handler receives a text or binary message after admission. Physical closure, call settlement and the close budget are separate facts, covered below.
 
 The handler captures Ktor's detached default-session job before entering the close timeout, because the timeout introduces its own coroutine context.
 
@@ -173,7 +173,7 @@ The diagram shows what each source knows, not the direction of calls or callback
 
 ### Connection and explicit PIN submission
 
-The connection opens `/ws` on the page's own host. Every message passes a strict validator. A denial message must say `pin_required` or `blocked`. An authorized snapshot must contain every field with a known value, and a `hasImage` that agrees with `imageKind`. Unknown extra fields are tolerated. A message that fails validation is treated as a broken connection.
+The connection opens `/ws` on the page's own host. It accepts a denial when `access` is `pin_required` or `blocked`. For an authorized snapshot, it checks the required field types, known notice, image and layout values, and agreement between `hasImage` and `imageKind`. Presentation validates the background color before applying it. The connection accepts extra fields. A message that fails validation is treated as a broken connection.
 
 - **Timing.** A new socket has ten seconds to deliver an accepted snapshot. Each accepted snapshot restarts a five-second liveness timer. If the timer runs out while the page is visible, the connection reconnects. While the page is hidden, an expired timer is left for the [visibility-return check](#page-suspension-and-visibility-return).
 - **Reconnection.** Delays run 0, 1, 2 and 4 seconds, then 5 seconds repeatedly. Socket handlers and timers check that they still belong to the current socket before acting. Disposal clears handlers and timers and closes the socket. Losing state leaves the displayed image in place.

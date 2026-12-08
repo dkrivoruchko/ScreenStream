@@ -9,7 +9,7 @@ While MJPEG mode is open, the app runs a small web server on the Android device.
 - **PIN verification** for protected streams
 - a read-only **state connection** that tells the viewer page about access, capture notices and appearance settings
 
-The server and screen sharing have separate lifetimes. The server starts when the mode opens, so viewers can load the page and authorize before you press **Start stream**. Starting capture supplies live screen images. Stopping it leaves the server running, and it keeps serving the configured inactive image (the app logo or the last captured frame) until you start again or leave the mode. All viewers see the same image, and each one connects independently.
+The server and screen sharing have separate lifetimes. Viewers can load the page and authorize as soon as a listener is ready, even before you press **Start stream**. The server serves live images after capture publishes a frame. When capture stops, the server keeps serving the configured inactive image. With **Last frame**, the server serves the app logo until a captured frame is available. Each viewer connects independently and reads from the same image selection.
 
 Viewers connect straight to one of the device's addresses over plain, unencrypted HTTP, with no relay or cloud service. Any client with a network route to a listed address can connect; besides the same Wi-Fi, the app can offer VPN, routed or non-private addresses (see [Connection](usage.md#connection)). This guide describes the HTTP contract that a custom viewer or image client must follow; [Usage](usage.md) explains how to share, protect and watch a stream.
 
@@ -46,7 +46,7 @@ Viewers connect straight to one of the device's addresses over plain, unencrypte
 
 ## How a browser views a stream
 
-The viewer page loads, opens the state connection, and requests images once the state says an image is available. In the diagram, each arrow is one request or response between the browser and the device.
+The viewer page loads, opens the state connection, and requests images when an authorized snapshot reports `live` or `retained`. In the diagram, each arrow is one request or response between the browser and the device.
 
 ```mermaid
 sequenceDiagram
@@ -69,7 +69,7 @@ Without protection, the access-link step is skipped and the link is just the add
 - **One image for everyone.** The server holds a single selected image and gives it to every image request. A stream reader always moves on to the newest image. When a reader can't keep up, it skips intermediate images instead of building up a backlog.
 - **State and images travel separately.** Snapshots and images arrive on different connections and in no fixed order. A notice such as "stopped" doesn't show which picture a viewer is currently displaying.
 - **Access is checked on every request.** The viewer page itself is public. Images and state require open access or a valid credential. When credentials change, the server ends existing image streams and state connections.
-- **Direct addressing only.** Requests must address a listener by its numeric IP address and port, over plain HTTP/1.1. DNS names, reverse proxies, port forwarding with a different authority and `https://` don't work.
+- **Direct addressing.** Use the listener's numeric IP address and port, or `localhost` and the port for a loopback listener, over plain HTTP/1.1. The server rejects other authorities and ignores forwarded headers.
 - **Viewers can only watch.** No HTTP route starts, stops or configures capture. Those controls exist only in the app on the device.
 
 ## Reference
@@ -138,7 +138,7 @@ Two routes also check the browser origin:
 | `POST /pin` | An `Origin` header that equals the server's own origin. If `Origin` is absent, a `Referer` from the same origin is accepted, path included. Anything else returns `403`. |
 | `/ws` | An `Origin` header that equals the server's own origin. `Referer` isn't accepted. A missing or different origin closes the connection with code `1008` after the upgrade. |
 
-The server's own origin is `http://` plus the host and port from the `Host` header. Host spellings are compared as text, so use the same spelling in `Host` and `Origin`. This matters for IPv6, where two different spellings can name the same address. Native clients that call `/pin` or `/ws` must add a matching `Origin` header themselves. Image routes follow the separate [cross-origin rules](#external-media-clients-and-cors).
+The server derives its own origin from the `Host` header and the `http` scheme. The listener check compares numeric addresses by their bytes. The origin check compares the lowercased host text and the effective port. Use the same IPv6 spelling in `Host` and `Origin` because equivalent addresses can have different text. Native clients that call `/pin` or `/ws` must add a matching `Origin` header themselves. Image routes follow the separate [cross-origin rules](#external-media-clients-and-cors).
 
 ### Access and credentials
 
@@ -257,9 +257,9 @@ After the [Host](#host-and-origin-checks) and current-listener checks, the image
 
 On a protected stream, the server ignores the viewing cookie on any image request that looks cross-origin. A request counts as cross-origin when any of these is true:
 
-- an `Origin` header (including `null`) differs from the server's origin
+- an `Origin` header fails the same-origin check, including `null`
 - `Sec-Fetch-Site` is something other than `same-origin` or `none`
-- `Referer` comes from another origin
+- `Referer` is malformed or comes from another origin
 - any of those headers is repeated
 
 Requests without these headers, such as those from native clients or a link typed into the address bar, can use the cookie. External web pages should rely on the token in the copied link instead.
@@ -300,7 +300,7 @@ Chrome's [Local Network Access guide](https://developer.chrome.com/docs/modern-w
 
 The viewer page learns about access, capture and appearance through a WebSocket at `ws://<address>:<port>/ws`. A custom viewer can use the same connection.
 
-**Connecting.** The request needs a matching `Origin` header. On a protected stream it also needs the viewing cookie. The connection is read-only: sending a text or binary message closes it with code `1008`. The server sends WebSocket pings, which browsers and common WebSocket libraries answer automatically. A client that stops answering pings is disconnected.
+**Connecting.** The request needs a matching `Origin` header. On a protected stream it also needs the viewing cookie. The connection is read-only. After admission, the server closes it with code `1008` when its handler receives a text or binary message. The server sends WebSocket pings, which browsers and common WebSocket libraries answer automatically. A client that stops answering pings is disconnected.
 
 **Denied access.** If a request lacks the required credentials, the server sends one message and then closes normally with code `1000`:
 
@@ -344,8 +344,8 @@ The viewer page learns about access, capture and appearance through a WebSocket 
 
 | `notice` | Meaning |
 | --- | --- |
-| `null` | Capture is starting or running. |
-| `permission_required` | The device is waiting for someone to confirm Android's screen-sharing prompt. |
+| `null` | Capture is starting, running or reconfiguring. |
+| `permission_required` | The device is preparing access to screen capture. Android may show a confirmation prompt. |
 | `stopped` | Capture isn't running. It hasn't started since the mode opened, is stopping, or has stopped. |
 | `paused` | Capture is paused on the device, for example because the image settings leave nothing to capture. |
 | `failed` | The last capture attempt failed. The notice stays until the next Start or until the mode closes. A failed cleanup closes the mode by itself. |
@@ -378,7 +378,7 @@ The viewer page is one self-contained HTML document with its styles, script and 
 | `429` on `/pin` | PIN entry blocked or waiting for capacity | Wait for `Retry-After` seconds. |
 | `503` on `/jpeg` or `/mjpeg` | No image can be served right now | Retry after `Retry-After` (1 second). |
 | WebSocket close `1000` after a denial message | Authorization needed or PIN entry blocked | Authorize, or wait for `retryAfterMs`. |
-| WebSocket close `1008` | Missing or mismatched `Origin`, or the client sent a message | Send the matching `Origin` and never send data. |
+| WebSocket close `1008` | Missing or mismatched `Origin`, or the handler received a text or binary message on an admitted connection | Send the matching `Origin` and never send data. |
 
 ## Security considerations
 

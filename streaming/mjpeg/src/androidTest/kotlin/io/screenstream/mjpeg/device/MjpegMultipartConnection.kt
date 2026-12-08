@@ -1,7 +1,6 @@
 package io.screenstream.mjpeg.device
 
 import android.os.SystemClock
-import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.EOFException
 import java.io.InputStream
@@ -47,8 +46,8 @@ internal class MjpegMultipartConnection(port: Int, private val socket: Socket = 
                 flush()
             }
             val headers = withinReadBudget(15_000) {
-                check(readLine(boundedInput).matches(Regex("HTTP/1\\.[01] 200(?: .*)?"))) { "Expected HTTP 200" }
-                readHeaders(boundedInput)
+                check(readMjpegWireLine(boundedInput, "HTTP").matches(Regex("HTTP/1\\.[01] 200(?: .*)?"))) { "Expected HTTP 200" }
+                readMjpegWireHeaders(boundedInput, "HTTP")
             }
             check(headers["content-encoding"].let { it == null || it.equals("identity", ignoreCase = true) }) { "Unsupported content encoding" }
             val type = checkNotNull(headers["content-type"]) { "Missing multipart Content-Type" }
@@ -168,12 +167,12 @@ internal class MjpegMultipartConnection(port: Int, private val socket: Socket = 
         private fun prepareChunk(): Boolean {
             if (ended) return false
             if (remaining == 0L) {
-                if (footerPending) check(readLine(input).isEmpty()) { "Invalid HTTP chunk footer" }
-                val length = readLine(input).substringBefore(';')
+                if (footerPending) check(readMjpegWireLine(input, "HTTP").isEmpty()) { "Invalid HTTP chunk footer" }
+                val length = readMjpegWireLine(input, "HTTP").substringBefore(';')
                 check(length.isNotEmpty() && length.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) { "Invalid HTTP chunk length" }
                 remaining = checkNotNull(length.toLongOrNull(16)) { "Oversized HTTP chunk length" }
                 if (remaining == 0L) {
-                    readHeaders(input)
+                    readMjpegWireHeaders(input, "HTTP", section = "headers/trailers")
                     ended = true
                     return false
                 }
@@ -197,40 +196,6 @@ internal class MjpegMultipartConnection(port: Int, private val socket: Socket = 
             if (count < 0) throw EOFException("Truncated HTTP chunk")
             remaining -= count
             return count
-        }
-    }
-
-    private companion object {
-        fun readLine(input: InputStream): String {
-            val bytes = ByteArrayOutputStream()
-            while (bytes.size() < 8192) {
-                val value = input.read()
-                if (value < 0) throw EOFException("HTTP ended while reading framing")
-                if (value == '\r'.code) {
-                    check(input.read() == '\n'.code) { "HTTP line must end with CRLF" }
-                    return bytes.toString(Charsets.US_ASCII.name())
-                }
-                check(value in 32..126 || value == '\t'.code) { "Invalid HTTP header byte" }
-                bytes.write(value)
-            }
-            error("Oversized HTTP line")
-        }
-
-        fun readHeaders(input: InputStream): Map<String, String> {
-            val headers = mutableMapOf<String, String>()
-            var totalBytes = 0
-            while (true) {
-                val line = readLine(input)
-                totalBytes += line.length + 2
-                check(totalBytes <= 16_384) { "Oversized HTTP headers/trailers" }
-                if (line.isEmpty()) return headers
-                val separator = line.indexOf(':')
-                check(separator > 0) { "Malformed HTTP header" }
-                val name = line.substring(0, separator).lowercase()
-                check(name.matches(Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+"))) { "Malformed HTTP header name" }
-                check(name !in headers) { "Duplicate HTTP header: $name" }
-                headers[name] = line.substring(separator + 1).trim()
-            }
         }
     }
 }

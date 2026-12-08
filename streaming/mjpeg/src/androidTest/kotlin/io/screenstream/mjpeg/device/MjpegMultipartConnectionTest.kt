@@ -104,19 +104,21 @@ internal class MjpegMultipartConnectionTest {
 
     @Test(timeout = 15_000)
     fun bufferedBulkReadsRefreshTheBudgetBeforeEveryAvailableSocketRead() {
-        val sent = CountDownLatch(1)
         withPeer({ socket, peer ->
-            socket.getOutputStream().apply { write(headers() + part("x".repeat(8192))); flush() }
-            sent.countDown()
+            socket.getOutputStream().apply { write(headers() + part("x".repeat(12_288))); flush() }
             peer.awaitClientClose(socket, allowTransportError = true)
         }) { port, peer ->
             val socket = ShortReadSocket()
             MjpegMultipartConnection(port, socket).use { connection ->
-                assertTrue(sent.await(2, TimeUnit.SECONDS))
+                val availabilityDeadline = SystemClock.elapsedRealtime() + 2_000
+                while (socket.availableBytes() <= 8_000 && SystemClock.elapsedRealtime() < availabilityDeadline) {
+                    SystemClock.sleep(10)
+                }
                 assertTrue(socket.availableBytes() > 8_000, "The bulk read must start with many bytes available")
                 socket.delayReads.set(true)
                 assertFailsWith<SocketTimeoutException> { connection.awaitFrame("buffered bulk payload", 200) { true } }
-                assertTrue(socket.delayedReads.get() < 20, "The buffer consumed beyond the socket-read deadline")
+                val reads = socket.delayedReads.get()
+                assertTrue(reads in 2..19, "Expected repeated socket reads bounded by the deadline, got $reads")
                 assertTrue(peer.clientClosed.await(2, TimeUnit.SECONDS), "The peer must observe client termination before cleanup")
             }
         }

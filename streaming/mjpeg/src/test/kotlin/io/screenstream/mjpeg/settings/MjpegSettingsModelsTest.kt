@@ -3,11 +3,11 @@ package io.screenstream.mjpeg.settings
 import io.screenstream.capture.ColorMode
 import io.screenstream.capture.CropInsetsPx
 import io.screenstream.capture.FrameRate
-import io.screenstream.capture.JpegBackendPolicy
 import io.screenstream.capture.Mirror
 import io.screenstream.capture.OutputSize
 import io.screenstream.capture.Rotation
 import io.screenstream.capture.SourceRegion
+import io.screenstream.capture.jpeg.JpegBackendMode
 import io.screenstream.mjpeg.networkaddress.AddressCategory
 import io.screenstream.mjpeg.networkaddress.AddressFamily
 import io.screenstream.mjpeg.networkaddress.InterfaceType
@@ -38,7 +38,7 @@ internal class MjpegSettingsModelsTest {
                 sourceRegion = SourceRegion.Full, cropEnabled = false, cropInsets = CropInsetsPx(0, 0, 0, 0),
                 outputSelection = ImageSettings.OutputSelection.Scale, scalePercent = 50.0, targetSize = null,
                 rotation = Rotation.Degrees0, mirror = Mirror.None, colorMode = ColorMode.Color, jpegQuality = 80,
-                frameRate = FrameRate.Auto, jpegBackendPolicy = JpegBackendPolicy.Auto,
+                frameRate = FrameRate.Auto, jpegBackendMode = JpegBackendMode.Auto,
             ),
             actual.image,
         )
@@ -116,7 +116,7 @@ internal class MjpegSettingsModelsTest {
     @Test
     fun imageSavedSchemaRetainsDisabledCropAndUnselectedTarget() {
         val fixture =
-            """{"sourceRegion":"RightHalf","cropEnabled":false,"cropInsets":{"left":1,"top":2,"right":3,"bottom":4},"outputSelection":"Scale","scalePercent":75.0,"targetSize":{"widthPx":320,"heightPx":240,"contentMode":"Stretch"},"rotation":"Degrees90","mirror":"Horizontal","colorMode":"Grayscale","jpegQuality":91,"frameRate":{"type":"SamplingInterval","interval":"PT2S"},"jpegBackendPolicy":"FrameworkOnly"}"""
+            """{"sourceRegion":"RightHalf","cropEnabled":false,"cropInsets":{"left":1,"top":2,"right":3,"bottom":4},"outputSelection":"Scale","scalePercent":75.0,"targetSize":{"widthPx":320,"heightPx":240,"contentMode":"Stretch"},"rotation":"Degrees90","mirror":"Horizontal","colorMode":"Grayscale","jpegQuality":91,"frameRate":{"type":"SamplingInterval","interval":"PT2S"},"jpegBackendMode":"FrameworkOnly"}"""
         val settings = json.decodeFromString<ImageSettings>(fixture)
         assertEquals(
             ImageSettings(
@@ -124,7 +124,7 @@ internal class MjpegSettingsModelsTest {
                 outputSelection = ImageSettings.OutputSelection.Scale, scalePercent = 75.0,
                 targetSize = OutputSize.TargetSize(320, 240, OutputSize.ContentMode.Stretch),
                 rotation = Rotation.Degrees90, mirror = Mirror.Horizontal, colorMode = ColorMode.Grayscale,
-                jpegQuality = 91, frameRate = FrameRate.SamplingInterval(2.seconds), jpegBackendPolicy = JpegBackendPolicy.FrameworkOnly,
+                jpegQuality = 91, frameRate = FrameRate.SamplingInterval(2.seconds), jpegBackendMode = JpegBackendMode.FrameworkOnly,
             ),
             settings,
         )

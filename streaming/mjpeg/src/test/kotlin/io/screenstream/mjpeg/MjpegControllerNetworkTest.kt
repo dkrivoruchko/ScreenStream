@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import io.screenstream.mjpeg.networkaddress.InterfaceType
 import io.screenstream.mjpeg.networkaddress.NetworkAddressMonitor
+import io.screenstream.mjpeg.ui.UiController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -23,6 +24,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -146,7 +148,7 @@ internal class MjpegControllerNetworkTest {
         }
     }
 
-    // Cases: MJPEG-CTL-02, MJPEG-LAN-04
+    // Cases: MJPEG-CTL-02, MJPEG-LAN-04, MJPEG-NET-13
     @Test
     @Config(sdk = [37])
     fun startRereadsFreshGrantDependentClassificationBeforeItsDiscoveryEventIsHandled() = runBlocking {
@@ -173,11 +175,24 @@ internal class MjpegControllerNetworkTest {
             settings.updateData { copy(web = web.copy(title = "Hold before Start")) }
             withTimeout(5.seconds) { configurationUpdateEntered.await() }
             host.controller.requestStreamStart()
-            host.monitor.state.value = observedAddressState(listOf(inputs.address(type = InterfaceType.Wifi)))
+            val wifi = inputs.address(id = vpn.id, type = InterfaceType.Wifi)
+            host.monitor.state.value = observedAddressState(listOf(wifi))
             allowConfigurationUpdateToReturn.countDown()
             inputs.applySettingsCheckpoint(settings, host, "Start and fresh classification processed")
             assertTrue(host.http.registeredCaptureAttempts.value.isEmpty())
             assertTrue(host.access.consentRequests.value.isEmpty())
+
+            val deniedRow = host.controller.state.awaitControllerValue {
+                it.addressServers.singleOrNull()?.interfaceType == InterfaceType.Wifi
+            }.addressServers.single()
+            assertEquals(vpn.id, deniedRow.addressId)
+            assertNull(deniedRow.serverId)
+            assertEquals(UiController.ServerStatus.Failed(UiController.ServerFailureReason.PermissionDenied), deniedRow.status)
+            assertTrue(checkNotNull(host.http.plan.value).addresses.isEmpty())
+
+            host.monitor.state.value = observedAddressState(listOf(vpn))
+            val restoredPlan = host.http.plan.awaitControllerValue { it?.addresses?.singleOrNull()?.interfaceType == InterfaceType.Vpn }
+            assertEquals(listOf(vpn), checkNotNull(restoredPlan).addresses)
         } finally {
             allowConfigurationUpdateToReturn.countDown()
             assertTrue(host.close())

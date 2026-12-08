@@ -545,6 +545,7 @@ internal class MjpegSettingsMigrationTest {
         }
     }
 
+    // Cases: MJPEG-SET-12
     @Test
     fun localhostOnlyMigrationSelectsLoopbackWithoutBroadeningMixedFilters() = runBlocking {
         withTimeout(20.seconds) {

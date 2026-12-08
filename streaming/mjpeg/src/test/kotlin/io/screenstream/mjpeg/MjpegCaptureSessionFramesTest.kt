@@ -3,6 +3,7 @@ package io.screenstream.mjpeg
 import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureStats
 import io.screenstream.capture.ScreenCaptureStopReason
+import io.screenstream.capture.jpeg.JpegOptions
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -389,7 +390,8 @@ internal class MjpegCaptureSessionFramesTest {
             get() = observedState.value
 
         override val states: Flow<MjpegEngineState> = observedState
-        override val stats: kotlinx.coroutines.flow.StateFlow<ScreenCaptureStats> = MutableStateFlow(initialEngineStatistics())
+        override val captureStats: kotlinx.coroutines.flow.StateFlow<ScreenCaptureStats> = MutableStateFlow(initialEngineStatistics())
+        override val jpegStats = MutableStateFlow(io.screenstream.capture.jpeg.JpegEncoder().stats.value)
 
         override suspend fun start(parameters: ScreenCaptureParameters) {
             observedState.value = MjpegEngineState(MjpegEngineState.Phase.Active)
@@ -397,6 +399,8 @@ internal class MjpegCaptureSessionFramesTest {
         }
 
         override fun updateParameters(parameters: ScreenCaptureParameters) = Unit
+
+        override fun updateJpegOptions(options: JpegOptions) = Unit
 
         override fun registerFrameConsumer(consumer: (MjpegBorrowedJpeg) -> Unit): MjpegFrameRegistration {
             this.consumer = consumer

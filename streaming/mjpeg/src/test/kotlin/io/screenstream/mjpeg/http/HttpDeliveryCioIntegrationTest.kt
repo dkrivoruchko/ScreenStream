@@ -18,6 +18,8 @@ import io.screenstream.mjpeg.MjpegCaptureSession.State.Status
 import io.screenstream.mjpeg.MjpegKoinTestRule
 import io.screenstream.mjpeg.http.HttpDelivery.ServerFailure
 import io.screenstream.mjpeg.http.HttpDelivery.ServerState
+import io.screenstream.mjpeg.networkaddress.InterfaceType
+import io.screenstream.mjpeg.networkaddress.NetworkAddress
 import io.screenstream.mjpeg.settings.AccessSettings
 import io.screenstream.mjpeg.settings.StreamBehaviorSettings.PostStopImage
 import kotlinx.coroutines.CancellationException
@@ -270,7 +272,7 @@ internal class HttpDeliveryCioIntegrationTest {
 
     private data class ObservedMediaCall(val marker: String, val remoteAddress: String, val remotePort: Int, val job: Job)
 
-    // Cases: MJPEG-IMG-10, MJPEG-SRV-03, MJPEG-SRV-10
+    // Cases: MJPEG-IMG-10, MJPEG-NET-13, MJPEG-SRV-03, MJPEG-SRV-10
     @Test
     fun multipartViewerSurvivesMetadataEditSelectsLatestPublicationAndStopsBeforeRebind() = runBlocking {
         val delivery = KtorHttpDelivery(httpTestContext())
@@ -287,8 +289,12 @@ internal class HttpDeliveryCioIntegrationTest {
             assertEquals("multipart/x-mixed-replace; boundary=screenstream-jpeg", live.headers["content-type"])
             val parts = MultipartReader(live.body)
             assertContentEquals(logo, parts.nextPart())
-            delivery.configureServers(listOf(httpTestAddress(interfaceName = "updated metadata")), port)
-            assertEquals(listening.id, delivery.info.value.servers.single().id)
+            val updatedAddress = NetworkAddress(listening.address.id, listening.address.ip, "updated metadata", InterfaceType.Ethernet)
+            delivery.configureServers(listOf(updatedAddress), port)
+            val updatedServer = delivery.info.value.servers.single()
+            assertEquals(listening.id, updatedServer.id)
+            assertEquals(updatedAddress, updatedServer.address)
+            assertEquals(ServerState.Listening, updatedServer.state)
             val attempt = attempt()
             assertTrue(delivery.registerCapture(attempt, attempt))
             delivery.updateCaptureStatus(attempt, Status.Active, attempt)

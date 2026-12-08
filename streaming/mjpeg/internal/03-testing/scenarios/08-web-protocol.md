@@ -23,9 +23,9 @@ flowchart TD
 
 ### Evidence layers
 
-`WebState` encoding is plain Kotlin. Check it at L0 with an independent JSON parser. Routes, request bodies and WebSocket behavior need L1. Use Ktor's test engine for routing and body channels, and configured CIO for upgrades, transport limits and timeouts.
+The [state schema test](../../../src/test/kotlin/io/screenstream/mjpeg/http/web/WebStateContractTest.kt) uses an independent `JSONObject` parser under Robolectric. At L1, use Ktor's test engine for routing and body channels, the [controlled send and flush tests](../../../src/test/kotlin/io/screenstream/mjpeg/http/web/WebSnapshotOutputTest.kt) for the operation budgets, and [configured CIO](../../../src/test/kotlin/io/screenstream/mjpeg/http/web/WebSocketTransportTest.kt) for upgrades, transport limits and socket settlement.
 
-An L1 response proves what the server sent, not what a browser allows. CORS enforcement, mixed-content blocking and Local Network Access are browser policy. Android networking needs L2.
+L1 checks server responses. CORS enforcement, mixed-content blocking and Local Network Access are browser policy and need browser evidence. Android networking needs L2.
 
 ## Authority before routing
 

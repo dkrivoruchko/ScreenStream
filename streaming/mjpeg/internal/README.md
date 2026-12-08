@@ -15,7 +15,7 @@ Read the public [Architecture](../docs/architecture.md) guide first. It introduc
 
 ## Components and responsibilities
 
-MJPEG plugs into [Core](../../core/README.md) and drives the [Capture Engine](../../../screen-capture-engine/README.md) through their public contracts. Within the module, a few owners divide the work. In the diagram, "creates" and "admits" arrows show ownership; the other arrows show control and data flow.
+MJPEG plugs into [Core](../../core/README.md) and uses the public contracts of [Capture Engine](../../../capture/engine/README.md) and the [JPEG encoder](../../../capture/encoder-jpeg/README.md). In the diagram, "creates" and "admits" arrows show ownership. The other arrows show control and data flow.
 
 ```mermaid
 flowchart TB
@@ -24,12 +24,15 @@ flowchart TB
     Controller -->|observes| Discovery["Address discovery"]
     Controller -->|plan, configuration| HTTP["HTTP delivery"]
     Controller -->|admits one per Start| Session["Capture session"]
-    Session <-->|"projection, borrowed JPEGs"| Engine["Capture Engine"]
+    Session -->|"projection and capture settings"| Engine["Capture Engine"]
+    Engine -->|"state and capture statistics"| Session
+    Engine -->|"filled RGBA input"| JPEG["JPEG encoder"]
+    JPEG -->|"borrowed JPEGs and output statistics"| Session
     Session -->|"status, JPEG copies"| HTTP
     HTTP <-->|"HTTP, WebSocket"| Viewers
 ```
 
-The Controller makes every coordination decision but never handles image bytes. The capture session copies each JPEG it borrows from the Engine straight into storage owned by HTTP delivery.
+The Controller coordinates the module. The capture session transfers the projection to Engine and observes its state and capture statistics. It retains the same JPEG encoder it supplied to Engine, observes its output statistics and copies each borrowed JPEG directly into HTTP-owned storage.
 
 | Component | Responsibility | Lifetime | Source entry point |
 | --- | --- | --- | --- |
@@ -39,7 +42,7 @@ The Controller makes every coordination decision but never handles image bytes. 
 | Mode screen | Renders the Controller's published state and sends commands back. Settings screens save directly to preferences. | One instance | [MjpegUiController](../src/main/kotlin/io/screenstream/mjpeg/ui/MjpegUiController.kt) |
 | Settings | Saved preferences, validation and defaults | Across openings | [MjpegSettings](../src/main/kotlin/io/screenstream/mjpeg/settings/MjpegSettings.kt) |
 | Address discovery | Reports supported device addresses with interface evidence. The Controller applies the Network filter to that evidence. | One instance | [NetworkAddressMonitor](../src/main/kotlin/io/screenstream/mjpeg/networkaddress/NetworkAddressMonitor.kt) |
-| Capture session | One attempt: consent, projection handoff, the Engine session, frame copying, publication authority and cleanup | One accepted Start, through its cleanup | [MjpegCaptureSession](../src/main/kotlin/io/screenstream/mjpeg/MjpegCaptureSession.kt), [Engine adapter](../src/main/kotlin/io/screenstream/mjpeg/MjpegCaptureEngineAdapter.kt) |
+| Capture session | One attempt: consent, projection handoff, the Engine session and JPEG encoder, frame copying, publication authority and cleanup | One accepted Start, through its cleanup | [MjpegCaptureSession](../src/main/kotlin/io/screenstream/mjpeg/MjpegCaptureSession.kt), [Engine and JPEG adapter](../src/main/kotlin/io/screenstream/mjpeg/MjpegCaptureEngineAdapter.kt) |
 | Screen-off observer | Reports screen-off to the attempt that registered for it | One instance | [AndroidScreenOffObserver](../src/main/kotlin/io/screenstream/mjpeg/screenoff/AndroidScreenOffObserver.kt) |
 | HTTP delivery | Listeners, viewing credentials and PIN blocks, request admission and accounting, image selection and storage, and browser state | One instance | [HttpDelivery](../src/main/kotlin/io/screenstream/mjpeg/http/HttpDelivery.kt), [KtorHttpDelivery](../src/main/kotlin/io/screenstream/mjpeg/http/KtorHttpDelivery.kt) |
 | Viewer page | A self-contained HTML document built from the web-client sources and packaged as an Android asset | Served by every listener | [Web client tools](../tools/web-client/README.md) |
@@ -65,7 +68,7 @@ Much MJPEG work finishes after the situation that started it has changed. A cons
 Keep four boundaries apart for every operation: a request, its acceptance, its logical completion and the physical release of its resources.
 
 - **Start.** A tap sends a request, and the event loop decides it at handling time. Capture is confirmed when the Engine's `start()` returns, but frame callbacks can begin earlier, so publication authority exists from admission. The first JPEG can arrive after confirmation.
-- **Stop.** An accepted Stop revokes publication at once. Its cleanup outcome records the steps that the Engine and Core contracts confirm. Physical release beyond those contracts stays unproven. [Stop and capture cleanup](01-module/02-module-lifecycle.md#stop-and-capture-cleanup) owns the order.
+- **Stop.** An accepted Stop revokes publication at once. Cleanup awaits Engine stop and `unregister()` on the exact JPEG consumer registration, when acquired, and settles the attempt's Core obligations. Physical release requires its own evidence. [Stop and capture cleanup](01-module/02-module-lifecycle.md#stop-and-capture-cleanup) owns the order.
 
 Capture Stop and instance closure are different operations. Stop ends one exact attempt and keeps listeners, credentials, viewers and statistics history; its successful cleanup makes the controller idle and applies deferred setup. Closure retires the whole instance, including capture, HTTP delivery, discovery and the Service, and a replacement starts with fresh credentials. Exit, **Restart mode**, another mode, a terminal component failure, failed capture cleanup and Service destruction all close the instance.
 
@@ -82,7 +85,7 @@ Closure has one terminal entry point. It closes admission before cancelling work
 
 ## Contract owners
 
-Public pages own observable behavior, including technical contracts such as the wire tables in the HTTP guide and the user settings catalogue with defaults in Usage. Internal pages own the obligations behind that behavior: admission gates, ordering, cancellation, retries and cleanup receipts. They link to the public owners rather than restating them. Shared dependencies keep their own contracts, and MJPEG relies only on the public Core and Engine documentation.
+Public pages own observable behavior, including technical contracts such as the wire tables in the HTTP guide and the user settings catalogue with defaults in Usage. Internal pages own the obligations behind that behavior: admission gates, ordering, cancellation, retries and cleanup receipts. They link to the public owners rather than restating them. MJPEG relies on the public contracts of Core, Engine and the JPEG encoder.
 
 | Question | Public owner | Internal extension |
 | --- | --- | --- |
@@ -94,7 +97,8 @@ Public pages own observable behavior, including technical contracts such as the 
 | How do consent, projection handoff and legacy consent reuse work? | [Screen Capture Access](../../core/docs/screen-capture.md) | [Module integration](01-module/01-module-integration.md), [Capture lifecycle](01-module/02-module-lifecycle.md) |
 | How is the local-network permission checked and requested? | [Runtime Permissions](../../core/docs/runtime-permissions.md) | [Coordination](01-module/03-coordination.md), [Network addresses](01-module/05-network-addresses.md) |
 | How are the foreground notification and errors presented? | [Streaming Module Notifications](../../core/docs/notifications.md) | [Module integration](01-module/01-module-integration.md) |
-| What do Engine sessions, borrowed frames, parameters and stop guarantee? | [Capture Engine usage](../../../screen-capture-engine/docs/usage.md) | [Capture lifecycle](01-module/02-module-lifecycle.md), [JPEG delivery](02-delivery/02-jpeg-delivery.md) |
+| What do Engine sessions, capture settings, statistics and stop guarantee? | [Capture Engine usage](../../../capture/engine/docs/usage.md) | [Capture lifecycle](01-module/02-module-lifecycle.md) |
+| How do borrowed JPEGs, registration and JPEG statistics work? | [JPEG usage](../../../capture/encoder-jpeg/docs/usage.md) | [Capture lifecycle](01-module/02-module-lifecycle.md), [JPEG delivery](02-delivery/02-jpeg-delivery.md) |
 | How is the viewer page built and previewed? | [Web client tools](../tools/web-client/README.md) | [Web client](02-delivery/03-web-client.md) |
 
 ## Reading path
@@ -119,6 +123,7 @@ The guides are grouped in the order a newcomer usually needs them; jump straight
 
 - [Testing](03-testing/01-testing.md): verification scope, environments and Android version boundaries, how to run checks, harness fidelity traps and evidence rules.
 - [Verification scenarios](03-testing/02-verification-contracts.md): the index of required histories, mapping each area to its scenario page and representative test sources.
+- MJPEG verifies its capture adapter and HTTP and viewer behavior. The public [Capture Engine contract](../../../capture/engine/docs/usage.md#run-a-capture-session) defines projection and session ownership. The public [JPEG contract](../../../capture/encoder-jpeg/docs/usage.md#handle-jpeg-frames) defines borrowed frames and consumer registration.
 - Core verifies its own manager and consent behavior; [Core internals](../../core/internal/README.md) owns that guide and catalogue.
 
 ## Keep a change reviewable

@@ -19,7 +19,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.screenstream.capture.JpegBackendPolicy
+import io.screenstream.capture.jpeg.JpegBackendMode
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.ImageSettings
 import io.screenstream.mjpeg.ui.settings.SettingDropdownMenu
@@ -33,11 +33,11 @@ import io.screenstream.mjpeg.ui.settings.rememberSettingOpenerFocus
 
 internal object JpegBackendSearch {
     val options = mapOf(
-        JpegBackendPolicy.Auto to SettingSearchOptionText(
+        JpegBackendMode.Auto to SettingSearchOptionText(
             R.string.mjpeg_pref_value_automatic,
             R.string.mjpeg_pref_image_encoder_auto_description
         ),
-        JpegBackendPolicy.FrameworkOnly to SettingSearchOptionText(
+        JpegBackendMode.FrameworkOnly to SettingSearchOptionText(
             R.string.mjpeg_pref_image_encoder_standard,
             R.string.mjpeg_pref_image_encoder_standard_description
         ),
@@ -53,7 +53,7 @@ internal object JpegBackendSearch {
 
 @Composable
 internal fun JpegBackendSettingItem(
-    backendPolicy: JpegBackendPolicy,
+    backendMode: JpegBackendMode,
     canEditStreamSetup: Boolean,
     onImageChange: (ImageSettings.() -> ImageSettings) -> Unit,
 ) {
@@ -69,27 +69,27 @@ internal fun JpegBackendSettingItem(
         trailingContent = {
             Box {
                 Text(
-                    stringResource(JpegBackendSearch.options.getValue(backendPolicy).labelRes),
+                    stringResource(JpegBackendSearch.options.getValue(backendMode).labelRes),
                     Modifier.widthIn(max = 128.dp),
                     color = if (canEditStreamSetup) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 SettingDropdownMenu(
                     expanded = menuExpanded,
-                    selectedValue = backendPolicy,
-                    options = JpegBackendPolicy.entries,
+                    selectedValue = backendMode,
+                    options = JpegBackendMode.entries,
                     optionLabel = { option ->
                         val label = stringResource(JpegBackendSearch.options.getValue(option).labelRes)
-                        if (option == ImageSettings.DEFAULT_JPEG_BACKEND_POLICY) stringResource(R.string.mjpeg_pref_default_option, label) else label
+                        if (option == ImageSettings.DEFAULT_JPEG_BACKEND_MODE) stringResource(R.string.mjpeg_pref_default_option, label) else label
                     },
                     enabled = canEditStreamSetup,
                     optionSupportingText = { option ->
-                        val descriptionRes = if (!canEditStreamSetup && backendPolicy == option) {
+                        val descriptionRes = if (!canEditStreamSetup && backendMode == option) {
                             R.string.mjpeg_pref_image_encoder_locked
                         } else JpegBackendSearch.options.getValue(option).descriptionRes
                         Text(stringResource(descriptionRes))
                     },
-                    onSelectOption = { selected -> if (selected != backendPolicy) onImageChange { copy(jpegBackendPolicy = selected) } },
+                    onSelectOption = { selected -> if (selected != backendMode) onImageChange { copy(jpegBackendMode = selected) } },
                     onDismissRequest = {
                         menuExpanded = false
                         openerFocus.markDismissed()
@@ -108,13 +108,13 @@ internal fun JpegBackendSettingItem(
             },
         ) {
             Column(Modifier.selectableGroup()) {
-                for (option in JpegBackendPolicy.entries) {
+                for (option in JpegBackendMode.entries) {
                     val optionText = JpegBackendSearch.options.getValue(option)
                     ListItem(
-                        selected = backendPolicy == option,
+                        selected = backendMode == option,
                         onClick = {
                             if (canEditStreamSetup) {
-                                if (option != backendPolicy) onImageChange { copy(jpegBackendPolicy = option) }
+                                if (option != backendMode) onImageChange { copy(jpegBackendMode = option) }
                                 showEditor = false
                                 openerFocus.markDismissed()
                             }
@@ -128,7 +128,7 @@ internal fun JpegBackendSettingItem(
                         supportingContent = { Text(stringResource(optionText.descriptionRes), style = MaterialTheme.typography.bodySmall) },
                         content = {
                             val label = stringResource(optionText.labelRes)
-                            Text(if (option == ImageSettings.DEFAULT_JPEG_BACKEND_POLICY) stringResource(R.string.mjpeg_pref_default_option, label) else label)
+                            Text(if (option == ImageSettings.DEFAULT_JPEG_BACKEND_MODE) stringResource(R.string.mjpeg_pref_default_option, label) else label)
                         },
                     )
                 }

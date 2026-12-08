@@ -216,13 +216,15 @@ The peer is the IP address of the direct connection as CIO reports it. Forwarded
 
 ## Request admission and cutoff
 
-Requests pass two gates. The [route adapter](03-web-client.md#routes-and-response-headers) first rejects any request whose `Host` doesn't name this listener, and any request that reaches a listener that is no longer current. Route handlers then ask delivery for a decision under the control monitor, and that decision checks again that the listener is still current.
+The [route adapter](03-web-client.md#routes-and-response-headers) first checks that `Host` names the listener and that delivery still considers that exact listener current. Delivery checks the listener again under the control monitor when it exchanges a token, verifies a PIN, or decides admission for media or a state connection. Requests for the packaged HTML or favicon and media preflights use the first check.
 
 **Media (`/jpeg` and `/mjpeg`).** Admission checks, in order:
 
 1. **Credentials**: open access, a valid token, or a cookie that the adapter accepted for this request. Failure returns `403`, even if no image could have been served either.
-2. **Runtime**: delivery isn't closing, the listener still belongs to a planned server, and the call's job is still active. Failure returns `503` with `Retry-After: 1`.
-3. **Image**: the store opens a reader that pins the selected image as its initial lease before any header is written. Failure returns `503`. This is defensive: the logo is installed before any listener opens, and the store is disposed only after the runtime check already fails.
+2. **Runtime**: delivery isn't closing, the listener still belongs to a planned server, and the call's job is still active.
+3. **Image**: the store opens a reader that pins the selected image as its initial lease before any header is written. This check is defensive because delivery installs the logo before opening listeners and closes admission before disposing of the store.
+
+If either the runtime or the image check fails, delivery returns `503` with `Retry-After: 1`.
 
 Delivery then creates the `JpegResponse` and registers it with its client row. It also installs a completion handler on the exact call job. That handler retires the response; returning from the route or from `respond` doesn't. Retirement closes the reader and transfers the response's final progress to the retired totals exactly once. If the row still belongs to that endpoint, retirement also adds the bytes to the row, so a late completion can't update a replacement row. The public [availability rules](../../docs/server.md#availability) describe the resulting statuses.
 

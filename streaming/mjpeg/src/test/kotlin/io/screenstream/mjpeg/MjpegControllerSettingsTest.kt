@@ -2,7 +2,7 @@ package io.screenstream.mjpeg
 
 import android.content.Context
 import android.content.ContextWrapper
-import io.screenstream.capture.JpegBackendPolicy
+import io.screenstream.capture.jpeg.JpegBackendMode
 import io.screenstream.mjpeg.settings.AccessSettings
 import io.screenstream.mjpeg.settings.MjpegSettings
 import io.screenstream.mjpeg.settings.SecretValue
@@ -58,7 +58,7 @@ internal class MjpegControllerSettingsTest {
             assertTrue(pendingUi.hidePinOnCapture)
             settings.updateData {
                 copy(
-                    image = image.copy(jpegQuality = 45, jpegBackendPolicy = JpegBackendPolicy.FrameworkOnly),
+                    image = image.copy(jpegQuality = 45, jpegBackendMode = JpegBackendMode.FrameworkOnly),
                     network = network.copy(filter = inputs.vpnNonPrivateIpv4Filter(), httpPort = 9000),
                     access = AccessSettings(true, AccessSettings.PinPolicy.Permanent, SecretValue("001234")),
                     web = web.copy(title = "Live appearance"),
@@ -105,12 +105,16 @@ internal class MjpegControllerSettingsTest {
                     AccessSettings.PinPolicy.NewOnModuleStart -> assertNotEquals(savedPin, appliedPin)
                 }
                 host.controller.requestStreamStart()
-                val attempt = host.access.consentRequests.awaitControllerValue { it.size == 1 }.single()
-                host.controller.requestStreamStop(attempt, fromNotification = false)
-                host.http.captureStatus.awaitControllerValue { it?.first == attempt && it.second == MjpegCaptureSession.State.Status.Stopped }
+                val firstAttempt = host.access.consentRequests.awaitControllerValue { it.size == 1 }.single()
+                host.controller.state.awaitControllerValue { it.action == UiController.Action.Busy }
+                host.controller.requestStreamStop(firstAttempt, fromNotification = false)
+                host.http.captureStatus.awaitControllerValue { it?.first == firstAttempt && it.second == MjpegCaptureSession.State.Status.Stopped }
                 host.managerObservation.status.awaitControllerValue { it?.captureAttempt == null }
-                host.controller.startModule()
-                inputs.applySettingsCheckpoint(settings, host, "Same module")
+                host.controller.state.awaitControllerValue { it.action == UiController.Action.Start(enabled = true) }
+                host.controller.requestStreamStart()
+                val secondAttempt = host.access.consentRequests.awaitControllerValue { it.size == 2 }.last()
+                assertNotEquals(firstAttempt, secondAttempt)
+                inputs.applySettingsCheckpoint(settings, host, "Second capture attempt")
                 assertEquals(applied, settings.data.first().access)
                 assertEquals(applied, host.http.configuration.value!!.access)
             } finally {

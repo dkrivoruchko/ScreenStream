@@ -62,7 +62,7 @@ internal class MjpegSettings(
         fun effective(current: Data, proposed: Data): Data = when (this) {
             All -> proposed
             LiveOnly -> proposed.copy(
-                image = proposed.image.copy(jpegBackendPolicy = current.image.jpegBackendPolicy),
+                image = proposed.image.copy(jpegBackendMode = current.image.jpegBackendMode),
                 network = proposed.network.copy(httpPort = current.network.httpPort),
                 access = current.access.copy(hidePinOnCaptureStart = proposed.access.hidePinOnCaptureStart),
             )

@@ -157,6 +157,8 @@ The monitor drops the excluded addresses when it accepts candidates, so check ex
 - In the second history, discovery keeps the address ID, but the plan drops the address. Its listener is retired and its requests are cut off. That is a legitimate filter or permission cutoff, not lost continuity. When the address becomes eligible again, it returns as a new server incarnation with the same address ID.
 - Different IPv6 scopes still map to different sockets.
 
+**Existing evidence.** The [monitor test](../../../src/test/kotlin/io/screenstream/mjpeg/networkaddress/AndroidNetworkAddressMonitorTest.kt) checks identity through a supplied interface type change. The [controller test](../../../src/test/kotlin/io/screenstream/mjpeg/MjpegControllerNetworkTest.kt) supplies same-ID discovery results and checks grant-dependent plan removal and restoration. The [CIO test](../../../src/test/kotlin/io/screenstream/mjpeg/http/HttpDeliveryCioIntegrationTest.kt) applies a changed interface name and type, then checks the same server incarnation and fresh output on the original multipart connection. [SRV-03](05-http-runtime.md#mjpeg-srv-03) covers a new incarnation after plan removal and re-addition.
+
 <a id="mjpeg-net-06"></a>
 
 ### Completeness and absence authority
@@ -227,7 +229,7 @@ The monitor drops the excluded addresses when it accepts candidates, so check ex
 
 **Late registration.** Hold a network or tethering registration until after close begins. Verify that the late registration is unregistered exactly once.
 
-**Evidence boundary.** A Wi-Fi-only tethering fixture establishes only the Wi-Fi mapping; mapping other tethering types to Other needs its own faithful input. Injected callbacks don't show that a real `NetworkRequest` would match.
+**Evidence boundary.** The [tethering fixture](../../../src/test/kotlin/io/screenstream/mjpeg/networkaddress/AndroidNetworkAddressPlatformObservationTest.kt) checks Wi-Fi mapping, the `Other` fallback with a synthetic `Int.MAX_VALUE` type, and the precedence of specific VPN evidence. Concrete non-Wi-Fi tethering types and real Android `NetworkRequest` matching require separate evidence.
 
 <a id="mjpeg-net-10"></a>
 
@@ -355,6 +357,8 @@ The controller reads the grant through Core's `RuntimePermission.LocalNetwork` c
 - Revocation removes the listeners but starts no address-loss episode, and capture continues past the timeout.
 - The empty selection does start an episode, and Stop follows at its deadline as in [mjpeg-ctl-09](02-controller.md#mjpeg-ctl-09).
 
+**Evidence boundary.** The [local controller tests](../../../src/test/kotlin/io/screenstream/mjpeg/MjpegControllerNetworkTest.kt) cover a pending-consent attempt admitted through a ready VPN address that survives a later selection of only a denied LAN address, and fresh classification at Start. Grant revocation during confirmed live capture still needs direct evidence.
+
 <a id="mjpeg-lan-05"></a>
 
 ### Real incoming enforcement
@@ -364,3 +368,5 @@ The controller reads the grant through Core's `RuntimePermission.LocalNetwork` c
 **Steps.** View the stream, revoke the grant, grant it again, and watch the plan recover.
 
 **Expected.** Report the actual outcomes: which connections were reachable, which were refused, and when the plan recovered. Don't require one particular exception class or immediate closure of the physical socket.
+
+**Evidence boundary.** The [library test](../../../src/androidTest/kotlin/io/screenstream/mjpeg/device/MjpegLanPermissionTest.kt) and [peer runner](../01-testing.md#lan-peer-runner) start with the grant denied, grant access and exchange external placeholder receipts while loopback continues. Capture stays idle. The emulator console route establishes emulated reachability. Live revocation, physical LAN reachability and Android enforcement independent of MJPEG's listener plan each require separate evidence.

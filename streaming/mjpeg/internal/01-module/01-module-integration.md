@@ -20,7 +20,7 @@ flowchart TB
     Controller --> Discovery["Address discovery"]
 ```
 
-Arrows show who creates, calls or reports to whom. JPEG data never passes through the controller. [Capture lifecycle](02-module-lifecycle.md) describes the direct path from the capture session to HTTP delivery.
+Arrows show who creates, calls or reports to whom. [Capture lifecycle](02-module-lifecycle.md) describes how captured JPEGs go directly from the capture session to HTTP delivery.
 
 ## Registration
 
@@ -64,14 +64,14 @@ MJPEG declares no broadcast receiver. Notification actions travel through Core's
 
 | MJPEG need | How it uses the shared boundary |
 | --- | --- |
-| Keep the HTTP server available while the mode is open | The Service stays in Core's waiting `specialUse` foreground before any capture, and returns to it after each successful capture cleanup. |
-| Capture the screen | During consent, the attempt asks the original Service to enter capture foreground with `requiresMicrophoneType = false`. This gives the `mediaProjection` type without microphone. |
+| Keep the HTTP server available while the mode is open | Core requests waiting foreground for the admitted Service before creating the controller. It uses `specialUse` on API 34+ and untyped foreground on API 24–33. During capture cleanup, MJPEG asks Core to restore waiting foreground after the required media, consumer and Core settlements succeed. Core restores it while instance and foreground admission remain open. |
+| Capture the screen | During consent, the attempt asks the original Service to enter capture foreground with `requiresMicrophoneType = false`. The Service applies `mediaProjection` on API 29+ without `microphone`. |
 | Decide which listeners may open and whether Start is ready | The controller reads `RuntimePermission.LocalNetwork.isGranted(service)` and each address's permission requirement. See [local-network permission](03-coordination.md#lan-permission-ui-and-grant-checks). |
 | Offer a permission request | The address row uses the app-provided `LocalRuntimePermissions`. The Activity host owns the explanation, the launcher and request completion. |
 | Keep the screen awake when the user asks | The capture session holds an optional screen wake lock. Its failures are logged and never affect capture or cleanup results. |
 | Stop on screen off when the user asks | The controller registers a receiver for `ACTION_SCREEN_OFF` only while an attempt needs it. |
 
-Core's consent and permission hosts live at the Activity root, outside MJPEG's screen, so an admitted request keeps its host after navigation removes the screen that started it. Explanation UI and rationale history are host-app policies. Core's [Screen Capture Access](../../../core/docs/screen-capture.md) and [Runtime Permissions](../../../core/docs/runtime-permissions.md) define the reusable boundary.
+Core owns [foreground admission and presentation](../../../core/docs/notifications.md#foreground-presentation). Its consent and permission hosts live at the Activity root, outside MJPEG's screen, so an admitted request keeps its host after navigation removes the screen that started it. Explanation UI and rationale history are host-app policies. Core's [Screen Capture Access](../../../core/docs/screen-capture.md) and [Runtime Permissions](../../../core/docs/runtime-permissions.md) define the reusable boundary.
 
 ## Capture handoff and readiness
 
@@ -97,8 +97,8 @@ The controller reports through its original handle:
 - **Heartbeat.** When the event loop runs normally, it calls `reportRunning(status, uptime)` about once a second, including while capture is idle. It also reports at once when the status changes. Only the running loop reports, so a stalled loop shows up as `Unresponsive` in Core's health ([instance health](../../../core/docs/module-contract-and-manager.md#observable-process-and-instance-health)).
 - **Capture summary.** The summary has three fields, and each changes independently:
   - `isStreaming` is the processed confirmed-capture state of the attempt whose cleanup is pending.
-  - `hasConsumer` comes from HTTP's sampled client rows. A row stays active for two seconds after its last media response.
-  - `captureAttempt` names the retained attempt until its cleanup succeeds. An attempt whose cleanup failed stays reported.
+  - `hasConsumer` is true when HTTP's latest sample contains an Active client row, including any grace period. [Client rows](../02-delivery/01-http-delivery.md#client-rows) defines when grace applies.
+  - `captureAttempt` names the retained attempt until successful cleanup is processed. Failed cleanup reports terminal failure and begins shutdown before the loop can publish another capture summary.
 - **Operation error.** A retained capture, cleanup or screen-off failure produces a generic `Status.Error` without a message. The technical cause is logged with a stage tag. A retained failure always takes precedence. Only when no failure is retained does a Stop whose cleanup has not finished after three seconds produce an error with the localized "Still stopping the stream…" text. [Native state projection](03-coordination.md#statistics-and-native-state-projection) defines when each error clears.
 - **Terminal failure.** `reportFailed()` precedes shutdown in each of these cases:
   - capture cleanup fails;
@@ -124,7 +124,7 @@ Shutdown has a single entry point, `requestModuleShutdown()`. The controller's c
 - every job in the controller's scope, including the capture coroutine and the open-time PIN save described in [Coordination](03-coordination.md#effective-settings-and-saves);
 - stopping the original Service and awaiting its destruction.
 
-The outcome stays pending until every obligation settles, even after Core's bounded wait has ended and a replacement instance is running. It does not include the engine's physical resource release, which follows the engine's [stop contract](../../../../screen-capture-engine/docs/usage.md#stop-a-capture-run). [Controller shutdown](02-module-lifecycle.md#controller-shutdown-and-complete-module-cleanup) defines the order.
+The outcome stays pending until every obligation settles, even after Core's bounded wait has ended and a replacement instance is running. The engine's physical resource release follows its [stop contract](../../../../capture/engine/docs/usage.md#stop-a-capture-run). [Controller shutdown](02-module-lifecycle.md#controller-shutdown-and-complete-module-cleanup) defines the order.
 
 The cleanup coroutine is created lazily and started by the shutdown request. Awaiting a lazily started coroutine also starts it ([`async`](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/async.html)). A caller that awaited cleanup before requesting shutdown would therefore begin cleanup while admission was still open. Core's manager requests shutdown before it waits, as its [closing sequence](../../../core/docs/module-contract-and-manager.md#closing-a-module-instance) shows. Keep that order in any new caller.
 

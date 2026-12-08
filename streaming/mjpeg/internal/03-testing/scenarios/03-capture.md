@@ -9,12 +9,12 @@
 Use L1 with a real session. A test controls these inputs:
 
 - **Consent and projection.** A `ScreenCaptureAccess` that controls consent results, the projection, finishing projection creation, and saving consent for reuse.
-- **Engine.** An engine factory that returns a controllable engine session, with its current state, state and statistics flows, start, stop and consumer registration.
+- **Capture and encoding adapter.** A factory that returns a controllable `MjpegEngineSession`. This interface forwards Engine state, capture parameters, statistics, start and stop, and separately forwards JPEG options, statistics and consumer registration.
 - **HTTP.** A fake or real `HttpDelivery`.
 - **Foreground.** The two foreground callbacks.
 - **Scope.** The scope that hosts the attempt.
 
-The [device sources](09-integration.md#mjpeg-cfg-04) exercise real projection and lifecycle behavior; local fixtures alone do not establish Android admission or revocation.
+The [device sources](09-integration.md#mjpeg-cfg-04) exercise real projection and lifecycle behavior. Local fixtures verify MJPEG's handoff and responses at the [Engine session](../../../../../capture/engine/docs/usage.md#run-a-capture-session) and [JPEG consumer](../../../../../capture/encoder-jpeg/docs/usage.md#handle-jpeg-frames) boundaries. Android admission and revocation require platform evidence.
 
 The session keeps its first capture failure and its first cleanup failure as diagnostic stages, which tests assert at the session boundary. The manager only sees a generic error.
 
@@ -123,15 +123,15 @@ Then race Stop against each of them.
 
 ### MJPEG-CAP-05: Initial image mapping
 
-**History.** Supply independently chosen image settings and compare the initial Engine parameters and session configuration.
+**History.** Supply independently chosen image settings and compare the initial Engine parameters, JPEG options and session configuration.
 
 **Expected.**
 
 - **Crop.** Enabled crop forwards all four insets. Disabled crop submits `CropInsetsPx.ZERO` and keeps the saved insets.
 - **Scale mode.** A scale of 37.5% becomes `ScaleFactor(0.375)`.
 - **Target mode.** Target mode submits the saved width, height and content mode, and keeps the dormant scale.
-- **Unchanged values.** Region, rotation, mirror, color, frame rate and JPEG quality pass through unchanged.
-- **Session configuration.** The configuration carries only the JPEG backend policy, fixed for the whole attempt. No metrics source is configured, so the Engine follows the default display.
+- **Unchanged values.** Region, rotation, mirror, color and frame rate go to Engine unchanged. JPEG quality goes directly to the encoder before Engine starts.
+- **Session configuration.** MJPEG constructs one JPEG encoder with the selected backend for the whole attempt and passes it to Engine. The factory leaves Engine configuration and capture metrics at their defaults, following the default display. The adapter tests check the forwarded backend. The real composition and defaults are established by [reading the factory](../../../src/main/kotlin/io/screenstream/mjpeg/MjpegCaptureEngineAdapter.kt).
 - **Engine ownership.** Geometry resolution and the resulting pixels belong to the Engine.
 
 <a id="mjpeg-cap-06"></a>
@@ -148,9 +148,9 @@ Then race Stop against each of them.
 
 **Expected.**
 
-- **Start parameters.** Engine `start()` receives the desired value that the session reads as it enters Engine startup. That read comes after consumer registration, before the session launches its observers and calls `start()`. Edits made during consent and the earlier startup steps are included.
-- **Edits while start is held.** An edit made while `start()` is pending doesn't change the parameters of that call. It stays the desired value and is submitted once the session status is Active, Reconfiguring or Suspended. That can happen before `start()` returns, because the Engine's running phase can begin first.
-- **Submission rules.** Later changes are submitted only while the session is Active, Reconfiguring or Suspended. A change is submitted only when it differs from the last value submitted, which at first is the start value.
+- **Initial settings.** After consumer registration and before launching observers, the session reads the latest image settings and sends quality directly to JPEG. Engine `start()` receives the capture fields. Both receive edits saved during consent and earlier startup steps.
+- **Edits while start is held.** A JPEG quality edit reaches JPEG even in Starting. Changed capture fields remain desired until the status is Active, Reconfiguring or Suspended. Engine may reach a running phase before `start()` returns.
+- **Submission rules.** Each destination receives only changed values. A quality-only change issues no Engine update and leaves the capture phase unchanged.
 - **No equal resubmission.** Equal values are never resubmitted, so MJPEG never triggers the Engine's equal-value retry. The encoder stays fixed.
 - **Stop is final.** After Stop is accepted, updates are ignored and can't revive capture.
 - **Independent state collection.** A held submission doesn't block the separate state collector, which still accepts the terminal state and begins cleanup.
@@ -190,7 +190,7 @@ Then race Stop against each of them.
 1. Deliver borrowed JPEGs that HTTP accepts, ignores or fails.
 2. Reuse the source storage after the callback returns.
 3. Change phase or generation while an offer is held.
-4. Use a recognizable six-byte JPEG.
+4. Use a recognizable six-byte payload for the local copy check.
 
 **Expected for generations.**
 
@@ -200,13 +200,13 @@ Then race Stop against each of them.
 
 **Expected for copying.**
 
-- **Exact bytes.** Copied bytes are exactly six bytes with the fixture's payload, and any spare capacity in a reused buffer stays outside that prefix.
+- **Exact bytes.** Copied bytes are exactly six bytes with the fixture's payload, and any spare capacity in a reused buffer stays outside that prefix. The local fixture checks copying. The [device pipeline](09-integration.md#mjpeg-cfg-04) checks decoded JPEG content.
 - **Pairing.** The copied JPEG stays paired with the generation that admitted it.
 - **Stale offers.** No offer is made without a generation. A stale offer never invokes the copier and can't revive output.
 - **Callback lifetime.** All access to the borrowed frame happens on the callback's thread, within that callback.
-- **Copy failure.** Inject an exception after the copier is entered with sufficient destination capacity. No owned output is published. The session retains the exact cause at `Output.frame`, requests an Error Stop and still cleans up successfully; cleanup does not replace the capture failure. The Engine owns destination-size validation.
+- **Copy failure.** Inject an exception after the copier is entered with sufficient destination capacity. No owned output is published. The session retains the exact cause at `Output.frame`, requests an Error Stop and still cleans up successfully. The capture failure remains observable. HTTP owns destination storage and checks publication admission. The [JPEG copy contract](../../../../../capture/encoder-jpeg/docs/usage.md#reuse-app-storage) defines destination validation.
 
-**Defensive inputs.** A conforming Engine and HTTP store never produce these, so label them as defensive:
+**Defensive inputs.** A conforming JPEG encoder and HTTP store never produce these, so label them as defensive:
 
 - **Wrong copy count.** Make a copier that advertises six bytes return five or seven. The session records `IllegalStateException("Incomplete JPEG copy")` at `Output.frame`.
 - **Unreadable metadata.** When reading the byte count or metadata fails, the session records that original cause rather than inventing a frame.
@@ -215,7 +215,7 @@ Then race Stop against each of them.
 
 Cleanup starts unregistering the consumer and stopping media together. It then:
 
-1. refreshes final Engine facts and statistics
+1. reads the current Engine and JPEG statistics flow values directly, clears current FPS and refreshes Engine state. The [JPEG statistics contract](../../../../../capture/encoder-jpeg/docs/usage.md#statistics) allows final publication to be pending or rejected at that read.
 2. finishes Core's projection creation
 3. waits for the consumer to complete
 4. offers consent for reuse if eligible
@@ -243,10 +243,10 @@ Cleanup runs without cancellation once it has started. In these scenarios, **for
 
 **Expected.**
 
-- **Both receipts.** Cleanup waits for both receipts. Foreground release waits for the consumer and depends on the media result.
+- **Both receipts.** Cleanup waits independently for [Engine `stop()`](../../../../../capture/engine/docs/usage.md#stop-a-capture-run) and the exact [JPEG registration's `unregister()`](../../../../../capture/encoder-jpeg/docs/usage.md#replace-or-remove-the-consumer). Foreground release waits for the consumer and depends on the media result.
 - **No substitutes.** A cancelled waiter or a terminal Engine state can't stand in for consumer completion.
 - **Unregister waits.** An ordinary unregister is a wait, not a step that normally fails.
-- **Logical completion only.** Supplied Engine stop and registration receipts establish the adapter's cleanup ordering, not physical release.
+- **Evidence boundary.** Supplied Engine stop and registration receipts establish the adapter's cleanup ordering. Physical resource release requires separate evidence.
 
 <a id="mjpeg-cap-11"></a>
 
@@ -308,4 +308,4 @@ Cleanup runs without cancellation once it has started. In these scenarios, **for
 - **Statistics observation failure.** It is only logged. No values are invented, and capture success is unchanged.
 - **Undocumented Suspended problem.** The Engine allows only three Suspended problems. Any other value makes the session's suspension problem throw when the controller reads it, which fails the module rather than one attempt.
 
-**Evidence boundary.** These are defensive inputs ([evidence rule 6](../01-testing.md#evidence-rules)).
+**Evidence boundary.** These are defensive inputs ([evidence rule 6](../01-testing.md#evidence-rules)). The [session tests](../../../src/test/kotlin/io/screenstream/mjpeg/MjpegCaptureSessionContractsTest.kt) check how supplied flow failures affect capture and statistics. The suspension test checks the state accessor's exception. The log and controller outcomes follow from reading the production handlers.

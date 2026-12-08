@@ -105,7 +105,7 @@ internal class MjpegControllerStatisticsTest {
             val first = publishHttpSampleAndAwaitStatistics(fresh, 4000, 9000, listOf(client(1, 9000)))
             assertNull(first.outgoingBytesPerSecond)
             assertTrue(first.clientBytesPerSecond.isEmpty())
-            assertNull(first.engineStats)
+            assertNull(first.sessionStatistics)
             assertNull(first.currentFps)
             assertTrue(first.history.size <= 1)
         } finally {

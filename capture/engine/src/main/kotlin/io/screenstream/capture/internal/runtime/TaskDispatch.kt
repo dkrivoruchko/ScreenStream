@@ -1,0 +1,22 @@
+package io.screenstream.capture.internal.runtime
+
+/**
+ * Submits tasks to a non-inline execution mechanism.
+ *
+ * Implementations must not invoke a task reentrantly on the calling thread. An accepted task may enter on
+ * another thread before [tryDispatch] returns. A `true` return establishes acceptance, and a `false` return
+ * rules out entry. Observe entry or task completion at its owning boundary.
+ */
+internal fun interface NonInlineDispatcher {
+    fun tryDispatch(task: Runnable): Boolean
+}
+
+/**
+ * Schedules tasks for non-inline entry after a relative monotonic delay in nanoseconds.
+ *
+ * Acceptance establishes placement. An accepted task may remain unentered or make no progress.
+ * Check the actual deadline separately when the task enters. Rejection rules out entry.
+ */
+internal fun interface DelayedEntryScheduler {
+    fun trySchedule(task: Runnable, delayNanos: Long): Boolean
+}

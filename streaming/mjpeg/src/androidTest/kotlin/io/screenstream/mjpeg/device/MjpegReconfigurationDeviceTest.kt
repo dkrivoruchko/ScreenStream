@@ -35,6 +35,7 @@ internal class MjpegReconfigurationDeviceTest {
     @get:Rule
     val compose = createEmptyComposeRule()
 
+    // Cases: MJPEG-CFG-04
     @Test
     fun invalidCropShowsPlaceholderAndValidSettingsResumeSameAttempt() = with(MjpegDeviceTestSupport(compose)) {
         openHost().use { fixture ->
@@ -96,6 +97,7 @@ internal class MjpegReconfigurationDeviceTest {
         }
     }
 
+    // Cases: MJPEG-CFG-04
     @Test
     fun displayRotationUpdatesJpegGeometryWithoutReplacingCaptureOrViewer() = with(MjpegDeviceTestSupport(compose)) {
         val resolver = context.contentResolver

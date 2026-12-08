@@ -1,14 +1,16 @@
 package io.screenstream.mjpeg
 
 import android.media.projection.MediaProjection
-import io.screenstream.capture.ScreenCaptureConfig
+import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureStats
+import io.screenstream.capture.jpeg.JpegBackendMode
+import io.screenstream.capture.jpeg.JpegEncoder
+import io.screenstream.capture.jpeg.JpegOptions
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.robolectric.RuntimeEnvironment
@@ -18,9 +20,9 @@ import kotlin.time.Duration.Companion.seconds
 
 internal fun initialEngineStatistics(): ScreenCaptureStats {
     val engine = DefaultMjpegEngineFactory.create(
-        RuntimeEnvironment.getApplication(), Shadow.newInstanceOf(MediaProjection::class.java), ScreenCaptureConfig(),
+        RuntimeEnvironment.getApplication(), Shadow.newInstanceOf(MediaProjection::class.java), JpegBackendMode.Auto,
     )
-    val statistics = engine.stats.value
+    val statistics = engine.captureStats.value
     runBlocking(Dispatchers.Default) { withTimeout(5.seconds) { engine.stop() } }
     return statistics
 }
@@ -34,7 +36,8 @@ internal class ControlledMjpegEngineSession(
     override var currentState = MjpegEngineState(MjpegEngineState.Phase.NotStarted)
         private set
     override val states: Flow<MjpegEngineState> = observations
-    override val stats: StateFlow<ScreenCaptureStats> = MutableStateFlow(initialEngineStatistics())
+    override val captureStats = MutableStateFlow(initialEngineStatistics())
+    override val jpegStats = MutableStateFlow(JpegEncoder().stats.value)
     val startEntered = CompletableDeferred<Unit>()
     val allowStartToReturn = CompletableDeferred<Unit>().also { if (!holdStart) it.complete(Unit) }
     val stopEntered = CompletableDeferred<Unit>()
@@ -45,15 +48,16 @@ internal class ControlledMjpegEngineSession(
     var stopFailure: Throwable? = null
     var updateFailure: Throwable? = null
     var registerFailure: Throwable? = null
-    var initialParameters: io.screenstream.capture.ScreenCaptureParameters? = null
-    val parameterUpdates = CopyOnWriteArrayList<io.screenstream.capture.ScreenCaptureParameters>()
+    var initialParameters: ScreenCaptureParameters? = null
+    val parameterUpdates = CopyOnWriteArrayList<ScreenCaptureParameters>()
+    val jpegOptionsUpdates = CopyOnWriteArrayList<JpegOptions>()
     private var consumer: ((MjpegBorrowedJpeg) -> Unit)? = null
 
     init {
         observations.tryEmit(currentState)
     }
 
-    override suspend fun start(parameters: io.screenstream.capture.ScreenCaptureParameters) {
+    override suspend fun start(parameters: ScreenCaptureParameters) {
         initialParameters = parameters
         startEntered.complete(Unit)
         startFailure?.let { throw it }
@@ -61,9 +65,13 @@ internal class ControlledMjpegEngineSession(
         allowStartToReturn.await()
     }
 
-    override fun updateParameters(parameters: io.screenstream.capture.ScreenCaptureParameters) {
+    override fun updateParameters(parameters: ScreenCaptureParameters) {
         updateFailure?.let { throw it }
         parameterUpdates += parameters
+    }
+
+    override fun updateJpegOptions(options: JpegOptions) {
+        jpegOptionsUpdates += options
     }
 
     override fun registerFrameConsumer(consumer: (MjpegBorrowedJpeg) -> Unit): MjpegFrameRegistration {

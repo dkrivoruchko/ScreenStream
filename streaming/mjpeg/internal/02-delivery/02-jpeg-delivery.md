@@ -2,7 +2,7 @@
 
 [Internals](../README.md) · [HTTP delivery](01-http-delivery.md) · [Web client](03-web-client.md)
 
-JPEG delivery turns the JPEGs that Capture Engine lends to the capture attempt into images that many HTTP responses can read at the same time. It decides which single image every viewer gets, keeps that image's bytes valid while responses write them, and writes the single-JPEG and MJPEG responses. [Architecture](../../docs/architecture.md#from-engine-frame-to-shared-image) describes the ownership boundary and [what viewers receive](../../docs/architecture.md#what-viewers-receive). The [HTTP server guide](../../docs/server.md#images) defines the wire format. The Engine's [frame contract](../../../../screen-capture-engine/docs/usage.md#handle-jpeg-frames) defines the borrowed frame that all of this starts from.
+JPEG delivery turns the JPEGs that the concrete encoder lends to the capture attempt into images that many HTTP responses can read at the same time. It decides which single image every viewer gets, keeps that image's bytes valid while responses write them, and writes the single-JPEG and MJPEG responses. [Architecture](../../docs/architecture.md#from-engine-frame-to-shared-image) describes the ownership boundary and [what viewers receive](../../docs/architecture.md#what-viewers-receive). The [HTTP server guide](../../docs/server.md#images) defines the wire format. The JPEG encoder's [frame contract](../../../../capture/encoder-jpeg/docs/usage.md#handle-jpeg-frames) defines the borrowed frame that all of this starts from.
 
 This guide is for maintainers who change copying, image selection, reader leases, response writing or slow-reader detection.
 
@@ -21,7 +21,7 @@ This guide is for maintainers who change copying, image selection, reader leases
 
 | Component | Lifetime | Responsibility |
 | --- | --- | --- |
-| Capture session (`MjpegCaptureSession`) | One capture attempt | Decides the capture status and the capture generation. Copies each borrowed JPEG into the store from the Engine callback. [Capture lifecycle](../01-module/02-module-lifecycle.md) owns it. |
+| Capture session (`MjpegCaptureSession`) | One capture attempt | Decides the capture status and the capture generation. Copies each borrowed JPEG into the store during the JPEG callback. [Capture lifecycle](../01-module/02-module-lifecycle.md) owns it. |
 | `JpegStore` | One HTTP delivery | Holds the logo, the latest captured frame, one spare buffer, the applied status and generation, and the inactive-image policy. Selects the image and counts leases. |
 | `JpegStore.Reader` | One admitted media response | Holds the initial lease and the right to acquire later images |
 | `JpegResponse` | One admitted media response | Writes JPEG or MJPEG, holds each acquired lease while writing, and reports progress and slow status |
@@ -31,8 +31,8 @@ These terms are used throughout:
 
 - **Capture generation**: an identity object, a fresh `Any()`, for one period in which the current capture attempt may publish images. A generation is never reused, within one attempt or across attempts. Null means publication is revoked.
 - **Real frame**: a JPEG copied from capture and tagged with the generation that published it. The **logo** is the app logo, installed once at activation, with no generation.
-- **Publication version**: a counter within one delivery. It increases when the logo is installed and with each accepted capture publication.
-- **Change revision**: a store-wide counter that wakes waiting writers. It changes on status, generation and policy updates, accepted publications, reader closure and disposal. It carries no payload and queues nothing.
+- **Publication version**: a counter within one delivery. Only logo installation and accepted capture publications advance it.
+- **Change revision**: a store-wide counter that wakes waiting writers. It changes on registration, status, generation and policy updates, reader closure, disposal, and whenever a successful copy reaches the commit check, even if the store discards it. It carries no payload and queues nothing.
 - **Selected image**: the image that a new acquisition receives at that moment. The **image kind** describes it as `live`, `retained`, `logo` or `none`.
 - **Lease**: a claim on an image's bytes. While any lease exists, those bytes are not reused.
 
@@ -43,16 +43,16 @@ The store has one monitor, innermost in the [module lock order](01-http-delivery
 - **Byte copy.** The producer's copy body runs while none of the three locks is held. The reservation before it and the commit after it each take the store monitor briefly.
 - **Writer wake-ups.** The store increments its change revision after leaving its own monitor, because a resumed writer may enter HTTP code. The caller can still hold an outer lock at that point: registration, status, configuration and disposal updates arrive under the HTTP control monitor, and status commits also hold the session's state gate.
 
-The store assumes one serialized producer, which the Engine provides because callbacks for one registration don't overlap. It allows any number of readers.
+The store assumes one serialized producer, which the JPEG encoder provides because callbacks for one registration do not overlap. It allows any number of readers.
 
 ## Copying and publication authority
 
-The Engine lends each JPEG as an `EncodedFrame` that is valid only on the callback thread until the callback returns. The capture session's callback moves its bytes into the store in six steps:
+The JPEG encoder lends each JPEG as an `EncodedJpegFrame` that is valid only on the callback thread until the callback returns. The capture session's callback moves its bytes into the store in six steps:
 
 1. **Authority.** Under its state gate, the session reads fresh Engine state and the committed capture generation. If the generation is null, it drops the frame.
 2. **Offer.** Outside the gate, it calls `offerJpeg(generation, byteCount, copyTo)` on HTTP delivery, which passes the offer straight to the store without the control monitor.
 3. **Reserve.** Under the store monitor, the offer is rejected if the store is closed or the generation isn't exactly the current one. Otherwise the store takes the spare buffer, if there is one.
-4. **Copy.** Outside every monitor, the store requires a positive `byteCount`. It reuses the spare buffer when its size is at least `byteCount` and at most twice that, and otherwise allocates an exact-size array. It invokes `copyTo` once. The copier writes exactly `byteCount` bytes from offset zero and must not keep the array. The session checks the count that the Engine's `copyTo` returns.
+4. **Copy.** Outside every monitor, the store requires a positive `byteCount`. It reuses the spare buffer when its size is at least `byteCount` and at most twice that, and otherwise allocates an exact-size array. It invokes `copyTo` once. The copier writes exactly `byteCount` bytes from offset zero and must not keep the array. The session checks the count that the borrowed JPEG's `copyTo` returns.
 5. **Commit.** Under the store monitor, if the same generation is still current, the copy becomes the latest real frame with the next publication version. Otherwise the buffer goes back to the spare slot if the store is open and the slot is empty, and the version doesn't change.
 6. **Wake.** The store wakes waiting writers. If the selected image kind changed, for example from logo to live, delivery republishes web state. Ordinary new frames don't change web state.
 
@@ -60,11 +60,11 @@ A delayed callback keeps the generation it read in step 1 for the whole offer, s
 
 If allocation or the copy throws, the store returns the reserved or newly allocated buffer to the spare slot, if that slot is empty, and rethrows. It does the same when an admitted offer has a non-positive `byteCount`. The session records the exception as a capture failure at stage `Output.frame`, and the attempt ends. Disposal of the store prevents a late copy from publishing or from refilling the spare slot.
 
-Neither the borrowed frame nor the copier may be retained or used for asynchronous writing. Responses read only the store's own copy.
+The borrowed frame and the copier stay within the callback. The [JPEG encoder owns its cached payload and commit identity](../../../../capture/encoder-jpeg/docs/architecture.md#frame-ownership-and-bounded-delivery). Any cached payload offered to MJPEG follows the same borrow and copy path. HTTP assigns its own publication version when the copied frame is accepted, and multipart repeats reuse the selected HTTP publication.
 
 ```mermaid
 sequenceDiagram
-    participant E as Engine callback
+    participant E as JPEG callback
     participant S as JPEG store
     participant W as Response writer
     E->>S: Reserve for this generation
@@ -87,7 +87,7 @@ The capture session decides the generation, and the store applies it and enforce
 
 Before an attempt starts, the Controller creates its initial generation and registers it through HTTP delivery. The store records the attempt and the generation and sets the status to Starting. It keeps the latest real frame and doesn't disturb readers. That frame belongs to an older generation, so selection follows the inactive-image policy until a frame of the new generation arrives.
 
-The initial generation stays in force through consent and Engine startup. Publication therefore doesn't depend on the order in which the attempt sees `start()` return and the first callback. A return from `start()` confirms a usable configuration, not a JPEG ([Engine session contract](../../../../screen-capture-engine/docs/usage.md#run-a-capture-session)).
+During ordinary startup, the initial generation stays in force through consent and Engine startup. If the session observes a suspension while startup is still pending, it revokes the generation. A normal return from [`ScreenCaptureSession.start()`](../../../../capture/engine/docs/usage.md#startup-details) confirms that the Engine settled startup with a usable configuration. The first JPEG callback can arrive before the caller resumes or later. It can publish only while its offer's generation is current.
 
 ### Status and generation
 
@@ -125,7 +125,7 @@ HTTP admission calls `openReader` before writing any header. Under the store mon
 - the writer's first `acquireFrame` hands the lease over;
 - `close` releases it while it is still unclaimed.
 
-If the reader closes before the handover, a `/jpeg` response ends without its announced body, so the client receives fewer bytes than the `Content-Length` promised.
+If the reader closes before the handover, the `/jpeg` writer exits by cancellation before writing the payload. See [Single JPEG](#single-jpeg) for what the client receives if the headers have already arrived.
 
 After the handover, every successful `acquireFrame` needs exactly one `releaseFrame`. The writer keeps an acquired image through the last byte it reads and releases it in `finally`, before the multipart footer and flush. Closing the reader stops future acquisitions but can't invalidate a lease the writer already holds. Interrupting active I/O is the job of HTTP delivery, which cancels the call job.
 
@@ -147,7 +147,7 @@ The public [image contract](../../docs/server.md#images) defines the framing. On
 
 ### Single JPEG
 
-The response announces `Content-Length` from the initial lease. The body takes over that lease, writes the payload, releases the lease and flushes. If the reader was closed before the handover, nothing is written, and the response ends short of its announced length.
+The response announces `Content-Length` from the initial lease. The body takes over that lease, writes the payload, releases the lease and flushes. If the reader closes before the handover, the body writer exits by cancellation before writing the payload. A client that already received the headers gets fewer bytes than the announced `Content-Length`.
 
 ### MJPEG
 

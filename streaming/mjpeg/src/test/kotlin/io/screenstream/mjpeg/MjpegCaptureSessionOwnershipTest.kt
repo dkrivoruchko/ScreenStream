@@ -1,12 +1,13 @@
 package io.screenstream.mjpeg
 
 import android.media.projection.MediaProjection
-import io.screenstream.capture.ScreenCaptureConfig
 import io.screenstream.capture.ScreenCaptureException
 import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureProblem
 import io.screenstream.capture.ScreenCaptureStats
 import io.screenstream.capture.ScreenCaptureStopReason
+import io.screenstream.capture.jpeg.JpegBackendMode
+import io.screenstream.capture.jpeg.JpegOptions
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -443,7 +444,7 @@ internal class MjpegCaptureSessionOwnershipTest {
         val inputs = MjpegCaptureSessionInputs()
         val platformCause = IllegalStateException("Projection stop failed")
         Shadow.extract<ProjectionStopFailureShadow>(inputs.projection).failure = platformCause
-        val engine = DefaultMjpegEngineFactory.create(inputs.context, inputs.projection, ScreenCaptureConfig())
+        val engine = DefaultMjpegEngineFactory.create(inputs.context, inputs.projection, JpegBackendMode.Auto)
         // This real Engine operation uses its worker thread; keep the timeout on wall-clock time.
         val failure = withContext(Dispatchers.Default) {
             runCatching { withTimeout(5.seconds) { engine.stop() } }.exceptionOrNull()
@@ -508,7 +509,8 @@ internal class MjpegCaptureSessionOwnershipTest {
         override val currentState: MjpegEngineState
             get() = observedState.value
         override val states: Flow<MjpegEngineState> = observedState
-        override val stats: kotlinx.coroutines.flow.StateFlow<ScreenCaptureStats> = MutableStateFlow(initialEngineStatistics())
+        override val captureStats: kotlinx.coroutines.flow.StateFlow<ScreenCaptureStats> = MutableStateFlow(initialEngineStatistics())
+        override val jpegStats = MutableStateFlow(io.screenstream.capture.jpeg.JpegEncoder().stats.value)
 
         override suspend fun start(parameters: ScreenCaptureParameters) {
             observedState.value = MjpegEngineState(MjpegEngineState.Phase.Active)
@@ -517,6 +519,8 @@ internal class MjpegCaptureSessionOwnershipTest {
         }
 
         override fun updateParameters(parameters: ScreenCaptureParameters): Unit = error("No parameter update is expected in this history")
+
+        override fun updateJpegOptions(options: JpegOptions) = Unit
 
         override fun registerFrameConsumer(consumer: (MjpegBorrowedJpeg) -> Unit): MjpegFrameRegistration = registration
 

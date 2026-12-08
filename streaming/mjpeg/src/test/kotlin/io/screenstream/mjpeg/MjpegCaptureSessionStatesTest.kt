@@ -3,16 +3,16 @@ package io.screenstream.mjpeg
 import io.screenstream.capture.ColorMode
 import io.screenstream.capture.CropInsetsPx
 import io.screenstream.capture.FrameRate
-import io.screenstream.capture.JpegBackendPolicy
 import io.screenstream.capture.Mirror
 import io.screenstream.capture.OutputSize
 import io.screenstream.capture.Rotation
-import io.screenstream.capture.ScreenCaptureConfig
 import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureProblem
 import io.screenstream.capture.ScreenCaptureStats
 import io.screenstream.capture.ScreenCaptureStopReason
 import io.screenstream.capture.SourceRegion
+import io.screenstream.capture.jpeg.JpegBackendMode
+import io.screenstream.capture.jpeg.JpegOptions
 import io.screenstream.core.capture.ScreenCaptureAccess
 import io.screenstream.mjpeg.MjpegCaptureSession.State.Status
 import io.screenstream.mjpeg.MjpegCaptureSession.State.SuspensionProblem
@@ -67,7 +67,7 @@ internal class MjpegCaptureSessionStatesTest {
                 colorMode = ColorMode.Grayscale,
                 frameRate = FrameRate.MaxFps(17),
                 jpegQuality = 63,
-                jpegBackendPolicy = JpegBackendPolicy.FrameworkOnly,
+                jpegBackendMode = JpegBackendMode.FrameworkOnly,
             ) to ScreenCaptureParameters(
                 sourceRegion = SourceRegion.LeftHalf,
                 crop = CropInsetsPx.ZERO,
@@ -76,7 +76,6 @@ internal class MjpegCaptureSessionStatesTest {
                 mirror = Mirror.Horizontal,
                 colorMode = ColorMode.Grayscale,
                 frameRate = FrameRate.MaxFps(17),
-                jpegQuality = 63,
             ),
             ImageSettings(
                 sourceRegion = SourceRegion.RightHalf,
@@ -90,7 +89,7 @@ internal class MjpegCaptureSessionStatesTest {
                 colorMode = ColorMode.Color,
                 frameRate = FrameRate.SamplingInterval(2.seconds),
                 jpegQuality = 91,
-                jpegBackendPolicy = JpegBackendPolicy.Auto,
+                jpegBackendMode = JpegBackendMode.Auto,
             ) to ScreenCaptureParameters(
                 sourceRegion = SourceRegion.RightHalf,
                 crop = CropInsetsPx(11, 13, 17, 19),
@@ -99,7 +98,6 @@ internal class MjpegCaptureSessionStatesTest {
                 mirror = Mirror.Vertical,
                 colorMode = ColorMode.Color,
                 frameRate = FrameRate.SamplingInterval(2.seconds),
-                jpegQuality = 91,
             ),
         )
 
@@ -115,8 +113,8 @@ internal class MjpegCaptureSessionStatesTest {
                 assertTrue(engine.startEntered.isCompleted)
                 assertEquals(expected, engine.initialParameters)
                 assertEquals(expected, engine.acceptedParameters)
-                assertEquals(settings.jpegBackendPolicy, engine.config?.jpegBackendPolicy)
-                assertNull(engine.config?.captureMetricsSource)
+                assertEquals(JpegOptions(settings.jpegQuality), engine.jpegOptionsAtStart)
+                assertEquals(settings.jpegBackendMode, engine.backendMode)
             } finally {
                 releaseGatesAndAwaitCleanup(session, engine)
             }
@@ -141,7 +139,7 @@ internal class MjpegCaptureSessionStatesTest {
             colorMode = ColorMode.Grayscale,
             frameRate = FrameRate.MaxFps(29),
             jpegQuality = 73,
-            jpegBackendPolicy = JpegBackendPolicy.Auto,
+            jpegBackendMode = JpegBackendMode.Auto,
         )
         val expectedParameters = ScreenCaptureParameters(
             sourceRegion = SourceRegion.RightHalf,
@@ -151,7 +149,6 @@ internal class MjpegCaptureSessionStatesTest {
             mirror = Mirror.Vertical,
             colorMode = ColorMode.Grayscale,
             frameRate = FrameRate.MaxFps(29),
-            jpegQuality = 73,
         )
         val engine = StateEngineSession()
         lateinit var session: MjpegCaptureSession
@@ -168,7 +165,7 @@ internal class MjpegCaptureSessionStatesTest {
         session = inputs.createSession(
             backgroundScope,
             engine.factory(inputs),
-            initialImageSettings = ImageSettings(jpegBackendPolicy = JpegBackendPolicy.FrameworkOnly),
+            initialImageSettings = ImageSettings(jpegBackendMode = JpegBackendMode.FrameworkOnly),
         )
         try {
             session.start()
@@ -184,7 +181,8 @@ internal class MjpegCaptureSessionStatesTest {
 
             assertCaptureState(session, Status.Starting, streaming = false)
             assertEquals(expectedParameters, engine.initialParameters)
-            assertEquals(JpegBackendPolicy.FrameworkOnly, engine.config?.jpegBackendPolicy)
+            assertEquals(JpegOptions(73), engine.jpegOptionsAtStart)
+            assertEquals(JpegBackendMode.FrameworkOnly, engine.backendMode)
             engine.publish(MjpegEngineState(Phase.Active))
             engine.completeStart()
             runCurrent()
@@ -192,8 +190,11 @@ internal class MjpegCaptureSessionStatesTest {
 
             session.updateImageSettings(latestSettings.copy(jpegQuality = 87))
             runCurrent()
-            assertEquals(expectedParameters.copy(jpegQuality = 87), engine.acceptedParameters)
-            assertEquals(JpegBackendPolicy.FrameworkOnly, engine.config?.jpegBackendPolicy)
+            assertEquals(expectedParameters, engine.acceptedParameters)
+            assertTrue(engine.submittedParameters.isEmpty())
+            assertEquals(listOf(JpegOptions(73), JpegOptions(87)), engine.submittedJpegOptions)
+            assertCaptureState(session, Status.Active, streaming = true)
+            assertEquals(JpegBackendMode.FrameworkOnly, engine.backendMode)
         } finally {
             consent.complete(grant)
             releaseGatesAndAwaitCleanup(session, engine)
@@ -278,7 +279,7 @@ internal class MjpegCaptureSessionStatesTest {
 
     // Cases: MJPEG-CAP-05, MJPEG-CAP-06, MJPEG-CAP-07
     @Test
-    fun latestParametersWaitForRunningAndRemainEditableWhileReconfiguringOrSuspended() = runTest {
+    fun captureSettingsWaitForRunningWhileJpegSettingsAlsoApplyDuringStartup() = runTest {
         val inputs = MjpegCaptureSessionInputs()
         val engine = StateEngineSession()
         val session = inputs.createSession(backgroundScope, engine.factory(inputs))
@@ -292,15 +293,18 @@ internal class MjpegCaptureSessionStatesTest {
             session.updateImageSettings(ImageSettings(jpegQuality = 27))
             runCurrent()
             assertEquals(ScreenCaptureParameters.DEFAULT, engine.acceptedParameters)
+            assertEquals(listOf(JpegOptions(), JpegOptions(27)), engine.submittedJpegOptions)
             engine.publish(MjpegEngineState(Phase.Starting))
             runCurrent()
-            session.updateImageSettings(ImageSettings(jpegQuality = 43))
+            session.updateImageSettings(ImageSettings(rotation = Rotation.Degrees90, jpegQuality = 43))
             runCurrent()
             assertEquals(ScreenCaptureParameters.DEFAULT, engine.acceptedParameters)
 
+            assertEquals(listOf(JpegOptions(), JpegOptions(27), JpegOptions(43)), engine.submittedJpegOptions)
+            assertTrue(engine.submittedParameters.isEmpty())
             engine.publish(MjpegEngineState(Phase.Active))
             runCurrent()
-            assertEquals(ScreenCaptureParameters(jpegQuality = 43), engine.acceptedParameters)
+            assertEquals(ScreenCaptureParameters(rotation = Rotation.Degrees90), engine.acceptedParameters)
             engine.completeStart()
             runCurrent()
 
@@ -328,7 +332,6 @@ internal class MjpegCaptureSessionStatesTest {
                 mirror = Mirror.Horizontal,
                 colorMode = ColorMode.Grayscale,
                 frameRate = FrameRate.MaxFps(23),
-                jpegQuality = 59,
             )
             assertEquals(reconfiguredParameters, engine.acceptedParameters)
             assertCaptureState(session, Status.Reconfiguring, streaming = true)
@@ -357,11 +360,10 @@ internal class MjpegCaptureSessionStatesTest {
                 mirror = Mirror.Vertical,
                 colorMode = ColorMode.Color,
                 frameRate = FrameRate.SamplingInterval(3.seconds),
-                jpegQuality = 97,
             )
             assertEquals(suspendedParameters, engine.acceptedParameters)
             val expectedSubmissions = listOf(
-                ScreenCaptureParameters(jpegQuality = 43),
+                ScreenCaptureParameters(rotation = Rotation.Degrees90),
                 reconfiguredParameters,
                 suspendedParameters,
             )
@@ -372,10 +374,11 @@ internal class MjpegCaptureSessionStatesTest {
             session.updateImageSettings(suspendedSettings)
             runCurrent()
             assertEquals(expectedSubmissions, engine.submittedParameters)
-            session.updateImageSettings(suspendedSettings.copy(jpegBackendPolicy = JpegBackendPolicy.FrameworkOnly))
+            session.updateImageSettings(suspendedSettings.copy(jpegBackendMode = JpegBackendMode.FrameworkOnly))
             runCurrent()
             assertEquals(expectedSubmissions, engine.submittedParameters)
-            assertEquals(JpegBackendPolicy.Auto, engine.config?.jpegBackendPolicy)
+            assertEquals(listOf(80, 27, 43, 59, 97), engine.submittedJpegOptions.map { it.quality })
+            assertEquals(JpegBackendMode.Auto, engine.backendMode)
             assertCaptureState(session, Status.Suspended, streaming = true, suspension = SuspensionProblem.InvalidRequest)
         } finally {
             releaseGatesAndAwaitCleanup(session, engine)
@@ -396,10 +399,11 @@ internal class MjpegCaptureSessionStatesTest {
             runCurrent()
 
             engine.closeAdmission()
-            session.updateImageSettings(ImageSettings(jpegQuality = 31))
+            session.updateImageSettings(ImageSettings(rotation = Rotation.Degrees90, jpegQuality = 31))
             runCurrent()
             assertTrue(engine.rejectedUpdate.isCompleted)
-            assertEquals(ScreenCaptureParameters(jpegQuality = 31), engine.rejectedUpdate.await())
+            assertEquals(ScreenCaptureParameters(rotation = Rotation.Degrees90), engine.rejectedUpdate.await())
+            assertEquals(listOf(JpegOptions()), engine.submittedJpegOptions)
             assertEquals(ScreenCaptureParameters.DEFAULT, engine.acceptedParameters)
             assertCaptureState(session, Status.Active, streaming = true)
             assertNull(session.state.value.captureFailure)
@@ -450,6 +454,7 @@ internal class MjpegCaptureSessionStatesTest {
                 session.updateImageSettings(ImageSettings(jpegQuality = 7))
                 runCurrent()
                 assertEquals(ScreenCaptureParameters.DEFAULT, engine.acceptedParameters)
+                assertEquals(listOf(JpegOptions()), engine.submittedJpegOptions)
                 assertCaptureState(session, Status.Stopped, streaming = false)
             } finally {
                 releaseGatesAndAwaitCleanup(session, engine)
@@ -639,7 +644,10 @@ internal class MjpegCaptureSessionStatesTest {
         var acceptedParameters: ScreenCaptureParameters? = null
             private set
         val submittedParameters: MutableList<ScreenCaptureParameters> = mutableListOf()
-        var config: ScreenCaptureConfig? = null
+        val submittedJpegOptions: MutableList<JpegOptions> = mutableListOf()
+        var jpegOptionsAtStart: JpegOptions? = null
+            private set
+        var backendMode: JpegBackendMode? = null
             private set
 
         override val currentState: MjpegEngineState
@@ -647,18 +655,20 @@ internal class MjpegCaptureSessionStatesTest {
         override val states: Flow<MjpegEngineState> = observedState
 
         // A real Engine's initial zero snapshot; these state histories make no statistics assertions.
-        override val stats: kotlinx.coroutines.flow.StateFlow<ScreenCaptureStats> = MutableStateFlow(initialEngineStatistics())
+        override val captureStats: kotlinx.coroutines.flow.StateFlow<ScreenCaptureStats> = MutableStateFlow(initialEngineStatistics())
+        override val jpegStats = MutableStateFlow(io.screenstream.capture.jpeg.JpegEncoder().stats.value)
 
-        fun factory(inputs: MjpegCaptureSessionInputs): MjpegEngineFactory = MjpegEngineFactory { context, projection, config ->
+        fun factory(inputs: MjpegCaptureSessionInputs): MjpegEngineFactory = MjpegEngineFactory { context, projection, backendMode ->
             assertSame(inputs.context, context)
             assertSame(inputs.projection, projection)
-            this.config = config
+            this.backendMode = backendMode
             this
         }
 
         override suspend fun start(parameters: ScreenCaptureParameters) {
             initialParameters = parameters
             acceptedParameters = parameters
+            jpegOptionsAtStart = submittedJpegOptions.lastOrNull()
             startEntered.complete(Unit)
             startFailure?.let { throw it }
             try {
@@ -677,6 +687,10 @@ internal class MjpegCaptureSessionStatesTest {
             }
             submittedParameters += parameters
             acceptedParameters = parameters
+        }
+
+        override fun updateJpegOptions(options: JpegOptions) {
+            if (!admissionClosed) submittedJpegOptions += options
         }
 
         override fun registerFrameConsumer(consumer: (MjpegBorrowedJpeg) -> Unit): MjpegFrameRegistration {

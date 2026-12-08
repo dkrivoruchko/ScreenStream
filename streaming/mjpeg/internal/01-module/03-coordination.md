@@ -30,7 +30,7 @@ A fact is **processed** once the loop has handled the event that carried it. A *
 
 All decisions run on one **event loop**. Inputs arrive as events in an unbounded queue:
 
-- each saved settings value;
+- saved settings snapshots emitted by the store;
 - each discovery state;
 - HTTP changes to servers, consumer presence or fatal cause (statistics-only changes do not wake the loop);
 - capture-session state changes and engine statistics updates;
@@ -60,7 +60,7 @@ JPEG data never enters this queue; it goes straight from the capture session to 
 
 An exception thrown anywhere in a turn is a controller failure. The controller reports terminal failure and starts shutdown. The same happens when HTTP publishes a fatal cause, when discovery reports `Closed` or `Failed` while the mode is open, or when a subscription fails. Whenever the loop exits, for any reason, it requests shutdown. That includes the handle no longer being current.
 
-Shutdown does not go through the queue. `requestModuleShutdown()` closes admission and starts [independent cleanup](02-module-lifecycle.md#controller-shutdown-and-complete-module-cleanup) directly, so it works before the loop starts and while a turn is blocked. After shutdown, new events are dropped and the screen keeps its last published state. Core's manager owns health and transition deadlines ([instance health](../../../core/docs/module-contract-and-manager.md#observable-process-and-instance-health)).
+Shutdown does not go through the queue. `requestModuleShutdown()` closes admission and starts [independent cleanup](02-module-lifecycle.md#controller-shutdown-and-complete-module-cleanup) directly, so it works before the loop starts and while a turn is blocked. The controller drops new events once admission closes. After the event loop exits, the screen keeps its last published state. Core's manager owns health and transition deadlines ([instance health](../../../core/docs/module-contract-and-manager.md#observable-process-and-instance-health)).
 
 ## Capture availability and command admission
 
@@ -102,17 +102,17 @@ The screen's main button follows the same facts:
 
 | Situation | Button |
 | --- | --- |
-| Idle | Start, enabled only when Start would be admitted |
+| Idle | Start, enabled when the current listener-readiness check passes |
 | Capture confirmed and no Stop accepted, including while Reconfiguring or Suspended | Stop |
 | Before settings are accepted, and during consent, unconfirmed startup and stopping | Busy |
 
-Confirmed startup, not the engine phase, decides between Busy and Stop: the engine can report Active and then Suspended while its `start()` is still pending ([Engine startup](../../../../screen-capture-engine/docs/usage.md#startup-details)), and the button stays Busy until confirmation.
+While startup is pending, the button stays Busy even if the Engine reports Active and then Suspended. [Engine startup](../../../../capture/engine/docs/usage.md#startup-details)
 
 Failed cleanup has no button of its own. The turn that processes it requests shutdown, and the loop exits without publishing, so the screen keeps its last published button, as for any [shutdown](#serialized-work-and-independent-shutdown).
 
 ## Effective settings and saves
 
-Settings screens write directly to the settings store, and the controller observes each saved value. The value the controller has applied is its **effective settings**.
+Settings screens write directly to the settings store, and the controller collects the saved snapshots the store emits. The value the controller has applied is its **effective settings**.
 
 **Opening the mode.** Before the first value is observed, the controller runs the once-per-instance **New PIN on open** save that [Settings](04-settings.md#pin-generation-and-edits) describes. A failure there is a settings failure and closes the instance. The save runs in the controller's scope, so once it has begun, module cleanup waits for it.
 
@@ -120,7 +120,7 @@ Settings screens write directly to the settings store, and the controller observ
 
 **Applying an accepted value:**
 
-- **Image** changes update the active session's desired parameters.
+- **Image** changes update the current attempt's desired settings. The attempt submits capture parameters to the Engine and JPEG quality to the encoder independently. [Image parameters](02-module-lifecycle.md#image-parameters) defines when each update is sent.
 - The **first** accepted value:
   1. starts discovery;
   2. applies the current address plan, which is usually still empty (HTTP keeps plans pending until it is activated);
@@ -144,7 +144,7 @@ The **server plan** sent to HTTP is that selection without the addresses that ne
 - shutdown has not begun, and `managerHandle.isCurrent()` is true;
 - the effective network settings exist;
 - a fresh `Observed` inventory is read directly from the monitor, not only the processed one;
-- an HTTP server is Listening on the effective port, and its address ID appears both in the fresh selection and in the controller's retained selection, eligible under the current grant in both.
+- a fresh HTTP snapshot contains a server Listening on the effective port whose address ID appears in both the fresh selection and the controller's retained selection. The address must be eligible in both selections under the last grant the controller read.
 
 The fresh row's classification counts. If the newest interface type for an address needs the grant, that address fails without the grant, even if an older row did not need it. Stale or non-matching rows fail the check.
 
@@ -172,7 +172,7 @@ Core's [Runtime Permissions](../../../core/docs/runtime-permissions.md) defines 
 
 These categories define MJPEG's admission only, not routing or reachability.
 
-The controller rereads the grant through the original Service on each heartbeat. A change updates the server plan and Start readiness. Losing the grant keeps the saved filter and the discovered rows, and removes only the listeners for addresses that need the grant. It does not by itself stop an active capture: the address-loss deadline counts the selection before grant filtering, so a selected address still keeps the capture running. Regaining the grant can open those listeners again. It never starts a capture, so an idle controller still needs Start. The fresh grant is what authorizes listeners. The permission host's UI state and `tryRequest()` only describe what the screen offers.
+The controller reads the grant through the original Service when it is constructed and on each heartbeat. Its last grant read governs listener admission and Start readiness. Losing the grant keeps the saved filter and the discovered rows, and removes only the listeners for addresses that need the grant. The address-loss deadline counts the selection before grant filtering, so a selected address still keeps the capture running. Regaining the grant can open those listeners again, and an idle controller still needs Start. The permission host's UI state and `tryRequest()` only describe what the screen offers.
 
 An address row shows the permission button only when the controller excluded that row for a missing grant. Such a row has no server UUID. The button:
 
@@ -221,13 +221,14 @@ The episode is marked as warned before the controller switches to the main threa
 
 ## Statistics and native state projection
 
-[Reading the statistics](../../docs/usage.md#reading-the-statistics) explains the figures to users. The controller derives them as follows:
+[Reading the statistics](../../docs/usage.md#reading-the-statistics) explains the figures to users. The capture attempt combines Engine and JPEG statistics, and the controller computes HTTP rates and history.
 
-- **Frame rate.** When the session receives an engine statistics value, it computes the current FPS as the produced-frame delta divided by the elapsed-realtime time since the previous value in the same attempt. An attempt's first value, a decreasing count or a non-positive interval gives none. Values can arrive late, close together or not at all ([engine statistics](../../../../screen-capture-engine/docs/usage.md#statistics)), so the FPS approximates over receipt intervals and the last value persists until the next one arrives. The controller shows FPS only while the session is Active. Cleanup republishes the final totals without an FPS.
-- **Outgoing and per-client rates.** These are computed from completed JPEG payload bytes, repeats included, between two HTTP samples with different timestamps. There is no rate for a first sample, for a client missing from the previous sample, or when the interval is not positive or the count went down. Stop and Start keep HTTP's totals and the previous sample.
-- **History.** History belongs to the controller:
+- **Frame rate.** The attempt computes current FPS from the change in fresh JPEG commits divided by the elapsed-realtime interval between JPEG statistics receipts in the same attempt. Its first receipt, a decreasing count or a nonpositive interval yields no rate. Receipts can arrive late, close together or stop arriving, so the rate approximates FPS over receipt intervals. The last value persists until the next receipt. Capture-only updates preserve the rate and its receipt baseline. The controller shows FPS only while the session is Active. Cleanup rereads the latest published capture and JPEG totals and clears current FPS. [JPEG statistics](../../../../capture/encoder-jpeg/docs/usage.md#statistics)
+- **Production and delivery.** The production rows sum the Engine's input drop reasons and JPEG's production drop reasons, with saturation. A stale input followed by a failed discard can contribute two reasons. The delivery rows report JPEG's handoff-busy and callback-failure drop counts separately.
+- **Outgoing and per-client rates.** The controller computes these from completed JPEG payload bytes, repeats included, between successive HTTP samples with distinct positive timestamps. A nonpositive timestamp or one matching the previous sample leaves the rates and baseline as they were. A first sample or a client with no previous sample yields no rate. A decreasing byte count or a nonpositive interval also yields no rate. Stop and Start keep HTTP's totals and the previous sample.
+- **History.**
   - Each one-second bucket holds at most one point, which is replaced when its FPS or outgoing rate changes.
-  - Points older than 60 seconds drop out, and there are at most 60.
+  - Points that are 60 seconds old or older drop out, and there are at most 60.
   - Buckets that no turn visited are missing rather than interpolated.
   - Stop and Start keep the history; a new module instance starts empty.
 

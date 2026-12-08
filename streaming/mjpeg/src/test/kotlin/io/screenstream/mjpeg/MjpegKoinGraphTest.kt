@@ -51,7 +51,7 @@ internal class MjpegKoinGraphTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
-    // Cases: MJPEG-CFG-01, MJPEG-CFG-02, MJPEG-CTL-01
+    // Cases: MJPEG-CFG-01, MJPEG-CFG-02, MJPEG-CFG-03, MJPEG-CTL-01
     @Test
     fun actualMjpegGraphKeepsProcessSettingsAndMetadataButCreatesInertInstanceOwners() = runBlocking {
         val application: Application = RuntimeEnvironment.getApplication()

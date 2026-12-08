@@ -5,11 +5,11 @@ import androidx.compose.runtime.Immutable
 import io.screenstream.capture.ColorMode
 import io.screenstream.capture.CropInsetsPx
 import io.screenstream.capture.FrameRate
-import io.screenstream.capture.JpegBackendPolicy
 import io.screenstream.capture.Mirror
 import io.screenstream.capture.OutputSize
 import io.screenstream.capture.Rotation
 import io.screenstream.capture.SourceRegion
+import io.screenstream.capture.jpeg.JpegBackendMode
 import io.screenstream.mjpeg.networkaddress.AddressCategory
 import io.screenstream.mjpeg.networkaddress.AddressFamily
 import io.screenstream.mjpeg.networkaddress.InterfaceType
@@ -48,7 +48,7 @@ internal data class ImageSettings(
     val jpegQuality: Int = DEFAULT_JPEG_QUALITY,
     @Serializable(with = FrameRateSerializer::class)
     val frameRate: FrameRate = DEFAULT_FRAME_RATE,
-    val jpegBackendPolicy: JpegBackendPolicy = DEFAULT_JPEG_BACKEND_POLICY,
+    val jpegBackendMode: JpegBackendMode = DEFAULT_JPEG_BACKEND_MODE,
 ) {
     init {
         require(scalePercent.isFinite() && scalePercent / 100.0 > 0) { "Scale must be finite and positive" }
@@ -143,7 +143,7 @@ internal data class ImageSettings(
         val DEFAULT_COLOR_MODE: ColorMode = ColorMode.Color
         const val DEFAULT_JPEG_QUALITY: Int = 80
         val DEFAULT_FRAME_RATE: FrameRate = FrameRate.Auto
-        val DEFAULT_JPEG_BACKEND_POLICY: JpegBackendPolicy = JpegBackendPolicy.Auto
+        val DEFAULT_JPEG_BACKEND_MODE: JpegBackendMode = JpegBackendMode.Auto
 
         // Draft values for manual modes when no corresponding value has been saved.
         const val UI_DEFAULT_MANUAL_FPS: Int = 30

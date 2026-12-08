@@ -14,7 +14,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -25,7 +24,7 @@ internal class MjpegCapturePipelineTest {
     @get:Rule
     val compose = createEmptyComposeRule()
 
-    // Cases: MJPEG-CTL-16
+    // Cases: MJPEG-CFG-04, MJPEG-CTL-16
     @Test
     fun changingFramesResumeAfterRestartAndExitReleasesServiceAndSocket() = with(MjpegDeviceTestSupport(compose)) {
         openHost().use { fixture ->
@@ -38,12 +37,10 @@ internal class MjpegCapturePipelineTest {
 
                 val firstAttempt = startCapture(host)
                 val redJpeg = awaitJpegTarget(port, green = false)
-                assertTrue(matchesTarget(redJpeg, green = false), "/jpeg must decode the visible red/blue/white target")
                 stream.awaitTarget(green = false)
 
                 compose.runOnUiThread { host.showGreenTarget.value = true }
                 val greenJpeg = awaitJpegTarget(port, green = true)
-                assertFalse(redJpeg.contentEquals(greenJpeg), "Changing the Activity must change decoded /jpeg output")
                 saveJpegEvidence("red-target", redJpeg)
                 saveJpegEvidence("green-target", greenJpeg)
                 stream.awaitTarget(green = true)

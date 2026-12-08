@@ -662,8 +662,8 @@ internal class MjpegStreamingModuleController(
         }
 
         val session = captureAttempt?.session
-        val engineStatistics = session?.engineStatistics
-        val fps = engineStatistics?.currentFps?.takeIf { session.state.value.status == MjpegCaptureSession.State.Status.Active }
+        val sessionStatistics = session?.sessionStatistics
+        val fps = sessionStatistics?.currentFps?.takeIf { session.state.value.status == MjpegCaptureSession.State.Status.Active }
         val intervalMillis = UiController.Statistics.HISTORY_INTERVAL.inWholeMilliseconds
         val historyMillis = UiController.Statistics.HISTORY_DURATION.inWholeMilliseconds
         val lastPoint = statisticsHistory.lastOrNull()
@@ -689,7 +689,7 @@ internal class MjpegStreamingModuleController(
             outgoingBytesPerSecond = outgoingBytesPerSecond,
             clients = delivery.clients,
             clientBytesPerSecond = clientBytesPerSecond,
-            engineStats = engineStatistics?.engineStats,
+            sessionStatistics = sessionStatistics,
             history = historySnapshot,
         )
     }

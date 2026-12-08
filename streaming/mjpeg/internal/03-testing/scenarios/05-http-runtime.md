@@ -33,9 +33,9 @@ Credential rotation and terminal stop remove rows immediately. A request already
 
 ### Evidence layers
 
-`HttpRequests` is plain Kotlin with explicit time and suits L0. `KtorHttpDelivery` reads Android's elapsed-realtime clock and runs its sampler and socket owners on a real IO dispatcher, so its histories need L1 with that clock controlled. Coroutine virtual time doesn't move it. Independent-bind histories need host IPv4 and IPv6 loopback addresses.
+`HttpRequests` takes explicit time. The existing [request history fixture](../../../src/test/kotlin/io/screenstream/mjpeg/http/HttpRequestHistoryTest.kt) runs under Robolectric. `KtorHttpDelivery` reads Android's elapsed-realtime clock and runs its sampler and socket owners on a real IO dispatcher, so its histories need L1 with that clock controlled. Coroutine virtual time leaves elapsed realtime unchanged. Independent-bind histories need host IPv4 and IPv6 loopback addresses.
 
-Registry histories establish the accounting rules. Real writers and real call completion establish nonzero output and physical settlement. A joined job establishes coroutine completion. Socket release needs an externally observed closure or a successful rebind.
+Registry histories establish accounting rules at the registry seam. Real writers establish nonzero output. Real call completion and socket closure provide transport settlement evidence. A joined job establishes coroutine completion. Socket release needs an externally observed closure or a successful rebind.
 
 ## Activation and the address plan
 

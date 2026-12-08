@@ -38,7 +38,7 @@ Before an important session, open the link once on the viewer's device. If the p
 
 ## Decide who can watch
 
-By default there's no PIN, so anyone who can reach one of your addresses can watch. That's often fine at home. On a shared or public network, turn on **PIN protection** in [Access](#access) before you start, because access settings can't be changed while you're sharing.
+By default there's no PIN, so anyone who can reach one of your addresses can watch. That's often fine at home. On a shared or public network, turn on **PIN protection** in [Access](#access) before you start. Access settings other than PIN visibility stay locked from an accepted Start until capture cleanup succeeds.
 
 With protection on, the PIN appears under Stream addresses, hidden until you tap **Show**. There are two ways to let someone in:
 
@@ -73,15 +73,15 @@ Use **Copy PIN** under Stream addresses to copy the current PIN. The PIN editor 
 You can send the link before you start. Viewers who open it early see the inactive stream image, normally the app logo, or are asked for the PIN. The live picture appears by itself once you start.
 
 1. **Send the link.** Pick an address on the network your viewers use and give it out with the copy, share or QR code button next to it. Viewers who type it need all of it, including `http://` at the start and the number after the colon.
-2. **Tap Start stream** and approve Android's screen-sharing prompt. The button shows progress while the prompt is open, and viewers see a notice that your device is waiting for permission.
+2. **Tap Start stream** and approve screen sharing if Android prompts you. On Android 14 and later, the app asks each time. On earlier versions it may reuse your approval after a normal Stop. If a prompt opens, the button shows progress and viewers see a notice that your device is waiting for permission.
 3. **Choose what to share** if Android offers a choice. Sharing a single app keeps your notifications, the status bar and other apps out of the picture, and the [Image](#image) settings then apply to that app's window. Sharing the whole screen shows everything, including notifications that pop up.
 4. **Check the result** on a viewer's screen. **Statistics** under Stream addresses shows how many viewers are connected and how much data is going out (see [Reading the statistics](#reading-the-statistics)).
 
 ### Stop sharing
 
-Tap **Stop stream**, or use Stop in ScreenStream's notification. Android can also end sharing. Recent versions offer their own status-bar control and stop sharing when you lock the device. The [Automation](#automation) settings can stop it too, when the screen turns off or when your addresses disappear.
+Tap **Stop stream**, or use Stop in ScreenStream's notification. Starting with Android 15 QPR1, the status-bar screen-sharing chip can also stop sharing, and locking the device ends the session. The [Automation](#automation) settings can stop it too, when the screen turns off or when your addresses disappear. [Android MediaProjection](https://developer.android.com/media/grow/media-projection#status_bar_chip_auto_stop)
 
-Stopping doesn't send viewers away. Their page stays open with a notice that the device isn't streaming, and the live picture returns by itself when you tap **Start stream** again. In between, they see the **Inactive stream image**, which is the app logo by default. With **Last frame**, your final screen stays visible after you stop, until a new picture replaces it after you start again, or until you leave MJPEG mode. Choose it only when that picture is safe to leave on display.
+Stopping doesn't send viewers away. Their page stays open with a notice that the device isn't streaming, and the live picture returns by itself when you tap **Start stream** again. In between, they see the **Inactive stream image**, which is the app logo by default. With **Last frame**, the server keeps offering the last captured picture it published until a new picture replaces it or you leave MJPEG mode. Choose it only when that picture is safe to leave on display.
 
 When you leave MJPEG mode, viewers are disconnected.
 
@@ -108,7 +108,7 @@ With PIN protection on, a player that can't enter the PIN needs a protected link
 
 Settings sit in five groups below Stream addresses: **Image**, **Automation**, **Connection**, **Web page** and **Access**. **Search settings** jumps straight to any of them. Each table's **Default** column shows what a fresh install uses.
 
-Most settings take effect while you're sharing, so you can change something and watch the result on a viewer. A few can be changed only after the stream has fully stopped: the JPEG encoder, the HTTP port, and the Access settings other than hiding the PIN. The app tells you when a setting is unavailable.
+Most settings take effect while you're sharing, so you can change something and watch the result on a viewer. The app locks the JPEG encoder, HTTP port, and Access settings other than PIN visibility as soon as it accepts Start. These settings become editable again after successful capture cleanup. The app tells you when a setting is unavailable.
 
 ### Image
 
@@ -123,12 +123,12 @@ These settings decide what part of the screen viewers see, how sharp it looks an
 | Mirror | Flips the picture **Horizontal** or **Vertical**. The flip is applied after rotation. | None |
 | Grayscale | Shows the picture in shades of gray. | Off |
 | JPEG quality | A scale from 0 to 100. Higher gives crisper detail but larger pictures; lower saves data. | 80 |
-| Frame rate | **Auto:** keeps updates as frequent as the phone can manage.<br>**FPS limit:** at most 1–120 new pictures per second.<br>**Interval:** at most one new picture every 1–3600 seconds, for screens that change slowly. | Auto |
+| Frame rate | **Auto:** follows available screen images as the phone can process them.<br>**FPS limit:** at most 1–120 new pictures per second.<br>**Interval:** choose a minimum gap of 1–3600 seconds between fresh captures, for screens that change slowly. | Auto |
 | JPEG encoder | **Auto:** optimized encoding when the device supports it.<br>**Standard:** Android's built-in encoder, worth trying if you suspect the optimized one causes problems. | Auto |
 
 - To make small text readable, raise **Image size** or **JPEG quality**. To save data or help a weak network, lower them or set an **FPS limit**.
 - The Image size editor shows an estimate of the result. A shared app can turn out a different size. Going above 100% adds no detail and can slow streaming down.
-- Frame rate choices are limits. The actual rate can be lower.
+- Frame rate choices are limits. The actual rate can be lower. An MJPEG connection can repeat the current picture between fresh updates.
 - When cropping, always leave part of the image visible, or no new pictures can be captured. Crop is for framing, not a way to hide private information.
 
 ### Automation
@@ -137,13 +137,13 @@ These settings decide what MJPEG mode does on its own while you share.
 
 | Setting | What it does and choices | Default |
 | --- | --- | --- |
-| Stop stream after address loss | Stops the stream when none of the offered addresses remain for the chosen delay, from 10 seconds to 30 minutes. An address that comes back cancels the countdown. A shorter delay stops capture sooner; a longer one rides out brief Wi-Fi drops. This is always on; only the delay can change. | 60 seconds |
-| Inactive stream image | What viewers see when there's no live picture: before Start, after Stop or while paused.<br>**App logo**, or **Last frame**, the final captured picture. Until a picture exists, Last frame shows the logo. | App logo |
+| Stop stream after address loss | Stops the stream when no address matches the Network filter for the chosen delay, from 10 seconds to 30 minutes. Any matching address cancels the countdown, even if it lacks permission or its listener could not open. A shorter delay stops capture sooner; a longer one rides out brief Wi-Fi drops. This is always on; only the delay can change. | 60 seconds |
+| Inactive stream image | What viewers see when there's no live picture: before Start, after Stop or while paused.<br>**App logo**, or **Last frame**, the last captured picture the server published. Until one is published, Last frame shows the logo. | App logo |
 | Keep screen awake | Asks Android to keep the display on while you stream. The screen may still dim, and it uses more battery. | Off |
 | Stop when screen turns off | Ends the stream when the screen turns off. Turning the screen back on doesn't restart sharing. | Off |
-| Warn about skipped frames | Shows "Frames skipped" on your phone when a viewer can't keep up. It controls only the message; streaming works the same either way. | On |
+| Warn about skipped frames | Can show "Frames skipped" when an MJPEG connection is marked slow during live capture. The warning leaves the stream running. | On |
 
-**Keep screen awake** helps when you present without touching the phone. On recent Android versions, locking the device ends screen sharing whatever you choose here.
+**Keep screen awake** helps when you present without touching the phone. Starting with Android 15 QPR1, locking the device ends screen sharing even when this setting is on.
 
 ### Connection
 
@@ -177,7 +177,7 @@ These settings change how the viewer page looks for everyone watching, and open 
 
 ### Access
 
-These settings decide who can watch. [Decide who can watch](#decide-who-can-watch) explains how to let viewers in, which PIN option to choose and what viewers notice when access changes. Except for **Hide PIN when starting a stream**, you can change them only while the stream is stopped.
+These settings decide who can watch. [Decide who can watch](#decide-who-can-watch) explains how to let viewers in, which PIN option to choose and what viewers notice when access changes. The app keeps **Hide PIN when starting a stream** editable throughout a capture attempt. The other Access settings unlock after successful capture cleanup.
 
 | Setting | What it does and choices | Default |
 | --- | --- | --- |
@@ -192,12 +192,12 @@ Leave **Limit PIN attempts** on unless you have a reason not to. A longer block 
 
 Tap **Statistics** under Stream addresses for a live view. While it's collapsed, its header still shows the frame rate, the number of viewer connections and the outgoing data rate. Use it to answer practical questions:
 
-- **Is anyone watching, and who?** The **Viewer connections** list shows each connection's network address, how much the app has sent to it and its current data rate. An address you don't recognize is a reason to [change the PIN](#decide-who-can-watch). The list counts picture connections, not people. A browser still waiting at the PIN screen isn't listed, and one viewer can briefly appear twice after reconnecting. Recently disconnected viewers stay listed below for a short while.
-- **How much data am I using?** **Outgoing traffic** shows how fast pictures are leaving your phone right now, for all viewers together, in Mbps. Its chart covers the last minute. Use it to judge whether to lower the image size or quality, especially on metered networks.
-- **Is it smooth?** The **Frame rate** chart shows how often your phone produces a new picture. **Falling behind** next to a viewer means that viewer is missing pictures.
-- **Which settings cost the most?** **Engine statistics** shows details such as average JPEG size and encoding time. Compare them before and after a change.
+- **Is anyone watching, and who?** The **Viewer connections** list shows each connection's network address, how much the app has sent to it and its current data rate. An address you don't recognize is a reason to [change the PIN](#decide-who-can-watch). One row can cover several picture requests from the same connection endpoint. A browser waiting at the PIN screen has no row, and reconnecting can briefly give the same viewer two rows. Recently disconnected rows remain visible for a short time.
+- **How much data am I using?** **Outgoing traffic** shows the sampled rate of completed JPEG payloads across all viewers, in Mbps. Its chart covers the last minute. Use it to judge whether to lower the image size or quality, especially on metered networks.
+- **Is it smooth?** The **Frame rate** chart estimates how often the encoder produces a new JPEG. **Falling behind** means an MJPEG connection has skipped enough pictures published during the current live capture to be marked slow.
+- **Which settings cost the most?** **Engine statistics** shows capture readback, JPEG size and encoding time. Production totals count reasons from capture input and JPEG output. Compare them before and after a change.
 
-These figures are measured on your phone. They show what was sent, not what each viewer actually saw. To confirm the picture, look at a viewer's screen.
+These figures come from your phone. To confirm what a viewer sees, look at their screen.
 
 ## Troubleshooting
 
@@ -211,7 +211,7 @@ These figures are measured on your phone. They show what was sent, not what each
 | The viewer is asked for a PIN unexpectedly, or a link stopped working | Access details change when MJPEG mode reopens or the PIN changes. A browser also signs in separately for each address, so switching to another listed address asks again. Send a fresh link or the current PIN. If PIN entry is blocked, wait for the countdown to end. |
 | "Streaming is paused…" appears in the app | If it says the image settings don't fit, adjust the crop, capture area or image size. If it mentions device resources, choose a smaller image size. If screen capture is unavailable, wait a moment, or stop and start the stream again. |
 | Black or missing areas in the picture | Android may hide content from some apps, such as protected video or banking apps. Also check whether you shared one app or the whole screen. Colors can also differ from your screen, especially with HDR video. |
-| The stream stopped by itself | Check **Stop when screen turns off** and **Stop stream after address loss**. On recent Android versions, locking the device or using Android's status-bar control also ends sharing. Tap **Start stream** again. |
+| The stream stopped by itself | Check **Stop when screen turns off** and **Stop stream after address loss**. See [Stop sharing](#stop-sharing) for Android's lock and status-bar behavior. Tap **Start stream** again. |
 | Choppy picture or "Frames skipped" | Lower the image size, JPEG quality or frame rate, or move the viewer closer to the Wi-Fi router. |
 | Viewers still see your screen after you stopped | **Inactive stream image** is set to Last frame. Switch it to the app logo. |
 | "Still stopping the stream…" doesn't go away | Wait a little longer. If the app offers to restart the mode, do so, then start the stream again. |

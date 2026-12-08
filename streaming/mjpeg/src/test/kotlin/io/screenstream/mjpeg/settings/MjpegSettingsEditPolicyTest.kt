@@ -3,11 +3,11 @@ package io.screenstream.mjpeg.settings
 import io.screenstream.capture.ColorMode
 import io.screenstream.capture.CropInsetsPx
 import io.screenstream.capture.FrameRate
-import io.screenstream.capture.JpegBackendPolicy
 import io.screenstream.capture.Mirror
 import io.screenstream.capture.OutputSize
 import io.screenstream.capture.Rotation
 import io.screenstream.capture.SourceRegion
+import io.screenstream.capture.jpeg.JpegBackendMode
 import io.screenstream.mjpeg.networkaddress.AddressCategory
 import io.screenstream.mjpeg.networkaddress.AddressFamily
 import io.screenstream.mjpeg.networkaddress.InterfaceType
@@ -22,7 +22,7 @@ internal class MjpegSettingsEditPolicyTest {
     @Test
     fun liveOnlyAppliesLiveChangesWhileKeepingRunningSetup() {
         val current = MjpegSettings.Data(
-            image = ImageSettings(jpegBackendPolicy = JpegBackendPolicy.FrameworkOnly),
+            image = ImageSettings(jpegBackendMode = JpegBackendMode.FrameworkOnly),
             network = NetworkSettings(httpPort = 9000),
             access = AccessSettings(
                 pinEnabled = true, pinPolicy = AccessSettings.PinPolicy.Permanent, pin = SecretValue("000123"),
@@ -31,7 +31,7 @@ internal class MjpegSettingsEditPolicyTest {
             web = WebPageSettings(title = "Before"),
         )
         val proposed = current.copy(
-            image = current.image.copy(jpegQuality = 60, jpegBackendPolicy = JpegBackendPolicy.Auto),
+            image = current.image.copy(jpegQuality = 60, jpegBackendMode = JpegBackendMode.Auto),
             network = NetworkSettings(
                 filter = NetworkAddressFilter(setOf(AddressFamily.Ipv6), setOf(InterfaceType.Vpn), setOf(AddressCategory.NonPrivate)),
                 httpPort = 9090,
@@ -41,7 +41,7 @@ internal class MjpegSettingsEditPolicyTest {
             behavior = current.behavior.copy(stopAfterNetworkLossSeconds = 10, postStopImage = StreamBehaviorSettings.PostStopImage.LastAvailableFrame),
         )
         val expectedLive = proposed.copy(
-            image = proposed.image.copy(jpegBackendPolicy = JpegBackendPolicy.FrameworkOnly),
+            image = proposed.image.copy(jpegBackendMode = JpegBackendMode.FrameworkOnly),
             network = proposed.network.copy(httpPort = 9000),
             access = AccessSettings(
                 pinEnabled = true, pinPolicy = AccessSettings.PinPolicy.Permanent, pin = SecretValue("000123"),
@@ -66,7 +66,7 @@ internal class MjpegSettingsEditPolicyTest {
     fun everyRestrictedDeltaIsRejectedAndEveryLiveFieldRemainsEditable() {
         val current = MjpegSettings.Data(web = WebPageSettings(title = "Before"))
         val restricted = listOf(
-            current.copy(image = current.image.copy(jpegBackendPolicy = JpegBackendPolicy.FrameworkOnly)),
+            current.copy(image = current.image.copy(jpegBackendMode = JpegBackendMode.FrameworkOnly)),
             current.copy(network = current.network.copy(httpPort = 9000)),
             current.copy(access = current.access.copy(pinEnabled = true)),
             current.copy(access = current.access.copy(pinPolicy = AccessSettings.PinPolicy.Permanent)),

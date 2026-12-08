@@ -72,7 +72,7 @@ internal fun ImageSettingsGroup(
                         GrayscaleSearch.info -> GrayscaleSettingItem(imageSettings.colorMode, ::updateImage)
                         JpegQualitySearch.info -> JpegQualitySettingItem(imageSettings.jpegQuality, ::updateImage)
                         FrameRateSearch.info -> FrameRateSettingItem(imageSettings.frameRate, ::updateImage)
-                        JpegBackendSearch.info -> JpegBackendSettingItem(imageSettings.jpegBackendPolicy, editPolicy.canEditStreamSetup, ::updateImage)
+                        JpegBackendSearch.info -> JpegBackendSettingItem(imageSettings.jpegBackendMode, editPolicy.canEditStreamSetup, ::updateImage)
                         else -> Unit
                     }
                 }

@@ -62,7 +62,7 @@ internal class MjpegControllerSlowViewerWarningTest {
             host.controller.requestStreamStart()
             withTimeout(5.seconds) { host.managerObservation.status.first { it?.isStreaming == true } }
             withTimeout(5.seconds) { host.http.captureStatus.first { it?.second == MjpegCaptureSession.State.Status.Active } }
-            withTimeout(5.seconds) { host.controller.state.first { it.statistics.engineStats != null } }
+            withTimeout(5.seconds) { host.controller.state.first { it.statistics.sessionStatistics != null } }
             inputs.publishDeliveryCheckpoint(host, address)
             inputs.publishDeliveryCheckpoint(host, address)
 

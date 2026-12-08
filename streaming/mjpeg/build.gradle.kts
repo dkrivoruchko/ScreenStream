@@ -48,7 +48,7 @@ dependencies {
     implementation(projects.analytics)
     implementation(projects.shared)
     implementation(projects.streaming.core)
-    implementation(projects.screenCaptureEngine)
+    implementation(projects.capture.encoderJpeg)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.runtime)

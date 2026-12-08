@@ -2,7 +2,7 @@
 
 [Internals](../README.md) · [Module integration](01-module-integration.md) · [Coordination](03-coordination.md)
 
-This guide follows one capture attempt through admission, consent and startup, JPEG publication, and Stop and cleanup, then the controller shutdown that retires the whole module instance. It continues [Starting capture](../../docs/architecture.md#starting-capture) and [Stopping, closing and recovery](../../docs/architecture.md#stopping-closing-and-recovery) in the public architecture guide. Core's [Screen Capture Access](../../../core/docs/screen-capture.md) owns the consent and projection rules, and the [Capture Engine usage guide](../../../../screen-capture-engine/docs/usage.md) owns the engine's session, frame and stop contracts. This page records MJPEG's obligations on top of them.
+This guide follows one capture attempt through admission, consent and startup, JPEG publication, and Stop and cleanup, then the controller shutdown that retires the whole module instance. It continues [Starting capture](../../docs/architecture.md#starting-capture) and [Stopping, closing and recovery](../../docs/architecture.md#stopping-closing-and-recovery) in the public architecture guide. Core's [Screen Capture Access](../../../core/docs/screen-capture.md) owns the consent and projection rules, and the [Capture Engine usage guide](../../../../capture/engine/docs/usage.md) owns the session and stop contracts. The [JPEG usage guide](../../../../capture/encoder-jpeg/docs/usage.md) owns borrowed frames and consumer registration. This page records MJPEG's obligations on top of them.
 
 ## Participants
 
@@ -10,7 +10,7 @@ This guide follows one capture attempt through admission, consent and startup, J
 | --- | --- |
 | Controller ([MjpegStreamingModuleController](../../src/main/kotlin/io/screenstream/mjpeg/MjpegStreamingModuleController.kt)) | Admits the attempt, retains it through cleanup, processes its state changes and routes Stop. [Coordination](03-coordination.md) describes those decisions. |
 | Capture session ([MjpegCaptureSession](../../src/main/kotlin/io/screenstream/mjpeg/MjpegCaptureSession.kt)) | Owns one attempt: its state, its JPEG publication authority, every acquired resource and the cleanup outcome. |
-| Engine adapter ([MjpegCaptureEngineAdapter](../../src/main/kotlin/io/screenstream/mjpeg/MjpegCaptureEngineAdapter.kt)) | Forwards the public engine session and exposes only what MJPEG uses: phase, problem and stop reason, statistics, frame registration and borrowed JPEG copying. Its factory interface also lets tests substitute the engine. |
+| Engine adapter ([MjpegCaptureEngineAdapter](../../src/main/kotlin/io/screenstream/mjpeg/MjpegCaptureEngineAdapter.kt)) | Forwards the Engine lifecycle and separate capture and JPEG statistics. It registers the borrowed-frame callback with the concrete JPEG encoder. Its factory interface also lets tests substitute the engine. |
 | HTTP delivery ([HttpDelivery](../../src/main/kotlin/io/screenstream/mjpeg/http/HttpDelivery.kt)) | Applies the session's status and publication decisions and stores copied JPEGs. [JPEG delivery](../02-delivery/02-jpeg-delivery.md) owns storage and readers. |
 | Core | `ScreenCaptureAccess` coordinates consent and projection acquisition. The original Service changes foreground type. |
 
@@ -39,7 +39,7 @@ Each acquired item has exactly one owner at a time:
 | --- | --- |
 | Consent grant | Core delivers it to the attempt's Job after foreground preparation. The attempt keeps it for possible reuse at cleanup. |
 | Capture foreground | The original Service records the exact attempt when the foreground callback runs. The attempt owns demotion, even when cancellation prevents grant delivery. |
-| Raw projection | The attempt holds it from the moment Core returns it, and stops it itself if engine creation throws. |
+| Raw projection | The attempt holds it from the moment Core returns it and stops it during rollback if Engine creation never transferred ownership. |
 | Engine session | Successful creation transfers the projection to the engine. From then on, cleanup stops the engine session instead. |
 | JPEG consumer registration | The attempt keeps the exact registration handle and awaits its unregister completion during cleanup. |
 
@@ -53,6 +53,7 @@ sequenceDiagram
     participant A as ScreenCaptureAccess
     participant V as Original Service
     participant E as Engine session
+    participant J as Retained JPEG encoder
     S->>A: requestConsent(attempt, Job)
     A->>S: Prepare foreground
     S->>V: enterCaptureForeground
@@ -61,7 +62,9 @@ sequenceDiagram
     A-->>S: MediaProjection
     S->>E: Create (takes projection)
     S->>A: finishProjectionCreation
-    S->>E: registerFrameConsumer
+    S->>J: registerFrameConsumer
+    S->>J: Submit initial JPEG quality
+    Note over S,E: Launch observers
     S->>E: start(initial parameters)
     E-->>S: start returns: confirmed
 ```
@@ -70,19 +73,19 @@ Each step has a stage tag that appears in logs when the step fails:
 
 | Step | Detail | Stage tag |
 | --- | --- | --- |
-| Consent | Core decides between saved consent and a fresh Android prompt. A `NotGranted` result, such as a declined prompt, ends the attempt with stop cause User and no failure. A technical consent failure is a capture failure. | `Startup.consent` |
+| Consent | Core decides between saved consent and a fresh Android prompt. A `NotGranted` result, such as a declined prompt, ends the attempt with stop cause User and no capture failure. A technical consent failure is a capture failure. | `Startup.consent` |
 | Foreground | Core's preparation callback runs the Service's `enterCaptureForeground(attempt, requiresMicrophoneType = false)` synchronously on the main thread, before the grant is delivered. | `Startup.foreground` |
 | Projection | `createProjection(grant, retryAfterRecentForegroundStart = false)`. | `Startup.projection` |
-| Engine session | Created with a `ScreenCaptureConfig` that sets only the JPEG backend policy, so capture metrics follow the default display. | `Engine.creation` |
+| Engine session | MJPEG creates one `JpegEncoder(backendMode = backendMode)` for the attempt and passes it to `ScreenCaptureEngine.createSession()`. Capture metrics follow the default display. | `Engine.creation` |
 | Handoff settled | `finishProjectionCreation(attempt)`. | `Startup.projectionHandoff` |
-| Consumer | The frame consumer is registered before start. | `Engine.registration` |
-| Engine start | The observers launch, then `start(initialParameters)` runs. Its normal return is committed as startup confirmation. | `Engine.start` |
+| Consumer | MJPEG registers the frame consumer with that same encoder and retains the exact registration handle. | `Engine.registration` |
+| Engine start | MJPEG reads the latest desired image settings, submits the initial JPEG quality, launches the observers and calls `start(initialParameters)`. Its normal return is committed as startup confirmation. | `Engine.start` |
 
 Stage tags are diagnostic labels, not API. The tag stays at `Engine.start` after startup, so an unexpected failure from a later parameter submission is also logged under it.
 
-**Startup confirmation** means the engine's `start()` returned normally: a usable `Active` configuration was assigned and startup success was settled ([startup details](../../../../screen-capture-engine/docs/usage.md#startup-details)). Confirmation does not wait for a JPEG. The engine may deliver frames before the code after `start()` resumes, so the initial generation is installed at admission and such JPEGs are still published. On Android 14 (API 34) and later, the engine also waits for Android's first captured-content size before `Active`.
+**Startup confirmation** means the Engine's `start()` returned normally after assigning `Active` and settling startup success. An early `Active` can become unusable before success settles, leaving startup pending. Confirmation can precede the first JPEG. The JPEG encoder can also deliver frames before the code after `start()` resumes, so MJPEG installs the initial generation at admission and can publish those JPEGs. On Android 14 (API 34) and later, the Engine waits for the first valid captured-content size before reaching `Active`. The [Engine startup contract](../../../../capture/engine/docs/usage.md#startup-details) defines readiness and when startup settles.
 
-A Stop during startup makes the engine's `start()` end with cancellation. MJPEG treats that as a normal end, and records a capture failure only if the engine already reports `Failed` at that moment. A genuine Engine startup failure is a capture failure. If the attempt then cleans up successfully and the instance is still admitting ordinary work, the module stays open and Start becomes available again. A terminal failure of another owner, or a shutdown that has already begun, closes the instance even when capture cleanup succeeds. A platform failure while the original Service enters capture foreground is one such terminal failure. Core's Service closes foreground admission, reports module failure and requests the controller's shutdown. The attempt still cleans up, and the instance closes.
+Once the Engine admits `start()`, a normal Engine stop that wins before startup success settles makes it end with `CancellationException`. The Engine startup contract describes the separate results before admission and after startup success settles. MJPEG treats cancellation as a normal end and records a capture failure if the Engine reports `Failed` in the cancellation handler or during the state refresh at cleanup. Other startup exceptions become capture failures. If the attempt then cleans up successfully and the instance is still admitting ordinary work, the module stays open and Start can become available under the same readiness rules. A terminal failure of another owner, or a shutdown that has already begun, closes the instance even when capture cleanup succeeds. A platform failure while the original Service enters capture foreground is one such terminal failure. Core's Service closes foreground admission, reports module failure and requests the controller's shutdown. The attempt still cleans up, and the instance closes.
 
 ## Canonical capture state
 
@@ -134,23 +137,40 @@ Keep any new session entry outside the HTTP and store monitors.
 
 ### Image parameters
 
-The session keeps one **desired parameters** value. `updateImageSettings()` replaces it until a Stop is accepted, and is ignored after that. The initial engine parameters are the desired value read just before engine start, so edits made during consent and creation are included. After that, a collector combines the desired value with the session state and submits changes to the same engine session. It submits only when all of these hold:
+The session retains the latest **image settings** until it accepts Stop. Just before startup it reads the
+latest value after consumer registration and applies the initial JPEG options before launching the settings
+observer. Engine `start()` receives the corresponding capture parameters. Edits made during consent and
+creation are included.
 
-- the status is Active, Reconfiguring or Suspended;
-- no Stop has been accepted;
-- the value differs from the last one submitted.
+The settings collector combines the desired settings and session state. It forwards
+[JPEG quality](../../../../capture/encoder-jpeg/docs/usage.md#jpeg-encoding) to the existing
+`JpegEncoder` when it differs from its last submission, including while capture is starting. It forwards
+[capture parameters](../../../../capture/engine/docs/usage.md#change-capture-parameters) to the Engine
+when they differ from the last successful capture-parameter submission and status is Active,
+Reconfiguring or Suspended. A change to quality alone leaves the Engine's capture revision unchanged.
+A change that includes both can take effect across different frames.
 
-An `IllegalStateException` from `updateParameters()` means the engine closed admission during a race. It is logged and ignored, and the attempt continues. Any other exception ends the attempt as a capture failure. MJPEG never resubmits equal parameters, so it does not use the engine's [equal-parameter retry](../../../../screen-capture-engine/docs/usage.md#retry-suspended-capture). A paused capture can resume when engine conditions change or when a changed setting reaches the engine. The JPEG backend cannot change within an attempt.
+The collector checks for Stop before forwarding quality and again before forwarding capture parameters.
+A submission that has already passed its check can race with Stop and remains subject to the receiving
+owner's admission. The Stop commit revokes JPEG publication. Only the selected crop and output-size
+choices are sent. [Settings](04-settings.md#saved-model-and-defaults) owns the dormant values and their
+validation, and [MJPEG-CAP-05](../03-testing/scenarios/03-capture.md#mjpeg-cap-05) keeps the exact mapping.
 
-Settings map directly to Engine parameters. Only the selected crop and output-size choices are sent. [Settings](04-settings.md#saved-model-and-defaults) owns the dormant values and their validation, and [MJPEG-CAP-05](../03-testing/scenarios/03-capture.md#mjpeg-cap-05) keeps the exact mapping.
+An `IllegalStateException` from `updateParameters()` means the engine closed admission during a race. It is
+logged and ignored, and the attempt continues. Any other exception ends the attempt as a capture failure.
+MJPEG skips equal submissions, so it does not use the Engine's
+[equal-parameter retry](../../../../capture/engine/docs/usage.md#retry-suspended-capture). A paused capture
+can resume when engine conditions change or when a changed capture setting reaches the engine. The JPEG
+backend cannot change within an attempt.
 
 ### Observers
 
-Once the engine session exists, several collectors run independently in the attempt's scope, including:
+After consumer registration and the initial JPEG quality submission, the attempt launches several independent collectors.
 
 - **Terminal state.** Each engine state change triggers a fresh read under the state gate. `Stopped` or `Failed` accepts the Stop cause and cancels the attempt's scope. If observation itself fails, the failure is kept as `Engine.stateObservation` and the attempt ends.
 - **Parameter submission.** Described above. It runs separately, so a slow submission can never delay terminal handling.
-- **Statistics.** Each engine statistics value is published to the controller, together with a current FPS computed from produced-frame deltas between receipts. Observation errors are only logged.
+- **Statistics.** The attempt observes separate Capture Engine and JPEG snapshots. It computes current FPS from JPEG commit deltas between JPEG receipts. Capture-only receipts refresh the capture values without advancing the FPS baseline. Observation errors are only logged.
+- **Diagnostics.** A separate collector logs the Engine's `TerminalFailure` diagnostic. Session state and operation results determine the outcome.
 
 ### Publication generations
 
@@ -172,7 +192,7 @@ These rules have visible consequences:
 
 ### Frame callbacks
 
-The engine lends each JPEG only for the duration of its callback, on the callback's thread ([handle JPEG frames](../../../../screen-capture-engine/docs/usage.md#handle-jpeg-frames)). Each callback:
+The JPEG encoder lends each JPEG only for the duration of its callback, on the callback's thread ([handle JPEG frames](../../../../capture/encoder-jpeg/docs/usage.md#handle-jpeg-frames)). Each callback:
 
 1. reads the engine's current state under the state gate, commits any change and captures the current generation;
 2. skips the frame if publication is revoked;
@@ -182,7 +202,7 @@ The engine lends each JPEG only for the duration of its callback, on the callbac
 
 The copier must write exactly the advertised `byteCount`. A copy exception, a short copy, or any other exception in this sequence records the first capture failure at stage `Output.frame` with stop cause Error. Step 5 then ends the attempt. Never retain the copier or the frame, and never use either outside the callback thread. [JPEG delivery](../02-delivery/02-jpeg-delivery.md) owns storage, rejection and reader leases.
 
-Callbacks follow the engine's [parameter contract](../../../../screen-capture-engine/docs/usage.md#change-capture-parameters), including its allowance for a frame produced under older settings. Suspension keeps the same engine session and the same foreground.
+Callbacks can still deliver an offered JPEG produced under older settings. The [Engine parameter contract](../../../../capture/engine/docs/usage.md#change-capture-parameters) governs capture updates, and the [JPEG frame contract](../../../../capture/encoder-jpeg/docs/usage.md#read-frame-identity-and-output-information) describes the applied settings carried by each frame. Suspension keeps the same Engine session and the same foreground.
 
 ## Stop and capture cleanup
 
@@ -194,7 +214,7 @@ Once the body has begun, cleanup runs in [`NonCancellable`](https://kotlinlang.o
 flowchart TD
     Begin[Capture body ends] --> Consumer[Unregister exact JPEG consumer]
     Begin --> Media[Stop engine session or raw projection]
-    Media --> Observe[Refresh engine state and final statistics]
+    Media --> Observe[Read statistics and refresh Engine state]
     Observe --> Guard[Finish projection creation with Core]
     Guard --> Join[Await consumer completion]
     Consumer --> Join
@@ -207,8 +227,8 @@ The cleanup rules are:
 
 - **Independence.** Consumer unregistration starts alongside media stop, and every applicable step is attempted even when an earlier one fails. The first recorded failure becomes the cleanup failure. An unexpected failure of the cleanup block itself is recorded as `Cleanup.capture`.
 - **Steps that can fail.** Media stop, the Core settlement, consent saving and foreground demotion are real fallible boundaries. The engine's stop reports a required shutdown failure as `InternalFailure`. A raw projection stop is a direct platform call. Technical foreground failures throw. Their failures are recorded as `Cleanup.media`, `Cleanup.projectionCreation`, `Cleanup.consentReuse` and `Cleanup.foreground`.
-- **Consumer completion is a wait.** The engine's `unregister()` closes delivery to that consumer and suspends until any entered callback returns. It is legal after the session has stopped or failed and has no ordinary failure result, so the `Cleanup.consumer` catch is only defensive. Cleanup awaits it non-cancellably; the real risk is a callback that never returns, which keeps cleanup pending ([MJPEG-CAP-10](../03-testing/scenarios/03-capture.md#mjpeg-cap-10)).
-- **Final facts.** After the engine's stop returns, cleanup republishes the final statistics (without an FPS value) and rereads the engine state. The terminal-state collector may have cancelled the other collectors before their last emission.
+- **Consumer completion is a wait.** The JPEG registration's `unregister()` closes new offers. A worker that already claimed callback entry may still run its body. Successful unregistration confirms that any such callback has returned. The worker's handoff and codec retirement can settle later. Unregistration is legal after the session has stopped or failed and has no ordinary failure result, so the `Cleanup.consumer` catch is only defensive. Cleanup awaits it non-cancellably. A callback that never returns keeps cleanup pending ([MJPEG-CAP-10](../03-testing/scenarios/03-capture.md#mjpeg-cap-10)).
+- **Statistics at cleanup.** After the media-stop call settles, cleanup reads the Engine's current capture statistics and the latest published JPEG snapshot directly from their flows and clears current FPS. This read works after the collectors are cancelled. JPEG publishes its frozen snapshot independently, so cleanup can retain an earlier JPEG snapshot if final publication is pending or was rejected.
 - **Consent reuse.** Cleanup offers the grant to Core's [legacy reuse](../../../core/docs/screen-capture.md#legacy-reuse-and-cleanup) only when all of these hold:
   - startup was confirmed;
   - no capture or cleanup failure is retained;
@@ -216,11 +236,11 @@ The cleanup rules are:
   - the engine reports `Stopped(Requested)`.
 
   Core decides whether the running Android version keeps the grant. Reuse is offered before foreground demotion, so a later demotion failure can fail cleanup after consent was already saved.
-- **Foreground demotion.** `leaveCaptureForeground(attempt)` returns the Service to waiting foreground only when media stop returned normally and no cleanup failure is recorded. The rule applies before and after engine handoff, so a failed raw-projection stop also suppresses demotion.
+- **Foreground demotion.** MJPEG calls `leaveCaptureForeground(attempt)` when media stop returned normally and no cleanup failure is recorded. A failed raw-projection stop also blocks the call. Core releases capture foreground ownership for the matching attempt. It restores waiting foreground only while both instance and foreground admission remain open.
 - **Outcome.** The cleanup outcome is true when every step that applied succeeded and no cleanup failure is recorded. A capture failure can coexist with a true outcome.
 - **Hangs.** No step has a timeout. A required operation that never returns, including a frame callback that never returns, keeps the outcome pending.
 
-A successful engine stop confirms three things: new work and frame delivery are closed, final state and statistics are assigned, and the projection-stop call has returned. Physical graphics and buffer release follows the engine's own limits. Exact consumer unregistration adds a separate guarantee: no frame callback is still running. See the engine's [stop](../../../../screen-capture-engine/docs/usage.md#stop-a-capture-run) and [consumer removal](../../../../screen-capture-engine/docs/usage.md#replace-or-remove-the-consumer) contracts.
+A successful Engine stop confirms logical shutdown, the final Engine state and capture statistics, and a normally returned projection-stop call. At its logical cutoff, JPEG closes registration and delivery admission and schedules independent publication of its frozen statistics. Exact JPEG consumer unregistration confirms callback completion separately. The [Engine stop contract](../../../../capture/engine/docs/usage.md#stop-a-capture-run), [JPEG consumer removal](../../../../capture/encoder-jpeg/docs/usage.md#replace-or-remove-the-consumer), and [JPEG statistics contract](../../../../capture/encoder-jpeg/docs/usage.md#statistics) define the remaining publication and physical resource-release boundaries.
 
 [Coordination](03-coordination.md#capture-availability-and-command-admission) describes how the controller applies each cleanup outcome.
 

@@ -20,7 +20,7 @@ Use L1, with the real controller and these controlled boundaries:
 - **Consent, projection and engines.** A `ScreenCaptureAccess` that controls consent and projection outcomes, and an `MjpegEngineFactory` that the controller forwards to each capture session ([Testing](../01-testing.md#choosing-an-environment)). Histories about one attempt's engine phases belong to the [capture scenarios](03-capture.md).
 - **Clocks.** Controlled `SystemClock` uptime and elapsed realtime.
 
-Android capture, real sockets, Toast and wake-lock effects, and the app's permission UI need separate evidence.
+Use real CIO loopback for host socket evidence. Android capture, Android Toast presentation, wake-lock effects and the app's permission UI need platform evidence.
 
 ## Module lifetime and shutdown
 
@@ -232,14 +232,14 @@ Then let cleanup succeed. In a separate run, let cleanup fail.
 
 **Expected.**
 
-- **Checked inside the transaction.** Each save runs its policy check inside the transaction, against the latest saved data and the latest policy. A forbidden change saves nothing.
+- **Checked inside the transaction.** Each save uses the latest saved data and the most recent edit policy delivered to the settings group. A forbidden change saves nothing.
 - **Typed PINs.** A typed PIN is saved only with **Permanent PIN** and a valid six-digit value.
 - **Generated PINs.** Generating works with either option whenever setup is editable and excludes the current saved PIN.
 - **Ordering.** Saves run in the order they were admitted.
 - **Failure and cancellation.** A failed save produces the save-error presentation. Cancelling the caller is not an error and doesn't abort a save that was already admitted.
 - **Busy controller.** While capture is pending, a restricted credential change that lands late stays deferred until successful cleanup ([CTL-05](#mjpeg-ctl-05)).
 
-**Evidence boundary.** How the error appears on screen needs a separate Android UI check.
+**Evidence boundary.** The [PIN editor tests](../../../src/test/kotlin/io/screenstream/mjpeg/ui/PinSettingsUiTest.kt) check drafts and emitted transforms. The [Port editor tests](../../../src/test/kotlin/io/screenstream/mjpeg/ui/ConnectionSettingsUiTest.kt) exercise a comparable queued policy change through the real store. The [Stream name save-failure test](../../../src/test/kotlin/io/screenstream/mjpeg/ui/SettingsSaveFailureUiTest.kt) checks that editor's localized Toast. [SET-08](01-settings.md#mjpeg-set-08) covers store cancellation and failure. These are contributing checks. A queued save through the Access group and the localized Access error still need direct coverage.
 
 ## Addresses and address loss
 
@@ -378,17 +378,17 @@ Separately, keep the selection nonempty while denying the grant or failing every
 - a repeated timestamp
 - a new timestamp
 - changed client IDs
-- a non-positive interval
+- a non-positive sample timestamp and a new positive timestamp earlier than the previous one
 - a decreasing counter
 
 **Expected.**
 
 - **Aggregate rate.** The outgoing rate needs two distinct samples, a positive interval and a counter that didn't decrease. Otherwise it is unavailable.
 - **Client rates.** A client's rate exists only for an ID present in both samples. A new client has no invented earlier baseline.
-- **Repeated timestamps.** A repeated timestamp keeps the previous rates.
+- **Ignored timestamps.** A non-positive or repeated sample timestamp keeps both the previous rates and their baseline. A distinct positive timestamp becomes the new baseline even if its interval makes the rate unavailable.
 - **Stop and Start.** Totals and the sample baseline survive Stop and Start.
 
-**Evidence boundary.** HTTP sampling itself belongs to [OBS-08](05-http-runtime.md#mjpeg-obs-08). How the screen displays the figures needs a separate UI check.
+**Evidence boundary.** The [controller statistics tests](../../../src/test/kotlin/io/screenstream/mjpeg/MjpegControllerStatisticsTest.kt) supply HTTP samples. The [controller's sample gate](../../../src/main/kotlin/io/screenstream/mjpeg/MjpegStreamingModuleController.kt) gives non-positive timestamps the same treatment as repeated timestamps. HTTP sampling itself belongs to [OBS-08](05-http-runtime.md#mjpeg-obs-08). Screen presentation needs separate UI evidence.
 
 <a id="mjpeg-ctl-16"></a>
 
@@ -396,16 +396,16 @@ Separately, keep the selection nonempty while denying the grant or failing every
 
 **History.**
 
-1. Supply Engine statistics while the session moves between Active, Reconfiguring, Suspended and Stopped, across Stop and Start in one module. Then create a fresh module.
+1. Supply JPEG commit statistics while the session moves between Active, Reconfiguring, Suspended and Stopped, across Stop and Start in one module. Supply a capture-only update between JPEG receipts. Then create a fresh module.
 2. Advance elapsed time across second boundaries and past 60 seconds.
 3. Keep capture Active without new statistics.
 
 **Expected.**
 
-- **Frame rate.** The session computes the frame rate from produced-frame deltas over the elapsed time between collector receipts. It needs a prior sample, a count that didn't decrease and a positive interval.
+- **Frame rate.** The session computes the current frame rate from fresh JPEG commit deltas over the elapsed time between JPEG statistics receipts in the same attempt. It needs a prior JPEG sample, a count that didn't decrease and a positive interval. A capture-only update refreshes capture totals and leaves the FPS value and its baseline intact.
 - **Shown only while Active.** The frame rate is shown only while the session is freshly Active. While Active, the last value stays until another sample arrives, with no expiry timer.
-- **Engine statistics.** Engine statistics from the last attempt, refreshed with final totals during cleanup, stay visible after Stop until a new attempt replaces them. The frame rate doesn't stay.
-- **History points.** History keeps at most one point per elapsed second, replacing it when the values change within that second. Points older than 60 seconds are dropped, with at most 60 points. A delayed loop skips seconds rather than filling them in.
+- **Attempt statistics.** Cleanup reads the latest published capture and JPEG statistics directly, even after the statistics collector has stopped. Those values stay visible after Stop until a new attempt replaces them. Stop clears current frame rate.
+- **History points.** History keeps at most one point per elapsed second, replacing it when the values change within that second. Each update removes points at least 60 seconds old and keeps at most 60 points. A delayed loop skips seconds.
 - **History lifetime.** History spans capture restarts within one module and starts empty in a new module.
 
-**Evidence boundary.** Don't add a freshness guarantee.
+**Evidence boundary.** [FPS arithmetic tests](../../../src/test/kotlin/io/screenstream/mjpeg/MjpegCurrentFpsTest.kt) check literal values. The [session contract tests](../../../src/test/kotlin/io/screenstream/mjpeg/MjpegCaptureSessionContractsTest.kt) check that an injected capture-only receipt preserves the JPEG baseline and that cleanup reads the latest injected JPEG snapshot. [Controller tests](../../../src/test/kotlin/io/screenstream/mjpeg/MjpegControllerStatisticsTest.kt) cover history timing and lifetime. The [device pipeline](../../../src/androidTest/kotlin/io/screenstream/mjpeg/device/MjpegCapturePipelineTest.kt) checks availability and retained totals from production capture and JPEG encoding. The displayed FPS has no freshness guarantee.

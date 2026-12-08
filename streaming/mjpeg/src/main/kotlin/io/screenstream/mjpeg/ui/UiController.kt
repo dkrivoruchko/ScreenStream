@@ -1,8 +1,8 @@
 package io.screenstream.mjpeg.ui
 
 import androidx.compose.runtime.Immutable
-import io.screenstream.capture.ScreenCaptureStats
 import io.screenstream.core.module.StreamingModule
+import io.screenstream.mjpeg.MjpegCaptureSession.SessionStatistics
 import io.screenstream.mjpeg.MjpegCaptureSession.State.SuspensionProblem
 import io.screenstream.mjpeg.http.HttpDelivery
 import io.screenstream.mjpeg.networkaddress.AddressFamily
@@ -51,7 +51,7 @@ internal interface UiController {
         val outgoingBytesPerSecond: Double? = null,
         val clients: List<HttpDelivery.ClientInfo> = emptyList(),
         val clientBytesPerSecond: Map<Long, Double> = emptyMap(),
-        val engineStats: ScreenCaptureStats? = null,
+        val sessionStatistics: SessionStatistics? = null,
         val history: List<HistoryPoint> = emptyList(),
     ) {
         companion object {

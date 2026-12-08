@@ -1,7 +1,11 @@
 package io.screenstream.mjpeg
 
+import io.screenstream.capture.Rotation
+import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureProblem
 import io.screenstream.capture.ScreenCaptureStats
+import io.screenstream.capture.jpeg.JpegEncoder
+import io.screenstream.capture.jpeg.JpegEncoderStats
 import io.screenstream.core.capture.ScreenCaptureAccess
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.mjpeg.MjpegCaptureSession.State.Status
@@ -34,6 +38,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -51,6 +57,81 @@ import kotlin.time.Duration.Companion.seconds
 internal class MjpegCaptureSessionContractsTest {
     @get:Rule
     val koin = MjpegKoinTestRule()
+
+    // Cases: MJPEG-CTL-16
+    @Test
+    fun captureOnlyStatsReceiptsKeepTheJpegFpsBaseline() = runTest {
+        val engine = ControlledMjpegEngineSession()
+        val session = MjpegCaptureSessionInputs().createSession(backgroundScope, { _, _, _ -> engine })
+        try {
+            session.start()
+            runCurrent()
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1L))
+            engine.jpegStats.value = jpegStatsWithCommits(10L)
+            runCurrent()
+            assertEquals(10.0, checkNotNull(session.sessionStatistics).currentFps)
+
+            ShadowSystemClock.advanceBy(Duration.ofMillis(500L))
+            val captureOnly = ScreenCaptureStats::class.java.declaredConstructors.single { it.parameterCount == 4 }.apply {
+                isAccessible = true
+            }.newInstance(1L, kotlin.time.Duration.ZERO, 0L, 0L) as ScreenCaptureStats
+            engine.captureStats.value = captureOnly
+            runCurrent()
+            assertSame(captureOnly, checkNotNull(session.sessionStatistics).captureStats)
+            assertEquals(10.0, checkNotNull(session.sessionStatistics).currentFps)
+
+            ShadowSystemClock.advanceBy(Duration.ofMillis(500L))
+            engine.jpegStats.value = jpegStatsWithCommits(14L)
+            runCurrent()
+            assertEquals(4.0, checkNotNull(session.sessionStatistics).currentFps)
+        } finally {
+            session.requestStop(MjpegCaptureSession.StopReason.Shutdown)
+            runCurrent()
+            session.awaitCleanup()
+        }
+    }
+
+    // Cases: MJPEG-CTL-16
+    @Test
+    fun cleanupReadsLatestPublishedJpegStatsAfterObservationStops() = runTest {
+        val engine = ControlledMjpegEngineSession(holdStop = true)
+        val session = MjpegCaptureSessionInputs().createSession(backgroundScope, { _, _, _ -> engine })
+        try {
+            session.start()
+            runCurrent()
+            val live = jpegStatsWithCommits(2L)
+            val latest = jpegStatsWithCommits(5L)
+            engine.jpegStats.value = live
+            runCurrent()
+            assertSame(live, checkNotNull(session.sessionStatistics).jpegStats)
+
+            session.requestStop(MjpegCaptureSession.StopReason.User)
+            runCurrent()
+            assertTrue(engine.stopEntered.isCompleted)
+            engine.jpegStats.value = latest
+            runCurrent()
+            assertSame(live, checkNotNull(session.sessionStatistics).jpegStats)
+
+            engine.allowStopToReturn.complete(Unit)
+            runCurrent()
+            assertTrue(session.awaitCleanup())
+            val final = checkNotNull(session.sessionStatistics)
+            assertSame(latest, final.jpegStats)
+            assertNull(final.currentFps)
+        } finally {
+            engine.allowStopToReturn.complete(Unit)
+            session.requestStop(MjpegCaptureSession.StopReason.Shutdown)
+            runCurrent()
+            session.awaitCleanup()
+        }
+    }
+
+    private fun jpegStatsWithCommits(count: Long): JpegEncoderStats {
+        val empty = JpegEncoder().stats.value
+        return JpegEncoderStats::class.java.declaredConstructors.single { it.parameterCount == 8 }.apply {
+            isAccessible = true
+        }.newInstance(count, count, 0.0, 0L, 1, 1, empty.frameProductionDrops, empty.droppedDeliveries) as JpegEncoderStats
+    }
 
     // Cases: MJPEG-CAP-07, MJPEG-CAP-08
     @Test
@@ -262,8 +343,8 @@ internal class MjpegCaptureSessionContractsTest {
             val cause = IllegalStateException("Defensive observation failure")
             val engine = object : MjpegEngineSession by baseEngine {
                 override val states: Flow<MjpegEngineState> = if (failStateObservation) flow { throw cause } else baseEngine.states
-                override val stats: StateFlow<ScreenCaptureStats> =
-                    if (!failStateObservation) baseEngine.stats.onSubscription { throw cause } else baseEngine.stats
+                override val captureStats: StateFlow<ScreenCaptureStats> =
+                    if (!failStateObservation) baseEngine.captureStats.onSubscription { throw cause } else baseEngine.captureStats
             }
             val session = MjpegCaptureSessionInputs().createSession(backgroundScope, { _, _, _ -> engine })
             try {
@@ -277,13 +358,13 @@ internal class MjpegCaptureSessionContractsTest {
                 } else {
                     assertTrue(session.state.value.isStreaming)
                     assertNull(session.state.value.captureFailure)
-                    assertNull(session.engineStatistics)
+                    assertNull(session.sessionStatistics)
                     session.requestStop(MjpegCaptureSession.StopReason.User)
                     runCurrent()
                     assertTrue(session.awaitCleanup())
                     assertNull(session.state.value.captureFailure)
-                    assertEquals(baseEngine.stats.value, session.engineStatistics!!.engineStats)
-                    assertNull(session.engineStatistics!!.currentFps)
+                    assertEquals(baseEngine.captureStats.value, session.sessionStatistics!!.captureStats)
+                    assertNull(session.sessionStatistics!!.currentFps)
                 }
             } finally {
                 baseEngine.releaseAllGates()
@@ -396,7 +477,7 @@ internal class MjpegCaptureSessionContractsTest {
         val allowParameterUpdateToReturn = java.util.concurrent.CountDownLatch(1)
         val ownerJob = SupervisorJob()
         val engine = object : MjpegEngineSession by baseEngine {
-            override fun updateParameters(parameters: io.screenstream.capture.ScreenCaptureParameters) {
+            override fun updateParameters(parameters: ScreenCaptureParameters) {
                 parameterUpdateEntered.complete(Unit)
                 check(allowParameterUpdateToReturn.await(20, java.util.concurrent.TimeUnit.SECONDS))
                 throw IllegalStateException("Engine parameter admission closed while submission was pending")
@@ -406,7 +487,7 @@ internal class MjpegCaptureSessionContractsTest {
         try {
             session.start()
             withTimeout(5.seconds) { session.state.first { it.isStreaming } }
-            session.updateImageSettings(ImageSettings(jpegQuality = 41))
+            session.updateImageSettings(ImageSettings(rotation = Rotation.Degrees90))
             withTimeout(5.seconds) { parameterUpdateEntered.await() }
             baseEngine.publish(MjpegEngineState(Phase.Stopped, stopReason = io.screenstream.capture.ScreenCaptureStopReason.Requested))
             withTimeout(5.seconds) { session.state.first { it.isStopRequested } }
@@ -434,7 +515,7 @@ internal class MjpegCaptureSessionContractsTest {
             session.start()
             runCurrent()
             engine.updateFailure = cause
-            session.updateImageSettings(ImageSettings(jpegQuality = 41))
+            session.updateImageSettings(ImageSettings(rotation = Rotation.Degrees90))
             runCurrent()
             assertTrue(session.awaitCleanup())
             assertEquals("Engine.start", session.state.value.captureFailure?.stage)

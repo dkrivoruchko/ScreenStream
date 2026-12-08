@@ -46,19 +46,21 @@ The local suites check MJPEG declarations and a supplied module graph. Existing 
 - **Inert construction.** Construction stays inert until `startModule()` ([CTL-01](02-controller.md#mjpeg-ctl-01)).
 - **Retained targets.** Commands, status reports, failure reports and cleanup all target that original handle and Service, including after the handle stops being current.
 
-**Evidence boundary.** A supplied graph establishes the fixture wiring, not resolution of the shipped application graph.
+**Evidence boundary.** The [generated-graph test](../../../src/test/kotlin/io/screenstream/mjpeg/MjpegKoinGraphTest.kt) resolves controllers directly with supplied handles and Service instances. The [Service adapter tests](../../../src/test/kotlin/io/screenstream/mjpeg/MjpegStreamingModuleServiceTest.kt) drive actual Service creation with a supplied controller factory. The shipped application graph requires separate evidence.
 
 <a id="mjpeg-cfg-03"></a>
 
 ## MJPEG-CFG-03: Build and host boundaries
 
-The [module build](../../../build.gradle.kts) declares production dependencies, test dependencies and the library test APK target SDK. The [generated-graph test](../../../src/test/kotlin/io/screenstream/mjpeg/MjpegKoinGraphTest.kt) resolves module-owned settings, HTTP delivery, discovery and controllers with a supplied context, analytics and capture-access collaborators.
+Inspect the [module build](../../../build.gradle.kts) for declared production dependencies, test dependencies and the library test APK target SDK. The [generated-graph test](../../../src/test/kotlin/io/screenstream/mjpeg/MjpegKoinGraphTest.kt) resolves module-owned settings, HTTP delivery, discovery and controllers with a supplied context, analytics and capture-access collaborators.
 
-**Evidence boundary.** Local graph resolution does not establish the shipped app's merged manifest, runtime classpath, Activity-root permission/consent hosts or notification presentation. These are not asserted by this module's JVM suite.
+**Evidence boundary.** The build declarations are source evidence. The shipped app's merged manifest, runtime classpath, Activity-root permission and consent hosts, and notification presentation need separate qualification.
 
 <a id="mjpeg-cfg-04"></a>
 
 ## MJPEG-CFG-04: Device integration sources
+
+Local contributors check parts of the integration. [Address mapping](../../../src/test/kotlin/io/screenstream/mjpeg/ui/MjpegAddressServerMappingTest.kt) checks ready links using supplied server, permission and token inputs. [The controller/CIO suite](../../../src/test/kotlin/io/screenstream/mjpeg/MjpegControllerCioIntegrationTest.kt) sends supplied capture output over real host loopback and checks that Stop keeps the listener. Its protected history checks that the advertised URL keeps its applied credentials through capture and held Stop cleanup after a saved edit, then accepts successor credentials and refuses stale ones.
 
 The existing [instrumentation suite](../01-testing.md#running-device-tests) uses the library's own test APK:
 
@@ -68,4 +70,4 @@ The existing [instrumentation suite](../01-testing.md#running-device-tests) uses
 4. LAN permission: a selected native endpoint, denied/granted external-peer placeholder receipts and continuing loopback traffic.
 5. The ready loopback address opens a QR image in the test host's native dialog, and Android Back dismisses it. The stream-name draft survives Activity recreation. Closing the editor with the storage fault in place produces the localized Toast accessibility event and preserves the saved snapshot and file bytes. [Modal device tests](../../../src/androidTest/kotlin/io/screenstream/mjpeg/device/MjpegModalDeviceTest.kt)
 
-**Evidence boundary.** These sources combine production module owners with test-owned UI, notification, analytics and permission-request collaborators. They do not qualify the packaged app or its adaptive panes, external QR scanning, full protected-viewer reopening, physical LAN/kernel enforcement or the complete image-transform/backend matrix. A source file or a local JVM pass does not establish device execution. Retain the actual build, runtime, grants, results and reached artifacts with each run.
+**Evidence boundary.** The device sources combine production module owners with test-owned UI, notification, analytics and permission-request collaborators. The packaged app and its adaptive panes, external QR scanning, full protected-viewer reopening, physical LAN and kernel enforcement, and the complete image-transform and backend matrices require separate qualification. Retain the actual build, runtime, grants, results and reached artifacts for each recorded device run.

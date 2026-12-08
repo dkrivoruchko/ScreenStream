@@ -52,7 +52,7 @@ Editors also have **seed values** for modes that have no saved value yet:
 
 Seeds only fill a draft. Saved data changes only when the user closes the editor with a valid draft that differs from the value the editor opened with.
 
-Some saved values are dormant. The crop insets stay saved while crop is off, and the unselected choice of scale or target size stays saved too, so the user can switch back without retyping. A capture attempt sends `CropInsetsPx.ZERO` when crop is off and sends only the selected output-size variant. The JPEG backend belongs to the Engine session's configuration and is read once, when the attempt is admitted. The other image values are Engine parameters that can change during a run, as [Change capture parameters](../../../../screen-capture-engine/docs/usage.md#change-capture-parameters) describes.
+Some saved values are dormant. The crop insets stay saved while crop is off, and the unselected choice of scale or target size stays saved too, so the user can switch back without retyping. A capture attempt sends `CropInsetsPx.ZERO` when crop is off and sends only the selected output-size variant. The JPEG backend is read once, when the attempt is admitted, and passed to `JpegEncoder()`. Capture transforms and timing go to the Engine. The encoder applies JPEG quality independently of the Engine's capture revision. [Capture parameters](../../../../capture/engine/docs/usage.md#change-capture-parameters) · [JPEG quality](../../../../capture/encoder-jpeg/docs/usage.md#jpeg-encoding)
 
 ## Validation
 
@@ -70,10 +70,10 @@ Validation happens at three levels, each of which can catch different problems:
    - a background that is not `#RRGGBB`
 2. **Engine values.** The Engine's value constructors also reject invalid crop insets, target dimensions and frame-rate values. Dormant values are constructed too, so they must stay valid even while unused.
 3. **Capture geometry.** Whether a crop leaves visible content, or whether an output size can be produced, depends on the actual capture, so the Engine checks it only when it applies the values. The outcome depends on when the problem appears:
-   - **At Engine startup.** Startup fails, the attempt ends with an error, and Start becomes available again after cleanup.
-   - **During a run**, after a parameter change or a change in capture geometry. The Engine can suspend output instead. The attempt stays alive and paused, and Stop remains available. MJPEG schedules no retries of its own. A pause can end when capture conditions change or a changed image setting reaches the Engine, but a persistent problem can pause the same settings again.
+   - **Before the first `Active` assignment.** If the geometry rejection wins terminal selection, startup fails and the attempt ends with an error. Successful cleanup returns the open module to idle, where Start requires a ready listener.
+   - **After the first `Active` assignment.** A recoverable geometry problem can suspend output while `start()` is still pending and the button shows Busy. A confirmed attempt keeps its Stop action during suspension. Capture conditions or a changed capture request can let output resume. A persistent problem can suspend the same settings again. MJPEG sends only unequal capture parameters and schedules no retries. A quality-only edit leaves the capture paused.
 
-   See [Image and geometry](../../../../screen-capture-engine/docs/usage.md#image-and-geometry) and [Handle errors and recovery](../../../../screen-capture-engine/docs/usage.md#handle-errors-and-recovery).
+   See [Image and geometry](../../../../capture/engine/docs/usage.md#image-and-geometry) and [Handle errors and recovery](../../../../capture/engine/docs/usage.md#handle-errors-and-recovery).
 
 The size editor's estimate is based on the device's maximum window size and is only guidance. Sharing a single app or rotating the device can produce a different result.
 
@@ -99,12 +99,12 @@ Generation redraws if the result matches the current PIN. Earlier PINs remain el
 
 **New PIN on open.** When a module instance starts observing settings, it first runs one save transaction, before any snapshot reaches the Controller. If protection is on and the policy is New PIN on open, that transaction replaces the PIN. The Controller's first effective settings, and so the first HTTP access configuration, already contain the new PIN. The previous PIN is never applied in this instance.
 
-With protection off, this transaction changes nothing and writes nothing. Enabling protection later only fills a missing PIN. Start, Stop, leaving the screen and coming back never generate a new PIN. If the opening transaction fails, the settings observation fails and the module instance shuts down with a failure.
+With protection off, the opening transform leaves the settings unchanged. The save can still replace an invalid payload. Enabling protection later only fills a missing PIN. Start, Stop, leaving the screen and coming back never generate a new PIN. If the opening transaction fails, the settings observation fails and the module instance shuts down with a failure.
 
 **Edits.** Both kinds of PIN edit are access changes, so they need the setup-edit policy described in the next section.
 
 - **Generate new PIN** works with either PIN option.
-- **A typed PIN** requires Permanent PIN. The editor checks for six ASCII digits before queuing a save. The save transform checks the PIN option in the latest saved access group, so if a change of PIN option races with the edit, the PIN stays unchanged.
+- **A typed PIN** requires Permanent PIN. On dismissal the editor queues a save only for a manual draft of six ASCII digits that differs from the PIN the editor currently observes. The save transform checks the PIN option in the latest saved access group, so if a change of PIN option races with the edit, the PIN stays unchanged.
 
 **Storage and display.** `SecretValue` hides the PIN in `toString()`, which keeps it out of generated strings and logs. Serialization still writes the digits as plain text into the app's private storage.
 
@@ -116,16 +116,16 @@ The Controller turns the condition on when it admits the attempt, before consent
 
 ## Edit policy and effective settings
 
-The Controller publishes an **edit policy** along with the screen state:
+The Controller derives an **edit policy** for the screen state it publishes:
 
-- **All** means the module is open, the Controller has accepted settings, and either no capture attempt exists or the last one cleaned up successfully. All does not depend on listeners: it applies even when no address is listening.
+- **All** means the module is open, the Controller has accepted settings, and it has either admitted no attempt or processed the latest attempt's successful cleanup. All applies even when no address is listening.
 - **LiveOnly** covers every other time:
   - before the first settings are accepted
-  - from attempt admission, which comes before consent, until cleanup succeeds
+  - from attempt admission, which comes before consent, until the Controller processes successful cleanup
   - after cleanup fails
   - after shutdown begins
 
-  Failed cleanup also ends the module instance through the terminal failure path; see [Coordination](03-coordination.md).
+  Failed cleanup also ends the module instance through the terminal failure path. After the event loop exits, the screen keeps its last published state, including its edit policy. [Coordination](03-coordination.md#serialized-work-and-independent-shutdown)
 
 Under LiveOnly, the Controller keeps some values from its previous effective settings whenever it observes a new snapshot:
 
@@ -152,7 +152,7 @@ A completed save never means the value is in use; [Effective settings and saves]
 [Choosing settings](../../docs/usage.md#choosing-settings) walks through the controls. Internally, every editor follows the same pattern:
 
 - **It starts a draft from the saved value when it opens.** Later saved snapshots do not replace the draft, so the user's newer local draft wins over a delayed observation. The PIN editor is the exception: it follows the saved PIN until the user types, so a generated PIN appears straight away.
-- **Closing the editor saves only a valid draft that differs from the starting value.** An invalid draft is discarded and the saved value stays.
+- **Closing an editor saves only a valid, changed draft.** Most editors compare the draft with the value they opened with. The PIN editor compares it with the value it currently observes, as described under [PIN edits](#pin-generation-and-edits).
 - **A save is a transform of the latest saved snapshot that touches only the edited fields.**
   - Crop insets are saved together as four values.
   - A target size saves width, height and content mode together.
@@ -186,7 +186,7 @@ MJPEG relies on the shared `JsonPreferencesStore` for encoding, reading, saving 
 
 1. **Encoding.** Unknown JSON keys are ignored on read, and properties equal to their declared defaults are omitted on write. A new field with a default can therefore be added without a migration. Because defaults are omitted, a saved snapshot does not pin values the user never changed (see [Saved model and defaults](#saved-model-and-defaults)).
 2. **Reading.** A missing payload reads as the defaults. A payload counts as invalid if it is not a string, is malformed JSON, or decodes to a value a model constructor rejects. Each decoded model is cached against its raw JSON text, so an unchanged payload is not decoded again. The flow emits its first value only after the file has been read, and it does not repeat an equal value.
-3. **Saving.** `updateData` runs the transform inside one Preferences edit. An invalid payload supplies the defaults as input and is replaced by the encoded result, even when that result equals the defaults. If the transform returns a value equal to the decoded one, nothing is written, so a save that changes nothing leaves the stored JSON exactly as it was. A save that returns normally is durable, and every collector then restarts its observation of the store.
+3. **Saving.** `updateData` runs the transform inside one Preferences edit. An invalid payload supplies the defaults as input and is replaced by the encoded result, even when that result equals the defaults. If the transform returns an equal value for a valid payload, the original JSON is kept. A missing payload stays absent if the transform returns the defaults. A save that returns normally is durable, and every collector then restarts its observation of the store.
 4. **Repair.** A read or decode failure caused by I/O or serialization can trigger a repair: an edit that removes the payload if it still fails to decode. Reading then resumes, and a removed payload reads as the defaults, so the invalid JSON is gone.
    - **One repair until a successful read.** Only one repair is allowed before the next successful read. If the repair edit fails with I/O, or another failure arrives before that read, the flow emits the defaults and stops until a save returns normally or a new collection starts.
    - **Renewed after success.** After a successful read, a later failure in the same collection can be repaired again.

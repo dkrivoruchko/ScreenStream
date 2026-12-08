@@ -18,22 +18,8 @@ internal class MjpegMultipartReader(private val input: InputStream, boundary: St
     }
 
     fun nextFrame(): ByteArray {
-        check(readLine() == marker) { "Multipart boundary differs from its Content-Type" }
-        val headers = mutableMapOf<String, String>()
-        var headerBytes = 0
-        while (true) {
-            val line = readLine()
-            headerBytes += line.length + 2
-            check(headerBytes <= MAX_HEADER_BYTES) { "Oversized multipart headers" }
-            if (line.isEmpty()) break
-            val separator = line.indexOf(':')
-            check(separator > 0) { "Malformed multipart header" }
-            val name = line.substring(0, separator)
-            check(name.matches(Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+"))) { "Malformed multipart header name" }
-            val key = name.lowercase()
-            check(key !in headers) { "Duplicate multipart header: $name" }
-            headers[key] = line.substring(separator + 1).trim()
-        }
+        check(readMjpegWireLine(input, "Multipart") == marker) { "Multipart boundary differs from its Content-Type" }
+        val headers = readMjpegWireHeaders(input, "Multipart")
         check(headers["content-type"] == "image/jpeg") { "Missing or invalid multipart Content-Type" }
         val lengthText = checkNotNull(headers["content-length"]) { "Missing multipart Content-Length" }
         check(lengthText.isNotEmpty() && lengthText.all { it in '0'..'9' }) { "Invalid multipart Content-Length" }
@@ -42,20 +28,38 @@ internal class MjpegMultipartReader(private val input: InputStream, boundary: St
         check(input.read() == '\r'.code && input.read() == '\n'.code) { "Missing multipart payload CRLF" }
         return bytes
     }
+}
 
-    private fun readLine(): String {
-        val bytes = ByteArrayOutputStream()
-        while (bytes.size() < MAX_LINE_BYTES) {
-            val next = input.read()
-            if (next < 0) throw EOFException("Multipart ended while reading framing")
-            if (next == '\r'.code) {
-                check(input.read() == '\n'.code) { "Multipart line must end with CRLF" }
-                return bytes.toString(Charsets.US_ASCII.name())
-            }
-            check(next in 32..126 || next == '\t'.code) { "Invalid multipart header byte" }
-            bytes.write(next)
+internal fun readMjpegWireLine(input: InputStream, framing: String): String {
+    val bytes = ByteArrayOutputStream()
+    while (bytes.size() < MAX_LINE_BYTES) {
+        val next = input.read()
+        if (next < 0) throw EOFException("$framing ended while reading framing")
+        if (next == '\r'.code) {
+            check(input.read() == '\n'.code) { "$framing line must end with CRLF" }
+            return bytes.toString(Charsets.US_ASCII.name())
         }
-        error("Oversized multipart line")
+        check(next in 32..126 || next == '\t'.code) { "Invalid $framing header byte" }
+        bytes.write(next)
+    }
+    error("Oversized $framing line")
+}
+
+internal fun readMjpegWireHeaders(input: InputStream, framing: String, section: String = "headers"): Map<String, String> {
+    val headers = mutableMapOf<String, String>()
+    var headerBytes = 0
+    while (true) {
+        val line = readMjpegWireLine(input, framing)
+        headerBytes += line.length + 2
+        check(headerBytes <= MAX_HEADER_BYTES) { "Oversized $framing $section" }
+        if (line.isEmpty()) return headers
+        val separator = line.indexOf(':')
+        check(separator > 0) { "Malformed $framing header" }
+        val name = line.substring(0, separator)
+        check(name.matches(Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+"))) { "Malformed $framing header name" }
+        val key = name.lowercase()
+        check(key !in headers) { "Duplicate $framing header: $name" }
+        headers[key] = line.substring(separator + 1).trim()
     }
 }
 

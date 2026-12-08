@@ -4,13 +4,13 @@
 
 Test histories that follow captured JPEG bytes from the capture side's offer, through the one image selected for every viewer, to the bytes a `/jpeg` or `/mjpeg` response writes. The public [HTTP server guide](../../../docs/server.md#images) defines what image clients receive, and [Usage](../../../docs/usage.md#automation) defines **Inactive stream image**. [JPEG delivery](../../02-delivery/02-jpeg-delivery.md) owns selection, leases, pooling and writing; [HTTP delivery](../../02-delivery/01-http-delivery.md) owns admission, cancellation and totals.
 
-Borrowed engine frames belong to [CAP-08](03-capture.md#mjpeg-cap-08), rotation during output to [ACC-09](06-access.md#mjpeg-acc-09), and client rows and totals to the [HTTP runtime scenarios](05-http-runtime.md).
+MJPEG's copying of borrowed JPEGs belongs to [CAP-08](03-capture.md#mjpeg-cap-08). The [JPEG encoder contract](../../../../../capture/encoder-jpeg/docs/usage.md#handle-jpeg-frames) defines the borrow itself. Rotation during output belongs to [ACC-09](06-access.md#mjpeg-acc-09), and client rows and totals to the [HTTP runtime scenarios](05-http-runtime.md).
 
 ## Terms and evidence layers
 
 These scenarios use the [JPEG delivery components and terms](../../02-delivery/02-jpeg-delivery.md#components-and-terms): capture generation, publication version, change revision, lease and the [initial lease](../../02-delivery/02-jpeg-delivery.md#reader-pinning-and-leases). **Cutoff** closes a reader: it gets no further images and releases its initial lease if the writer hasn't claimed it. **Cancellation** of the call job is separate and interrupts transport I/O.
 
-`JpegStore` and its readers are plain Kotlin and suit L0. `JpegResponse` reads Android's elapsed-realtime clock for repeats, so response writing needs L1, where that clock is controlled. Coroutine virtual time doesn't move it. Race histories need separate barriers for output and for time, plus a stated allowed outcome. Use recognizable byte fixtures and parse output independently of the production writer. Android transport behavior needs L2.
+`JpegStore` and its readers run at L0. At L1 the [controlled channel tests](../../../src/test/kotlin/io/screenstream/mjpeg/http/media/JpegResponseWriterTest.kt) exercise the real `JpegResponse` writer, including its waits and injected write failures. `JpegResponse` reads Android's elapsed-realtime clock for repeats. Control that clock separately from coroutine virtual time, with separate race checkpoints for output and time. The [host CIO tests](../../../src/test/kotlin/io/screenstream/mjpeg/http/media/JpegResponseCioTest.kt) exercise wire output and termination over sockets. Use recognizable byte fixtures and parse output independently of the writer. The [Android capture pipeline](09-integration.md#mjpeg-cfg-04) also checks decoded content over the device's HTTP transport.
 
 ## Selection and capture generation
 
@@ -97,12 +97,12 @@ Which status carries which generation is the session's decision, verified with [
 
 ### Empty waits and lost wakeups
 
-**History.** Use a store fixture without a logo. Open an MJPEG reader while a current frame exists, hand over its initial image, then revoke the generation so that nothing is selected. Publish a new image, or close the reader, at each point in the wait sequence: before the change revision is read, between that read and the acquisition attempt, and between a failed acquisition and suspension. Run the history at two levels:
+**History.** Use a store fixture without a logo. Open an MJPEG reader while a current frame exists, hand over its initial image, then revoke the generation so that nothing is selected.
 
-- At L0, against the Reader alone. Follow its documented order: read the revision, try to acquire, then end if the reader is closed or else wait for a different revision.
-- At L1, through the actual `JpegResponse` writer.
+- At L0, the [reader model](../../../src/test/kotlin/io/screenstream/mjpeg/http/media/JpegStoreTest.kt) publishes a new image, closes the reader or disposes the store at each boundary. It makes the change before reading the revision, between reading and acquiring, between a failed acquisition and waiting, and after waiting has begun.
+- At L1, the [actual `JpegResponse` writer test](../../../src/test/kotlin/io/screenstream/mjpeg/http/media/JpegResponseWriterTest.kt) publishes a new image after flushing the first part and before the writer's next acquisition. Its other variants publish an image, close the writer's reader or dispose the store while the writer is waiting on an empty selection.
 
-**Expected.** At L0, following that order, the Reader either returns the newly selected image or reports itself closed. A wait that starts from the observed revision always sees a change that has already happened. At L1, the writer either writes the newly selected image or ends the response, and it never waits for a change that has already happened. Assert the bytes written or the end of the response, not only a revision increment.
+**Expected.** At L0, the modeled sequence returns the new image after publication and completes without an image after closure or disposal. Waiting on the earlier revision observes a change that has already happened. At L1, publication adds a part containing the exact new bytes. Closure or disposal while waiting ends the response after the first part. Check writer completion and the exact multipart bytes.
 
 **Boundary.** The no-logo fixture is defensive. After activation, ordinary delivery always has the logo, so a reader always finds an image under either fallback policy.
 

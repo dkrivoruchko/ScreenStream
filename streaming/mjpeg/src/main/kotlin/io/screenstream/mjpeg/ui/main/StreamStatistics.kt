@@ -62,7 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.os.ConfigurationCompat
-import io.screenstream.capture.ScreenCaptureStats
+import io.screenstream.mjpeg.MjpegCaptureSession.SessionStatistics
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.http.HttpDelivery
 import io.screenstream.mjpeg.ui.ExpandableCard
@@ -74,6 +74,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.time.Duration
 import kotlin.time.DurationUnit
 
 @Composable
@@ -239,7 +240,7 @@ internal fun StreamStatisticsContent(
             }
         }
         Spacer(Modifier.height(8.dp))
-        if (statistics.engineStats != null) {
+        if (statistics.sessionStatistics != null) {
             TextButton(
                 onClick = { showEngineStatistics = true },
                 modifier = Modifier
@@ -257,8 +258,8 @@ internal fun StreamStatisticsContent(
         }
     }
     if (showEngineStatistics) {
-        val engineStats by remember(uiState) { computedStateOf { uiState.value.statistics.engineStats } }
-        engineStats?.let { stats ->
+        val sessionStatistics by remember(uiState) { computedStateOf { uiState.value.statistics.sessionStatistics } }
+        sessionStatistics?.let { stats ->
             EngineStatisticsEditor(stats, integerFormat, decimalFormat) { showEngineStatistics = false }
         }
     }
@@ -561,7 +562,9 @@ private fun StatisticsIcon(color: Color) {
 }
 
 @Composable
-private fun EngineStatisticsEditor(stats: ScreenCaptureStats, integerFormat: NumberFormat, decimalFormat: NumberFormat, onClose: () -> Unit) {
+private fun EngineStatisticsEditor(statistics: SessionStatistics, integerFormat: NumberFormat, decimalFormat: NumberFormat, onClose: () -> Unit) {
+    val capture = statistics.captureStats
+    val jpeg = statistics.jpegStats
     SettingEditor(title = stringResource(R.string.mjpeg_stats_engine_title), onDismiss = onClose) {
         Column {
             Text(
@@ -570,9 +573,9 @@ private fun EngineStatisticsEditor(stats: ScreenCaptureStats, integerFormat: Num
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
-            StatisticsRow(stringResource(R.string.mjpeg_stats_encoded), integerFormat.format(stats.encodedFrameCount))
-            StatisticsRow(stringResource(R.string.mjpeg_stats_produced), integerFormat.format(stats.producedFrameCount))
-            StatisticsRow(stringResource(R.string.mjpeg_stats_mean_fps), decimalFormat.format(stats.averageProducedFps))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_encoded), integerFormat.format(jpeg.encodedFrameCount))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_produced), integerFormat.format(jpeg.committedFrameCount))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_mean_fps), decimalFormat.format(jpeg.averageCommittedFps))
             Text(
                 stringResource(R.string.mjpeg_stats_processing),
                 Modifier.padding(top = 8.dp),
@@ -582,19 +585,22 @@ private fun EngineStatisticsEditor(stats: ScreenCaptureStats, integerFormat: Num
             )
             StatisticsRow(
                 stringResource(R.string.mjpeg_stats_mean_read),
-                stringResource(R.string.mjpeg_stats_ms_value, decimalFormat.format(stats.averageReadbackDuration.toDouble(DurationUnit.MILLISECONDS))),
+                stringResource(
+                    R.string.mjpeg_stats_ms_value,
+                    decimalFormat.format((capture.averageReadbackDuration ?: Duration.ZERO).toDouble(DurationUnit.MILLISECONDS))
+                ),
             )
             StatisticsRow(
                 stringResource(R.string.mjpeg_stats_mean_encode),
-                stringResource(R.string.mjpeg_stats_ms_value, decimalFormat.format(stats.averageEncodingDuration.toDouble(DurationUnit.MILLISECONDS))),
+                stringResource(R.string.mjpeg_stats_ms_value, decimalFormat.format(jpeg.averageEncodingDuration.toDouble(DurationUnit.MILLISECONDS))),
             )
             StatisticsRow(
                 stringResource(R.string.mjpeg_stats_last_jpeg),
-                stringResource(R.string.mjpeg_stats_kb_value, decimalFormat.format(stats.lastEncodedByteCount / 1_000.0)),
+                stringResource(R.string.mjpeg_stats_kb_value, decimalFormat.format(jpeg.lastEncodedByteCount / 1_000.0)),
             )
             StatisticsRow(
                 stringResource(R.string.mjpeg_stats_mean_jpeg),
-                stringResource(R.string.mjpeg_stats_kb_value, decimalFormat.format(stats.averageEncodedByteCount / 1_000.0)),
+                stringResource(R.string.mjpeg_stats_kb_value, decimalFormat.format(jpeg.averageEncodedByteCount / 1_000.0)),
             )
             Text(
                 stringResource(R.string.mjpeg_stats_skipped_frames),
@@ -603,12 +609,12 @@ private fun EngineStatisticsEditor(stats: ScreenCaptureStats, integerFormat: Num
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
-            StatisticsRow(stringResource(R.string.mjpeg_stats_production_stale), integerFormat.format(stats.frameProductionDrops.byStaleWork))
-            StatisticsRow(stringResource(R.string.mjpeg_stats_production_failed), integerFormat.format(stats.frameProductionDrops.byFailure))
-            StatisticsRow(stringResource(R.string.mjpeg_stats_production_total), integerFormat.format(stats.frameProductionDrops.total))
-            StatisticsRow(stringResource(R.string.mjpeg_stats_delivery_busy), integerFormat.format(stats.droppedDeliveries.byConsumerBusy))
-            StatisticsRow(stringResource(R.string.mjpeg_stats_delivery_errors), integerFormat.format(stats.droppedDeliveries.byCallbackFailure))
-            StatisticsRow(stringResource(R.string.mjpeg_stats_delivery_total), integerFormat.format(stats.droppedDeliveries.total))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_production_stale), integerFormat.format(statistics.staleProductionReasons))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_production_failed), integerFormat.format(statistics.failedProductionReasons))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_production_total), integerFormat.format(statistics.totalProductionReasons))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_delivery_busy), integerFormat.format(jpeg.droppedDeliveries.byHandoffBusy))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_delivery_errors), integerFormat.format(jpeg.droppedDeliveries.byCallbackFailure))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_delivery_total), integerFormat.format(jpeg.droppedDeliveries.total))
         }
     }
 }
