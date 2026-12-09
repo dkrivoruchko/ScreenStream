@@ -249,7 +249,7 @@ internal fun RtspMainScreenUI(
             },
             dismissButton = {
                 TextButton(onClick = { retryConsent(retryToken, retry = false) }) {
-                    Text(stringResource(android.R.string.cancel))
+                    Text(stringResource(CoreR.string.core_cancel))
                 }
             },
             title = { Text(stringResource(CoreR.string.core_screen_capture_permission_required_title)) },

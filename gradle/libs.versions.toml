@@ -4,7 +4,7 @@ agp = "9.5.3"
 android-tools-desugar = "2.1.5"
 crashlytics-gradle = "3.0.8"
 google-services = "4.6.0"
-koin-plugin = "1.2.3"
+koin-plugin = "1.2.4"
 kotlin = "2.4.21"
 
 # AndroidX
@@ -34,7 +34,7 @@ koin = "4.2.2"
 ktor = "3.6.2"
 
 # Logging
-kermit = "2.2.0"
+kermit = "2.2.1"
 
 # Google Play and ads
 ads-mobile-sdk = "1.7.0"

@@ -1,5 +1,6 @@
 <resources>
     <string name="core_continue">Lanjutake</string>
+    <string name="core_cancel">Wurung</string>
 
     <string name="core_screen_capture_permission_required_title">Ijin dibutuhake</string>
     <string name="core_screen_capture_permission_education_message">Android bakal njaluk ijin kanggo nuduhake layar sampeyan. Tanpa iki, siaran ora bisa diwiwiti. Sampeyan bisa mandheg nuduhake kapan wae.</string>

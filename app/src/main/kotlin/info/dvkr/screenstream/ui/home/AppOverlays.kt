@@ -39,6 +39,7 @@ import io.screenstream.core.permission.RuntimePermission
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import io.screenstream.core.R as CoreR
 
 private enum class PrimaryPaneOverlay { MethodChooser, Settings, About, ExitConfirmation }
 
@@ -168,7 +169,7 @@ private fun ExitConfirmationModal(onDismissRequest: () -> Unit, onConfirm: () ->
             Text(stringResource(R.string.app_exit_dialog_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.app_exit_dialog_message), modifier = Modifier.weight(1f, fill = false))
             FlowRow(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onDismissRequest) { Text(stringResource(android.R.string.cancel)) }
+                TextButton(onClick = onDismissRequest) { Text(stringResource(CoreR.string.core_cancel)) }
                 Button(onClick = onConfirm) { Text(stringResource(R.string.app_action_exit)) }
             }
         }

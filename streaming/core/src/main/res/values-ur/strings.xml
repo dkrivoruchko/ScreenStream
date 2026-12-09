@@ -1,5 +1,6 @@
 <resources>
     <string name="core_continue">جاری رکھیں</string>
+    <string name="core_cancel">منسوخ کریں</string>
 
     <string name="core_screen_capture_permission_required_title">اجازت درکار ہے</string>
     <string name="core_screen_capture_permission_education_message">Android آپ کی اسکرین شیئر کرنے کی اجازت مانگے گا۔ اس کے بغیر اسٹریمنگ شروع نہیں ہو سکتی۔ آپ کسی بھی وقت شیئرنگ روک سکتے ہیں۔</string>

@@ -1,5 +1,6 @@
 <resources>
     <string name="core_continue">Lanjutkan</string>
+    <string name="core_cancel">Batal</string>
 
     <string name="core_screen_capture_permission_required_title">Izin diperlukan</string>
     <string name="core_screen_capture_permission_education_message">Android akan meminta izin untuk membagikan layar Anda. Tanpanya, streaming tidak dapat dimulai. Anda dapat berhenti berbagi kapan saja.</string>

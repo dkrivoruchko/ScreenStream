@@ -139,7 +139,7 @@ private fun ConsentRequestLauncher(
             },
             dismissButton = {
                 TextButton(onClick = { access.cancelBeforeSubmission(requestKey, token) }) {
-                    Text(stringResource(android.R.string.cancel))
+                    Text(stringResource(R.string.core_cancel))
                 }
             },
             title = { Text(stringResource(R.string.core_screen_capture_permission_required_title)) },

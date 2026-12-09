@@ -7,10 +7,10 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import info.dvkr.screenstream.ads.AdMob
 import info.dvkr.screenstream.notification.StreamingModuleNotificationsImpl
@@ -56,7 +56,7 @@ public class SingleActivity : AppCompatActivity() {
             return
         }
 
-        enableEdgeToEdge()
+        WindowCompat.enableEdgeToEdge(window)
 
         if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O until Build.VERSION_CODES.TIRAMISU) {
             get<StreamingModuleNotificationsImpl>().syncNotificationChannels(this)

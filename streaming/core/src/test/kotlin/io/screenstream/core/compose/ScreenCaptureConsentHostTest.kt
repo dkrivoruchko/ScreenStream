@@ -117,7 +117,7 @@ internal class ScreenCaptureConsentHostTest {
         launchHost(registry)
         val pending = request()
         awaitEducation()
-        compose.onNodeWithText(application.getString(android.R.string.cancel)).performClick()
+        compose.onNodeWithText(application.getString(R.string.core_cancel)).performClick()
         assertReason(pending, ScreenCaptureAccess.NoGrantReason.EducationDeclined)
         assertEducationUnchanged(registry, pending)
     }
@@ -208,7 +208,7 @@ internal class ScreenCaptureConsentHostTest {
         val later = request()
         awaitEducation { settingsScheduler.runCurrent() }
         assertEquals(1, registry.launches.size)
-        compose.onNodeWithText(application.getString(android.R.string.cancel)).performClick()
+        compose.onNodeWithText(application.getString(R.string.core_cancel)).performClick()
         assertReason(later, ScreenCaptureAccess.NoGrantReason.EducationDeclined)
         assertEquals(0, first.preparations.get())
         assertEquals(0, later.preparations.get())
@@ -334,7 +334,7 @@ internal class ScreenCaptureConsentHostTest {
         compose.waitForIdle()
         val resumed = request()
         awaitEducation()
-        compose.onNodeWithText(application.getString(android.R.string.cancel)).performClick()
+        compose.onNodeWithText(application.getString(R.string.core_cancel)).performClick()
         assertReason(resumed, ScreenCaptureAccess.NoGrantReason.EducationDeclined)
     }
 
@@ -352,7 +352,7 @@ internal class ScreenCaptureConsentHostTest {
         compose.runOnIdle { mounted.value = true }
         val replacement = request()
         awaitEducation()
-        compose.onNodeWithText(application.getString(android.R.string.cancel)).performClick()
+        compose.onNodeWithText(application.getString(R.string.core_cancel)).performClick()
         assertReason(replacement, ScreenCaptureAccess.NoGrantReason.EducationDeclined)
         assertEquals(0, registry.launches.size)
     }
