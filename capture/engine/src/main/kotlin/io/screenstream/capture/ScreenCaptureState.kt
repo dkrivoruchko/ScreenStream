@@ -5,12 +5,14 @@ package io.screenstream.capture
  *
  * Each value is internally coherent and uses structural equality. Rapid [ScreenCaptureSession.state]
  * assignments may be conflated, and a state value is not an atomic snapshot with [ScreenCaptureSession.stats].
- * A terminal [Stopped] or [Failed] value ends capture authority but is not a receipt for physical cleanup.
+ * A terminal state confirms that ordinary engine admission is closed. Session owners retain their outstanding work
+ * and cleanup obligations. Use [ScreenCaptureSession.awaitStopped] to await logical shutdown and the local
+ * projection-stop result.
  * Before terminal state freezes, selection prioritizes [ScreenCaptureStopReason.ProjectionStopped], then
  * [ScreenCaptureStopReason.Requested], then the first failure represented by [Failed].
  */
 public sealed interface ScreenCaptureState {
-    /** The initial state of a session for which capture has not been accepted. */
+    /** The initial published lifecycle state of a session. */
     public data object NotStarted : ScreenCaptureState
 
     /**
@@ -37,10 +39,11 @@ public sealed interface ScreenCaptureState {
     }
 
     /**
-     * Healthy capture with a compatible, usable effective output plan.
+     * The applied output configuration. The engine can open production after it rechecks that the assignment is
+     * current and capture is ready. The first frame can still be pending.
      *
-     * This state does not imply that a frame has already been produced or delivered. A visibility-only update
-     * may publish another structurally different `Active` snapshot without changing capture or statistics.
+     * A visibility-only update may publish another structurally different `Active` snapshot without changing
+     * capture or statistics.
      *
      * @property outputInfo the capture parameters and geometry for the currently applied output plan.
      * @property isCapturedContentVisible the latest informational visibility observation, or `null` when no
@@ -82,11 +85,11 @@ public sealed interface ScreenCaptureState {
     /**
      * Capture is reconciling a request or engine-observed change that invalidated the committed output plan.
      *
-     * When an adopted parameter update takes capture out of [Active], the engine assigns this state before
-     * dispatching the resulting reconfiguration work. Fresh output production is paused. A previously admitted
-     * callback may still enter and finish with its earlier immutable frame.
+     * An adopted parameter update that takes capture out of [Active] assigns a paused state before resulting physical
+     * reconfiguration. It can assign [Suspended] directly when a current readiness problem is already known. Fresh
+     * production is paused. Previously admitted work can still finish with its earlier frame.
      *
-     * @property requestedParameters the latest requested parameter snapshot being reconciled.
+     * @property requestedParameters the adopted request being reconciled. A newer accepted update can still be pending.
      * @property lastOutputInfo the output plan of the last assigned [Active] state, kept as history; it does
      *     not describe current availability or prove that a frame was submitted or encoded.
      * @property isCapturedContentVisible the latest informational visibility observation, or `null` when no
@@ -139,12 +142,12 @@ public sealed interface ScreenCaptureState {
      * This state occurs only after the first [Active] assignment; [ScreenCaptureSession.start] may still be pending.
      * [problem] is one of [ScreenCaptureProblem.InvalidRequest],
      * [ScreenCaptureProblem.CaptureUnavailable], or [ScreenCaptureProblem.ResourceExhausted]. There is no retry timer;
-     * changed metrics, a projection resize, or [ScreenCaptureSession.updateParameters] may request reevaluation. An
-     * equal settled request can request one reevaluation under the conditions documented by
-     * [ScreenCaptureSession.updateParameters]. A previously admitted callback may still enter or finish with its
-     * earlier immutable frame.
+     * changed metrics, a projection resize or a changed request via [ScreenCaptureSession.tryUpdate] can reopen
+     * capture. Use [ScreenCaptureSession.tryRetrySuspended] to retry the retained request. A previously admitted
+     * callback may still enter or finish with its earlier immutable frame.
      *
-     * @property requestedParameters the latest requested parameter snapshot retained while paused.
+     * @property requestedParameters the adopted request retained while paused. A newer accepted update can still be
+     *     pending.
      * @property problem the stable, caller-facing reason capture is currently unavailable.
      * @property lastOutputInfo the output plan of the last assigned [Active] state, kept as history; it does
      *     not describe current availability or prove that a frame was submitted or encoded.
@@ -199,23 +202,36 @@ public sealed interface ScreenCaptureState {
     }
 
     /**
+     * The final capture outcome. [ScreenCaptureSession.awaitStopped] can still fail independently.
+     *
+     * @property requestedParameters latest accepted request at terminal selection, or constructor defaults
+     *     if no start was accepted.
+     * @property lastOutputInfo last plan assigned to [Active], or `null` if there was none. The engine may
+     *     have submitted no frame for this plan.
+     */
+    public sealed interface Terminal : ScreenCaptureState {
+        public val requestedParameters: ScreenCaptureParameters
+
+        public val lastOutputInfo: CaptureOutputInfo?
+    }
+
+    /**
      * A permanent, non-failure terminal state.
      *
      * The value freezes the requested parameters and the last [Active] output plan, even if no preceding
-     * [Running] value exposed those parameters. It ends capture authority but does not confirm callback return,
-     * resource release, or other physical cleanup.
+     * [Running] value exposed those parameters.
      *
      * @property reason the stable reason the session stopped.
-     * @property requestedParameters the latest durably accepted requested parameters at terminal selection, or
+     * @property requestedParameters the latest accepted request at terminal selection, or
      *     [ScreenCaptureParameters] defaults if no start was accepted.
      * @property lastOutputInfo the output plan of the last assigned [Active] state, or `null` if none was
      *     assigned. A frame need not have been submitted or encoded for that plan.
      */
     public class Stopped private constructor(
         public val reason: ScreenCaptureStopReason,
-        public val requestedParameters: ScreenCaptureParameters,
-        public val lastOutputInfo: CaptureOutputInfo?,
-    ) : ScreenCaptureState {
+        public override val requestedParameters: ScreenCaptureParameters,
+        public override val lastOutputInfo: CaptureOutputInfo?,
+    ) : Terminal {
         public override fun equals(other: Any?): Boolean {
             if (this === other) return true
             if (other !is Stopped) return false
@@ -252,20 +268,19 @@ public sealed interface ScreenCaptureState {
      * A permanent terminal state selected because capture failed.
      *
      * The value freezes the requested parameters and the last [Active] output plan, even if no preceding
-     * [Running] value exposed those parameters. It ends capture authority but does not confirm callback return,
-     * resource release, or other physical cleanup.
+     * [Running] value exposed those parameters.
      *
      * @property problem the stable, caller-facing failure semantics.
-     * @property requestedParameters the latest durably accepted requested parameters at terminal selection, or
+     * @property requestedParameters the latest accepted request at terminal selection, or
      *     [ScreenCaptureParameters] defaults if no start was accepted.
      * @property lastOutputInfo the output plan of the last assigned [Active] state, or `null` if none was
      *     assigned. A frame need not have been submitted or encoded for that plan.
      */
     public class Failed private constructor(
         public val problem: ScreenCaptureProblem,
-        public val requestedParameters: ScreenCaptureParameters,
-        public val lastOutputInfo: CaptureOutputInfo?,
-    ) : ScreenCaptureState {
+        public override val requestedParameters: ScreenCaptureParameters,
+        public override val lastOutputInfo: CaptureOutputInfo?,
+    ) : Terminal {
         public override fun equals(other: Any?): Boolean {
             if (this === other) return true
             if (other !is Failed) return false
@@ -302,9 +317,8 @@ public sealed interface ScreenCaptureState {
 /** The stable reason represented by a terminal [ScreenCaptureState.Stopped] value. */
 public enum class ScreenCaptureStopReason {
     /**
-     * Stop was requested by the session owner, including through [ScreenCaptureSession.stop],
-     * [ScreenCaptureSession.requestStop], or cancellation
-     * observed by an entered fresh or already admitted [ScreenCaptureSession.start] invocation.
+     * The owner called [ScreenCaptureSession.requestStop] or [ScreenCaptureSession.start] observed cancellation
+     * while still eligible for admission or after winning admission.
      */
     Requested,
 
@@ -314,47 +328,4 @@ public enum class ScreenCaptureStopReason {
      * This reason has priority over [Requested] and a competing [ScreenCaptureState.Failed] outcome.
      */
     ProjectionStopped,
-}
-
-/**
- * Stable caller-facing failure semantics for screen capture operations and states.
- *
- * Callers should branch on these values rather than on optional diagnostic messages or [Throwable] context.
- */
-public enum class ScreenCaptureProblem {
-    /** The current geometry and parameters cannot produce the requested result. */
-    InvalidRequest,
-
-    /** The projection, capture source, or required capture metrics are unavailable. */
-    CaptureUnavailable,
-
-    /** A deterministic capacity or required creation or allocation boundary denied the request. */
-    ResourceExhausted,
-
-    /** Platform, rendering, encoder, ownership, or engine evidence became unsafe or inconsistent. */
-    InternalFailure,
-
-    /**
-     * On API 33 or later, an observed captured buffer explicitly declared Display P3, which the nominal SDR/sRGB
-     * output rejects before readback. This classification does not imply generic gamut or HDR validation.
-     */
-    UnsupportedColorSpace,
-}
-
-/**
- * An operation failure with stable [problem] semantics.
- *
- * Inherited throwable details are optional best-effort diagnostic context with no stable content guarantee.
- *
- * @property problem the authoritative caller-facing failure classification.
- */
-public class ScreenCaptureException private constructor(
-    public val problem: ScreenCaptureProblem,
-    cause: Throwable?,
-) : Exception(problem.name, cause) {
-    internal companion object {
-        @JvmSynthetic
-        internal fun create(problem: ScreenCaptureProblem, cause: Throwable? = null): ScreenCaptureException =
-            ScreenCaptureException(problem, cause)
-    }
 }

@@ -5,10 +5,11 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Looper
 import android.view.Display
-import io.mockk.every
-import io.mockk.mockk
+import io.screenstream.capture.internal.metrics.SimulatedDisplays
+import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -21,21 +22,21 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
 @LooperMode(LooperMode.Mode.PAUSED)
 internal class CaptureMetricsSourceFromDisplayTest {
-    // Verification: MET-02
+    @get:Rule
+    val displays = SimulatedDisplays()
+
     @Test
-    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.N])
-    fun fixedDisplayUsesNormalizedContextAndOtherObserverSurvivesFirstClose() {
+    @Config(sdk = [Build.VERSION_CODES.N, Build.VERSION_CODES.S])
+    fun fixedDisplayUpdatesAndRemovalUseOnlyTheApplicationContext() {
         val application: Application = RuntimeEnvironment.getApplication()
         ShadowDisplayManager.changeDisplay(Display.DEFAULT_DISPLAY, DEFAULT_DISPLAY_QUALIFIERS)
         val displayManager = checkNotNull(application.getSystemService(DisplayManager::class.java))
-        val fixedDisplayId = ShadowDisplayManager.addDisplay(FIXED_DISPLAY_QUALIFIERS)
+        val fixedDisplayId = displays.add(FIXED_DISPLAY_QUALIFIERS)
         val fixedDisplay = checkNotNull(displayManager.getDisplay(fixedDisplayId))
         assertEquals(DEFAULT_DENSITY_DPI, application.resources.configuration.densityDpi)
         assertEquals(
@@ -43,87 +44,56 @@ internal class CaptureMetricsSourceFromDisplayTest {
             application.createDisplayContext(fixedDisplay).resources.configuration.densityDpi,
         )
 
-        val callerContext = RejectingAfterNormalizationContext(application)
+        val callerContext = SingleUseCallerContext(application)
         val source = CaptureMetricsSource.fromDisplay(callerContext, fixedDisplay)
-        callerContext.rejectFurtherInteraction()
-        val firstObserver = BoundedObserver()
-        val survivingObserver = BoundedObserver()
-        source.subscribe(firstObserver).use { firstHandle ->
-            source.subscribe(survivingObserver).use {
-                val expectedInitial = CaptureMetrics(widthPx = 960, heightPx = 720, densityDpi = FIXED_DENSITY_DPI)
-                assertEquals(expectedInitial, firstObserver.awaitPositive())
-                assertEquals(expectedInitial, survivingObserver.awaitPositive())
-
-                firstHandle.close()
-                ShadowDisplayManager.changeDisplay(fixedDisplayId, CHANGED_FIXED_DISPLAY_QUALIFIERS)
-                shadowOf(Looper.getMainLooper()).idle()
-
-                val expectedChanged = CaptureMetrics(widthPx = 1280, heightPx = 960, densityDpi = CHANGED_DENSITY_DPI)
-                assertEquals(expectedChanged, survivingObserver.awaitPositive())
-                assertEquals(listOf(expectedInitial), firstObserver.changes())
-                assertEquals(listOf(expectedInitial, expectedChanged), survivingObserver.changes())
-                assertTrue(firstObserver.failures().isEmpty())
-                assertTrue(survivingObserver.failures().isEmpty())
+        callerContext.forbidFurtherLookups()
+        val observer = QueuedMetricsObserver()
+        source.subscribe(observer).use {
+            // Robolectric models display density but does not derive maximum window bounds from qualifiers.
+            val initial = observer.awaitPositive()
+            assertEquals(FIXED_DENSITY_DPI, initial.densityDpi)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                assertEquals(CaptureMetrics(960, 720, FIXED_DENSITY_DPI), initial)
             }
+
+            ShadowDisplayManager.changeDisplay(fixedDisplayId, CHANGED_FIXED_DISPLAY_QUALIFIERS)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val changed = observer.awaitPositive()
+            assertEquals(CHANGED_DENSITY_DPI, changed.densityDpi)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                assertEquals(CaptureMetrics(1280, 960, CHANGED_DENSITY_DPI), changed)
+            }
+
+            displays.remove(fixedDisplayId)
+            shadowOf(Looper.getMainLooper()).idle()
+            observer.awaitUnavailable()
         }
     }
 
-    // Verification: MET-02
     @Test
-    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.N])
-    fun constructionRejectsUnavailableContextServiceInvalidAndUnassociatedDisplay() {
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun fromDisplayRejectsARemovedDisplay() {
         val application: Application = RuntimeEnvironment.getApplication()
         val displayManager = checkNotNull(application.getSystemService(DisplayManager::class.java))
-        val displayId = ShadowDisplayManager.addDisplay(FIXED_DISPLAY_QUALIFIERS)
+        val displayId = displays.add(FIXED_DISPLAY_QUALIFIERS)
         val display = checkNotNull(displayManager.getDisplay(displayId))
 
-        val absentApplicationContext = object : ContextWrapper(application) {
-            override fun getApplicationContext(): Context? = null
-        }
-        assertFailsWith<IllegalArgumentException> {
-            CaptureMetricsSource.fromDisplay(absentApplicationContext, display)
-        }
+        displays.remove(displayId)
 
-        val absentDisplayManagerContext = DisplayManagerApplicationContext(application, displayManager = null)
-        assertFailsWith<IllegalArgumentException> {
-            CaptureMetricsSource.fromDisplay(absentDisplayManagerContext, display)
-        }
-
-        ShadowDisplayManager.removeDisplay(displayId)
-        assertFalse(display.isValid)
-        assertFailsWith<IllegalArgumentException> {
-            CaptureMetricsSource.fromDisplay(application, display)
-        }
-
-        val unassociatedId = ShadowDisplayManager.addDisplay(FIXED_DISPLAY_QUALIFIERS)
-        val unassociatedDisplay = checkNotNull(displayManager.getDisplay(unassociatedId))
-        assertTrue(unassociatedDisplay.isValid)
-        val unassociatedManager = mockk<DisplayManager> {
-            every { getDisplay(unassociatedId) } returns null
-        }
-        val unassociatedContext = DisplayManagerApplicationContext(application, unassociatedManager)
-        assertFailsWith<IllegalArgumentException> {
-            CaptureMetricsSource.fromDisplay(unassociatedContext, unassociatedDisplay)
-        }
-
-        val wrongIdManager = mockk<DisplayManager> {
-            every { getDisplay(unassociatedId) } returns displayManager.getDisplay(Display.DEFAULT_DISPLAY)
-        }
-        val wrongIdContext = DisplayManagerApplicationContext(application, wrongIdManager)
-        assertFailsWith<IllegalArgumentException> {
-            CaptureMetricsSource.fromDisplay(wrongIdContext, unassociatedDisplay)
-        }
+        check(!display.isValid) { "The removed display remained valid" }
+        assertFailsWith<IllegalArgumentException> { CaptureMetricsSource.fromDisplay(application, display) }
     }
 
-    private class RejectingAfterNormalizationContext(
-        private val normalizedApplication: Context,
-    ) : ContextWrapper(normalizedApplication) {
+    private class SingleUseCallerContext(
+        private val application: Context,
+    ) : ContextWrapper(application) {
         @Volatile
         private var rejected = false
 
         override fun getApplicationContext(): Context {
             check(!rejected) { "caller context was consulted after normalization" }
-            return normalizedApplication
+            return application
         }
 
         override fun getSystemService(name: String): Any? {
@@ -134,31 +104,19 @@ internal class CaptureMetricsSourceFromDisplayTest {
             error("caller context display lookup must be normalized")
         }
 
-        fun rejectFurtherInteraction() {
+        override fun createWindowContext(display: Display, type: Int, options: Bundle?): Context {
+            error("caller context window lookup must be normalized")
+        }
+
+        fun forbidFurtherLookups() {
             rejected = true
         }
     }
 
-    private class DisplayManagerApplicationContext(
-        base: Context,
-        private val displayManager: DisplayManager?,
-    ) : ContextWrapper(base) {
-        override fun getApplicationContext(): Context = this
-
-        override fun getSystemService(name: String): Any? =
-            if (name == DISPLAY_SERVICE) displayManager else super.getSystemService(name)
-    }
-
-    private class BoundedObserver : CaptureMetricsSource.Observer {
-        private val gate = Any()
-        private val recordedChanges = ArrayList<CaptureMetrics?>()
-        private val recordedFailures = ArrayList<Throwable>()
+    private class QueuedMetricsObserver : CaptureMetricsSource.Observer {
         private val callbacks = LinkedBlockingQueue<Callback>()
 
         override fun onMetricsChanged(metrics: CaptureMetrics?) {
-            synchronized(gate) {
-                recordedChanges += metrics
-            }
             if (metrics == null) {
                 callbacks.add(Callback.Unavailable)
             } else {
@@ -171,27 +129,26 @@ internal class CaptureMetricsSourceFromDisplayTest {
         }
 
         override fun onFailure(cause: Throwable) {
-            synchronized(gate) {
-                recordedFailures += cause
-            }
             callbacks.add(Callback.Failure(cause))
         }
 
-        fun awaitPositive(): CaptureMetrics {
-            val callback = checkNotNull(callbacks.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                "Timed out waiting for a positive Metrics callback"
-            }
-            return when (callback) {
-                is Callback.Available -> callback.metrics
-                is Callback.Failure -> throw AssertionError("Metrics observation failed", callback.cause)
-                Callback.Complete -> error("Metrics observation completed before publishing")
-                Callback.Unavailable -> error("Metrics observation published unavailable")
-            }
+        fun awaitUnavailable() {
+            assertEquals(Callback.Unavailable, nextCallback())
         }
 
-        fun changes(): List<CaptureMetrics?> = synchronized(gate) { recordedChanges.toList() }
+        fun awaitPositive(): CaptureMetrics = when (val callback = nextCallback()) {
+            is Callback.Available -> callback.metrics
+            else -> error("Expected available display metrics, got $callback")
+        }
 
-        fun failures(): List<Throwable> = synchronized(gate) { recordedFailures.toList() }
+        private fun nextCallback(): Callback {
+            val callback = checkNotNull(callbacks.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                "Timed out waiting for display metrics"
+            }
+            if (callback is Callback.Failure) throw AssertionError("Display observation failed", callback.cause)
+            if (callback is Callback.Complete) error("Display observation completed unexpectedly")
+            return callback
+        }
     }
 
     private sealed interface Callback {

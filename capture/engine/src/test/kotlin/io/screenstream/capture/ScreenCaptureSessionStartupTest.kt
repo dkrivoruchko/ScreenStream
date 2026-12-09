@@ -1,35 +1,34 @@
 package io.screenstream.capture
 
 import android.os.Build
-import io.mockk.Called
-import io.mockk.verify
-import io.screenstream.capture.encoder.CaptureInputChange
-import io.screenstream.capture.testutil.RecordingRgbaEncoderSession
-import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.CapturePlatformFixture
-import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.drainAcceptedSessionWork
-import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.requestStopAndDrainSession
-import io.screenstream.capture.testutil.SessionHarness
-import io.screenstream.capture.testutil.withStateCollectorDispatchFailure
+import io.screenstream.capture.internal.capture.CapturePlatformFixture
+import io.screenstream.capture.internal.capture.EglSentinelRule
+import io.screenstream.capture.internal.session.HeldCall
+import io.screenstream.capture.internal.session.SessionHarness
+import io.screenstream.capture.internal.session.assertPublishedShutdown
+import io.screenstream.capture.internal.session.requestStopAndDrainSession
+import io.screenstream.capture.sink.CaptureInputChange
+import io.screenstream.capture.sink.RecordingRgbaSession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.util.concurrent.CancellationException
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.startCoroutine
+import org.robolectric.annotation.LooperMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -39,178 +38,86 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.CINNAMON_BUN])
+@LooperMode(LooperMode.Mode.PAUSED)
 internal class ScreenCaptureSessionStartupTest {
-    // Verification: API-03
-    @Test
-    fun cancelledCallerEnteringFreshStartRequestsSessionStop() = runTest {
-        SessionHarness(bootstrapMode = SessionHarness.BootstrapMode.ImmediateMetrics).use { harness ->
-            val projection = harness.projection()
-            val initialStats = harness.session.stats.value
-            val cancelledJob = Job(coroutineContext[Job]).apply { cancel() }
-            var startCallEntered = false
-            var startReturnedNormally = false
-            var startThrewCancellation = false
+    @get:Rule
+    val eglSentinels = EglSentinelRule()
 
-            val result = CoroutineScope(coroutineContext + cancelledJob).async(start = CoroutineStart.UNDISPATCHED) {
-                startCallEntered = true
+    @Test
+    fun startCanSucceedAfterAnAdmissionClockFailure() = runTest {
+        val platform = CapturePlatformFixture()
+        startupHarness(platform).use { harness ->
+            try {
+                val clockFailure = IllegalStateException("Temporary clock failure")
+                harness.clock.enqueueFailure(clockFailure)
+                val failure = assertFailsWith<ScreenCaptureException> { harness.session.start() }
+                assertEquals(ScreenCaptureProblem.InternalFailure, failure.problem)
+                assertSame(clockFailure, failure.cause)
+                assertEquals(ScreenCaptureState.NotStarted, harness.session.state.value)
+                val parameters = ScreenCaptureParameters(rotation = Rotation.Degrees90)
+                val start = async(start = CoroutineStart.UNDISPATCHED) { harness.session.start(parameters) }
+                harness.drainAcceptedWork()
+                assertEquals(ScreenCaptureStart.Ready, start.await())
+                assertEquals(parameters, assertIs<ScreenCaptureState.Active>(harness.session.state.value).requestedParameters)
+                assertEquals(0, platform.projectionStopCount())
+            } finally {
+                requestStopAndDrainSession(harness)
+            }
+            assertEquals(1, platform.projectionStopCount())
+            assertEquals(1, platform.projectionStopReturnCount())
+        }
+    }
+
+    @Test
+    fun callerOvertakenDuringSamplingCannotReplaceOrCancelTheAdmittedRun() = runTest {
+        for (cancelLoser in listOf(false, true)) {
+            val platform = CapturePlatformFixture()
+            startupHarness(platform).use { harness ->
+                val admissionSample = HeldCall("Admission clock sample")
+                harness.clock.enqueueValue(0L, admissionSample::hold)
+                val result = CompletableDeferred<Result<ScreenCaptureStart>>()
+                val loser = launch(Dispatchers.Default) {
+                    result.complete(runCatching { harness.session.start(ScreenCaptureParameters(rotation = Rotation.Degrees180)) })
+                }
                 try {
-                    harness.session.start()
-                    startReturnedNormally = true
-                } catch (failure: CancellationException) {
-                    startThrewCancellation = true
-                    throw failure
+                    admissionSample.awaitEntered()
+                    val parameters = ScreenCaptureParameters(rotation = Rotation.Degrees90)
+                    val winner = async(start = CoroutineStart.UNDISPATCHED) { harness.session.start(parameters) }
+                    if (cancelLoser) loser.cancel()
+                    admissionSample.release()
+                    loser.join()
+                    val rejection = result.await().exceptionOrNull()
+                    if (cancelLoser) {
+                        assertIs<CancellationException>(rejection)
+                    } else {
+                        assertIs<IllegalStateException>(rejection)
+                        assertFalse(rejection is CancellationException)
+                    }
+                    assertEquals(ScreenCaptureState.Starting, harness.session.state.value)
+                    harness.drainAcceptedWork()
+                    assertEquals(ScreenCaptureStart.Ready, winner.await())
+                    assertEquals(parameters, assertIs<ScreenCaptureState.Active>(harness.session.state.value).requestedParameters)
+                    assertEquals(0, platform.projectionStopCount())
+                } finally {
+                    admissionSample.release()
+                    loser.cancelAndJoin()
+                    requestStopAndDrainSession(harness)
                 }
-            }
-
-            try {
-                result.await()
-                fail("start completed from an already-cancelled caller context")
-            } catch (_: CancellationException) {
-            }
-
-            assertTrue(startCallEntered)
-            assertTrue(startThrewCancellation)
-            assertFalse(startReturnedNormally)
-            assertEquals(0, harness.clock.readCount())
-            val stopped = assertIs<ScreenCaptureState.Stopped>(harness.session.state.value)
-            assertSame(ScreenCaptureStopReason.Requested, stopped.reason)
-            assertEquals(initialStats, harness.session.stats.value)
-            harness.drainWorkerTasks()
-            assertShutdownDidNotStartCapture(harness)
-            verify(exactly = 1) { projection.stop() }
-        }
-    }
-
-    // Verification: API-03
-    @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
-    fun cancellationObservedInsidePublicationGateLeavesNoAdmissionOrWork() = runTest {
-        SessionHarness(bootstrapMode = SessionHarness.BootstrapMode.ImmediateMetrics).use { harness ->
-            val projection = harness.projection()
-            val initialStats = harness.session.stats.value
-            val callerJob = Job()
-            val expectedCancellation = CancellationException("cancel after admission clock read")
-            harness.clock.enqueueValue(0L) {
-                callerJob.cancel(expectedCancellation)
-            }
-
-            val result = startWithCallerContext(harness.session, callerJob)
-
-            assertSame(expectedCancellation, result.exceptionOrNull())
-            assertTrue(callerJob.isCancelled)
-            assertEquals(1, harness.clock.readCount())
-            val stopped = assertIs<ScreenCaptureState.Stopped>(harness.session.state.value)
-            assertSame(ScreenCaptureStopReason.Requested, stopped.reason)
-            assertSame(initialStats, harness.session.stats.value)
-            harness.drainWorkerTasks()
-            assertShutdownDidNotStartCapture(harness)
-
-            verify(exactly = 1) { projection.stop() }
-        }
-    }
-
-    // Verification: API-03
-    @Test
-    fun clockOrDeadlineFailureFailsStartBeforeAdmission() = runTest {
-        val cases = listOf<Pair<String, (SessionHarness) -> Unit>>(
-            "clock exception" to { harness -> harness.clock.enqueueFailure(IllegalStateException("clock failed")) },
-            "negative clock" to { harness -> harness.clock.enqueueValue(-1L) },
-            "deadline overflow" to { harness -> harness.clock.enqueueValue(Long.MAX_VALUE) },
-        )
-
-        cases.forEach { (name, arrangeClock) ->
-            SessionHarness().use { harness ->
-                val projection = harness.projection()
-                val initialState = harness.session.state.value
-                val initialStats = harness.session.stats.value
-                arrangeClock(harness)
-
-                val failure = try {
-                    harness.session.start()
-                    fail("$name did not fail start")
-                } catch (failure: ScreenCaptureException) {
-                    failure
-                }
-
-                assertSame(ScreenCaptureProblem.InternalFailure, failure.problem, name)
-                assertEquals(1, harness.clock.readCount(), name)
-                assertEquals(initialState, harness.session.state.value, name)
-                assertEquals(initialStats, harness.session.stats.value, name)
-                assertTrue(harness.workerDispatcher.submissions().isEmpty(), name)
-                assertTrue(harness.delayedEntryScheduler.submissions().isEmpty(), name)
-                assertCaptureSetupWasNotTouched(harness)
-                verify { projection wasNot Called }
-
-                harness.session.requestStop()
-                val retirement = harness.enterNextWorker() ?: error("Accepted projection retirement was not retained")
-                retirement.awaitSuccessfulCompletion()
-                verify(exactly = 1) { projection.stop() }
+                assertEquals(1, platform.projectionStopCount())
+                assertEquals(1, platform.projectionStopReturnCount())
             }
         }
     }
 
-    // Verification: API-03
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
-    fun overlappingStartRejectsSecondAndFirstCallerCancellationStopsSession() = runTest {
-        SessionHarness(bootstrapMode = SessionHarness.BootstrapMode.ImmediateMetrics).use { harness ->
-            val acceptedProjection = harness.projection()
-            val acceptedParameters = ScreenCaptureParameters(rotation = Rotation.Degrees90)
-            val initialStats = harness.session.stats.value
-
-            val acceptedStart = backgroundScope.async(start = CoroutineStart.UNDISPATCHED) {
-                harness.session.start(acceptedParameters)
-            }
-
-            assertSame(ScreenCaptureState.Starting, harness.session.state.value)
-            assertFalse(acceptedStart.isCompleted)
-            assertEquals(initialStats, harness.session.stats.value)
-            assertNoManualCaptureSetup(harness)
-            verify { acceptedProjection wasNot Called }
-
-            try {
-                harness.session.start(ScreenCaptureParameters(rotation = Rotation.Degrees180))
-                fail("overlapping start was accepted")
-            } catch (_: IllegalStateException) {
-            }
-
-            assertSame(ScreenCaptureState.Starting, harness.session.state.value)
-            assertEquals(initialStats, harness.session.stats.value)
-            assertNoManualCaptureSetup(harness)
-
-            acceptedStart.cancel()
-            runCurrent()
-            try {
-                acceptedStart.await()
-                fail("cancelled accepted start completed successfully")
-            } catch (_: CancellationException) {
-            }
-
-            val stopped = assertIs<ScreenCaptureState.Stopped>(harness.session.state.value)
-            assertSame(ScreenCaptureStopReason.Requested, stopped.reason)
-            assertEquals(acceptedParameters, stopped.requestedParameters)
-            assertNull(stopped.lastOutputInfo)
-            assertZeroStats(harness.session.stats.value)
-            assertNoManualCaptureSetup(harness)
-            verify { acceptedProjection wasNot Called }
-            harness.drainWorkerTasks()
-            harness.session.stop()
-            verify(exactly = 1) { acceptedProjection.stop() }
-        }
-    }
-
-    // Verification: API-03
-    @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
-    fun cancelledLosingStartCannotStopAdmittedWinner() = runTest {
+    fun alreadyCancelledSecondCallerCannotStopTheWinner() = runTest {
         val platform = CapturePlatformFixture()
         val winnerParameters = ScreenCaptureParameters(rotation = Rotation.Degrees90)
-        activeStartupHarness(platform).use { harness ->
+        startupHarness(platform).use { harness ->
             val winner = async(start = CoroutineStart.UNDISPATCHED) { harness.session.start(winnerParameters) }
             val loserJob = Job(coroutineContext[Job]).apply { cancel() }
             try {
@@ -226,10 +133,10 @@ internal class ScreenCaptureSessionStartupTest {
                 loser.join()
                 assertNotNull(loserCancellation, "Expected the losing caller to observe cancellation")
                 assertSame(ScreenCaptureState.Starting, harness.session.state.value)
-                verify(exactly = 0) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+                assertEquals(0, platform.projectionStopCount())
 
                 harness.driveUntil { harness.session.state.value is ScreenCaptureState.Active }
-                withTimeout(1.seconds) { winner.await() }
+                assertEquals(ScreenCaptureStart.Ready, withTimeout(1.seconds) { winner.await() })
                 val active = assertIs<ScreenCaptureState.Active>(harness.session.state.value)
                 assertEquals(winnerParameters, active.outputInfo.parameters)
             } finally {
@@ -239,24 +146,20 @@ internal class ScreenCaptureSessionStartupTest {
         }
     }
 
-    // Verification: API-03
     @Test
-    fun projectionStoppedStartupCancellationIsCatchableBeforeActive() = runTest {
+    fun projectionStopBeforeReadinessReturnsStoppedWithoutCancellingTheCaller() = runTest {
         val platform = CapturePlatformFixture()
         val parameters = ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0))
-        activeStartupHarness(platform).use { harness ->
-            var callerWasActiveWhenCaught = false
+        startupHarness(platform).use { harness ->
+            var callerWasActive = false
             val startup = async(start = CoroutineStart.UNDISPATCHED) {
-                try {
-                    harness.session.start(parameters)
-                    error("projection stop completed startup normally")
-                } catch (cancelled: CancellationException) {
-                    callerWasActiveWhenCaught = currentCoroutineContext().isActive
-                    cancelled
-                }
+                val result = harness.session.start(parameters)
+                callerWasActive = currentCoroutineContext().isActive
+                result
             }
             try {
                 harness.driveUntil(platform::initialVirtualDisplayReturned)
+                testScheduler.runCurrent()
                 assertSame(ScreenCaptureState.Starting, harness.session.state.value)
                 assertFalse(startup.isCompleted)
                 platform.deliverProjectionStopped()
@@ -265,13 +168,14 @@ internal class ScreenCaptureSessionStartupTest {
                 assertSame(ScreenCaptureStopReason.ProjectionStopped, terminal.reason)
                 assertEquals(parameters, terminal.requestedParameters)
                 assertNull(terminal.lastOutputInfo)
-                withTimeout(1.seconds) { startup.await() }
-                assertTrue(callerWasActiveWhenCaught)
+                assertEquals(ScreenCaptureStart.Stopped, withTimeout(1.seconds) { startup.await() })
+                assertTrue(callerWasActive)
 
-                drainAcceptedSessionWork(harness)
-                withTimeout(1.seconds) { harness.session.stop() }
+                harness.drainAcceptedWork()
+                assertEquals(terminal, withTimeout(1.seconds) { harness.session.awaitStopped() })
                 assertEquals(terminal, harness.session.state.value)
-                verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+                assertEquals(1, platform.projectionStopCount())
+                assertEquals(1, platform.projectionStopReturnCount())
             } finally {
                 requestStopAndDrainSession(harness)
                 startup.cancel()
@@ -279,28 +183,21 @@ internal class ScreenCaptureSessionStartupTest {
         }
     }
 
-    // Verification: API-03
-    // Verification: SES-02
-    // Verification: SES-08
     @Test
     @Config(sdk = [Build.VERSION_CODES.N])
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun normalStopDuringFirstActiveCancelsStartupInTheStillActiveCaller() = runTest {
+    fun stopDuringFirstActiveReturnsStoppedWithoutOpeningProduction() = runTest {
         val platform = CapturePlatformFixture()
-        val encoder = RecordingRgbaEncoderSession()
+        val sink = RecordingRgbaSession()
         val parameters = ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0))
-        activeStartupHarness(platform, encoder).use { harness ->
+        startupHarness(platform, sink).use { harness ->
             val session = harness.session
             var assignedActive: ScreenCaptureState.Active? = null
             var callerWasActive = false
-            val startup = async(start = CoroutineStart.UNDISPATCHED) {
-                try {
-                    session.start(parameters)
-                    error("startup settled successfully before normal cutoff")
-                } catch (cancelled: CancellationException) {
-                    callerWasActive = currentCoroutineContext().isActive
-                    cancelled
-                }
+            val startup = async(UnconfinedTestDispatcher(testScheduler), start = CoroutineStart.UNDISPATCHED) {
+                val result = harness.session.start(parameters)
+                callerWasActive = currentCoroutineContext().isActive
+                result
             }
             val observer = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler), start = CoroutineStart.UNDISPATCHED) {
                 session.state.collect { state ->
@@ -319,38 +216,37 @@ internal class ScreenCaptureSessionStartupTest {
                 assertSame(ScreenCaptureStopReason.Requested, terminal.reason)
                 assertEquals(parameters, terminal.requestedParameters)
                 assertEquals(active.outputInfo, terminal.lastOutputInfo)
-                withTimeout(1.seconds) { startup.await() }
+                assertEquals(ScreenCaptureStart.Stopped, withTimeout(1.seconds) { startup.await() })
                 assertTrue(callerWasActive)
-                val stop = async(start = CoroutineStart.UNDISPATCHED) { session.stop() }
+                val stop = async(start = CoroutineStart.UNDISPATCHED) { session.awaitStopped() }
                 assertFalse(stop.isCompleted)
-                drainAcceptedSessionWork(harness)
-                withTimeout(1.seconds) { stop.await() }
-                assertTrue(encoder.borrowed.isEmpty())
-                assertTrue(encoder.submissions.isEmpty())
-                assertTrue(encoder.inputChanges.none { it is CaptureInputChange.Active })
+                harness.drainAcceptedWork()
+                assertEquals(terminal, withTimeout(1.seconds) { stop.await() })
+                assertEquals(0, sink.borrowAttempts)
+                assertTrue(sink.borrowed.isEmpty())
+                assertTrue(sink.submissions.isEmpty())
+                assertTrue(sink.inputChanges.none { it is CaptureInputChange.Active })
                 assertEquals(terminal, session.state.value)
-                verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+                assertEquals(1, platform.projectionStopCount())
+                assertEquals(1, platform.projectionStopReturnCount())
             } finally {
-                observer.cancel()
+                observer.cancelAndJoin()
                 requestStopAndDrainSession(harness)
                 startup.cancel()
             }
         }
     }
 
-    // Verification: API-03
-    // Verification: SES-02
-    // Verification: SES-08
     @Test
     @Config(sdk = [Build.VERSION_CODES.N])
-    fun settledStartupRetainsSuccessWhenStopPublishesBeforeCallerResumes() = runTest {
+    fun readyRemainsSettledWhenStopPublishesBeforeCallerResumes() = runTest {
         val platform = CapturePlatformFixture()
         val parameters = ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0))
-        activeStartupHarness(platform).use { harness ->
+        startupHarness(platform).use { harness ->
             val session = harness.session
             val startup = async(start = CoroutineStart.UNDISPATCHED) {
-                session.start(parameters)
-                session.state.value
+                val result = session.start(parameters)
+                result to session.state.value
             }
             try {
                 harness.driveUntil { session.state.value is ScreenCaptureState.Active }
@@ -364,9 +260,12 @@ internal class ScreenCaptureSessionStartupTest {
                 assertEquals(active.outputInfo, terminal.lastOutputInfo)
                 assertFalse(startup.isCompleted)
 
-                assertSame(terminal, withTimeout(1.seconds) { startup.await() })
-                withTimeout(1.seconds) { session.stop() }
-                verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+                val (outcome, observed) = withTimeout(1.seconds) { startup.await() }
+                assertEquals(ScreenCaptureStart.Ready, outcome)
+                assertEquals(terminal, observed)
+                assertEquals(terminal, withTimeout(1.seconds) { session.awaitStopped() })
+                assertEquals(1, platform.projectionStopCount())
+                assertEquals(1, platform.projectionStopReturnCount())
             } finally {
                 requestStopAndDrainSession(harness)
                 startup.cancel()
@@ -374,185 +273,52 @@ internal class ScreenCaptureSessionStartupTest {
         }
     }
 
-    // Verification: API-03
-    // Verification: SES-01
     @Test
-    fun bootstrapDispatchRejectionFailsStartInternally() = runTest {
-        SessionHarness().use { harness ->
-            harness.workerDispatcher.enqueueReject()
-            val projection = harness.projection()
-            val parameters = ScreenCaptureParameters(rotation = Rotation.Degrees90)
-
-            val failure = assertFailsWith<ScreenCaptureException> { harness.session.start(parameters) }
-            val terminal = assertIs<ScreenCaptureState.Failed>(harness.session.state.value)
-            assertSame(ScreenCaptureProblem.InternalFailure, failure.problem)
-            assertSame(failure.problem, terminal.problem)
-            assertEquals(parameters, terminal.requestedParameters)
-            assertNull(terminal.lastOutputInfo)
-            assertZeroStats(harness.session.stats.value)
-            assertCaptureSetupWasNotTouched(harness)
-            verify { projection wasNot Called }
-
-            harness.drainWorkerTasks()
-            withTimeout(1.seconds) { harness.session.stop() }
-            assertSame(terminal, harness.session.state.value)
-            verify(exactly = 1) { projection.stop() }
-        }
-    }
-
-    // Verification: API-03
-    // Verification: SES-08
-    @Test
-    fun startingStateCollectorDispatchFailureFailsStartAndRetiresProjection() = runTest {
-        SessionHarness().use { harness ->
-            val session = harness.session
-            val projection = harness.projection()
-            val fault = IllegalStateException("Starting dispatch fault")
-            withStateCollectorDispatchFailure(
-                session.state,
-                matchesPublication = { it === ScreenCaptureState.Starting },
-                failure = fault,
-            ) {
-                val failure = try {
-                    session.start()
-                    error("Starting publication failure completed start")
-                } catch (failure: ScreenCaptureException) {
-                    failure
-                }
-                assertSame(ScreenCaptureProblem.InternalFailure, failure.problem)
-                assertTrue(generateSequence(failure.cause, Throwable::cause).any { it === fault })
-                val failed = assertIs<ScreenCaptureState.Failed>(session.state.value)
-                assertSame(ScreenCaptureProblem.InternalFailure, failed.problem)
-                assertTrue(harness.delayedEntryScheduler.submissions().isEmpty())
-                assertCaptureSetupWasNotTouched(harness)
-
-                val stop = async(start = CoroutineStart.UNDISPATCHED) { session.stop() }
-                val retirement = harness.enterNextWorker() ?: error("Accepted projection retirement was not retained")
-                retirement.awaitSuccessfulCompletion()
-                stop.await()
-                verify(exactly = 1) { projection.stop() }
-            }
-        }
-    }
-
-    // Verification: API-03
-    // Verification: SES-08
-    @Test
-    @Config(sdk = [Build.VERSION_CODES.N])
-    fun firstActiveCollectorDispatchFailureFailsStartAndRetiresProjection() = runTest {
-        checkFirstActiveCollectorDispatchFailure(requestStopBeforeThrow = false)
-    }
-
-    // Verification: API-03
-    // Verification: SES-08
-    // Verification: SES-02
-    @Test
-    @Config(sdk = [Build.VERSION_CODES.N])
-    fun firstActiveCollectorDispatchFailurePreservesReentrantStopAndCancelsStart() = runTest {
-        checkFirstActiveCollectorDispatchFailure(requestStopBeforeThrow = true)
-    }
-
-    private suspend fun TestScope.checkFirstActiveCollectorDispatchFailure(requestStopBeforeThrow: Boolean) {
+    fun rejectedUpdatesAndRetriesDuringStartupAndAfterStopPreserveTheRequest() = runTest {
+        val initial = ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0))
+        val update = initial.copy(outputSize = OutputSize.ScaleFactor(0.75))
         val platform = CapturePlatformFixture()
-        val parameters = ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0))
-        val encoder = RecordingRgbaEncoderSession()
-        val fault = IllegalStateException("first Active dispatch fault")
-        activeStartupHarness(platform, encoder).use { harness ->
+        SessionHarness(
+            platform = platform,
+            metrics = CaptureMetrics(8, 6, 320),
+            platformSdkInt = Build.VERSION_CODES.TIRAMISU,
+        ).use { harness ->
             val session = harness.session
-            val startup = async(start = CoroutineStart.UNDISPATCHED) { runCatching { session.start(parameters) } }
-            assertSame(ScreenCaptureState.Starting, session.state.value)
-            assertFalse(startup.isCompleted)
+            val start = async(start = CoroutineStart.UNDISPATCHED) { session.start(initial) }
+            try {
+                assertEquals(ScreenCaptureState.Starting, session.state.value)
+                assertFalse(session.tryUpdate(update))
+                assertFalse(session.tryRetrySuspended(initial))
 
-            // Attach after Starting so the collector is already waiting when Control assigns the first Active.
-            withStateCollectorDispatchFailure(
-                session.state,
-                matchesPublication = { it is ScreenCaptureState.Active },
-                beforeThrow = { if (requestStopBeforeThrow) session.requestStop() },
-                failure = fault,
-            ) {
-                // Let terminal arbitration finish before stop() can offer Requested itself.
-                harness.driveUntil {
-                    val state = session.state.value
-                    state is ScreenCaptureState.Failed || state is ScreenCaptureState.Stopped
-                }
-                val terminal = session.state.value
-                val failure = withTimeout(1.seconds) { startup.await() }.exceptionOrNull()
-                if (requestStopBeforeThrow) {
-                    assertIs<CancellationException>(failure, "Expected startup cancellation, got $failure")
-                    assertSame(ScreenCaptureStopReason.Requested, assertIs<ScreenCaptureState.Stopped>(terminal).reason)
-                } else {
-                    assertSame(ScreenCaptureProblem.InternalFailure, assertIs<ScreenCaptureException>(failure).problem)
-                    assertTrue(generateSequence(failure.cause, Throwable::cause).any { it === fault })
-                    assertSame(ScreenCaptureProblem.InternalFailure, assertIs<ScreenCaptureState.Failed>(terminal).problem)
-                }
-                assertTrue(encoder.borrowed.isEmpty())
-                assertTrue(encoder.submissions.isEmpty())
-                assertZeroStats(session.stats.value)
+                harness.drainAcceptedWork()
+                assertEquals(ScreenCaptureStart.Ready, withTimeout(1.seconds) { start.await() })
+                val active = assertIs<ScreenCaptureState.Active>(session.state.value)
+                assertEquals(initial, active.requestedParameters)
+                assertEquals(initial, active.outputInfo.parameters)
 
-                val stop = async(start = CoroutineStart.UNDISPATCHED) { session.stop() }
-                assertFalse(stop.isCompleted)
-                drainAcceptedSessionWork(harness)
-                withTimeout(1.seconds) { stop.await() }
-                verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
-                verify(exactly = 0) { platform.projection.stop() }
+                session.requestStop()
+                assertFalse(session.tryUpdate(update))
+                assertFalse(session.tryRetrySuspended(initial))
+                harness.drainAcceptedWork()
+                val stopped = assertIs<ScreenCaptureState.Stopped>(session.assertPublishedShutdown())
+                assertEquals(ScreenCaptureStopReason.Requested, stopped.reason)
+                assertEquals(initial, stopped.requestedParameters)
+                assertEquals(active.outputInfo, stopped.lastOutputInfo)
+                assertEquals(1, platform.projectionStopReturnCount())
+            } finally {
+                requestStopAndDrainSession(harness)
+                start.cancel()
             }
         }
     }
 
-    private fun assertCaptureSetupWasNotTouched(harness: SessionHarness) {
-        assertEquals(0, harness.metricsSubscriptionCount())
-        assertEquals(0, harness.handlerPlatformCallCount())
-        assertEquals(0, harness.handlerPostCallCount())
-    }
-
-    private fun assertShutdownDidNotStartCapture(harness: SessionHarness) {
-        assertTrue(harness.delayedEntryScheduler.submissions().isEmpty())
-        assertNoManualCaptureSetup(harness)
-    }
-
-    private fun assertNoManualCaptureSetup(harness: SessionHarness) {
-        assertEquals(0, harness.metricsSubscriptionCount())
-        // This harness uses a real recording poster, not the fail-fast-only counters.
-        assertEquals(0, harness.controlPostCount())
-        assertEquals(0, harness.capturePostCount())
-    }
-
-    private fun activeStartupHarness(
+    private fun startupHarness(
         platform: CapturePlatformFixture,
-        encoder: RecordingRgbaEncoderSession? = null,
+        sink: RecordingRgbaSession? = null,
     ): SessionHarness = SessionHarness(
-        bootstrapMode = SessionHarness.BootstrapMode.ImmediateMetrics,
         metrics = CaptureMetrics(8, 6, 320),
         platformSdkInt = Build.VERSION_CODES.N,
-        projection = platform.projection,
-        projectionPlatform = platform.projectionPlatform,
-        eglPlatform = platform.eglPlatform,
-        glesPlatform = platform.glesPlatform,
-        targetPlatform = platform.targetPlatform,
-        encoderSessionOverride = encoder,
+        platform = platform,
+        sinkSession = sink,
     )
-
-    /** Starts directly in the supplied context to observe failures occurring before the first suspension. */
-    private fun startWithCallerContext(session: ScreenCaptureSession, callerContext: CoroutineContext): Result<Unit> {
-        var outcome: Result<Unit>? = null
-        suspend { session.start() }.startCoroutine(
-            object : Continuation<Unit> {
-                override val context: CoroutineContext = callerContext
-
-                override fun resumeWith(result: Result<Unit>) {
-                    check(outcome == null)
-                    outcome = result
-                }
-            },
-        )
-        return outcome ?: error("Pre-admission cancellation unexpectedly suspended start")
-    }
-
-    private fun assertZeroStats(stats: ScreenCaptureStats) {
-        assertEquals(0L, stats.capturedFrameCount)
-        assertEquals(0L, stats.staleInputDropCount)
-        assertEquals(0L, stats.failedInputDropCount)
-        assertEquals(0L, stats.inputDropReasonCount)
-        assertNull(stats.averageReadbackDuration)
-    }
 }

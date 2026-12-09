@@ -9,11 +9,9 @@ import android.graphics.Bitmap
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.SystemClock
-import android.view.WindowManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Condition
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import io.screenstream.capture.ColorMode
@@ -77,12 +75,7 @@ internal class ProjectionCaptureFixture private constructor(
     private var session: ScreenCaptureSession? = null
     private var jpegEncoder: JpegEncoder? = null
     private var registration: JpegFrameRegistration? = null
-    private var originalRequestedOrientation: Int? = null
     private val originalDisplay = readProjectionDisplay(context)
-    private val rotationControl = ProjectionRotationControl(context, instrumentation.uiAutomation, device)
-    private val originalPolicy: Pair<Int, Int> get() = rotationControl.originalPolicy
-    private var sourceResizeLab: ProjectionSourceResizeLab? = null
-    private var captureInitialDisplay: ProjectionDisplay? = null
     private var expectedDisplay: ProjectionDisplay? = null
     private var epoch = 0
     private var lastCheckpointSequence = 0L
@@ -109,11 +102,10 @@ internal class ProjectionCaptureFixture private constructor(
         await("initial measured Activity scene") {
             main { (run.activity?.hasWindowFocus() == true) && (run.lastDrawnScene != null) }
         }
-        originalRequestedOrientation = main { checkNotNull(run.activity).requestedOrientation }
         evidence.text(
             "environment", "history=$history\nrun=${run.id}\nAPI=${Build.VERSION.SDK_INT}\nbuild=${Build.FINGERPRINT}\n" +
                     "ABIs=${Build.SUPPORTED_ABIS.contentToString()}\ntarget=${context.applicationInfo.targetSdkVersion}\n" +
-                    "originalDisplay=$originalDisplay\noriginalPolicy=$originalPolicy\nplanned=$planned\n"
+                    "originalDisplay=$originalDisplay\nplanned=$planned\n"
         )
     }
 
@@ -216,7 +208,6 @@ internal class ProjectionCaptureFixture private constructor(
         val firstWait = if (firstFrameWait == null) FirstJpegCheckpointWait(name).also { firstFrameWait = it } else null
         update()
         var scene = awaitQualifiedSourceScreenshot(name, drawScene(), firstWait)
-        if (captureInitialDisplay == null) captureInitialDisplay = scene.display
         val requiredDisplay = expectedDisplay
         check(requiredDisplay == null || scene.display == requiredDisplay) { "Unrequested source geometry change: expected=$requiredDisplay actual=${scene.display}" }
         expectedDisplay = scene.display
@@ -380,195 +371,6 @@ internal class ProjectionCaptureFixture private constructor(
             stageResults[name] = "exercised-expected-suspension-pass"
         }
         updateAndCheckpoint("recovered", valid)
-    }
-
-    suspend fun rotateDisplayAndCheckpoint(name: String, parameters: ScreenCaptureParameters): Unit =
-        changeDisplayRotation(name, parameters, returnToOriginal = false)
-
-    suspend fun restoreDisplayRotationAndCheckpoint(name: String, parameters: ScreenCaptureParameters): Unit =
-        changeDisplayRotation(name, parameters, returnToOriginal = true)
-
-    private suspend fun changeDisplayRotation(name: String, parameters: ScreenCaptureParameters, returnToOriginal: Boolean) {
-        stage("$name-platform") {
-            checkHostAndSessionHealth()
-            check(main { checkNotNull(run.activity).resources.configuration.smallestScreenWidthDp < 600 }) {
-                "Real rotation is qualified only for phone windows below600dp"
-            }
-            val initial = checkNotNull(captureInitialDisplay) { "A real initial capture checkpoint must precede rotation" }
-            check(initial.rotation in 0..3 && originalPolicy.first in 0..1 && originalPolicy.second in 0..3)
-            val naturalPortrait = if (initial.rotation % 2 == 0) initial.width < initial.height else initial.height < initial.width
-            check(naturalPortrait) { "This fixture qualifies natural-portrait phones; initial=$initial" }
-            if (!rotationControl.rotationChangeAttempted) {
-                check(rotationControl.readRotationPolicy() == originalPolicy) { "Device rotation policy changed before test control" }
-                check(originalPolicy.first != 0 || originalPolicy.second == initial.rotation) {
-                    "Locked initial policy does not describe the measured initial rotation"
-                }
-                check(rotationControl.deviceDisplayMatches(initial.width, initial.height, initial.rotation)) {
-                    "Initial source differs from the actual controller display: ${displayAndHostDiagnostics()}"
-                }
-                rotationControl.rememberBaseline(initial)
-            }
-            val targetWidth = if (returnToOriginal) initial.width else initial.height
-            val targetHeight = if (returnToOriginal) initial.height else initial.width
-            val targetRotation = if (returnToOriginal) initial.rotation else (initial.rotation + 1) % 4
-            val oldGeneration = run.drawGeneration.get()
-            val target = "display=${targetWidth}x$targetHeight rotation=$targetRotation lockedPolicy=${0 to targetRotation} generation>$oldGeneration"
-            evidence.text("$name-platform-before", "target=$target\n${displayAndHostDiagnostics()}\n")
-            var primary: Throwable? = null
-            try {
-                // Rotate the default display and wait for the Activity to draw in the measured geometry.
-                rotationControl.rotateTo(targetRotation)
-                awaitDeviceCondition("$name actual platform rotation/layout") {
-                    checkHostAndSessionHealth()
-                    val scene = run.lastDrawnScene
-                    rotationControl.deviceDisplayMatches(
-                        targetWidth,
-                        targetHeight,
-                        targetRotation
-                    ) && rotationControl.readRotationPolicy() == (0 to targetRotation) &&
-                            scene != null && scene.generation > oldGeneration && scene.display.width == targetWidth &&
-                            scene.display.height == targetHeight && scene.display.rotation == targetRotation &&
-                            scene.activityIdentity == System.identityHashCode(run.activity)
-                }
-                expectedDisplay = checkNotNull(run.lastDrawnScene).display
-                check(main { run.activity?.requestedOrientation == originalRequestedOrientation }) {
-                    "Test Activity orientation request changed during display control"
-                }
-                stageResults["$name-platform"] = "qualified-actual-display-change"
-            } catch (failure: Throwable) {
-                primary = failure
-                throw failure
-            } finally {
-                try {
-                    evidence.text("$name-platform-observed", "target=$target\n${displayAndHostDiagnostics()}\n")
-                } catch (evidenceFailure: Throwable) {
-                    if (primary != null) primary.addSuppressed(evidenceFailure) else throw evidenceFailure
-                }
-            }
-        }
-        checkpoint(name, parameters)
-    }
-
-    suspend fun sourceAspectResizeLab() {
-        stage("lab-eligibility") {
-            check(InstrumentationRegistry.getArguments().getString("engine.sourceResizeLab") == "true") {
-                "The source-resize lab requires explicit engine.sourceResizeLab=true"
-            }
-            check(
-                Build.VERSION.SDK_INT == 37 && Build.PRODUCT.startsWith("sdk_gphone") &&
-                        Build.DEVICE.startsWith("emu") && Build.HARDWARE in setOf("ranchu", "goldfish")
-            ) {
-                "This source-resize lab is qualified only for the API37 Android emulator"
-            }
-            check(display == ProjectionDisplay(1080, 2400, 420, 0) && rotationControl.deviceDisplayMatches(1080, 2400, 0)) {
-                "The lab requires an initial logical1080x2400/420 portrait source: ${displayAndHostDiagnostics()}"
-            }
-            val owner = ProjectionSourceResizeLab(context, instrumentation.uiAutomation)
-            check(
-                owner.original.size.effective == LabSize(1080, 2400) && owner.original.density.effective == 420 &&
-                        owner.original.rotationPolicy == originalPolicy
-            ) { "Inconsistent initial lab environment: ${owner.original}" }
-            check(sourceLayoutMatches(1080, 2400, 420, -1)) { "Initial full-window source is unqualified: ${displayAndHostDiagnostics()}" }
-            sourceResizeLab = owner
-            evidence.text("source-resize-original", "saved=${owner.original}\n${displayAndHostDiagnostics()}\n${owner.receipts.joinToString("\n")}\n")
-            stageResults["lab-eligibility"] = "qualified-emulator-and-saved-environment"
-        }
-        start()
-        checkpoint("initial")
-        changeSourceSizeAndCheckpoint("shrunk", LabSize(480, 960), restore = false)
-        changeSourceSizeAndCheckpoint("restored", LabSize(1080, 2400), restore = true)
-    }
-
-    private suspend fun changeSourceSizeAndCheckpoint(name: String, target: LabSize, restore: Boolean) {
-        val owner = checkNotNull(sourceResizeLab)
-        stage("$name-platform") {
-            checkHostAndSessionHealth()
-            val oldGeneration = run.drawGeneration.get()
-            val shrunk = LabSize(480, 960)
-            val shrunkState = LabSizeState(owner.original.size.physical, shrunk.takeUnless { it == owner.original.size.physical })
-            val expectedSize = if (restore) owner.original.size else shrunkState
-            evidence.text(
-                "$name-size-before", "targetLogical=$target expectedWm=$expectedSize\n" +
-                        "current=${owner.readEnvironment()}\n${displayAndHostDiagnostics()}\n"
-            )
-            var primary: Throwable? = null
-            try {
-                check(owner.readEnvironment() == if (restore) owner.original.copy(size = shrunkState) else owner.original) {
-                    "Lab environment changed outside the expected size history"
-                }
-                if (restore) owner.restoreExact() else owner.setDisplaySizeOverride(target)
-                check(owner.readEnvironment() == owner.original.copy(size = expectedSize)) {
-                    "wm did not establish the exact logical override while preserving physical/density/policy/night state"
-                }
-                awaitDeviceCondition("$name actual source display/window/layout") {
-                    checkHostAndSessionHealth()
-                    rotationControl.deviceDisplayMatches(target.width, target.height, 0) && rotationControl.readRotationPolicy() == originalPolicy &&
-                            sourceLayoutMatches(target.width, target.height, owner.original.density.effective, oldGeneration)
-                }
-                expectedDisplay = ProjectionDisplay(target.width, target.height, owner.original.density.effective, 0)
-                stageResults["$name-platform"] = "qualified-actual-logical-source-change"
-            } catch (failure: Throwable) {
-                primary = failure
-                throw failure
-            } finally {
-                try {
-                    evidence.text(
-                        "$name-size-observed", "targetLogical=$target expectedWm=$expectedSize\n" +
-                                "current=${owner.readEnvironment()}\n${displayAndHostDiagnostics()}\n${owner.receipts.joinToString("\n")}\n"
-                    )
-                } catch (evidenceFailure: Throwable) {
-                    if (primary != null) primary.addSuppressed(evidenceFailure) else throw evidenceFailure
-                }
-            }
-        }
-        // Corroborate the platform resize with an independent applied-geometry and JPEG checkpoint.
-        checkpoint(name)
-    }
-
-    private fun sourceLayoutMatches(width: Int, height: Int, density: Int, afterGeneration: Long): Boolean = main {
-        val activity = run.activity ?: return@main false
-        val scene = run.lastDrawnScene ?: return@main false
-        if (Build.VERSION.SDK_INT < 30) return@main false
-        val bounds = activity.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
-        scene.generation > afterGeneration && scene.activityIdentity == System.identityHashCode(activity) &&
-                scene.display == ProjectionDisplay(width, height, density, 0) && scene.view == PixelRect(0, 0, width, height) &&
-                bounds.left == 0 && bounds.top == 0 && bounds.width() == width && bounds.height() == height &&
-                activity.sceneView.width == width && activity.sceneView.height == height
-    }
-
-    private fun awaitDeviceCondition(description: String, predicate: () -> Boolean) {
-        // UiDevice.wait re-evaluates the predicate, so it sees asynchronous Settings changes without a View redraw.
-        check(device.wait(Condition { predicate() }, CHECKPOINT_MS)) {
-            "Timed out: $description; ${displayAndHostDiagnostics()}"
-        }
-    }
-
-    private fun displayAndHostDiagnostics(): String {
-        val controller = rotationControl.controllerFacts()
-        val host = main {
-            val activity = run.activity
-            if (activity == null) {
-                "activity=absent"
-            } else {
-                val configuration = activity.resources.configuration
-                val manager = activity.getSystemService(WindowManager::class.java)
-                val metrics = if (Build.VERSION.SDK_INT >= 30) {
-                    "currentWindow=${manager.currentWindowMetrics.bounds} maximumWindow=${manager.maximumWindowMetrics.bounds}"
-                } else {
-                    "windowMetrics=unavailable-below30"
-                }
-                val view = activity.sceneView
-                val position = IntArray(2)
-                view.getLocationOnScreen(position)
-                "activity=${System.identityHashCode(activity)} requestedOrientation=${activity.requestedOrientation} " +
-                        "configurationOrientation=${configuration.orientation} screenDp=${configuration.screenWidthDp}x${configuration.screenHeightDp} " +
-                        "smallestDp=${configuration.smallestScreenWidthDp} density=${configuration.densityDpi} $metrics " +
-                        "view=${position.contentToString()} ${view.width}x${view.height} viewDisplayRotation=${view.display?.rotation} " +
-                        "contextDisplay=${readProjectionDisplay(activity)}"
-            }
-        }
-        return "$controller\npolicy=${rotationControl.readRotationPolicy()} originalPolicy=$originalPolicy\n$host\n" +
-                "drawGeneration=${run.drawGeneration.get()} lastMeasuredScene=${run.lastDrawnScene}"
     }
 
     private suspend fun drawScene(): ProjectionScene {
@@ -770,51 +572,6 @@ internal class ProjectionCaptureFixture private constructor(
         }
         var consumerUnregistered = registration == null
         attempt("registration completion") { registration?.unregister(); consumerUnregistered = true }
-        if (rotationControl.rotationChangeAttempted) {
-            val baseline = checkNotNull(rotationControl.baseline)
-            attempt("restore saved user rotation locked checkpoint") {
-                rotationControl.lockToSavedUserRotation()
-                awaitDeviceCondition("saved user rotation locked checkpoint") { rotationControl.lockedUserRotationMatches() }
-            }
-            if (originalPolicy.first != 0) {
-                attempt("restore automatic rotation policy") {
-                    rotationControl.restoreAutomaticPolicy()
-                    awaitDeviceCondition("restored automatic rotation policy") { rotationControl.readRotationPolicy().first == originalPolicy.first }
-                }
-            }
-            attempt("restore exact saved user rotation value") { rotationControl.restoreSavedUserRotationValue() }
-            attempt("verify original rotation policy and actual geometry together") {
-                awaitDeviceCondition("original rotation policy and actual geometry") {
-                    rotationControl.originalStateMatches() &&
-                            run.lastDrawnScene?.display == baseline && main { run.activity?.requestedOrientation == originalRequestedOrientation }
-                }
-            }
-            attempt("save rotation restoration receipt") {
-                evidence.text(
-                    "rotation-restoration", "baseline=$baseline originalActivityRequest=$originalRequestedOrientation\n" +
-                            "${displayAndHostDiagnostics()}\nrestorationFailures=${failures.map { it.message }}\n"
-                )
-            }
-        }
-        sourceResizeLab?.let { owner ->
-            attempt("restore exact original display-size override") { owner.restoreExact() }
-            attempt("verify original logical controller/window/source geometry") {
-                val originalSize = owner.original.size.effective
-                awaitDeviceCondition("original logical source geometry after size restoration") {
-                    rotationControl.deviceDisplayMatches(originalSize.width, originalSize.height, 0) &&
-                            sourceLayoutMatches(originalSize.width, originalSize.height, owner.original.density.effective, -1)
-                }
-            }
-            attempt("verify original physical/override/density/rotation/night state") {
-                check(owner.readEnvironment() == owner.original) { "Original lab environment was not restored exactly" }
-            }
-            attempt("save display-size restoration receipt") {
-                evidence.text(
-                    "source-resize-restoration", "saved=${owner.original}\ncurrent=${owner.readEnvironment()}\n" +
-                            "${displayAndHostDiagnostics()}\nrestorationFailures=${failures.map { it.message }}\n${owner.receipts.joinToString("\n")}\n"
-                )
-            }
-        }
         attempt("foreground service shutdown") {
             main {
                 run.service?.let { service -> service.stopForeground(Service.STOP_FOREGROUND_REMOVE); service.stopSelf() }
@@ -822,7 +579,6 @@ internal class ProjectionCaptureFixture private constructor(
             if (run.service != null) while (!run.serviceDestroyed) run.changes.receive()
         }
         attempt("Activity closure") { scenario?.close() }
-        attempt("saved device policy verification") { check(rotationControl.readRotationPolicy() == originalPolicy) }
         attempt("test notification channel removal") {
             if (Build.VERSION.SDK_INT >= 26 && run.service == null) {
                 context.getSystemService(NotificationManager::class.java).deleteNotificationChannel(ProjectionTestService.CHANNEL)
@@ -839,7 +595,7 @@ internal class ProjectionCaptureFixture private constructor(
             "history-outcome", "history=$history\nrun=${run.id}\nplanned=$planned\nreached=$reached\n" +
                     "unreached=${planned.filterNot { it in reached }}\nstageResults=$stageResults\nimageFailures=${imageFailures.map { it.message }}\n" +
                     "failure=${failure?.stackTraceToString()}\nstate=${session?.state?.value}\n" +
-                    "policy=${rotationControl.readRotationPolicy()} original=$originalPolicy\n${observations()}\n${run.receipts.joinToString("\n")}\n"
+                    "${observations()}\n${run.receipts.joinToString("\n")}\n"
         )
     }
 

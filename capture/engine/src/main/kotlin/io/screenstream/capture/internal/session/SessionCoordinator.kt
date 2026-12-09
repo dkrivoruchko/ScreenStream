@@ -7,16 +7,10 @@ import io.screenstream.capture.ScreenCaptureDiagnosticEvent
 import io.screenstream.capture.ScreenCaptureException
 import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureProblem
+import io.screenstream.capture.ScreenCaptureStart
 import io.screenstream.capture.ScreenCaptureState
 import io.screenstream.capture.ScreenCaptureStats
 import io.screenstream.capture.ScreenCaptureStopReason
-import io.screenstream.capture.encoder.CaptureInputChange
-import io.screenstream.capture.encoder.CaptureRevision
-import io.screenstream.capture.encoder.EncoderInputFailure
-import io.screenstream.capture.encoder.EncoderInputResult
-import io.screenstream.capture.encoder.EncoderSession
-import io.screenstream.capture.encoder.EncodingInputSettlement
-import io.screenstream.capture.encoder.TransferredInputResult
 import io.screenstream.capture.internal.capture.AndroidEglPlatform
 import io.screenstream.capture.internal.capture.AndroidGlesPlatform
 import io.screenstream.capture.internal.capture.AndroidProjectionPlatform
@@ -24,6 +18,7 @@ import io.screenstream.capture.internal.capture.AndroidTargetPlatform
 import io.screenstream.capture.internal.capture.CaptureApplyResult
 import io.screenstream.capture.internal.capture.CaptureFailureScope
 import io.screenstream.capture.internal.capture.CaptureOpenResult
+import io.screenstream.capture.internal.capture.CapturePostResult
 import io.screenstream.capture.internal.capture.CaptureProjectionIdentity
 import io.screenstream.capture.internal.capture.CaptureReadResult
 import io.screenstream.capture.internal.capture.CaptureSourceIdentity
@@ -32,74 +27,114 @@ import io.screenstream.capture.internal.capture.GlesPlatform
 import io.screenstream.capture.internal.capture.ProjectionPlatform
 import io.screenstream.capture.internal.capture.ProjectionStopCompletion
 import io.screenstream.capture.internal.capture.TargetPlatform
-import io.screenstream.capture.internal.encoding.EncoderSessionOwner
-import io.screenstream.capture.internal.encoding.EncodingInput
-import io.screenstream.capture.internal.encoding.EncodingReconcileSubmission
 import io.screenstream.capture.internal.metrics.MetricsAttachmentLifecycle
 import io.screenstream.capture.internal.metrics.MetricsSnapshot
-import io.screenstream.capture.internal.metrics.SessionMetricsOwner
 import io.screenstream.capture.internal.metrics.SessionMetricsSourceSelection
 import io.screenstream.capture.internal.runtime.AndroidCaptureRuntime
-import io.screenstream.capture.internal.runtime.AndroidCaptureRuntime.NANOS_PER_MILLISECOND
-import io.screenstream.capture.internal.runtime.AndroidCaptureRuntime.NANOS_PER_SECOND
 import io.screenstream.capture.internal.runtime.DelayedEntryScheduler
 import io.screenstream.capture.internal.runtime.ElapsedRealtimeClock
 import io.screenstream.capture.internal.runtime.HandlerTaskPoster
 import io.screenstream.capture.internal.runtime.HandlerThreadPlatform
+import io.screenstream.capture.internal.runtime.NANOS_PER_MILLISECOND
+import io.screenstream.capture.internal.runtime.NANOS_PER_SECOND
 import io.screenstream.capture.internal.runtime.NonInlineDispatcher
-import io.screenstream.capture.internal.session.lifecycle.SessionLifecycle
-import io.screenstream.capture.internal.session.production.SessionProduction
-import io.screenstream.capture.internal.session.production.SessionProductionRecord
-import io.screenstream.capture.internal.session.production.SessionReadBridge
-import io.screenstream.capture.internal.session.topology.SessionTopology
+import io.screenstream.capture.internal.session.frame.CaptureReadBridge
+import io.screenstream.capture.internal.session.frame.FrameProduction
+import io.screenstream.capture.internal.session.frame.FrameRecord
+import io.screenstream.capture.sink.BorrowResult
+import io.screenstream.capture.sink.CaptureInputChange
+import io.screenstream.capture.sink.CaptureRevision
+import io.screenstream.capture.sink.Handback
+import io.screenstream.capture.sink.InputFailure
+import io.screenstream.capture.sink.RgbaLoan
+import io.screenstream.capture.sink.RgbaSession
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.CancellationException
+import java.util.concurrent.FutureTask
 
 /**
  * Coordinates semantic decisions and owner operations for one screen-capture session.
  *
- * Capture and Encoding links correlate exact operations and resources. Metrics are read as immutable snapshots.
+ * The capture link and sink slot correlate exact operations and resources. Metrics are read as immutable snapshots.
  * Revision-scoped effects require currentness. Stale results can still supply eligible accounting or owner-health
  * evidence.
  *
- * When a decision needs both gates, acquire `publicationGate` before `sessionGate`. Platform, codec, callback, cleanup,
- * clock, dispatch, waiting, payload, and Flow-assignment work must run with both gates released. Methods suffixed
- * `Locked` require `sessionGate`; both Control turns and callbacks use them, and a callback may arrive before its
+ * `sessionGate` protects shared decisions and publication reservations. Platform, plugin, callback, cleanup,
+ * clock, dispatch, waiting, payload, and Flow-assignment work must run outside it. Methods suffixed
+ * `Locked` require `sessionGate`. Both Control turns and callbacks use them, and a callback may arrive before its
  * submit call returns.
  */
 internal class SessionCoordinator(
-    private val metricsSourceSelection: SessionMetricsSourceSelection,
-    encoderSession: EncoderSession,
+    metricsSourceSelection: SessionMetricsSourceSelection,
+    sinkSession: RgbaSession,
     private val workerDispatcher: NonInlineDispatcher = AndroidCaptureRuntime.workerDispatcher,
-    private val handlerThreadPlatform: HandlerThreadPlatform = AndroidCaptureRuntime.handlerThreadPlatform,
-    private val handlerTaskPoster: HandlerTaskPoster = AndroidCaptureRuntime.handlerTaskPoster,
+    handlerThreadPlatform: HandlerThreadPlatform = AndroidCaptureRuntime.handlerThreadPlatform,
+    handlerTaskPoster: HandlerTaskPoster = AndroidCaptureRuntime.handlerTaskPoster,
     private val delayedEntryScheduler: DelayedEntryScheduler = AndroidCaptureRuntime.delayedEntryScheduler,
     private val elapsedRealtimeClock: ElapsedRealtimeClock = AndroidCaptureRuntime.elapsedRealtimeClock,
     currentEpochMillis: () -> Long = AndroidCaptureRuntime.currentEpochMillis,
     private val platformSdkInt: Int = Build.VERSION.SDK_INT,
-    private val projectionPlatform: ProjectionPlatform = AndroidProjectionPlatform,
-    private val eglPlatform: EglPlatform = AndroidEglPlatform,
-    private val glesPlatform: GlesPlatform = AndroidGlesPlatform,
-    private val targetPlatform: TargetPlatform = AndroidTargetPlatform,
+    projectionPlatform: ProjectionPlatform = AndroidProjectionPlatform,
+    eglPlatform: EglPlatform = AndroidEglPlatform,
+    glesPlatform: GlesPlatform = AndroidGlesPlatform,
+    targetPlatform: TargetPlatform = AndroidTargetPlatform,
     private val sessionGate: Any = Any(),
     private val lifecycle: SessionLifecycle = SessionLifecycle(),
+    sinkAdmission: SinkAdmission = SinkAdmission(sessionGate, lifecycle),
+    private val afterMetricsSuspensionPrepared: (() -> Unit)? = null,
 ) {
-    private class ImmediateControlWake(coordinator: SessionCoordinator, val executor: SessionControlExecutor) {
-        val task = Runnable { coordinator.enterImmediateWake(this) }
+    private class ImmediateControlWake(private val coordinator: SessionCoordinator, val lane: ControlLane) : Runnable {
+        override fun run() = coordinator.enterImmediateWake(this)
+    }
+
+    /**
+     * Runs on the shared scheduler. While it holds its Coordinator reference, it only hands its check to a worker.
+     * A rejected handoff or a handoff [Exception] is recorded only while this exact task is current. Startup checks at
+     * first Control entry, during startup Control turns, and before first-Active reservation can offer that record as
+     * [ScreenCaptureProblem.InternalFailure] before classifying a returned clock sample. Without another check or
+     * terminal outcome, startup can stay pending. [detach] drops the Coordinator reference of an obsolete task that
+     * stays queued.
+     */
+    private class StartupDeadlineTask(
+        coordinator: SessionCoordinator,
+        val deadline: SessionLifecycle.StartupDeadline,
+    ) : Runnable {
+        @Volatile
+        private var coordinator: SessionCoordinator? = coordinator
+
+        override fun run() {
+            val owner = coordinator ?: return
+            // The worker rechecks detachment. The FutureTask contains any throwable that escapes the check.
+            val workerTask = FutureTask(Runnable { coordinator?.runStartupDeadlineCheck(this) }, Unit)
+            val handoffFailure = try {
+                if (owner.workerDispatcher.tryDispatch(workerTask)) return
+                IllegalStateException("Startup deadline worker dispatch was rejected")
+            } catch (failure: Exception) {
+                failure
+            }
+            owner.recordStartupDeadlineHandoffFailure(this, handoffFailure)
+        }
+
+        fun detach() {
+            coordinator = null
+        }
     }
 
     private val pacingWakeTask = Runnable { enterPacingWake() }
+    private val readReturnCallback: (CaptureReadBridge, CaptureReadResult) -> Unit = { read, result ->
+        onCaptureReadReturned(graph.captureLink, read, result)
+    }
 
-    private class TerminalPublicationCandidate(
+    private class TerminalPublication(
         val lifecycle: SessionLifecycle.TerminalPreparation,
-        val topology: SessionTopology.TerminalEvidence,
-        val production: SessionProduction.TerminalSnapshot,
-        val state: ScreenCaptureState,
-        val diagnostic: SessionObservationPublisher.DiagnosticRequest?,
+        val production: FrameProduction.TerminalSnapshot,
+        val state: ScreenCaptureState.Terminal,
+        val retiringBootstrap: SessionBootstrap?,
     )
 
     private sealed interface OrdinaryPublication {
@@ -108,7 +143,7 @@ internal class SessionCoordinator(
         class Active(
             val value: ScreenCaptureState.Active,
             val reservation: SessionLifecycle.ActiveReservation.Reserved,
-            val commit: SessionTopology.ActivePublicationCommit,
+            val commit: SessionConfiguration.ActivePublicationCommit,
         ) : OrdinaryPublication
 
         class Stats(val value: ScreenCaptureStats) : OrdinaryPublication
@@ -119,24 +154,43 @@ internal class SessionCoordinator(
         val startSettlement: SessionLifecycle.StartSettlement?,
     )
 
-    private class TerminalProgress(val wake: ImmediateControlWake?, val tryPublishBeforeControlTransfer: Boolean)
+    private class TerminalActions(val wake: ImmediateControlWake?, val tryPublishBeforeControlTransfer: Boolean)
 
-    private val publicationGate = Any()
-    private val observations = SessionObservationPublisher(currentEpochMillis)
-    private val topology = SessionTopology()
-    private val production = SessionProduction(elapsedRealtimeClock.nowNanos())
-    private val bootstrapOwnership = BootstrapOwnership()
-    private val terminalPublicationCompletion = CompletableDeferred<Unit>()
-    private val projectionStopCompletion = ProjectionStopCompletion()
+    private sealed interface ReturnedReadSelection {
+        data class Selected(
+            val read: CaptureReadBridge,
+            val result: CaptureReadResult,
+            val semanticCurrent: Boolean,
+            val request: SinkCallbacks.ProductionRequest,
+        ) : ReturnedReadSelection
 
-    private val encoderSessionOwner = EncoderSessionOwner(
-        encoderSession = encoderSession,
-        closeDispatcher = workerDispatcher,
-        requestControl = ::signalControl,
-        onInputFailure = ::offerEncoderInputFailure,
+        class Quarantined(val actions: TerminalActions?) : ReturnedReadSelection
+    }
+
+    private class QuarantinedRead(
+        val bridge: CaptureReadBridge,
+        val production: FrameProduction.QuarantinedRead,
+        val slot: SinkFrameSlot.QuarantinedProduction,
     )
 
-    private val bootstrap = SessionBootstrap(
+    private sealed interface HandbackOutcome {
+        class Returned(val settlement: Handback) : HandbackOutcome
+        class Threw(val failure: Exception) : HandbackOutcome
+        class CorrelationMismatch(val failure: Exception, val returnedNormally: Boolean) : HandbackOutcome
+    }
+
+    private val observations = SessionFlowPublisher(currentEpochMillis)
+    private val configuration = SessionConfiguration()
+    private val production = FrameProduction(elapsedRealtimeClock.nowNanos())
+    private val bootstrapOwnership = BootstrapOwnership()
+    private val terminalPublicationCompletion = CompletableDeferred<TerminalReceipt>()
+    private val projectionStopCompletion = ProjectionStopCompletion()
+
+    private val sink = SinkBinding(sessionGate, sinkSession, sinkAdmission, workerDispatcher, this, observations)
+    private val frameSlot = sink.frameSlot
+
+    // Retain the builder only until transfer or the terminal claim that takes over pre-transfer retirement.
+    private var bootstrap: SessionBootstrap? = SessionBootstrap(
         coordinator = this,
         ownership = bootstrapOwnership,
         workerDispatcher = workerDispatcher,
@@ -149,61 +203,54 @@ internal class SessionCoordinator(
         eglPlatform = eglPlatform,
         glesPlatform = glesPlatform,
         targetPlatform = targetPlatform,
-        encoderSessionOwner = encoderSessionOwner,
         projectionStopCompletion = projectionStopCompletion,
     )
 
-    private var encoderRevision: CaptureRevision? = null
-    private var controlExecutor: SessionControlExecutor? = null
+    private var sinkRevision: CaptureRevision? = null
+
+    // A rate-only pause clears the revision, but a later geometry change still owes the sink a loss signal.
+    private var sinkImageContinuityIntact = false
+    private var installedGraph: SessionGraph? = null
+    private val graph: SessionGraph get() = checkNotNull(installedGraph)
     private var controlWorkPending = false
     private var pendingControlWake: ImmediateControlWake? = null
     private var controlTurnInProgress = false
-    private var terminalPublicationClaimed = false
-    private var terminalControlWakeFailure: ScreenCaptureException? = null
+    private var terminalClaimFailure: Exception? = null
+    private var terminalControlWakeFailure: TerminalReceipt.Failed? = null
     private var ordinaryPublicationReservation: OrdinaryPublication? = null
-    private var pacingWakePostReservation: SessionProduction.PacingWake? = null
-    private lateinit var captureLink: SessionCaptureLink
-    private lateinit var metricsOwner: SessionMetricsOwner
-    private lateinit var encodingLink: SessionEncodingLink
+    private var quarantinedRead: QuarantinedRead? = null
+    private var pacingWakePostReservation: FrameProduction.PacingWake? = null
+    private var startupDeadlineTask: StartupDeadlineTask? = null
+    private var startupDeadlineHandoffFailure: Exception? = null
 
     internal val state: StateFlow<ScreenCaptureState> = observations.state
     internal val stats: StateFlow<ScreenCaptureStats> = observations.stats
     internal val diagnosticEvents: SharedFlow<ScreenCaptureDiagnosticEvent> = observations.diagnosticEvents
 
-    internal suspend fun stop() {
-        requestStop()
-        currentCoroutineContext().ensureActive()
-        terminalPublicationCompletion.await()
-        // Active settlement may have issued startup success while Control still owes its notification.
-        lifecycle.startWaiter.awaitCompletion()
-        projectionStopCompletion.await()
-    }
-
     internal fun adoptProjection(mediaProjection: MediaProjection) {
         synchronized(sessionGate) {
-            check(!lifecycle.isTerminal) { "A terminal Session cannot adopt a projection" }
-            bootstrapOwnership.adoptAcceptedProjection(mediaProjection)
+            check(!lifecycle.isTerminalClaimed) { "A terminal Session cannot adopt a projection" }
+            bootstrapOwnership.adoptProjection(mediaProjection)
         }
     }
 
-    internal suspend fun start(initialParameters: ScreenCaptureParameters) {
+    internal suspend fun start(initial: ScreenCaptureParameters): ScreenCaptureStart {
         val callerContext = currentCoroutineContext()
+        val callerJob = callerContext[Job]
         var cancellationBeforeAdmission: CancellationException? = null
-        var cancellationProgress: TerminalProgress? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                try {
-                    callerContext.ensureActive()
-                } catch (cancellation: CancellationException) {
-                    if (lifecycle.isFreshStartEligible) {
-                        cancellationProgress = offerTerminalAndPlanProgressLocked(SessionLifecycle.TerminalDecision.Requested)
-                    }
-                    cancellationBeforeAdmission = cancellation
+        var cancellationActions: TerminalActions? = null
+        synchronized(sessionGate) {
+            try {
+                callerJob?.ensureActive()
+            } catch (cancellation: CancellationException) {
+                if (lifecycle.isFreshStartEligible) {
+                    cancellationActions = offerTerminalAndPlanActionsLocked(SessionLifecycle.TerminalDecision.Requested)
                 }
+                cancellationBeforeAdmission = cancellation
             }
         }
         if (cancellationBeforeAdmission != null) {
-            continueTerminalProgress(cancellationProgress)
+            runTerminalActions(cancellationActions)
             throw cancellationBeforeAdmission
         }
         val preAdmissionSampleNanos = checkedNowNanos()
@@ -213,38 +260,45 @@ internal class SessionCoordinator(
             throw ScreenCaptureException.create(ScreenCaptureProblem.InternalFailure, failure)
         }
         var startingPublication: OrdinaryPublication.State? = null
-        val deadline = serializePublication {
-            val acceptedDeadline = synchronized(sessionGate) {
-                try {
-                    callerContext.ensureActive()
-                } catch (cancellation: CancellationException) {
-                    if (lifecycle.isFreshStartEligible) {
-                        cancellationProgress = offerTerminalAndPlanProgressLocked(SessionLifecycle.TerminalDecision.Requested)
-                    }
-                    cancellationBeforeAdmission = cancellation
-                    return@synchronized null
+        var bootstrapToDispatch: SessionBootstrap? = null
+        val deadline = synchronized(sessionGate) {
+            try {
+                callerJob?.ensureActive()
+            } catch (cancellation: CancellationException) {
+                if (lifecycle.isFreshStartEligible) {
+                    cancellationActions = offerTerminalAndPlanActionsLocked(SessionLifecycle.TerminalDecision.Requested)
                 }
-                val candidate = lifecycle.acceptStart(preAdmissionSampleNanos, deadlineNanos)
-                topology.initialize(initialParameters)
-                startingPublication = reserveStateLocked(ScreenCaptureState.Starting)
-                candidate
+                cancellationBeforeAdmission = cancellation
+                return@synchronized null
             }
+            val acceptedDeadline = lifecycle.acceptStart(preAdmissionSampleNanos, deadlineNanos)
+            configuration.initialize(initial)
+            startingPublication = reserveStateLocked(ScreenCaptureState.Starting)
+            // A racing terminal claim can take the retirement obligation before this dispatch enters.
+            bootstrapToDispatch = bootstrap
             acceptedDeadline
         }
         if (cancellationBeforeAdmission != null) {
-            continueTerminalProgress(cancellationProgress)
+            runTerminalActions(cancellationActions)
             throw cancellationBeforeAdmission
         }
         try {
             if (publishOrdinary(checkNotNull(startingPublication)).canContinueOrdinaryWork) {
                 scheduleStartupDeadlineCheck(checkNotNull(deadline))
                 try {
-                    bootstrap.dispatch()
+                    checkNotNull(bootstrapToDispatch).dispatch()
                 } catch (failure: Exception) {
                     onBootstrapFailure(bootstrapOwnership, failure)
                 }
             }
-            awaitStart(lifecycle.startWaiter)
+            callerContext.ensureActive()
+            val outcome = lifecycle.startWaiter.awaitCompletion()
+            callerContext.ensureActive()
+            return when (outcome) {
+                SessionLifecycle.StartOutcome.Succeeded -> ScreenCaptureStart.Ready
+                SessionLifecycle.StartOutcome.Stopped -> ScreenCaptureStart.Stopped
+                is SessionLifecycle.StartOutcome.Failed -> throw outcome.failure
+            }
         } catch (cancellation: CancellationException) {
             try {
                 callerContext.ensureActive()
@@ -255,36 +309,49 @@ internal class SessionCoordinator(
         }
     }
 
-    internal fun updateParameters(parameters: ScreenCaptureParameters) {
-        var wake: ImmediateControlWake? = null
-        var progress: TerminalProgress? = null
-        var selectedFailure: ScreenCaptureException? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                check((controlExecutor != null) && (lifecycle.canUpdateParameters)) {
-                    "Parameters can be updated only while the Session is running"
+    internal fun tryUpdate(parameters: ScreenCaptureParameters): Boolean = admitParameters(parameters, retry = false)
+
+    internal fun tryRetrySuspended(expected: ScreenCaptureParameters): Boolean = admitParameters(expected, retry = true)
+
+    private fun admitParameters(parameters: ScreenCaptureParameters, retry: Boolean): Boolean {
+        var actions: TerminalActions? = null
+        var revisionFailure: ScreenCaptureException? = null
+        val wake = synchronized(sessionGate) {
+            val admission = try {
+                if (retry) {
+                    configuration.admitRetry(parameters, lifecycle.canUpdateParameters)
+                } else {
+                    configuration.admitUpdate(parameters, lifecycle.canUpdateParameters)
                 }
-                val candidate = topology.prepareParameterUpdate(parameters) ?: return@synchronized
-                try {
-                    topology.commitParameterUpdate(candidate)
+            } catch (failure: ArithmeticException) {
+                val cause = IllegalStateException("Session revision exhausted", failure)
+                actions = offerTerminalAndPlanActionsLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, cause))
+                revisionFailure = ScreenCaptureException.create(ScreenCaptureProblem.InternalFailure, cause)
+                return@synchronized null
+            }
+            when (admission) {
+                SessionConfiguration.Admission.Rejected -> return false
+                SessionConfiguration.Admission.Unchanged -> return true
+                SessionConfiguration.Admission.Revised -> {
                     lifecycle.pauseProduction()
-                } catch (failure: ArithmeticException) {
-                    val cause = IllegalStateException("Session revision exhausted", failure)
-                    progress = offerTerminalAndPlanProgressLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, cause))
-                    selectedFailure = ScreenCaptureException.create(ScreenCaptureProblem.InternalFailure, cause)
-                }
-                if (progress == null) {
                     controlWorkPending = true
-                    wake = reserveImmediateControlWakeLocked()
+                    reserveImmediateControlWakeLocked()
                 }
             }
         }
+        // Admission is durable even if the wake cannot be posted.
         postControlWake(wake)
-        continueTerminalProgress(progress)
-        selectedFailure?.let { throw it }
+        runTerminalActions(actions)
+        revisionFailure?.let { throw it }
+        return true
     }
 
     internal fun requestStop() = offerTerminal(SessionLifecycle.TerminalDecision.Requested)
+
+    internal suspend fun awaitStopped(): ScreenCaptureState.Terminal {
+        currentCoroutineContext().ensureActive()
+        return terminalPublicationCompletion.await().awaitStopped(lifecycle.startWaiter, projectionStopCompletion)
+    }
 
     internal fun fenceBootstrapIfAdmissionClosed(ownership: BootstrapOwnership): Boolean = synchronized(sessionGate) {
         check(ownership === bootstrapOwnership)
@@ -293,71 +360,77 @@ internal class SessionCoordinator(
         true
     }
 
-    internal fun claimControlThreadStart(ownership: BootstrapOwnership, thread: HandlerThread): BootstrapOwnership.LaneStartDecision =
-        synchronized(sessionGate) {
-            check(ownership === bootstrapOwnership)
-            if (!lifecycle.isOrdinaryAdmissionOpen) ownership.fenceFirstControlTransfer()
-            ownership.claimControlThreadStart(thread)
-        }
+    internal fun claimLaneStart(
+        ownership: BootstrapOwnership,
+        lane: BootstrapOwnership.Lane,
+        thread: HandlerThread,
+    ): BootstrapOwnership.LaneStartDecision = synchronized(sessionGate) {
+        check(ownership === bootstrapOwnership)
+        if (!lifecycle.isOrdinaryAdmissionOpen) ownership.fenceFirstControlTransfer()
+        ownership.claimLaneStart(lane, thread)
+    }
 
-    internal fun claimCaptureThreadStart(ownership: BootstrapOwnership, thread: HandlerThread): BootstrapOwnership.LaneStartDecision =
-        synchronized(sessionGate) {
-            check(ownership === bootstrapOwnership)
-            if (!lifecycle.isOrdinaryAdmissionOpen) ownership.fenceFirstControlTransfer()
-            ownership.claimCaptureThreadStart(thread)
+    internal fun reserveFirstControlPost(
+        ownership: BootstrapOwnership,
+        task: SessionBootstrap.FirstControlTask,
+        prepared: SessionGraph,
+    ): Boolean = synchronized(sessionGate) {
+        check(ownership === bootstrapOwnership)
+        if (!lifecycle.isOrdinaryAdmissionOpen) {
+            ownership.fenceFirstControlTransfer()
+            return@synchronized false
         }
+        ownership.reserveFirstControlPost(task, prepared)
+        true
+    }
 
-    /** Transfers the prepared graph from Bootstrap to the runtime owners on admitted first Control entry. */
+    /**
+     * Claims the exact first Control task. If cutoff has not won and the startup check passes, transfers the prepared
+     * graph and records first-turn entry. Returns `null` for a revoked or stale task. If the claimed task cannot
+     * transfer, drives any pending terminal handling inline and returns [BootstrapOwnership.FirstControlEntry.CutoffInert]
+     * if that handling returns normally.
+     */
     internal fun enterFirstControlTask(
         ownership: BootstrapOwnership,
-        executor: SessionControlExecutor,
-        task: Runnable,
-        prepared: SessionBootstrap.PreparedGraph,
-    ): BootstrapOwnership.FirstControlEntry {
-        val entryNanos = try {
-            elapsedRealtimeClock.nowNanos()
-        } catch (failure: Exception) {
-            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
-            Long.MAX_VALUE
-        }
+        task: SessionBootstrap.FirstControlTask,
+    ): BootstrapOwnership.FirstControlEntry? {
+        val deadline: SessionLifecycle.StartupDeadline?
         val entry = synchronized(sessionGate) {
-            check((ownership === bootstrapOwnership) && (prepared.executor === executor))
-            lifecycle.startupDeadlineCandidate?.let { deadline ->
-                when (lifecycle.checkStartupDeadline(deadline, entryNanos)) {
-                    SessionLifecycle.StartupCheck.ClockRegressed -> offerTerminalLocked(
-                        SessionLifecycle.TerminalDecision.Failed(
-                            problem = ScreenCaptureProblem.InternalFailure,
-                            cause = IllegalStateException("Elapsed realtime regressed before Control entry"),
-                        ),
-                    )
-
-                    SessionLifecycle.StartupCheck.DeadlineExpired -> offerTerminalLocked(
-                        SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.CaptureUnavailable, null),
-                    )
-
-                    SessionLifecycle.StartupCheck.WithinWindow, SessionLifecycle.StartupCheck.Stale -> Unit
-                }
-            }
+            check(ownership === bootstrapOwnership)
             if (!lifecycle.isOrdinaryAdmissionOpen) ownership.fenceFirstControlTransfer()
-            when (val entry = ownership.enterFirstControlTask(executor, task)) {
-                is BootstrapOwnership.FirstControlEntry.TransferAllowed -> {
-                    check(controlExecutor == null)
-                    captureLink = prepared.captureLink
-                    captureLink.bindOwnerLocked(prepared.captureOwner, entry.acceptedProjection)
-                    metricsOwner = prepared.metricsOwner
-                    encodingLink = prepared.encodingLink
-                    controlExecutor = executor
-                    controlWorkPending = true
-                    ownership.commitFirstControlTransfer()
-                    controlTurnInProgress = true
-                    entry
-                }
-
-                BootstrapOwnership.FirstControlEntry.CutoffInert -> entry
-            }
+            val claimed = ownership.claimFirstControlEntry(task) ?: return null
+            deadline = lifecycle.currentStartupDeadline
+            claimed
         }
-        if (entry === BootstrapOwnership.FirstControlEntry.CutoffInert) tryClaimAndPublishTerminal()
-        return entry
+        if (entry is BootstrapOwnership.FirstControlEntry.TransferAllowed) {
+            val exactDeadline = checkNotNull(deadline)
+            val clockSample = readStartupClock()
+            val transferred = synchronized(sessionGate) {
+                if (!lifecycle.isStartupDeadlineCurrent(exactDeadline)) return@synchronized false
+                val failure = checkStartupDeadlineOnControlLocked(
+                    exactDeadline,
+                    clockSample,
+                    "Elapsed realtime regressed before Control entry",
+                )
+                if (failure != null) {
+                    offerTerminalLocked(failure)
+                    return@synchronized false
+                }
+                val prepared = entry.graph
+                check(installedGraph == null)
+                ownership.prevalidateFirstControlTransfer(entry.projection)
+                prepared.bindProjectionLocked(entry.projection)
+                ownership.commitFirstControlTransfer()
+                installedGraph = prepared
+                bootstrap = null
+                controlWorkPending = true
+                controlTurnInProgress = true
+                true
+            }
+            if (transferred) return entry
+        }
+        tryClaimAndPublishTerminal()
+        return BootstrapOwnership.FirstControlEntry.CutoffInert
     }
 
     internal fun onBootstrapFailure(ownership: BootstrapOwnership, cause: Exception) {
@@ -382,1425 +455,50 @@ internal class SessionCoordinator(
         postControlWake(wake)
     }
 
-    internal fun signalControl() {
-        val wake = synchronized(sessionGate) {
-            if (lifecycle.isTerminal) return
-            controlWorkPending = true
-            reserveImmediateControlWakeLocked()
-        }
-        postControlWake(wake)
-    }
-
-    internal fun enterControlTurn(candidate: SessionControlExecutor) {
-        synchronized(sessionGate) {
-            check(controlExecutor === candidate && controlTurnInProgress)
-            controlWorkPending = false
-        }
-        runControlTurn()
-    }
-
-    internal fun onControlTurnFailure(candidate: SessionControlExecutor, failure: Exception): Boolean =
-        serializePublication {
-            synchronized(sessionGate) {
-                if (controlExecutor !== candidate || terminalPublicationClaimed) return@synchronized false
-                offerTerminalLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, failure))
-                controlWorkPending = true
-                true
-            }
-        }
-
-    internal fun finishControlTurn(candidate: SessionControlExecutor, allowSuccessorWake: Boolean) {
-        val wake = synchronized(sessionGate) {
-            check(controlExecutor === candidate && controlTurnInProgress)
-            controlTurnInProgress = false
-            if (allowSuccessorWake && controlWorkPending) reserveImmediateControlWakeLocked() else null
-        }
-        postControlWake(wake)
-    }
-
-    private fun runControlTurn() {
-        checkStartupDeadlineOnControl()
-        if (synchronized(sessionGate) { lifecycle.isTerminalPending }) {
-            tryClaimAndPublishTerminal()
-            return
-        }
-        ensureMetricsAttachment()
-        if (handlePendingTerminal()) return
-        adoptPendingParameters()
-        if (handlePendingTerminal()) return
-        consumeMetrics()
-        if (handlePendingTerminal()) return
-        updateEncoderCaptureInput()
-        consumeLinkFacts()
-        if (handlePendingTerminal()) return
-        if (handlePendingTerminal()) return
-        consumeCaptureResizeAndVisibility()
-        if (handlePendingTerminal()) return
-        adoptPendingResizeRevision()
-        if (handlePendingTerminal()) return
-        resolvePlanAndConverge()
-        if (handlePendingTerminal()) return
-        publishActiveIfReady()
-        publishActiveVisibilityIfNeeded()
-        publishPausedVisibilityIfNeeded()
-        updateEncoderCaptureInput()
-        startFreshProduction()
-        publishStatsIfDue()
-        handlePendingTerminal()
-        syncPacingWakeTask()
-    }
-
-    private fun ensureMetricsAttachment() {
-        val attach = synchronized(sessionGate) {
-            lifecycle.isOrdinaryAdmissionOpen && ::metricsOwner.isInitialized && topology.claimMetricsAttachment()
-        }
-        if (!attach) return
-        try {
-            metricsOwner.requestAttachment()
-        } catch (failure: Exception) {
-            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
-        }
-    }
-
-    private fun adoptPendingParameters() {
-        var inputPause: CaptureInputChange.Paused? = null
-        var paused: SessionTopology.PausedPublication?
-        var publication: OrdinaryPublication.State? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                if (!lifecycle.isOrdinaryAdmissionOpen) return@synchronized
-                val candidate = topology.prepareDesiredTransition() ?: return@synchronized
-                val previous = candidate.previousParameters
-                val next = candidate.parameters
-                val frameRateChanged = previous.frameRate != next.frameRate
-                val imageContinuityLost = previous.sourceRegion != next.sourceRegion || previous.crop != next.crop ||
-                        previous.outputSize != next.outputSize || previous.rotation != next.rotation ||
-                        previous.mirror != next.mirror || previous.colorMode != next.colorMode
-                paused = topology.commitDesiredTransition(candidate)
-                inputPause = CaptureInputChange.Paused(
-                    imageContinuityLost = imageContinuityLost,
-                    frameRateChanged = frameRateChanged,
-                )
-                encoderRevision = null
-                lifecycle.pauseProduction()
-                if (frameRateChanged) production.resetForFrameRateChange() else production.suppressPacingWake()
-                paused?.let { pausedCandidate ->
-                    val state = pausedCandidate.problem?.let { problem ->
-                        ScreenCaptureState.Suspended.create(
-                            requestedParameters = pausedCandidate.requestedParameters,
-                            problem = problem,
-                            lastOutputInfo = pausedCandidate.historicalOutputInfo,
-                            isCapturedContentVisible = pausedCandidate.isCapturedContentVisible,
-                        )
-                    } ?: ScreenCaptureState.Reconfiguring.create(
-                        requestedParameters = pausedCandidate.requestedParameters,
-                        lastOutputInfo = pausedCandidate.historicalOutputInfo,
-                        isCapturedContentVisible = pausedCandidate.isCapturedContentVisible,
-                    )
-                    topology.commitPausedPublication(pausedCandidate)
-                    publication = reserveStateLocked(state)
-                }
-            }
-        }
-        publication?.let {
-            if (!publishOrdinary(it).canContinueOrdinaryWork) return
-        }
-        inputPause?.let(encoderSessionOwner::notifyCaptureInputChanged)
-    }
-
-    private fun consumeMetrics() {
-        var consumedSnapshot: MetricsSnapshot? = null
-        var paused: SessionTopology.PausedPublication? = null
-        var publication: OrdinaryPublication.State? = null
-        var shouldSuspend = false
-        var committed = false
-        var metricsFailure: Throwable? = null
-        var revisionFailure: Exception? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                if (!lifecycle.isOrdinaryAdmissionOpen) return@synchronized
-                val snapshot = metricsOwner.readSnapshot()
-                consumedSnapshot = snapshot
-                when (val decision = topology.prepareMetrics(snapshot, platformSdkInt)) {
-                    SessionTopology.MetricsDecision.Duplicate -> return@synchronized
-                    SessionTopology.MetricsDecision.BlockedByPendingParameterUpdate -> {
-                        controlWorkPending = true
-                        return@synchronized
-                    }
-
-                    is SessionTopology.MetricsDecision.Failed -> {
-                        metricsFailure = decision.cause
-                        return@synchronized
-                    }
-
-                    is SessionTopology.MetricsDecision.Update -> {
-                        val revision = try {
-                            topology.commitMetrics(decision)
-                        } catch (failure: ArithmeticException) {
-                            revisionFailure = failure
-                            return@synchronized
-                        }
-                        committed = true
-                        if (revision != null || decision.closesActiveAdmission) {
-                            lifecycle.pauseProduction()
-                            production.suppressPacingWake()
-                            paused = if (decision.hasPublicEffectivePlan && decision.historicalOutputInfo != null) {
-                                topology.prepareReconfiguration()
-                            } else {
-                                null
-                            }
-                            paused?.let { pausedCandidate ->
-                                val state = ScreenCaptureState.Reconfiguring.create(
-                                    requestedParameters = pausedCandidate.requestedParameters,
-                                    lastOutputInfo = pausedCandidate.historicalOutputInfo,
-                                    isCapturedContentVisible = pausedCandidate.isCapturedContentVisible,
-                                )
-                                topology.commitPausedPublication(pausedCandidate)
-                                publication = reserveStateLocked(state)
-                            }
-                        }
-                        shouldSuspend = snapshot.metrics == null && decision.historicalOutputInfo != null
-                    }
-                }
-            }
-        }
-        metricsFailure?.let {
-            offerFailure(ScreenCaptureProblem.InternalFailure, it)
-            return
-        }
-        revisionFailure?.let {
-            offerFailure(ScreenCaptureProblem.InternalFailure, it)
-            return
-        }
-        if (!committed) return
-        publication?.let {
-            if (!publishOrdinary(it).canContinueOrdinaryWork) return
-        }
-        val snapshot = checkNotNull(consumedSnapshot)
-        if (paused != null) invalidateEncoderInputContinuity()
-        if (shouldSuspend) suspendForUnavailableMetrics()
-        if (snapshot.lifecycle == MetricsAttachmentLifecycle.Completed && snapshot.hasAdoptedHandle) {
-            if (snapshot.metrics == null && synchronized(sessionGate) { lifecycle.awaitingFirstActiveReservation }) {
-                offerFailure(ScreenCaptureProblem.CaptureUnavailable, null)
-            } else if (snapshot.isReady() && synchronized(sessionGate) { topology.claimMetricsCompletionDiagnostic() }
-            ) {
-                emitDiagnostic("MetricsSource", "CapabilityCheck", null) { "Metrics source completed after readiness" }
-            }
-        }
-    }
-
-    private fun consumeLinkFacts() {
-        while (true) {
-            if (synchronized(sessionGate) { lifecycle.isTerminalPending }) return
-            val read = synchronized(sessionGate) { captureLink.takeReturnedReadLocked() }
-            if (read != null) {
-                consumeRead(read)
-                continue
-            }
-            val open = synchronized(sessionGate) { captureLink.takeOpenFactLocked() }
-            if (open != null) {
-                consumeOpen(open)
-                continue
-            }
-            val apply = synchronized(sessionGate) { captureLink.takeApplyFactLocked() }
-            if (apply != null) {
-                consumeApply(apply)
-                continue
-            }
-            val reconcile = synchronized(sessionGate) { encodingLink.takeReconcileFactLocked() }
-            if (reconcile != null) {
-                consumeReconcile(reconcile)
-                continue
-            }
-            val encodingFact = synchronized(sessionGate) { encodingLink.takeProductionFactLocked() }
-            if (encodingFact != null) {
-                consumeTransferredInputResult(encodingFact)
-                continue
-            }
-            return
-        }
-    }
-
-    private fun consumeCaptureResizeAndVisibility() {
-        val resize = synchronized(sessionGate) { captureLink.takeResizeFactLocked() }
-        if (resize != null) {
-            synchronized(sessionGate) {
-                if (lifecycle.isOrdinaryAdmissionOpen) {
-                    topology.recordCapturedResize(resize.projectionIdentity, resize.widthPx, resize.heightPx)
-                }
-            }
-        }
-        val visibility = synchronized(sessionGate) { captureLink.takeVisibilityLocked() }
-        if (visibility != null) {
-            synchronized(sessionGate) {
-                if (lifecycle.isOrdinaryAdmissionOpen) {
-                    topology.recordCapturedContentVisibility(visibility)
-                }
-            }
-        }
-    }
-
-    private fun adoptPendingResizeRevision() {
-        var paused: SessionTopology.PausedPublication? = null
-        var publication: OrdinaryPublication.State? = null
-        var failure: Exception? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                if (!lifecycle.isOrdinaryAdmissionOpen) return@synchronized
-                when (topology.preparePendingResizeRevision()) {
-                    SessionTopology.PendingResizeDecision.None -> return@synchronized
-                    SessionTopology.PendingResizeDecision.BlockedByPendingParameterUpdate -> {
-                        controlWorkPending = true
-                        return@synchronized
-                    }
-
-                    SessionTopology.PendingResizeDecision.ReadyToCommit -> Unit
-                }
-                try {
-                    topology.commitPendingResizeRevision()
-                } catch (cause: ArithmeticException) {
-                    failure = cause
-                    return@synchronized
-                }
-                lifecycle.pauseProduction()
-                production.suppressPacingWake()
-                paused = topology.prepareReconfiguration()
-                paused?.let { pausedCandidate ->
-                    val state = ScreenCaptureState.Reconfiguring.create(
-                        requestedParameters = pausedCandidate.requestedParameters,
-                        lastOutputInfo = pausedCandidate.historicalOutputInfo,
-                        isCapturedContentVisible = pausedCandidate.isCapturedContentVisible,
-                    )
-                    topology.commitPausedPublication(pausedCandidate)
-                    publication = reserveStateLocked(state)
-                }
-            }
-        }
-        failure?.let { offerFailure(ScreenCaptureProblem.InternalFailure, it) }
-        publication?.let {
-            if (!publishOrdinary(it).canContinueOrdinaryWork) return
-        }
-        if (paused != null) invalidateEncoderInputContinuity()
-    }
-
-    private fun resolvePlanAndConverge() {
-        when (val decision = synchronized(sessionGate) { topology.preparePlanResolution(platformSdkInt) }) {
-            SessionTopology.PlanDecision.Suspended,
-            SessionTopology.PlanDecision.WaitingForParameterUpdate,
-            SessionTopology.PlanDecision.WaitingForMetrics,
-            SessionTopology.PlanDecision.Current,
-                -> Unit
-
-            is SessionTopology.PlanDecision.Install -> synchronized(sessionGate) {
-                if (lifecycle.isOrdinaryAdmissionOpen && decision.isCurrent(topology)) topology.commitResolvedPlan(decision)
-            }
-
-            is SessionTopology.PlanDecision.Rejected -> {
-                var imageContinuityLost = false
-                var progress: TerminalProgress? = null
-                var publication: OrdinaryPublication.State? = null
-                serializePublication {
-                    synchronized(sessionGate) {
-                        if (!lifecycle.isOrdinaryAdmissionOpen || !decision.isCurrent(topology)) return@synchronized
-                        topology.commitRejectedPlan(decision)
-                        if (lifecycle.awaitingFirstActiveReservation || (decision.problem == ScreenCaptureProblem.InternalFailure)) {
-                            progress = offerTerminalAndPlanProgressLocked(
-                                SessionLifecycle.TerminalDecision.Failed(decision.problem, decision.cause),
-                            )
-                        } else {
-                            lifecycle.pauseProduction()
-                            val suspension = topology.prepareSuspension(decision.problem)
-                            if (suspension != null && suspension.isCurrent(topology)) {
-                                val state = ScreenCaptureState.Suspended.create(
-                                    requestedParameters = suspension.requestedParameters,
-                                    problem = checkNotNull(suspension.problem),
-                                    lastOutputInfo = suspension.historicalOutputInfo,
-                                    isCapturedContentVisible = suspension.isCapturedContentVisible,
-                                )
-                                topology.commitPausedPublication(suspension)
-                                publication = reserveStateLocked(state)
-                                production.suppressPacingWake()
-                                imageContinuityLost = true
-                            }
-                        }
-                    }
-                }
-                continueTerminalProgress(progress)
-                publication?.let {
-                    if (!publishOrdinary(it).canContinueOrdinaryWork) return
-                }
-                if (imageContinuityLost) invalidateEncoderInputContinuity()
-                return
-            }
-        }
-        when (val step = synchronized(sessionGate) { topology.nextConvergence(production.hasMaterializedProduction) }) {
-            SessionTopology.ConvergenceStep.Waiting, SessionTopology.ConvergenceStep.Ready -> Unit
-            is SessionTopology.ConvergenceStep.Open -> dispatchOpen(step)
-            is SessionTopology.ConvergenceStep.Apply -> dispatchApply(step)
-            is SessionTopology.ConvergenceStep.ReconcileEncoding -> dispatchReconcile(step)
-        }
-    }
-
-    private fun dispatchOpen(step: SessionTopology.ConvergenceStep.Open) {
-        val request = synchronized(sessionGate) {
-            if (!lifecycle.isOrdinaryAdmissionOpen || !step.isCurrent(topology)) return
-            val prepared = captureLink.prepareOpenLocked(step.plan)
-            topology.commitCaptureOpenDispatch(step)
-            prepared
-        }
-        val failure = try {
-            if (captureLink.submitOpen(request)) return
-            IllegalStateException("Capture Open dispatch was rejected")
-        } catch (failure: Exception) {
-            failure
-        }
-        val progress = serializePublication {
-            synchronized(sessionGate) {
-                val settled = captureLink.settleOpenRejectedLocked(request)
-                if (settled) topology.settleCaptureOpenDispatchFailure(step)
-                if (settled && lifecycle.isOrdinaryAdmissionOpen) {
-                    offerTerminalAndPlanProgressLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, failure))
-                } else {
-                    null
-                }
-            }
-        }
-        continueTerminalProgress(progress)
-    }
-
-    private fun dispatchApply(step: SessionTopology.ConvergenceStep.Apply) {
-        val request = synchronized(sessionGate) {
-            if (!lifecycle.isOrdinaryAdmissionOpen || !step.isCurrent(topology)) return
-            captureLink.prepareApplyLocked(step.revision, step.plan).also {
-                topology.commitCaptureApplyDispatch(step)
-            }
-        }
-        val failure = try {
-            if (captureLink.submitApply(request)) return
-            IllegalStateException("Capture Apply dispatch was rejected")
-        } catch (failure: Exception) {
-            failure
-        }
-        val progress = serializePublication {
-            synchronized(sessionGate) {
-                val settled = captureLink.settleApplyRejectedLocked(request)
-                val isCurrent = settled && lifecycle.isOrdinaryAdmissionOpen && topology.isCurrentCaptureApplyDispatch(step)
-                if (settled) topology.rollbackCaptureApplyDispatch(step)
-                if (isCurrent) {
-                    offerTerminalAndPlanProgressLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, failure))
-                } else {
-                    null
-                }
-            }
-        }
-        continueTerminalProgress(progress)
-    }
-
-    private fun dispatchReconcile(step: SessionTopology.ConvergenceStep.ReconcileEncoding) {
-        val request = synchronized(sessionGate) {
-            if (!lifecycle.isOrdinaryAdmissionOpen || !step.isCurrent(topology)) return
-            encodingLink.prepareReconcileLocked(step.revision, step.rgbaLayout).also {
-                topology.commitEncodingDispatch(step)
-            }
-        }
-        val submission = try {
-            encodingLink.executeReconcile(request)
-        } catch (failure: Exception) {
-            EncodingReconcileSubmission.Rejected(failure)
-        }
-        var progress: TerminalProgress? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                val recorded = encodingLink.recordReconcileSubmissionLocked(request, submission)
-                if (!recorded) {
-                    progress = offerTerminalAndPlanProgressLocked(
-                        SessionLifecycle.TerminalDecision.Failed(
-                            problem = ScreenCaptureProblem.InternalFailure,
-                            cause = IllegalStateException("Encoding reconcile identity mismatch"),
-                        ),
-                    )
-                    return@synchronized
-                }
-                if (submission is EncodingReconcileSubmission.Rejected) {
-                    val isCurrent = lifecycle.isOrdinaryAdmissionOpen && topology.isCurrentEncodingDispatch(step)
-                    topology.rollbackEncodingDispatch(step)
-                    if (isCurrent) {
-                        progress =
-                            offerTerminalAndPlanProgressLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, submission.cause))
-                    }
-                }
-            }
-        }
-        continueTerminalProgress(progress)
-    }
-
-    private fun consumeOpen(fact: SessionCaptureLink.OpenFact) {
-        var resizeRevisionPending = false
-        var progress: TerminalProgress? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                val candidate = topology.prepareCaptureOpenResultCandidate(fact.request.plan) ?: return@synchronized
-                when (val result = fact.result) {
-                    is CaptureOpenResult.Opened -> {
-                        resizeRevisionPending = topology.commitCaptureOpenResult(
-                            candidate = candidate,
-                            appliedPlan = fact.request.plan,
-                            projectionIdentity = result.projectionIdentity,
-                        )
-                    }
-
-                    is CaptureOpenResult.Failed -> {
-                        topology.commitCaptureOpenFailure(candidate)
-                        if (lifecycle.isOrdinaryAdmissionOpen) {
-                            progress = offerTerminalAndPlanProgressLocked(SessionLifecycle.TerminalDecision.Failed(result.problem, result.cause))
-                        }
-                    }
-
-                    CaptureOpenResult.CutoffInert -> {
-                        topology.commitCaptureOpenFailure(candidate)
-                    }
-                }
-            }
-        }
-        continueTerminalProgress(progress)
-        if (resizeRevisionPending) signalControl()
-    }
-
-    private fun consumeApply(fact: SessionCaptureLink.ApplyFact) {
-        var imageContinuityLost = false
-        var progress: TerminalProgress? = null
-        var publication: OrdinaryPublication.State? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                val candidate = topology.prepareCaptureApplyResultCandidate(fact.request.configRevision, fact.request.plan)
-                    ?: return@synchronized
-                when (val result = fact.result) {
-                    is CaptureApplyResult.Applied -> topology.commitCaptureApplyResult(candidate, fact.request.plan)
-
-                    is CaptureApplyResult.ResourceDenied -> {
-                        val isCurrent = lifecycle.isOrdinaryAdmissionOpen && candidate.isCurrent(topology)
-                        val firstActive = lifecycle.awaitingFirstActiveReservation
-                        topology.commitCaptureApplyResult(candidate, null)
-                        if (isCurrent) {
-                            if (firstActive) {
-                                progress = offerTerminalAndPlanProgressLocked(
-                                    SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.ResourceExhausted, result.cause),
-                                )
-                            } else {
-                                lifecycle.pauseProduction()
-                                val suspension = topology.prepareSuspension(ScreenCaptureProblem.ResourceExhausted)
-                                if (suspension != null && suspension.isCurrent(topology)) {
-                                    val state = ScreenCaptureState.Suspended.create(
-                                        requestedParameters = suspension.requestedParameters,
-                                        problem = checkNotNull(suspension.problem),
-                                        lastOutputInfo = suspension.historicalOutputInfo,
-                                        isCapturedContentVisible = suspension.isCapturedContentVisible,
-                                    )
-                                    topology.commitPausedPublication(suspension)
-                                    publication = reserveStateLocked(state)
-                                    production.suppressPacingWake()
-                                    imageContinuityLost = true
-                                }
-                            }
-                        }
-                    }
-
-                    is CaptureApplyResult.Failed -> {
-                        val isCurrent = lifecycle.isOrdinaryAdmissionOpen && candidate.isCurrent(topology)
-                        topology.commitCaptureApplyResult(candidate, null)
-                        if (isCurrent || (result.scope == CaptureFailureScope.OwnerInvalidated)) {
-                            progress = offerTerminalAndPlanProgressLocked(
-                                SessionLifecycle.TerminalDecision.Failed(result.problem, result.cause),
-                            )
-                        }
-                    }
-
-                    CaptureApplyResult.CutoffInert -> topology.commitCaptureApplyResult(candidate, null)
-                }
-            }
-        }
-        continueTerminalProgress(progress)
-        publication?.let {
-            if (!publishOrdinary(it).canContinueOrdinaryWork) return
-        }
-        if (imageContinuityLost) invalidateEncoderInputContinuity()
-    }
-
-    private fun consumeReconcile(fact: SessionEncodingLink.ReconcileFact) {
-        var progress: TerminalProgress? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                val candidate = topology.prepareEncodingReconcileResultCandidate(fact.request.configRevision, fact.request.layout)
-                    ?: return@synchronized
-                when (val failure = fact.failure) {
-                    null -> topology.commitEncodingReconcileResult(candidate, ready = true)
-
-                    else -> {
-                        val isCurrent = lifecycle.isOrdinaryAdmissionOpen && candidate.isCurrent(topology)
-                        topology.commitEncodingReconcileResult(candidate, ready = false)
-                        if (isCurrent) {
-                            progress = offerTerminalAndPlanProgressLocked(
-                                SessionLifecycle.TerminalDecision.Failed(failure.problem, failure.cause),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        continueTerminalProgress(progress)
-    }
-
-    private fun publishActiveIfReady() {
-        var isFirstActive = false
-        var deadline: SessionLifecycle.StartupDeadline? = null
-        val candidate = synchronized(sessionGate) {
-            val snapshot = metricsOwner.readSnapshot()
-            isFirstActive = lifecycle.awaitingFirstActiveReservation
-            val assessment = topology.assessActivePublication(platformSdkInt, snapshot) as?
-                    SessionTopology.ActiveAssessment.Candidate ?: return@synchronized null
-            if (!lifecycle.activePublicationMayProceed(isFirstActive)) return@synchronized null
-            if (isFirstActive) {
-                deadline = lifecycle.startupDeadlineCandidate ?: return@synchronized null
-            }
-            assessment
-        } ?: return
-        val activeState = ScreenCaptureState.Active.create(
-            candidate.plan.outputInfo,
-            candidate.isCapturedContentVisible,
-        )
-        var deadlineFailure: SessionLifecycle.ActiveReservation? = null
-        val sampledNanos = if (isFirstActive) {
-            try {
-                elapsedRealtimeClock.nowNanos()
-            } catch (failure: Exception) {
-                offerFailure(ScreenCaptureProblem.InternalFailure, failure)
-                return
-            }
-        } else {
-            null
-        }
-        var publication: OrdinaryPublication.Active? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                val snapshot = metricsOwner.readSnapshot()
-                if (!candidate.acceptsSnapshot(topology, snapshot) ||
-                    !lifecycle.activePublicationMayProceed(isFirstActive)
-                ) return@synchronized
-                when (val reservation = lifecycle.reserveActive(isFirstActive, deadline, sampledNanos)) {
-                    is SessionLifecycle.ActiveReservation.Reserved -> {
-                        val commit = topology.commitActivePublication(candidate, reservation.token.isFirstActive)
-                        publication = reserveActiveLocked(activeState, reservation, commit)
-                    }
-
-                    SessionLifecycle.ActiveReservation.ClockRegressed, SessionLifecycle.ActiveReservation.DeadlineExpired -> deadlineFailure = reservation
-                    SessionLifecycle.ActiveReservation.Stale -> Unit
-                }
-            }
-        }
-        if (deadlineFailure === SessionLifecycle.ActiveReservation.ClockRegressed) {
-            offerFailure(
-                problem = ScreenCaptureProblem.InternalFailure,
-                cause = IllegalStateException("Elapsed realtime regressed before Active publication"),
-            )
-            return
-        }
-        if (deadlineFailure === SessionLifecycle.ActiveReservation.DeadlineExpired) {
-            offerFailure(ScreenCaptureProblem.CaptureUnavailable, null)
-            return
-        }
-        val exactPublication = publication ?: return
-        val publicationSettlement = publishOrdinary(exactPublication)
-        if (!publicationSettlement.canContinueOrdinaryWork) return
-        when (val exact = exactPublication.commit.diagnostic) {
-            SessionTopology.ActiveTargetDiagnostic.None -> Unit
-            is SessionTopology.ActiveTargetDiagnostic.Selected -> emitDiagnostic("SurfaceTarget", "CapabilityCheck", null) {
-                "Selected ${exact.targetMode.name} target"
-            }
-
-            is SessionTopology.ActiveTargetDiagnostic.Changed -> emitDiagnostic("SurfaceTarget", "RuntimeModeChanged", null) {
-                "Surface target changed from ${exact.previous.name} to ${exact.current.name}"
-            }
-        }
-        publicationSettlement.startSettlement?.complete()
-    }
-
-    private fun publishActiveVisibilityIfNeeded() {
-        val candidate = synchronized(sessionGate) { topology.prepareActiveVisibility() } ?: return
-        val state = ScreenCaptureState.Active.create(
-            outputInfo = candidate.outputInfo,
-            isCapturedContentVisible = candidate.isCapturedContentVisible,
-        )
-        var publication: OrdinaryPublication.State? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                if (!lifecycle.isOrdinaryAdmissionOpen || !candidate.isCurrent(topology)) return@synchronized
-                topology.commitActiveVisibility(candidate)
-                publication = reserveStateLocked(state)
-            }
-        }
-        publication?.let(::publishOrdinary)
-    }
-
-    private fun suspendForUnavailableMetrics() {
-        val candidate = synchronized(sessionGate) {
-            lifecycle.pauseProduction()
-            topology.prepareSuspension(ScreenCaptureProblem.CaptureUnavailable)
-        } ?: run {
-            if (synchronized(sessionGate) { lifecycle.awaitingFirstActiveReservation }) {
-                offerFailure(ScreenCaptureProblem.CaptureUnavailable, null)
-            }
-            return
-        }
-        var publication: OrdinaryPublication.State? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                if (!lifecycle.isOrdinaryAdmissionOpen || !candidate.isCurrent(topology)) return@synchronized
-                val state = ScreenCaptureState.Suspended.create(
-                    requestedParameters = candidate.requestedParameters,
-                    problem = checkNotNull(candidate.problem),
-                    lastOutputInfo = candidate.historicalOutputInfo,
-                    isCapturedContentVisible = candidate.isCapturedContentVisible,
-                )
-                topology.commitPausedPublication(candidate)
-                production.suppressPacingWake()
-                publication = reserveStateLocked(state)
-            }
-        }
-        publication?.let {
-            if (!publishOrdinary(it).canContinueOrdinaryWork) return
-        }
-        invalidateEncoderInputContinuity()
-    }
-
-    private fun publishPausedVisibilityIfNeeded() {
-        val candidate = synchronized(sessionGate) { topology.preparePausedVisibility() } ?: return
-        var publication: OrdinaryPublication.State? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                if (!lifecycle.isOrdinaryAdmissionOpen || !candidate.isCurrent(topology)) return@synchronized
-                val state = candidate.problem?.let { problem ->
-                    ScreenCaptureState.Suspended.create(
-                        requestedParameters = candidate.requestedParameters,
-                        problem = problem,
-                        lastOutputInfo = candidate.historicalOutputInfo,
-                        isCapturedContentVisible = candidate.isCapturedContentVisible,
-                    )
-                } ?: ScreenCaptureState.Reconfiguring.create(
-                    requestedParameters = candidate.requestedParameters,
-                    lastOutputInfo = candidate.historicalOutputInfo,
-                    isCapturedContentVisible = candidate.isCapturedContentVisible,
-                )
-                topology.commitPausedPublication(candidate)
-                publication = reserveStateLocked(state)
-            }
-        }
-        publication?.let(::publishOrdinary)
-    }
-
-    private fun startFreshProduction() {
-        val readiness = synchronized(sessionGate) { topology.prepareProductionReadiness() } ?: return
-        val nowNanos = try {
-            elapsedRealtimeClock.nowNanos()
-        } catch (failure: Exception) {
-            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
-            return
-        }
-        val request = synchronized(sessionGate) {
-            val mayRun = lifecycle.canRunProduction(
-                sessionReady = topology.allowsProductionFor(readiness.revision),
-                revisionCurrent = topology.isRevisionSettled(readiness.revision),
-            ) && readiness.isCurrent(topology) && captureLink.sourceOpportunityAvailableLocked() &&
-                    !production.hasMaterializedProduction && encodingLink.isProductionSlotFree
-            if (!mayRun) return@synchronized null
-            val record = production.allocateRecord(readiness.revision, checkNotNull(encoderRevision))
-            encodingLink.prepareProductionLocked(record)
-        }
-        if (request == null) return
-        val record = request.record
-        val acquireResult = try {
-            encodingLink.executeAcquire()
-        } catch (failure: Exception) {
-            EncoderInputFailure(ScreenCaptureProblem.InternalFailure, failure)
-        }
-        val acquireRecorded = synchronized(sessionGate) { encodingLink.recordAcquireReturnedLocked(request, acquireResult) }
-        if (!acquireRecorded) {
-            offerFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("Encoding input identity mismatch"))
-            return
-        }
-        val input = when (acquireResult) {
-            is EncodingInput -> acquireResult
-            EncoderInputResult.Busy -> return
-            is EncoderInputFailure -> {
-                offerCurrentProductionFailure(readiness, acquireResult.problem, acquireResult.cause)
-                return
-            }
-        }
-        var constructionFailure: Exception? = null
-        val read = synchronized(sessionGate) {
-            val isCurrent = lifecycle.canRunProduction(
-                sessionReady = topology.allowsProductionFor(readiness.revision),
-                revisionCurrent = topology.isRevisionSettled(readiness.revision),
-            ) && readiness.isCurrent(topology)
-            if (!isCurrent) return@synchronized null
-            try {
-                production.createUninstalledRead(
-                    record = record,
-                    input = input,
-                    expectedByteCount = readiness.plan.rgbaLayout.byteCount,
-                ) { bridge, result -> onCaptureReadReturned(captureLink, bridge, result) }
-            } catch (failure: Exception) {
-                constructionFailure = failure
-                null
-            }
-        }
-        if (read == null) {
-            val settlement = discardInput(record, input)
-            if (settlement !== EncodingInputSettlement.Settled) {
-                val failure = (settlement as? EncoderInputFailure)?.cause
-                offerCurrentProductionFailure(
-                    readiness = readiness,
-                    problem = ScreenCaptureProblem.InternalFailure,
-                    cause = failure ?: IllegalStateException("Stale encoding input discard failed"),
-                )
-            } else {
-                constructionFailure?.let {
-                    offerCurrentProductionFailure(readiness, ScreenCaptureProblem.InternalFailure, it)
-                }
-            }
-            return
-        }
-        when (val grant = production.prepareFreshGrant(readiness.parameters.frameRate, nowNanos)) {
-            SessionProduction.FreshGrantDecision.InvalidEvidence -> {
-                discardReadConstruction(record, input, read)
-                offerFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("Invalid fresh cadence evidence"))
-            }
-
-            is SessionProduction.FreshGrantDecision.Deferred -> {
-                if (discardReadConstruction(record, input, read)) {
-                    armPacingWake(grant.targetNanos, readiness.revision)
-                } else {
-                    offerFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("Input discard failed"))
-                }
-            }
-
-            is SessionProduction.FreshGrantDecision.Grant -> installAndSubmitRead(readiness, read, grant)
-        }
-    }
-
-    private fun installAndSubmitRead(
-        readiness: SessionTopology.ProductionReadiness,
-        read: SessionReadBridge,
-        grant: SessionProduction.FreshGrantDecision.Grant,
-    ) {
-        val request = synchronized(sessionGate) {
-            val mayRun = lifecycle.canRunProduction(
-                sessionReady = topology.allowsProductionFor(readiness.revision),
-                revisionCurrent = topology.isRevisionSettled(readiness.revision),
-            )
-            if (!mayRun || !readiness.isCurrent(topology) || !grant.isCurrent(production)) return@synchronized null
-            val installed = captureLink.installReadLocked(read) ?: return@synchronized null
-            production.commitFreshRead(read, grant)
-            installed
-        }
-        if (request == null) {
-            if (!discardReadConstruction(read.record, read.input, read)) {
-                offerFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("Input discard failed"))
-            }
-            return
-        }
-        val accepted = try {
-            captureLink.submitRead(request)
-        } catch (failure: Exception) {
-            settleRejectedRead(read, failure)
-            return
-        }
-        if (!accepted) settleRejectedRead(read, IllegalStateException("Capture Read dispatch was rejected"))
-    }
-
-    private fun settleRejectedRead(read: SessionReadBridge, failure: Exception) {
-        val request = synchronized(sessionGate) { captureLink.recordReadDispatchRejectionLocked(read) }
-        if (request == null) {
-            val detached = synchronized(sessionGate) { captureLink.settleDetachedReadDispatchRejectionLocked(read) }
-            if (detached) discardInput(read.record, read.input)
-            return
-        }
-        val settlement = discardInput(read.record, read.input)
-        var progress: TerminalProgress? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                val isCurrent = lifecycle.canRunProduction(
-                    sessionReady = topology.allowsProductionFor(read.record.configRevision),
-                    revisionCurrent = topology.isRevisionSettled(read.record.configRevision),
-                ) && production.currentRecordMatches(read.record)
-                check(production.clearProduction(read, read.record) === read.record)
-                check(captureLink.settleRejectedReadLocked(request, restoreOpportunity = false))
-                val settlementFailure = (settlement as? EncoderInputFailure)?.cause
-                if (isCurrent) {
-                    progress = offerTerminalAndPlanProgressLocked(
-                        SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, settlementFailure ?: failure),
-                    )
-                }
-            }
-        }
-        continueTerminalProgress(progress)
-    }
-
-    private fun discardReadConstruction(record: SessionProductionRecord, input: EncodingInput, read: SessionReadBridge?): Boolean {
-        val result = discardInput(record, input)
-        if (read != null && result === EncodingInputSettlement.Settled) {
-            production.clearUninstalledRead(read)
-        }
-        return result === EncodingInputSettlement.Settled
-    }
-
-    private fun consumeRead(read: SessionReadBridge) {
-        // A terminal contender closes ordinary admission. A selected fill can still count before the
-        // terminal claim, and admission closure alone does not make its revision stale.
-        val result = read.requireClaimedResult()
-        var semanticCurrent = false
-        var canEncodeCurrentRead: Boolean
-        var settlementRequest: SessionEncodingLink.ProductionRequest? = null
-        var settlementBeginFailure: EncoderInputFailure? = null
-        synchronized(sessionGate) {
-            val sessionReady = topology.allowsProductionFor(read.record.configRevision)
-            val revisionCurrent = topology.isRevisionSettled(read.record.configRevision)
-            val productionCurrent = production.currentRecordMatches(read.record) && production.currentReadMatches(read)
-            semanticCurrent = sessionReady && revisionCurrent && productionCurrent
-            canEncodeCurrentRead = lifecycle.canRunProduction(sessionReady = sessionReady, revisionCurrent = revisionCurrent) && productionCurrent
-            when (result) {
-                is CaptureReadResult.Filled -> {
-                    production.recordReadback(result.readbackDurationNanos)
-                    if (canEncodeCurrentRead) {
-                        if (!production.clearReadKeepProduction(read, read.record)) {
-                            settlementBeginFailure = EncoderInputFailure(
-                                problem = ScreenCaptureProblem.InternalFailure,
-                                cause = IllegalStateException("Fresh read identity changed"),
-                            )
-                        } else {
-                            settlementRequest = encodingLink.beginSettlementLocked(read.record, read.input, isEncodeSettlement = true)
-                            if (settlementRequest == null) {
-                                settlementBeginFailure = EncoderInputFailure(
-                                    problem = ScreenCaptureProblem.InternalFailure,
-                                    cause = IllegalStateException("Encoding input settlement identity mismatch"),
-                                )
-                                production.clearProduction(null, read.record)
-                            }
-                        }
-                    } else {
-                        if (!semanticCurrent) production.recordStaleProductionDrop()
-                        settlementRequest = encodingLink.beginSettlementLocked(read.record, read.input, isEncodeSettlement = false)
-                        if (settlementRequest == null) {
-                            settlementBeginFailure = EncoderInputFailure(
-                                problem = ScreenCaptureProblem.InternalFailure,
-                                cause = IllegalStateException("Encoding input settlement identity mismatch"),
-                            )
-                        }
-                        production.clearProduction(read, read.record)
-                    }
-                }
-
-                is CaptureReadResult.Failed -> {
-                    production.recordFailedProductionDrop()
-                    settlementRequest = encodingLink.beginSettlementLocked(read.record, read.input, isEncodeSettlement = false)
-                    if (settlementRequest == null) {
-                        settlementBeginFailure = EncoderInputFailure(
-                            ScreenCaptureProblem.InternalFailure,
-                            IllegalStateException("Encoding input settlement identity mismatch"),
-                        )
-                    }
-                    production.clearProduction(read, read.record)
-                }
-
-                is CaptureReadResult.CutoffInert -> {
-                    settlementRequest = encodingLink.beginSettlementLocked(read.record, read.input, isEncodeSettlement = false)
-                    if (settlementRequest == null) {
-                        settlementBeginFailure = EncoderInputFailure(
-                            problem = ScreenCaptureProblem.InternalFailure,
-                            cause = IllegalStateException("Encoding input settlement identity mismatch"),
-                        )
-                    }
-                    production.clearProduction(read, read.record)
-                }
-            }
-        }
-
-        val settlement = settlementRequest?.let { settleBegunInput(read, it) } ?: checkNotNull(settlementBeginFailure)
-        var progress: TerminalProgress? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                val exactCurrent = semanticCurrent && lifecycle.canRunProduction(
-                    sessionReady = topology.allowsProductionFor(read.record.configRevision),
-                    revisionCurrent = topology.isRevisionSettled(read.record.configRevision),
-                )
-                val failure = settlement as? EncoderInputFailure
-                if (failure != null && result !is CaptureReadResult.Failed) production.recordFailedProductionDrop()
-                if (settlement !== EncodingInputSettlement.Transferred) production.clearProduction(null, read.record)
-                val semanticFailure = when {
-                    result is CaptureReadResult.Failed &&
-                            (exactCurrent || (result.scope == CaptureFailureScope.OwnerInvalidated)) -> result.problem to result.cause
-
-                    failure != null && exactCurrent -> failure.problem to failure.cause
-                    else -> null
-                }
-                semanticFailure?.let { (problem, cause) ->
-                    progress = offerTerminalAndPlanProgressLocked(
-                        SessionLifecycle.TerminalDecision.Failed(problem, cause),
-                    )
-                }
-            }
-        }
-        continueTerminalProgress(progress)
-    }
-
-    /** Presentation time comes from the capture grant, even when loan submission occurs later. */
-    private fun settleBegunInput(
-        read: SessionReadBridge,
-        request: SessionEncodingLink.ProductionRequest,
-    ): EncodingInputSettlement {
-        val record = read.record
-        val input = read.input
-        val result = try {
-            if (request.isEncodeSettlement == true) {
-                input.submit(record.captureRevision, read.captureGrantNanos, request)
-            } else {
-                input.discard()
-            }
-        } catch (failure: Exception) {
-            EncoderInputFailure(ScreenCaptureProblem.InternalFailure, failure)
-        }
-        return recordInputSettlement(record, input, result)
-    }
-
-    private fun discardInput(record: SessionProductionRecord, input: EncodingInput): EncodingInputSettlement {
-        val request = synchronized(sessionGate) {
-            encodingLink.beginSettlementLocked(record, input, isEncodeSettlement = false)
-        }
-        if (request == null) {
-            return EncoderInputFailure(
-                problem = ScreenCaptureProblem.InternalFailure,
-                cause = IllegalStateException("Encoding input settlement identity mismatch"),
-            )
-        }
-        val result = try {
-            input.discard()
-        } catch (failure: Exception) {
-            EncoderInputFailure(ScreenCaptureProblem.InternalFailure, failure)
-        }
-        return recordInputSettlement(record, input, result)
-    }
-
-    private fun recordInputSettlement(record: SessionProductionRecord, input: EncodingInput, result: EncodingInputSettlement): EncodingInputSettlement {
-        val recorded = synchronized(sessionGate) {
-            encodingLink.recordSettlementReturnedLocked(record, input, result)
-        }
-        return if (recorded) result else EncoderInputFailure(
-            problem = ScreenCaptureProblem.InternalFailure,
-            cause = IllegalStateException("Encoding settlement return identity mismatch"),
-        )
-    }
-
-    private fun consumeTransferredInputResult(fact: SessionEncodingLink.ProductionFact) {
-        val record = fact.request.record
-        when (val result = fact.result) {
-            EncodingInputSettlement.Settled -> production.clearProduction(null, record)
-
-            TransferredInputResult.TargetReadinessInvalidated -> {
-                // Layout invalidation applies even when the completed frame is obsolete.
-                var publication: OrdinaryPublication.State? = null
-                serializePublication {
-                    synchronized(sessionGate) {
-                        production.clearProduction(null, record)
-                        if (!lifecycle.isOrdinaryAdmissionOpen) return@synchronized
-                        val invalidatesActivePlan = topology.invalidateEncodingReadiness()
-                        if (invalidatesActivePlan) {
-                            lifecycle.pauseProduction()
-                            production.suppressPacingWake()
-                            val paused = checkNotNull(topology.prepareReconfiguration())
-                            val state = ScreenCaptureState.Reconfiguring.create(
-                                requestedParameters = paused.requestedParameters,
-                                lastOutputInfo = paused.historicalOutputInfo,
-                                isCapturedContentVisible = paused.isCapturedContentVisible,
-                            )
-                            topology.commitPausedPublication(paused)
-                            publication = reserveStateLocked(state)
-                        }
-                    }
-                }
-                publication?.let {
-                    if (!publishOrdinary(it).canContinueOrdinaryWork) return
-                }
-                invalidateEncoderInputContinuity()
-            }
-
-            is EncoderInputFailure -> {
-                var progress: TerminalProgress? = null
-                serializePublication {
-                    synchronized(sessionGate) {
-                        val isCurrent = lifecycle.canRunProduction(
-                            sessionReady = topology.allowsProductionFor(record.configRevision),
-                            revisionCurrent = topology.isRevisionSettled(record.configRevision),
-                        ) && production.currentRecordMatches(record)
-                        production.clearProduction(null, record)
-                        if (isCurrent) {
-                            progress = offerTerminalAndPlanProgressLocked(
-                                SessionLifecycle.TerminalDecision.Failed(result.problem, result.cause),
-                            )
-                        }
-                    }
-                }
-                continueTerminalProgress(progress)
-            }
-
-        }
-    }
-
-    private fun armPacingWake(targetNanos: Long, revision: Long) {
-        synchronized(sessionGate) {
-            if (!lifecycle.isOrdinaryAdmissionOpen || !topology.isRevisionSettled(revision)) return
-            production.armPacingWake(targetNanos, revision)
-        }
-        syncPacingWakeTask()
-    }
-
-    private fun enterPacingWake() {
-        val isCurrent = synchronized(sessionGate) {
-            val wake = pacingWakePostReservation
-            pacingWakePostReservation = null
-            wake != null && production.clearPacingWake(wake) && lifecycle.isOrdinaryAdmissionOpen && topology.isRevisionSettled(wake.configRevision)
-        }
-        if (isCurrent) signalControl()
-    }
-
-    /**
-     * Revalidate the post reservation and logical wake after sampling the clock, before posting the delay rounded
-     * up to milliseconds. Entry can race the post return.
-     */
-    private fun syncPacingWakeTask() {
-        var removeExisting = false
-        var wakeToPost: SessionProduction.PacingWake? = null
-        synchronized(sessionGate) {
-            val logical = if (lifecycle.isOrdinaryAdmissionOpen) {
-                production.currentPacingWake()
-            } else {
-                production.suppressPacingWake()
-                null
-            }
-            val reservedWake = pacingWakePostReservation
-            if (reservedWake !== logical) {
-                pacingWakePostReservation = logical
-                removeExisting = reservedWake != null
-                wakeToPost = logical
-            }
-        }
-        val executor = controlExecutor
-        if (removeExisting && executor != null) executor.removeCallbacks(pacingWakeTask)
-        val wake = wakeToPost ?: return
-        if (executor == null) {
-            settlePacingSchedulingFailure(wake, IllegalStateException("Control executor unavailable for pacing wake"))
-            return
-        }
-        val remainingNanos = try {
-            maxOf(0L, Math.subtractExact(wake.targetNanos, elapsedRealtimeClock.nowNanos()))
-        } catch (failure: Exception) {
-            settlePacingSchedulingFailure(wake, failure)
-            return
-        }
-        val stillPending = synchronized(sessionGate) {
-            pacingWakePostReservation === wake && production.currentPacingWake() === wake
-        }
-        if (!stillPending) return
-        val accepted = try {
-            executor.postDelayed(pacingWakeTask, nanosToCeilingMillis(remainingNanos))
-        } catch (failure: Exception) {
-            settlePacingSchedulingFailure(wake, failure)
-            return
-        }
-        if (!accepted) {
-            settlePacingSchedulingFailure(wake, IllegalStateException("Delayed Control pacing wake was rejected"))
-        }
-    }
-
-    private fun settlePacingSchedulingFailure(wake: SessionProduction.PacingWake, failure: Exception) {
-        val shouldFail = synchronized(sessionGate) {
-            if (pacingWakePostReservation !== wake) return@synchronized false
-            if (production.currentPacingWake() !== wake) return@synchronized false
-            pacingWakePostReservation = null
-            production.clearPacingWake(wake)
-        }
-        if (shouldFail) offerFailure(ScreenCaptureProblem.InternalFailure, failure)
-    }
-
-    private fun publishStatsIfDue() {
-        val nowNanos = try {
-            elapsedRealtimeClock.nowNanos()
-        } catch (failure: Exception) {
-            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
-            return
-        }
-        val candidate = try {
-            synchronized(sessionGate) {
-                if (!lifecycle.canRunProduction(sessionReady = topology.allowsProduction, revisionCurrent = true)) return
-                production.prepareStatsPublication(nowNanos)
-            }
-        } catch (failure: Exception) {
-            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
-            return
-        } ?: return
-        var publication: OrdinaryPublication.Stats? = null
-        serializePublication {
-            synchronized(sessionGate) {
-                if (!lifecycle.canRunProduction(sessionReady = topology.allowsProduction, revisionCurrent = true) || !candidate.isCurrent(production)) {
-                    return@synchronized
-                }
-                production.commitStatsPublication(candidate)
-                publication = reserveStatsLocked(candidate.stats)
-            }
-        }
-        publication?.let(::publishOrdinary)
-    }
-
-    private fun invalidateEncoderInputContinuity() {
-        synchronized(sessionGate) { encoderRevision = null }
-        encoderSessionOwner.notifyCaptureInputChanged(CaptureInputChange.Paused(imageContinuityLost = true, frameRateChanged = false))
-    }
-
-    private fun updateEncoderCaptureInput() {
-        val revision = synchronized(sessionGate) {
-            val readiness = topology.prepareProductionReadiness()
-            val active =
-                readiness != null && lifecycle.canRunProduction(
-                    topology.allowsProductionFor(readiness.revision),
-                    topology.isRevisionSettled(readiness.revision),
-                )
-            if (!active) {
-                if (encoderRevision == null) return
-                encoderRevision = null
-                return@synchronized null
-            }
-            val previous = encoderRevision
-            if (previous != null && previous.status == CaptureRevision.Status.Active) return
-            val configRevision = readiness.revision
-            lateinit var next: CaptureRevision
-            next = CaptureRevision(
-                outputInfo = readiness.plan.outputInfo,
-                readStatus = {
-                    synchronized(sessionGate) {
-                        when {
-                            !topology.isRevisionSettled(configRevision) -> CaptureRevision.Status.Obsolete
-                            !lifecycle.isOrdinaryAdmissionOpen -> CaptureRevision.Status.Closed
-                            encoderRevision !== next || !topology.allowsProductionFor(configRevision) -> CaptureRevision.Status.Obsolete
-                            else -> CaptureRevision.Status.Active
-                        }
-                    }
-                },
-                failure = ::offerFailure,
-            ) { source, event, message, cause ->
-                emitDiagnostic(source, event, cause) { message }
-            }
-            encoderRevision = next
-            next
-        }
-        val change = if (revision == null) {
-            CaptureInputChange.Paused(imageContinuityLost = false, frameRateChanged = false)
-        } else {
-            CaptureInputChange.Active(revision)
-        }
-        encoderSessionOwner.notifyCaptureInputChanged(change)
-    }
-
-    private fun handlePendingTerminal(): Boolean {
-        val pending = synchronized(sessionGate) { lifecycle.isTerminalPending }
-        if (pending) tryClaimAndPublishTerminal()
-        return pending
-    }
-
-    private fun tryClaimAndPublishTerminal() {
-        while (true) {
-            if (synchronized(sessionGate) { terminalPublicationClaimed || ordinaryPublicationReservation != null }) return
-            // Defer terminal claim while the cutoff hook is in progress. A caught Exception completes the
-            // attempt without authorizing physical close.
-            if (!encoderSessionOwner.tryFinishCutoffAttempt()) return
-
-            var returnedDuringClaim: SessionReadBridge? = null
-            val terminalPublication = serializePublication {
-                synchronized(sessionGate) {
-                    if (terminalPublicationClaimed) return@synchronized null
-                    if (ordinaryPublicationReservation != null) return@synchronized null
-                    if (::captureLink.isInitialized) {
-                        captureLink.takeReturnedReadLocked()?.let {
-                            returnedDuringClaim = it
-                            return@synchronized null
-                        }
-                    }
-
-                    val lifecyclePreparation = lifecycle.prepareTerminal() ?: return@synchronized null
-                    val topologyEvidence = topology.prepareTerminalEvidence()
-                    val productionSnapshot = production.prepareTerminal()
-                    val preparation = TerminalPublicationCandidate(
-                        lifecycle = lifecyclePreparation,
-                        topology = topologyEvidence,
-                        production = productionSnapshot,
-                        state = terminalState(lifecyclePreparation.decision, topologyEvidence),
-                        diagnostic = terminalDiagnostic(lifecyclePreparation.decision),
-                    )
-
-                    if (!lifecycle.isTerminalPreparationCurrent(preparation.lifecycle) ||
-                        !preparation.topology.belongsTo(topology) ||
-                        !preparation.production.isCurrent(production)
-                    ) return@synchronized null
-                    val currentRead = preparation.production.installedRead
-                    if (::captureLink.isInitialized || ::encodingLink.isInitialized) {
-                        check(::captureLink.isInitialized && ::encodingLink.isInitialized)
-                        check(captureLink.prevalidateTerminalFreezeLocked(currentRead))
-                        check(encodingLink.canFreezeTerminalLocked(currentRead?.record, currentRead?.input))
-                    }
-
-                    // Freeze detaches an installed read for exact late settlement and drops unselected input facts.
-                    if (::captureLink.isInitialized) {
-                        captureLink.freezeTerminalLocked(currentRead)
-                        encodingLink.freezeTerminalLocked(currentRead?.record, currentRead?.input)
-                    }
-                    lifecycle.commitTerminal(preparation.lifecycle)
-                    production.commitTerminal(preparation.production)
-                    topology.invalidateActiveTopology()
-                    pacingWakePostReservation = null
-                    terminalPublicationClaimed = true
-                    preparation
-                }
-            }
-            if (terminalPublication == null) {
-                val exactReturnedDuringClaim = returnedDuringClaim
-                if (exactReturnedDuringClaim != null) {
-                    consumeRead(exactReturnedDuringClaim)
-                    continue
-                }
-                if (synchronized(sessionGate) { controlWorkPending && controlExecutor != null }) signalControl()
-                return
-            }
-
-            observations.publishTerminal(
-                finalStats = terminalPublication.production.finalStats,
-                diagnosticRequest = terminalPublication.diagnostic,
-                terminalState = terminalPublication.state,
-            )
-            terminalPublication.lifecycle.startSettlement?.complete()
-            // The terminal claim rules out a new wake failure. A previously reserved failure still wins even if
-            // its dispatcher has not notified the shared wait yet.
-            val wakeFailure = synchronized(sessionGate) { terminalControlWakeFailure }
-            if (wakeFailure == null) {
-                terminalPublicationCompletion.complete(Unit)
-            } else {
-                terminalPublicationCompletion.completeExceptionally(wakeFailure)
-            }
-            controlExecutor?.removeCallbacks(pacingWakeTask)
-            bootstrap.requestBootstrapRetirement()
-            if (::metricsOwner.isInitialized) {
-                metricsOwner.retire()
-            }
-            if (::captureLink.isInitialized) {
-                captureLink.retire()
-            }
-            encoderSessionOwner.retire()
-            controlExecutor?.requestQuit()
-            return
-        }
-    }
-
-    private fun terminalState(decision: SessionLifecycle.TerminalDecision, evidence: SessionTopology.TerminalEvidence): ScreenCaptureState = when (decision) {
-        SessionLifecycle.TerminalDecision.Requested ->
-            ScreenCaptureState.Stopped.create(ScreenCaptureStopReason.Requested, evidence.requestedParameters, evidence.lastOutputInfo)
-
-        SessionLifecycle.TerminalDecision.ProjectionStopped ->
-            ScreenCaptureState.Stopped.create(ScreenCaptureStopReason.ProjectionStopped, evidence.requestedParameters, evidence.lastOutputInfo)
-
-        is SessionLifecycle.TerminalDecision.Failed ->
-            ScreenCaptureState.Failed.create(decision.problem, evidence.requestedParameters, evidence.lastOutputInfo)
-    }
-
-    private fun terminalDiagnostic(decision: SessionLifecycle.TerminalDecision): SessionObservationPublisher.DiagnosticRequest? = when (decision) {
-        SessionLifecycle.TerminalDecision.Requested, SessionLifecycle.TerminalDecision.ProjectionStopped -> null
-        is SessionLifecycle.TerminalDecision.Failed -> SessionObservationPublisher.DiagnosticRequest(
-            source = "SessionCoordinator",
-            eventName = "TerminalFailure",
-            message = "Session failed: ${decision.problem.name}",
-            cause = decision.cause,
-        )
-    }
-
-    private fun offerEncoderInputFailure(cause: Exception, ifCurrent: (() -> Unit) -> Unit) {
-        val progress = serializePublication {
-            synchronized(sessionGate) {
-                if (!lifecycle.isOrdinaryAdmissionOpen) return@synchronized null
-                var admitted: TerminalProgress? = null
-                ifCurrent {
-                    admitted = offerTerminalAndPlanProgressLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, cause))
-                }
-                admitted
-            }
-        }
-        continueTerminalProgress(progress)
-    }
-
-    private fun offerFailure(problem: ScreenCaptureProblem, cause: Throwable?) =
-        offerTerminal(SessionLifecycle.TerminalDecision.Failed(problem, cause))
-
-    private fun offerCurrentProductionFailure(readiness: SessionTopology.ProductionReadiness, problem: ScreenCaptureProblem, cause: Throwable?) {
-        val progress = serializePublication {
-            synchronized(sessionGate) {
-                val isCurrent = lifecycle.canRunProduction(
-                    sessionReady = topology.allowsProductionFor(readiness.revision),
-                    revisionCurrent = topology.isRevisionSettled(readiness.revision),
-                ) && readiness.isCurrent(topology)
-                if (!isCurrent) return@synchronized null
-                offerTerminalAndPlanProgressLocked(SessionLifecycle.TerminalDecision.Failed(problem, cause))
-            }
-        }
-        continueTerminalProgress(progress)
-    }
-
-    private fun offerTerminalLocked(decision: SessionLifecycle.TerminalDecision): Boolean {
-        val offer = (lifecycle.offerTerminal(decision) as? SessionLifecycle.TerminalOffer.Accepted) ?: return false
-        if (offer.closesOrdinaryAdmission) {
-            encoderSessionOwner.closeAdmission()
-            if (controlExecutor == null) bootstrapOwnership.fenceFirstControlTransfer()
-        }
-        return true
-    }
-
-    private fun offerTerminalAndPlanProgressLocked(decision: SessionLifecycle.TerminalDecision): TerminalProgress? {
-        check(Thread.holdsLock(publicationGate) && Thread.holdsLock(sessionGate))
-        if (!offerTerminalLocked(decision)) return null
-        if (controlExecutor == null) return TerminalProgress(wake = null, tryPublishBeforeControlTransfer = true)
-        controlWorkPending = true
-        return TerminalProgress(wake = reserveImmediateControlWakeLocked(), tryPublishBeforeControlTransfer = false)
-    }
-
-    private fun continueTerminalProgress(progress: TerminalProgress?) {
-        if (progress == null) return
-        postControlWake(progress.wake)
-        if (progress.tryPublishBeforeControlTransfer) tryClaimAndPublishTerminal()
-    }
-
     private fun checkStartupDeadlineOnControl() {
-        val deadline = synchronized(sessionGate) { lifecycle.startupDeadlineCandidate } ?: return
-        val nowNanos = try {
-            elapsedRealtimeClock.nowNanos()
-        } catch (failure: Exception) {
-            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
-            return
+        val deadline = synchronized(sessionGate) { lifecycle.currentStartupDeadline } ?: return
+        val clockSample = readStartupClock()
+        val actions = synchronized(sessionGate) {
+            if (!lifecycle.isStartupDeadlineCurrent(deadline)) return@synchronized null
+            checkStartupDeadlineOnControlLocked(deadline, clockSample, "Elapsed realtime regressed on Control")
+                ?.let(::offerTerminalAndPlanActionsLocked)
         }
-        when (synchronized(sessionGate) { lifecycle.checkStartupDeadline(deadline, nowNanos) }) {
-            SessionLifecycle.StartupCheck.ClockRegressed ->
-                offerFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("Elapsed realtime regressed on Control"))
+        runTerminalActions(actions)
+    }
 
-            SessionLifecycle.StartupCheck.DeadlineExpired -> offerFailure(ScreenCaptureProblem.CaptureUnavailable, null)
-            SessionLifecycle.StartupCheck.WithinWindow, SessionLifecycle.StartupCheck.Stale -> Unit
+    private fun readStartupClock(): Result<Long> = try {
+        Result.success(elapsedRealtimeClock.nowNanos())
+    } catch (failure: Exception) {
+        Result.failure(failure)
+    }
+
+    private fun checkStartupDeadlineOnControlLocked(
+        deadline: SessionLifecycle.StartupDeadline,
+        clockSample: Result<Long>,
+        regressionMessage: String,
+    ): SessionLifecycle.TerminalDecision.Failed? {
+        val nowNanos = clockSample.getOrElse { cause ->
+            return SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, cause)
+        }
+        return startupDeadlineHandoffFailureLocked(deadline) ?: when (lifecycle.checkStartupDeadline(deadline, nowNanos)) {
+            SessionLifecycle.StartupCheck.ClockRegressed ->
+                SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, IllegalStateException(regressionMessage))
+
+            SessionLifecycle.StartupCheck.DeadlineExpired ->
+                SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.CaptureUnavailable, null)
+
+            SessionLifecycle.StartupCheck.WithinWindow, SessionLifecycle.StartupCheck.Stale -> null
         }
     }
 
+    private fun startupDeadlineHandoffFailureLocked(deadline: SessionLifecycle.StartupDeadline): SessionLifecycle.TerminalDecision.Failed? =
+        startupDeadlineHandoffFailure
+            ?.takeIf { lifecycle.isStartupDeadlineCurrent(deadline) }
+            ?.let { SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, it) }
+
     /**
-     * Uses a relative scheduler delay derived from the exact elapsed-realtime deadline. The delayed task
-     * samples again on entry and may rearm if early. Startup checks on Control can independently report expiry.
+     * Schedules a relative delay from the exact elapsed-realtime deadline. A current worker check resamples elapsed
+     * realtime and rearms if its sample is early. Control checks startup independently.
      */
     private fun scheduleStartupDeadlineCheck(deadline: SessionLifecycle.StartupDeadline) {
         if (!synchronized(sessionGate) { lifecycle.isStartupDeadlineCurrent(deadline) }) return
@@ -1814,21 +512,43 @@ internal class SessionCoordinator(
             offerStartupDeadlineFailure(deadline, IllegalStateException("Elapsed realtime regressed while arming"))
             return
         }
-        if (!synchronized(sessionGate) { lifecycle.isStartupDeadlineCurrent(deadline) }) return
-        val task = Runnable { runStartupDeadlineCheck(deadline) }
+        val task = synchronized(sessionGate) {
+            if (!lifecycle.isStartupDeadlineCurrent(deadline)) return
+            check(startupDeadlineTask == null)
+            StartupDeadlineTask(this, deadline).also { startupDeadlineTask = it }
+        }
         val accepted = try {
             delayedEntryScheduler.trySchedule(task, maxOf(0L, deadline.deadlineNanos - nowNanos))
         } catch (failure: Exception) {
-            offerStartupDeadlineFailure(deadline, failure)
+            offerStartupDeadlineFailure(deadline, failure, expectedTask = task)
             return
         }
         if (!accepted) {
-            offerStartupDeadlineFailure(deadline, IllegalStateException("Startup deadline scheduling was rejected"))
+            offerStartupDeadlineFailure(deadline, IllegalStateException("Startup deadline scheduling was rejected"), expectedTask = task)
         }
     }
 
-    private fun runStartupDeadlineCheck(deadline: SessionLifecycle.StartupDeadline) {
-        if (!synchronized(sessionGate) { lifecycle.isStartupDeadlineCurrent(deadline) }) return
+    private fun detachStartupDeadlineTaskLocked() {
+        startupDeadlineTask?.detach()
+        startupDeadlineTask = null
+    }
+
+    private fun claimStartupDeadlineTaskLocked(task: StartupDeadlineTask): Boolean {
+        if (startupDeadlineTask !== task) return false
+        detachStartupDeadlineTaskLocked()
+        return lifecycle.isStartupDeadlineCurrent(task.deadline)
+    }
+
+    private fun recordStartupDeadlineHandoffFailure(task: StartupDeadlineTask, cause: Exception) {
+        synchronized(sessionGate) {
+            if (!claimStartupDeadlineTaskLocked(task)) return
+            startupDeadlineHandoffFailure = cause
+        }
+    }
+
+    private fun runStartupDeadlineCheck(task: StartupDeadlineTask) {
+        if (!synchronized(sessionGate) { claimStartupDeadlineTaskLocked(task) }) return
+        val deadline = task.deadline
         val nowNanos = try {
             elapsedRealtimeClock.nowNanos()
         } catch (failure: Exception) {
@@ -1836,99 +556,42 @@ internal class SessionCoordinator(
             return
         }
         var rearm = false
-        val progress = serializePublication {
-            synchronized(sessionGate) {
-                when (lifecycle.checkStartupDeadline(deadline, nowNanos)) {
-                    SessionLifecycle.StartupCheck.ClockRegressed -> offerTerminalAndPlanProgressLocked(
-                        SessionLifecycle.TerminalDecision.Failed(
-                            ScreenCaptureProblem.InternalFailure,
-                            IllegalStateException("Elapsed realtime regressed at startup deadline"),
-                        ),
-                    )
+        val actions = synchronized(sessionGate) {
+            when (lifecycle.checkStartupDeadline(deadline, nowNanos)) {
+                SessionLifecycle.StartupCheck.ClockRegressed -> offerTerminalAndPlanActionsLocked(
+                    SessionLifecycle.TerminalDecision.Failed(
+                        ScreenCaptureProblem.InternalFailure,
+                        IllegalStateException("Elapsed realtime regressed at startup deadline"),
+                    ),
+                )
 
-                    SessionLifecycle.StartupCheck.DeadlineExpired -> offerTerminalAndPlanProgressLocked(
-                        SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.CaptureUnavailable, null),
-                    )
+                SessionLifecycle.StartupCheck.DeadlineExpired -> offerTerminalAndPlanActionsLocked(
+                    SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.CaptureUnavailable, null),
+                )
 
-                    SessionLifecycle.StartupCheck.WithinWindow -> {
-                        rearm = true
-                        null
-                    }
-
-                    SessionLifecycle.StartupCheck.Stale -> null
+                SessionLifecycle.StartupCheck.WithinWindow -> {
+                    rearm = true
+                    null
                 }
+
+                SessionLifecycle.StartupCheck.Stale -> null
             }
         }
-        continueTerminalProgress(progress)
+        runTerminalActions(actions)
         if (rearm) scheduleStartupDeadlineCheck(deadline)
     }
 
-    private fun offerStartupDeadlineFailure(deadline: SessionLifecycle.StartupDeadline, cause: Exception) {
-        val progress = serializePublication {
-            synchronized(sessionGate) {
-                if (!lifecycle.isStartupDeadlineCurrent(deadline)) return@synchronized null
-                offerTerminalAndPlanProgressLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, cause))
-            }
+    private fun offerStartupDeadlineFailure(
+        deadline: SessionLifecycle.StartupDeadline,
+        cause: Exception,
+        expectedTask: StartupDeadlineTask? = null,
+    ) {
+        val actions = synchronized(sessionGate) {
+            if (!lifecycle.isStartupDeadlineCurrent(deadline)) return@synchronized null
+            if (expectedTask != null && startupDeadlineTask !== expectedTask) return@synchronized null
+            offerTerminalAndPlanActionsLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, cause))
         }
-        continueTerminalProgress(progress)
-    }
-
-    private fun reserveImmediateControlWakeLocked(): ImmediateControlWake? {
-        val executor = controlExecutor ?: return null
-        if (lifecycle.isTerminal || ordinaryPublicationReservation != null || controlTurnInProgress || pendingControlWake != null) return null
-        return ImmediateControlWake(this, executor).also { pendingControlWake = it }
-    }
-
-    private fun postControlWake(wake: ImmediateControlWake?) {
-        if (wake == null) return
-        val accepted = try {
-            wake.executor.post(wake.task)
-        } catch (failure: Exception) {
-            settleRejectedWake(wake, failure)
-            return
-        }
-        if (!accepted) {
-            settleRejectedWake(wake, IllegalStateException("Control wake dispatch was rejected"))
-        }
-    }
-
-    private fun enterImmediateWake(wake: ImmediateControlWake) {
-        val entered = synchronized(sessionGate) {
-            if (pendingControlWake !== wake) return@synchronized false
-            pendingControlWake = null
-            if (lifecycle.isTerminal) return@synchronized false
-            check(!controlTurnInProgress)
-            controlTurnInProgress = true
-            true
-        }
-        if (entered) wake.executor.enterTurn()
-    }
-
-    /**
-     * Clears only a matching pending wake. Later entry of its Runnable is inert. A turn that already entered has
-     * consumed the reservation. The first required wake failure while terminal is pending fails the shared shutdown
-     * wait and preserves the selected run outcome.
-     */
-    private fun settleRejectedWake(wake: ImmediateControlWake, failure: Exception) {
-        val shutdownFailure = ScreenCaptureException.create(ScreenCaptureProblem.InternalFailure, failure)
-        val failRun = synchronized(sessionGate) {
-            if (pendingControlWake !== wake) return
-            pendingControlWake = null
-            when {
-                lifecycle.isOrdinaryAdmissionOpen -> true
-                lifecycle.isTerminalPending && terminalControlWakeFailure == null -> {
-                    terminalControlWakeFailure = shutdownFailure
-                    false
-                }
-
-                else -> return
-            }
-        }
-        if (failRun) {
-            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
-        } else {
-            terminalPublicationCompletion.completeExceptionally(shutdownFailure)
-        }
+        runTerminalActions(actions)
     }
 
     private fun checkedNowNanos(): Long {
@@ -1948,27 +611,528 @@ internal class SessionCoordinator(
 
     private fun nanosToCeilingMillis(nanos: Long): Long {
         check(nanos >= 0L)
-        val whole = nanos / NANOS_PER_MILLISECOND
-        return if (nanos % NANOS_PER_MILLISECOND == 0L) whole else whole + 1L
+        val wholeMillis = nanos / NANOS_PER_MILLISECOND
+        return if (nanos % NANOS_PER_MILLISECOND == 0L) wholeMillis else wholeMillis + 1L
     }
 
-    private fun emitDiagnostic(source: String, eventName: String, cause: Throwable?, message: () -> String) {
+    internal fun requestControlTurn() {
+        val wake = synchronized(sessionGate) {
+            if (lifecycle.isTerminalClaimed) return
+            controlWorkPending = true
+            reserveImmediateControlWakeLocked()
+        }
+        postControlWake(wake)
+    }
+
+    /** First entry and subsequent wakes have already claimed this turn under the session gate. */
+    internal fun enterControlTurn(lane: ControlLane) {
+        var allowSuccessor = false
         try {
-            observations.tryPublishDiagnostic(SessionObservationPublisher.DiagnosticRequest(source, eventName, message(), cause))
-        } catch (_: Exception) {
+            synchronized(sessionGate) {
+                check(graph.controlLane === lane && controlTurnInProgress)
+                controlWorkPending = false
+            }
+            runControlTurn()
+            allowSuccessor = true
+        } catch (failure: Exception) {
+            synchronized(sessionGate) {
+                // A claim failure must escape without authorizing another attempt.
+                if (installedGraph?.controlLane !== lane || lifecycle.isTerminalClaimed || terminalClaimFailure === failure) throw failure
+                offerTerminalLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, failure))
+                controlWorkPending = true
+                allowSuccessor = true
+            }
+        } finally {
+            val wake = synchronized(sessionGate) {
+                check(graph.controlLane === lane && controlTurnInProgress)
+                controlTurnInProgress = false
+                terminalClaimFailure = null
+                if (allowSuccessor && controlWorkPending) reserveImmediateControlWakeLocked() else null
+            }
+            postControlWake(wake)
         }
     }
 
-    private suspend fun awaitStart(waiter: SessionLifecycle.StartWaiter) {
-        when (val outcome = waiter.awaitCompletion()) {
-            SessionLifecycle.StartOutcome.Succeeded -> Unit
-            SessionLifecycle.StartOutcome.Stopped -> throw CancellationException("Screen capture start was stopped")
-            is SessionLifecycle.StartOutcome.Failed -> throw outcome.failure
+    private fun runControlTurn() {
+        checkStartupDeadlineOnControl()
+        if (handlePendingTerminal()) return
+        requestMetricsAttachmentIfNeeded()
+        if (handlePendingTerminal()) return
+        adoptPendingParameters()
+        if (handlePendingTerminal()) return
+        consumeMetrics()
+        if (handlePendingTerminal()) return
+        updateSinkCaptureInput()
+        if (handlePendingTerminal()) return
+        consumeOperationResults()
+        if (handlePendingTerminal()) return
+        consumeCaptureResizeAndVisibility()
+        if (handlePendingTerminal()) return
+        adoptPendingResizeRevision()
+        if (handlePendingTerminal()) return
+        if (synchronized(sessionGate) { !configuration.allowsProduction }) {
+            resolvePlanAndConverge()
+            if (handlePendingTerminal()) return
+            publishActiveIfReady()
+        }
+        if (handlePendingTerminal()) return
+        publishActiveVisibilityIfNeeded()
+        if (handlePendingTerminal()) return
+        publishPausedVisibilityIfNeeded()
+        if (handlePendingTerminal()) return
+        updateSinkCaptureInput()
+        if (handlePendingTerminal()) return
+        startFreshProduction()
+        if (handlePendingTerminal()) return
+        publishStatsIfDue()
+        if (handlePendingTerminal()) return
+        syncPacingWakeTask()
+    }
+
+    private fun reserveImmediateControlWakeLocked(): ImmediateControlWake? {
+        val lane = installedGraph?.controlLane ?: return null
+        if (lifecycle.isTerminalClaimed || ordinaryPublicationReservation != null || controlTurnInProgress || pendingControlWake != null) return null
+        return ImmediateControlWake(this, lane).also { pendingControlWake = it }
+    }
+
+    private fun postControlWake(wake: ImmediateControlWake?) {
+        if (wake == null) return
+        val accepted = try {
+            wake.lane.post(wake)
+        } catch (failure: Exception) {
+            settleRejectedWake(wake, failure)
+            return
+        }
+        if (!accepted) {
+            settleRejectedWake(wake, IllegalStateException("Control wake dispatch was rejected"))
         }
     }
 
-    internal fun onCaptureOpenReturned(link: SessionCaptureLink, result: CaptureOpenResult) {
-        if (link !== captureLink) return
+    private fun enterImmediateWake(wake: ImmediateControlWake) {
+        val entered = synchronized(sessionGate) {
+            if (pendingControlWake !== wake) return@synchronized false
+            pendingControlWake = null
+            if (lifecycle.isTerminalClaimed) return@synchronized false
+            check(!controlTurnInProgress)
+            controlTurnInProgress = true
+            true
+        }
+        if (entered) enterControlTurn(wake.lane)
+    }
+
+    /**
+     * Clears only a matching pending wake. Later entry of its Runnable is inert. A turn that already entered has
+     * consumed the reservation. The first required wake failure while terminal is pending fails the shared shutdown
+     * wait and preserves the selected run outcome.
+     */
+    private fun settleRejectedWake(wake: ImmediateControlWake, failure: Exception) {
+        val cause = ScreenCaptureException.create(ScreenCaptureProblem.InternalFailure, failure)
+        val receipt = synchronized(sessionGate) {
+            if (pendingControlWake !== wake) return
+            pendingControlWake = null
+            when {
+                lifecycle.isOrdinaryAdmissionOpen -> null
+                lifecycle.hasPendingTerminalDecision && terminalControlWakeFailure == null -> {
+                    // Freeze the absence of a claim now, even if a later turn publishes before notification.
+                    TerminalReceipt.Failed(null, cause).also { terminalControlWakeFailure = it }
+                }
+
+                else -> return
+            }
+        }
+        if (receipt == null) {
+            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
+        } else {
+            completeTerminalPublication(receipt)
+        }
+    }
+
+    private fun requestMetricsAttachmentIfNeeded() {
+        val attach = synchronized(sessionGate) {
+            lifecycle.isOrdinaryAdmissionOpen && configuration.claimMetricsAttachment()
+        }
+        if (!attach) return
+        try {
+            graph.metricsAttachment.requestAttachment()
+        } catch (failure: Exception) {
+            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
+        }
+    }
+
+    private fun adoptPendingParameters() {
+        val pause: CaptureInputChange.Paused
+        val publication = synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen) return
+            val adoption = configuration.adoptPendingParameters() ?: return
+            pause = CaptureInputChange.Paused(
+                imageContinuityLost = adoption.imageContinuityLost,
+                frameRateChanged = adoption.frameRateChanged,
+            )
+            sinkRevision = null
+            if (adoption.imageContinuityLost) sinkImageContinuityIntact = false
+            lifecycle.pauseProduction()
+            if (adoption.frameRateChanged) production.resetForFrameRateChange() else production.suppressPacingWake()
+            adoption.pausedPublication?.let(::reservePausedStateLocked)
+        }
+        if (publication != null && !publishOrdinary(publication).canContinueOrdinaryWork) return
+        sink.notifyCaptureInputChanged(pause)
+    }
+
+    private fun consumeMetrics() {
+        var committedSnapshot: MetricsSnapshot? = null
+        var revisionAdvanced = false
+        var shouldSuspend = false
+        var failure: Throwable? = null
+        val publication = synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen) return
+            val snapshot = graph.metricsAttachment.readSnapshot()
+            when (val decision = configuration.prepareMetrics(snapshot, platformSdkInt)) {
+                SessionConfiguration.MetricsDecision.Duplicate -> return
+                SessionConfiguration.MetricsDecision.BlockedByPendingParameterUpdate -> {
+                    controlWorkPending = true
+                    return
+                }
+
+                is SessionConfiguration.MetricsDecision.Failed -> {
+                    failure = decision.cause
+                    null
+                }
+
+                is SessionConfiguration.MetricsDecision.Update -> {
+                    val revision = try {
+                        configuration.commitMetrics(decision)
+                    } catch (cause: ArithmeticException) {
+                        failure = cause
+                        return@synchronized null
+                    }
+                    committedSnapshot = snapshot
+                    revisionAdvanced = revision != null
+                    // Only an Active reservation establishes output history. Earlier temporary loss keeps startup pending.
+                    shouldSuspend = snapshot.metrics == null && decision.historicalOutputInfo != null
+                    if (!revisionAdvanced && !decision.losesActiveMetricsReadiness) return@synchronized null
+                    lifecycle.pauseProduction()
+                    production.suppressPacingWake()
+                    if (decision.hasActiveOutputPlan && decision.historicalOutputInfo != null) {
+                        configuration.prepareReconfiguration()?.let(::reservePausedStateLocked)
+                    } else {
+                        null
+                    }
+                }
+            }
+        }
+        failure?.let { return offerFailure(ScreenCaptureProblem.InternalFailure, it) }
+        val snapshot = committedSnapshot ?: return
+        publication?.let {
+            if (!publishOrdinary(it).canContinueOrdinaryWork) return
+            invalidateSinkInputContinuity()
+        }
+        if (shouldSuspend) suspendForUnavailableMetrics()
+        // Suspension normally signals the loss itself, but an update can supersede it before publication.
+        if (revisionAdvanced && publication == null) invalidateSinkInputContinuity(onlyIfIntact = true)
+        if (synchronized(sessionGate) { !lifecycle.isOrdinaryAdmissionOpen }) return
+        if (snapshot.lifecycle == MetricsAttachmentLifecycle.Completed && snapshot.hasAdoptedHandle) {
+            if (snapshot.metrics == null && synchronized(sessionGate) { lifecycle.isAwaitingFirstActiveReservation }) {
+                offerFailure(ScreenCaptureProblem.CaptureUnavailable, null)
+            } else if (snapshot.isReady() && synchronized(sessionGate) { configuration.claimMetricsCompletionDiagnostic() }
+            ) {
+                emitDiagnostic("MetricsSource", "CapabilityCheck", null) { "Metrics source completed with usable metrics" }
+            }
+        }
+    }
+
+    private fun consumeOperationResults() {
+        while (true) {
+            val read = synchronized(sessionGate) {
+                if (!lifecycle.isOrdinaryAdmissionOpen) return
+                selectReturnedReadLocked()
+            }
+            when (read) {
+                is ReturnedReadSelection.Selected -> {
+                    consumeRead(read)
+                    continue
+                }
+
+                is ReturnedReadSelection.Quarantined -> {
+                    runTerminalActions(read.actions)
+                    return
+                }
+
+                null -> Unit
+            }
+            val open = synchronized(sessionGate) { graph.captureLink.takeOpenFactLocked() }
+            if (open != null) {
+                consumeOpen(open)
+                continue
+            }
+            val apply = synchronized(sessionGate) { graph.captureLink.takeApplyFactLocked() }
+            if (apply != null) {
+                consumeApply(apply)
+                continue
+            }
+            val preparation = synchronized(sessionGate) { sink.takePreparationFactLocked() }
+            if (preparation != null) {
+                consumePreparation(preparation)
+                continue
+            }
+            val completion = synchronized(sessionGate) { frameSlot.takeCompletionFactLocked() }
+            if (completion != null) {
+                consumeDeferredHandback(completion)
+                continue
+            }
+            return
+        }
+    }
+
+    private fun consumeCaptureResizeAndVisibility() {
+        synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen) return
+            val link = graph.captureLink
+            link.takeResizeFactLocked()?.let { resize ->
+                configuration.recordCapturedContentResize(resize.widthPx, resize.heightPx)
+            }
+            link.takeVisibilityLocked()?.let(configuration::recordCapturedContentVisibility)
+        }
+    }
+
+    private fun adoptPendingResizeRevision() {
+        var shouldSignalContinuityLoss = false
+        var failure: Exception? = null
+        val publication = synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen) return
+            when (configuration.preparePendingResizeRevision()) {
+                SessionConfiguration.PendingResizeDecision.None -> return
+                SessionConfiguration.PendingResizeDecision.BlockedByPendingParameterUpdate -> {
+                    controlWorkPending = true
+                    return
+                }
+
+                SessionConfiguration.PendingResizeDecision.ReadyToCommit -> Unit
+            }
+            try {
+                configuration.commitPendingResizeRevision()
+            } catch (cause: ArithmeticException) {
+                failure = cause
+                return@synchronized null
+            }
+            lifecycle.pauseProduction()
+            production.suppressPacingWake()
+            val reserved = configuration.prepareReconfiguration()?.let(::reservePausedStateLocked)
+            shouldSignalContinuityLoss = reserved != null || sinkImageContinuityIntact
+            reserved
+        }
+        failure?.let { return offerFailure(ScreenCaptureProblem.InternalFailure, it) }
+        if (publication != null && !publishOrdinary(publication).canContinueOrdinaryWork) return
+        if (shouldSignalContinuityLoss) invalidateSinkInputContinuity()
+    }
+
+    private fun resolvePlanAndConverge() {
+        when (val decision = synchronized(sessionGate) { configuration.preparePlanResolution(platformSdkInt) }) {
+            SessionConfiguration.PlanDecision.Suspended,
+            SessionConfiguration.PlanDecision.WaitingForParameterUpdate,
+            SessionConfiguration.PlanDecision.WaitingForMetrics,
+            SessionConfiguration.PlanDecision.Current,
+                -> Unit
+
+            is SessionConfiguration.PlanDecision.Resolved -> synchronized(sessionGate) {
+                if (lifecycle.isOrdinaryAdmissionOpen && decision.isCurrent(configuration)) configuration.commitResolvedPlan(decision)
+            }
+
+            is SessionConfiguration.PlanDecision.Rejected -> {
+                var shouldSignalContinuityLoss = false
+                var actions: TerminalActions? = null
+                var publication: OrdinaryPublication.State? = null
+                synchronized(sessionGate) {
+                    if (!lifecycle.isOrdinaryAdmissionOpen || !decision.isCurrent(configuration)) return@synchronized
+                    configuration.commitRejectedPlan(decision)
+                    if (lifecycle.isAwaitingFirstActiveReservation || (decision.problem == ScreenCaptureProblem.InternalFailure)) {
+                        actions = offerTerminalAndPlanActionsLocked(
+                            SessionLifecycle.TerminalDecision.Failed(decision.problem, decision.cause),
+                        )
+                    } else {
+                        lifecycle.pauseProduction()
+                        val suspension = configuration.prepareSuspension(decision.problem)
+                        if (suspension != null && suspension.isCurrent(configuration)) {
+                            publication = reservePausedStateLocked(suspension)
+                            production.suppressPacingWake()
+                            shouldSignalContinuityLoss = true
+                        }
+                    }
+                }
+                runTerminalActions(actions)
+                publication?.let {
+                    if (!publishOrdinary(it).canContinueOrdinaryWork) return
+                }
+                if (shouldSignalContinuityLoss) invalidateSinkInputContinuity()
+                return
+            }
+        }
+        val step = synchronized(sessionGate) {
+            configuration.nextConvergenceStep(production.hasTrackedFrame || frameSlot.hasUnresolvedHandbackLocked)
+        }
+        when (step) {
+            SessionConfiguration.ConvergenceStep.Waiting, SessionConfiguration.ConvergenceStep.Ready -> Unit
+            is SessionConfiguration.ConvergenceStep.Open -> dispatchOpen(step)
+            is SessionConfiguration.ConvergenceStep.Apply -> dispatchApply(step)
+            is SessionConfiguration.ConvergenceStep.PrepareSink -> dispatchPreparation(step)
+        }
+    }
+
+    private fun dispatchOpen(step: SessionConfiguration.ConvergenceStep.Open) {
+        val request = synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen || !step.isCurrent(configuration)) return
+            val prepared = graph.captureLink.prepareOpenLocked(step.plan)
+            configuration.commitCaptureOpenDispatch(step)
+            prepared
+        }
+        val rejection = graph.captureLink.submitOpen(request) as? CapturePostResult.Rejected ?: return
+        val failure = rejection.cause ?: IllegalStateException("Capture Open dispatch was rejected")
+        val actions = synchronized(sessionGate) {
+            val requestCleared = graph.captureLink.clearRejectedOpenLocked(request)
+            if (requestCleared) configuration.settleCaptureOpenDispatchFailure(step)
+            if (requestCleared && lifecycle.isOrdinaryAdmissionOpen) {
+                offerTerminalAndPlanActionsLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, failure))
+            } else {
+                null
+            }
+        }
+        runTerminalActions(actions)
+        rejection.acknowledgeSettlement()
+    }
+
+    private fun dispatchApply(step: SessionConfiguration.ConvergenceStep.Apply) {
+        val request = synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen || !step.isCurrent(configuration)) return
+            graph.captureLink.prepareApplyLocked(step.revision, step.plan).also {
+                configuration.commitCaptureApplyDispatch(step)
+            }
+        }
+        val rejection = graph.captureLink.submitApply(request) as? CapturePostResult.Rejected ?: return
+        val actions = synchronized(sessionGate) {
+            if (!graph.captureLink.clearRejectedApplyLocked(request)) return
+            configuration.rollbackCaptureApplyDispatch(step)
+            if (lifecycle.isOrdinaryAdmissionOpen) {
+                offerTerminalAndPlanActionsLocked(
+                    SessionLifecycle.TerminalDecision.Failed(
+                        ScreenCaptureProblem.InternalFailure,
+                        rejection.cause ?: IllegalStateException("Capture Apply dispatch was rejected"),
+                    ),
+                )
+            } else {
+                null
+            }
+        }
+        rejection.acknowledgeSettlement()
+        runTerminalActions(actions)
+    }
+
+    private fun dispatchPreparation(step: SessionConfiguration.ConvergenceStep.PrepareSink) {
+        val preparation = synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen || !step.isCurrent(configuration)) return
+            sink.reservePreparationLocked(step.preparationId).also {
+                configuration.commitPreparationDispatch(step)
+            }
+        }
+        sink.invokePrepare(preparation)
+    }
+
+    private fun consumeOpen(fact: CaptureLink.OpenFact) {
+        var actions: TerminalActions? = null
+        synchronized(sessionGate) {
+            val candidate = configuration.matchPendingOpen(fact.request.plan) ?: return@synchronized
+            when (val result = fact.result) {
+                is CaptureOpenResult.Opened -> {
+                    configuration.commitCaptureOpenSuccess(
+                        candidate = candidate,
+                        appliedPlan = fact.request.plan,
+                    )
+                    graph.captureLink.recordOpenCommittedLocked()
+                }
+
+                is CaptureOpenResult.Failed -> {
+                    configuration.commitCaptureOpenFailure(candidate)
+                    if (lifecycle.isOrdinaryAdmissionOpen) {
+                        actions = offerTerminalAndPlanActionsLocked(
+                            SessionLifecycle.TerminalDecision.Failed(result.problem, result.cause, result.retirementFailure),
+                        )
+                    }
+                }
+
+                CaptureOpenResult.CutoffInert -> {
+                    configuration.commitCaptureOpenFailure(candidate)
+                }
+            }
+        }
+        runTerminalActions(actions)
+    }
+
+    private fun consumeApply(fact: CaptureLink.ApplyFact) {
+        var shouldSignalContinuityLoss = false
+        var actions: TerminalActions? = null
+        var publication: OrdinaryPublication.State? = null
+        synchronized(sessionGate) {
+            val candidate = configuration.matchPendingApply(fact.request.configRevision, fact.request.plan)
+                ?: return@synchronized
+            when (val result = fact.result) {
+                is CaptureApplyResult.Applied -> configuration.commitCaptureApplyResult(candidate, fact.request.plan)
+
+                is CaptureApplyResult.ResourceDenied -> {
+                    val isCurrent = lifecycle.isOrdinaryAdmissionOpen && candidate.isCurrent(configuration)
+                    val isAwaitingFirstActive = lifecycle.isAwaitingFirstActiveReservation
+                    configuration.commitCaptureApplyResult(candidate, null)
+                    if (isCurrent) {
+                        if (isAwaitingFirstActive) {
+                            actions = offerTerminalAndPlanActionsLocked(
+                                SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.ResourceExhausted, result.cause),
+                            )
+                        } else {
+                            lifecycle.pauseProduction()
+                            val suspension = configuration.prepareSuspension(ScreenCaptureProblem.ResourceExhausted)
+                            if (suspension != null && suspension.isCurrent(configuration)) {
+                                publication = reservePausedStateLocked(suspension)
+                                production.suppressPacingWake()
+                                shouldSignalContinuityLoss = true
+                            }
+                        }
+                    }
+                }
+
+                is CaptureApplyResult.Failed -> {
+                    val isCurrent = lifecycle.isOrdinaryAdmissionOpen && candidate.isCurrent(configuration)
+                    configuration.commitCaptureApplyResult(candidate, null)
+                    if (isCurrent || (result.scope == CaptureFailureScope.OwnerInvalidated)) {
+                        actions = offerTerminalAndPlanActionsLocked(
+                            SessionLifecycle.TerminalDecision.Failed(result.problem, result.cause),
+                        )
+                    }
+                }
+
+                CaptureApplyResult.CutoffInert -> configuration.commitCaptureApplyResult(candidate, null)
+            }
+        }
+        runTerminalActions(actions)
+        publication?.let {
+            if (!publishOrdinary(it).canContinueOrdinaryWork) return
+        }
+        if (shouldSignalContinuityLoss) invalidateSinkInputContinuity()
+    }
+
+    private fun consumePreparation(fact: SinkBinding.PreparationFact) {
+        val actions = synchronized(sessionGate) {
+            val candidate = configuration.matchPendingPreparation(fact.preparationId) ?: return
+            val failure = fact.failure
+            val isCurrent = lifecycle.isOrdinaryAdmissionOpen && candidate.isCurrent(configuration)
+            configuration.commitPreparationResult(candidate, ready = failure == null)
+            if (failure != null && isCurrent) {
+                offerTerminalAndPlanActionsLocked(SessionLifecycle.TerminalDecision.Failed(failure.problem, failure.cause))
+            } else {
+                null
+            }
+        }
+        runTerminalActions(actions)
+    }
+
+    internal fun onCaptureOpenReturned(link: CaptureLink, result: CaptureOpenResult) {
+        if (link !== graph.captureLink) return
         var failure: Exception? = null
         val recorded = synchronized(sessionGate) {
             val fact = link.recordOpenReturnedLocked(result)
@@ -1977,12 +1141,12 @@ internal class SessionCoordinator(
             }
             fact != null
         }
-        if (recorded) signalControl()
+        if (recorded) requestControlTurn()
         failure?.let { offerFailure(ScreenCaptureProblem.InternalFailure, it) }
     }
 
-    internal fun onCaptureApplyReturned(link: SessionCaptureLink, result: CaptureApplyResult) {
-        if (link !== captureLink) return
+    internal fun onCaptureApplyReturned(link: CaptureLink, result: CaptureApplyResult) {
+        if (link !== graph.captureLink) return
         var failure: Exception? = null
         val recorded = synchronized(sessionGate) {
             val fact = link.recordApplyReturnedLocked(result)
@@ -1991,114 +1155,216 @@ internal class SessionCoordinator(
             }
             fact != null
         }
-        if (recorded) signalControl()
+        if (recorded) requestControlTurn()
         failure?.let { offerFailure(ScreenCaptureProblem.InternalFailure, it) }
     }
 
-    internal fun onCaptureReadReturned(link: SessionCaptureLink, read: SessionReadBridge, result: CaptureReadResult) {
-        if (link !== captureLink) return
+    internal fun onCaptureReadReturned(link: CaptureLink, read: CaptureReadBridge, result: CaptureReadResult) {
+        if (link !== graph.captureLink) return
         var detachedSettlementClaimed = false
         var failure: Exception? = null
         val admission = synchronized(sessionGate) {
             val recorded = link.recordReadReturnedLocked(read, result, allowSourceOpportunityRestore = lifecycle.isOrdinaryAdmissionOpen)
-            if (recorded == SessionCaptureLink.ReadReturnAdmission.Detached) {
+            if (recorded == CaptureLink.ReadReturnAdmission.Detached) {
                 detachedSettlementClaimed = read.claimDetachedSettlementLocked()
-            } else if (recorded == SessionCaptureLink.ReadReturnAdmission.MismatchOrDuplicate && lifecycle.isOrdinaryAdmissionOpen) {
+            } else if (recorded == CaptureLink.ReadReturnAdmission.MismatchOrDuplicate && lifecycle.isOrdinaryAdmissionOpen) {
                 failure = IllegalStateException("Capture Read return correlation mismatch")
             }
             recorded
         }
         if (detachedSettlementClaimed) {
-            discardInput(read.record, read.input)
+            discardLoan(read.record, read.loan)
+            sink.dispatchCloseIfReady()
             return
         }
-        if (admission == SessionCaptureLink.ReadReturnAdmission.Recorded) signalControl()
+        if (admission == CaptureLink.ReadReturnAdmission.Recorded) requestControlTurn()
         failure?.let { offerFailure(ScreenCaptureProblem.InternalFailure, it) }
     }
 
-    internal fun onCaptureSourceAvailable(link: SessionCaptureLink, identity: CaptureSourceIdentity) {
-        if (link !== captureLink) return
+    internal fun onCaptureSourceAvailable(link: CaptureLink, identity: CaptureSourceIdentity) {
+        if (link !== graph.captureLink) return
         val accepted = synchronized(sessionGate) {
             lifecycle.isOrdinaryAdmissionOpen && link.recordSourceAvailableLocked(identity)
         }
-        if (accepted) signalControl()
+        if (accepted) requestControlTurn()
     }
 
-    internal fun onCaptureProjectionStopped(link: SessionCaptureLink, identity: CaptureProjectionIdentity) {
-        if (link !== captureLink) return
-        val isCorrelatedProjection = synchronized(sessionGate) { link.matchOrRecordProjectionIdentityLocked(identity) }
-        if (isCorrelatedProjection) offerTerminal(SessionLifecycle.TerminalDecision.ProjectionStopped)
-    }
-
-    internal fun onCapturedContentResize(link: SessionCaptureLink, identity: CaptureProjectionIdentity, widthPx: Int, heightPx: Int) {
-        if (link !== captureLink) return
-        val accepted = synchronized(sessionGate) {
-            lifecycle.isOrdinaryAdmissionOpen && link.recordResizeFactLocked(identity, widthPx, heightPx) != null
+    internal fun onCaptureProjectionStopped(link: CaptureLink, identity: CaptureProjectionIdentity) {
+        val actions = synchronized(sessionGate) {
+            if (link !== graph.captureLink || !link.matchesProjectionIdentityLocked(identity)) return@synchronized null
+            offerTerminalAndPlanActionsLocked(SessionLifecycle.TerminalDecision.ProjectionStopped)
         }
-        if (accepted) signalControl()
+        runTerminalActions(actions)
     }
 
-    internal fun onCapturedContentVisibilityChanged(link: SessionCaptureLink, identity: CaptureProjectionIdentity, isVisible: Boolean) {
-        if (link !== captureLink) return
-        val accepted = synchronized(sessionGate) {
-            lifecycle.isOrdinaryAdmissionOpen && link.recordVisibilityLocked(identity, isVisible)
+    internal fun onCapturedContentResize(link: CaptureLink, identity: CaptureProjectionIdentity, widthPx: Int, heightPx: Int) {
+        val shouldWake = synchronized(sessionGate) {
+            if (link !== graph.captureLink) return@synchronized false
+            lifecycle.isOrdinaryAdmissionOpen && link.recordResizeFactLocked(identity, widthPx, heightPx) != null &&
+                    link.isOpenCommittedLocked()
         }
-        if (accepted) signalControl()
+        if (shouldWake) requestControlTurn()
     }
 
-    internal fun onCaptureNotificationException(link: SessionCaptureLink, failure: Exception) {
-        if (link === captureLink) offerFailure(ScreenCaptureProblem.InternalFailure, failure)
+    internal fun onCapturedContentVisibilityChanged(link: CaptureLink, identity: CaptureProjectionIdentity, isVisible: Boolean) {
+        val shouldWake = synchronized(sessionGate) {
+            if (link !== graph.captureLink) return@synchronized false
+            lifecycle.isOrdinaryAdmissionOpen && link.recordVisibilityLocked(identity, isVisible) && link.isOpenCommittedLocked()
+        }
+        if (shouldWake) requestControlTurn()
     }
 
-    internal fun onEncodingPreparationResult(
-        link: SessionEncodingLink,
-        request: SessionEncodingLink.ReconcileRequest,
-        preparationFailure: EncoderInputFailure?,
-    ) {
-        if (link !== encodingLink) return
-        var failure: Exception? = null
-        val admission = synchronized(sessionGate) {
-            val recorded = link.recordReconcileCallbackLocked(request, preparationFailure)
-            if (recorded == SessionEncodingLink.FactAdmission.MismatchOrDuplicate && lifecycle.isOrdinaryAdmissionOpen) {
-                failure = IllegalStateException("Encoding reconcile return correlation mismatch")
+    internal fun onCaptureNotificationException(link: CaptureLink, failure: Exception) {
+        if (synchronized(sessionGate) { link === graph.captureLink }) offerFailure(ScreenCaptureProblem.InternalFailure, failure)
+    }
+
+    private fun publishActiveIfReady() {
+        var isFirstActive = false
+        var deadline: SessionLifecycle.StartupDeadline? = null
+        val candidate = synchronized(sessionGate) {
+            val snapshot = graph.metricsAttachment.readSnapshot()
+            isFirstActive = lifecycle.isAwaitingFirstActiveReservation
+            val assessment = configuration.assessActivePublication(snapshot) as?
+                    SessionConfiguration.ActiveAssessment.Candidate ?: return@synchronized null
+            if (!lifecycle.canAttemptActivePublication(isFirstActive)) return@synchronized null
+            if (isFirstActive) {
+                deadline = lifecycle.currentStartupDeadline ?: return@synchronized null
             }
-            recorded
+            assessment
+        } ?: return
+        val activeState = ScreenCaptureState.Active.create(
+            candidate.plan.outputInfo,
+            candidate.isCapturedContentVisible,
+        )
+        val exactDeadline = deadline
+        val clockSample = exactDeadline?.let { readStartupClock() }
+        var publication: OrdinaryPublication.Active? = null
+        var actions: TerminalActions? = null
+        synchronized(sessionGate) {
+            val sampledNanos = if (exactDeadline != null) {
+                if (!lifecycle.isStartupDeadlineCurrent(exactDeadline)) return@synchronized
+                checkNotNull(clockSample).getOrElse { cause ->
+                    actions = offerTerminalAndPlanActionsLocked(
+                        SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, cause),
+                    )
+                    return@synchronized
+                }
+            } else {
+                null
+            }
+            val snapshot = graph.metricsAttachment.readSnapshot()
+            if (!candidate.acceptsReservationSnapshot(configuration, snapshot) ||
+                !lifecycle.canAttemptActivePublication(isFirstActive)
+            ) return@synchronized
+            exactDeadline?.let(::startupDeadlineHandoffFailureLocked)?.let { failure ->
+                actions = offerTerminalAndPlanActionsLocked(failure)
+                return@synchronized
+            }
+            when (val reservation = lifecycle.reserveActive(isFirstActive, exactDeadline, sampledNanos)) {
+                is SessionLifecycle.ActiveReservation.Reserved -> {
+                    if (reservation.token.isFirstActive) detachStartupDeadlineTaskLocked()
+                    val commit = configuration.commitActivePublication(candidate, reservation.token.isFirstActive)
+                    publication = reserveActiveLocked(activeState, reservation, commit)
+                }
+
+                SessionLifecycle.ActiveReservation.ClockRegressed -> actions = offerTerminalAndPlanActionsLocked(
+                    SessionLifecycle.TerminalDecision.Failed(
+                        ScreenCaptureProblem.InternalFailure,
+                        IllegalStateException("Elapsed realtime regressed before Active publication"),
+                    ),
+                )
+
+                SessionLifecycle.ActiveReservation.DeadlineExpired -> actions = offerTerminalAndPlanActionsLocked(
+                    SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.CaptureUnavailable, null),
+                )
+
+                SessionLifecycle.ActiveReservation.Stale -> Unit
+            }
         }
-        if (admission == SessionEncodingLink.FactAdmission.Recorded) signalControl()
-        failure?.let { offerFailure(ScreenCaptureProblem.InternalFailure, it) }
+        runTerminalActions(actions)
+        val exactPublication = publication ?: return
+        val publicationSettlement = publishOrdinary(exactPublication)
+        publicationSettlement.startSettlement?.complete()
+        if (!publicationSettlement.canContinueOrdinaryWork) return
+        when (val diagnostic = exactPublication.commit.diagnostic) {
+            SessionConfiguration.ActiveTargetDiagnostic.None -> Unit
+            is SessionConfiguration.ActiveTargetDiagnostic.Selected -> emitDiagnostic("SurfaceTarget", "CapabilityCheck", null) {
+                "Selected ${diagnostic.targetMode.name} target"
+            }
+
+            is SessionConfiguration.ActiveTargetDiagnostic.Changed -> emitDiagnostic("SurfaceTarget", "RuntimeModeChanged", null) {
+                "Surface target changed from ${diagnostic.previous.name} to ${diagnostic.current.name}"
+            }
+        }
     }
 
-    internal fun onTransferredInputResult(link: SessionEncodingLink, request: SessionEncodingLink.ProductionRequest, result: TransferredInputResult) {
-        if (link !== encodingLink) return
-        var failure: Exception? = null
-        val admission = synchronized(sessionGate) {
-            val recorded = link.recordProductionCallbackLocked(request, result)
-            if (recorded == SessionEncodingLink.FactAdmission.MismatchOrDuplicate && lifecycle.isOrdinaryAdmissionOpen) {
-                failure = IllegalStateException("Encoding production return correlation mismatch")
-            }
-            recorded
+    private fun publishActiveVisibilityIfNeeded() {
+        val candidate = synchronized(sessionGate) { configuration.prepareActiveVisibility() } ?: return
+        val state = ScreenCaptureState.Active.create(
+            outputInfo = candidate.outputInfo,
+            isCapturedContentVisible = candidate.isCapturedContentVisible,
+        )
+        var publication: OrdinaryPublication.State? = null
+        synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen || !candidate.isCurrent(configuration)) return@synchronized
+            configuration.commitActiveVisibility(candidate)
+            publication = reserveStateLocked(state)
         }
-        if (admission == SessionEncodingLink.FactAdmission.Recorded) signalControl()
-        failure?.let { offerFailure(ScreenCaptureProblem.InternalFailure, it) }
+        publication?.let(::publishOrdinary)
     }
 
-    private fun offerTerminal(decision: SessionLifecycle.TerminalDecision) {
-        val progress = serializePublication {
-            synchronized(sessionGate) {
-                offerTerminalAndPlanProgressLocked(decision)
-            }
+    private fun suspendForUnavailableMetrics() {
+        val candidate = synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen) return
+            lifecycle.pauseProduction()
+            configuration.prepareSuspension(ScreenCaptureProblem.CaptureUnavailable)
+        } ?: return
+        afterMetricsSuspensionPrepared?.invoke()
+        val publication = synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen || !candidate.isCurrent(configuration) ||
+                !configuration.matchesAcceptedAndAdoptedRevision(candidate.revision)
+            ) return
+            production.suppressPacingWake()
+            reservePausedStateLocked(candidate)
         }
-        continueTerminalProgress(progress)
+        if (!publishOrdinary(publication).canContinueOrdinaryWork) return
+        invalidateSinkInputContinuity()
+    }
+
+    private fun publishPausedVisibilityIfNeeded() {
+        val candidate = synchronized(sessionGate) { configuration.preparePausedVisibility() } ?: return
+        val publication = synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen || !candidate.isCurrent(configuration)) return
+            reservePausedStateLocked(candidate)
+        }
+        publishOrdinary(publication)
+    }
+
+    private fun reservePausedStateLocked(candidate: SessionConfiguration.PausedPublication): OrdinaryPublication.State {
+        val state = candidate.problem?.let { problem ->
+            ScreenCaptureState.Suspended.create(
+                requestedParameters = candidate.requestedParameters,
+                problem = problem,
+                lastOutputInfo = candidate.historicalOutputInfo,
+                isCapturedContentVisible = candidate.isCapturedContentVisible,
+            )
+        } ?: ScreenCaptureState.Reconfiguring.create(
+            requestedParameters = candidate.requestedParameters,
+            lastOutputInfo = candidate.historicalOutputInfo,
+            isCapturedContentVisible = candidate.isCapturedContentVisible,
+        )
+        configuration.commitPausedPublication(candidate)
+        return reserveStateLocked(state)
     }
 
     private fun reserveStateLocked(state: ScreenCaptureState): OrdinaryPublication.State {
-        check(Thread.holdsLock(publicationGate) && Thread.holdsLock(sessionGate))
+        check(Thread.holdsLock(sessionGate))
         check(ordinaryPublicationReservation == null)
         return OrdinaryPublication.State(state).also { ordinaryPublicationReservation = it }
     }
 
     private fun reserveStatsLocked(stats: ScreenCaptureStats): OrdinaryPublication.Stats {
-        check(Thread.holdsLock(publicationGate) && Thread.holdsLock(sessionGate))
+        check(Thread.holdsLock(sessionGate))
         check(ordinaryPublicationReservation == null)
         return OrdinaryPublication.Stats(stats).also { ordinaryPublicationReservation = it }
     }
@@ -2106,16 +1372,16 @@ internal class SessionCoordinator(
     private fun reserveActiveLocked(
         state: ScreenCaptureState.Active,
         reservation: SessionLifecycle.ActiveReservation.Reserved,
-        commit: SessionTopology.ActivePublicationCommit,
+        commit: SessionConfiguration.ActivePublicationCommit,
     ): OrdinaryPublication.Active {
-        check(Thread.holdsLock(publicationGate) && Thread.holdsLock(sessionGate))
+        check(Thread.holdsLock(sessionGate))
         check(ordinaryPublicationReservation == null)
         return OrdinaryPublication.Active(state, reservation, commit).also { ordinaryPublicationReservation = it }
     }
 
     private fun publishOrdinary(publication: OrdinaryPublication): OrdinaryPublicationSettlement {
         // Off-gate Flow assignment can run collectors inline. The exact reservation defers immediate wakes and
-        // terminal claim through assignment. Active settlement revalidates topology and Metrics before reopening
+        // terminal claim through assignment. Active settlement revalidates configuration and Metrics before reopening
         // production.
         try {
             when (publication) {
@@ -2124,46 +1390,737 @@ internal class SessionCoordinator(
                 is OrdinaryPublication.Stats -> observations.publishStats(publication.value)
             }
         } catch (failure: Exception) {
-            val beforeControl = serializePublication {
-                synchronized(sessionGate) {
-                    check(ordinaryPublicationReservation === publication)
-                    ordinaryPublicationReservation = null
-                    if (controlExecutor != null) return@synchronized false
-                    offerTerminalLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, failure))
-                    true
-                }
-            }
-            if (!beforeControl) throw failure
-            tryClaimAndPublishTerminal()
-            return OrdinaryPublicationSettlement(canContinueOrdinaryWork = false, startSettlement = null)
-        }
-
-        var finishTerminal = false
-        var startSettlement: SessionLifecycle.StartSettlement? = null
-        val canContinue = serializePublication {
-            synchronized(sessionGate) {
+            val beforeControlTransfer = synchronized(sessionGate) {
                 check(ordinaryPublicationReservation === publication)
                 ordinaryPublicationReservation = null
-                val ordinaryAdmissionOpen = lifecycle.isOrdinaryAdmissionOpen
-                var mayContinueOrdinaryWork = ordinaryAdmissionOpen
-                if (publication is OrdinaryPublication.Active) {
-                    val snapshot = metricsOwner.readSnapshot()
-                    val canResumeProduction = ordinaryAdmissionOpen && !controlWorkPending &&
-                            publication.commit.isCurrent(topology, snapshot)
-                    mayContinueOrdinaryWork = canResumeProduction
-                    startSettlement = lifecycle.settleActive(publication.reservation.token, canResumeProduction)
-                    topology.settleActivePublication(canResumeProduction)
-                    controlWorkPending = true
-                }
-                finishTerminal = lifecycle.isTerminalPending
-                mayContinueOrdinaryWork && !finishTerminal
+                if (installedGraph != null) return@synchronized false
+                offerTerminalLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, failure))
+                true
             }
+            if (!beforeControlTransfer) throw failure
+            tryClaimAndPublishTerminal()
+            return OrdinaryPublicationSettlement(canContinueOrdinaryWork = false, startSettlement = null)
+        } catch (failure: Throwable) {
+            synchronized(sessionGate) {
+                if (ordinaryPublicationReservation === publication) ordinaryPublicationReservation = null
+            }
+            throw failure
         }
-        if (finishTerminal) tryClaimAndPublishTerminal()
+
+        var terminalPending = false
+        var startSettlement: SessionLifecycle.StartSettlement? = null
+        val canContinue = synchronized(sessionGate) {
+            check(ordinaryPublicationReservation === publication)
+            ordinaryPublicationReservation = null
+            val ordinaryAdmissionOpen = lifecycle.isOrdinaryAdmissionOpen
+            var mayContinueOrdinaryWork = ordinaryAdmissionOpen
+            if (publication is OrdinaryPublication.Active) {
+                val snapshot = graph.metricsAttachment.readSnapshot()
+                val canResumeProduction = ordinaryAdmissionOpen && !controlWorkPending &&
+                        publication.commit.isCurrent(configuration, snapshot)
+                mayContinueOrdinaryWork = canResumeProduction
+                startSettlement = lifecycle.settleActive(publication.reservation.token, canResumeProduction)
+                configuration.settleActivePublication(canResumeProduction)
+                if (ordinaryAdmissionOpen && !canResumeProduction) controlWorkPending = true
+            }
+            terminalPending = lifecycle.hasPendingTerminalDecision
+            mayContinueOrdinaryWork && !terminalPending
+        }
+        if (terminalPending) tryClaimAndPublishTerminal()
         return OrdinaryPublicationSettlement(canContinue, startSettlement)
     }
 
-    private inline fun <T> serializePublication(block: () -> T): T = synchronized(publicationGate, block)
+    private fun emitDiagnostic(source: String, eventName: String, cause: Throwable?, message: () -> String) {
+        try {
+            observations.tryPublishDiagnostic(SessionFlowPublisher.DiagnosticRequest(source, eventName, message(), cause))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun invalidateSinkInputContinuity(onlyIfIntact: Boolean = false) {
+        val change = synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen || (onlyIfIntact && !sinkImageContinuityIntact)) return
+            sinkRevision = null
+            sinkImageContinuityIntact = false
+            CaptureInputChange.Paused(imageContinuityLost = true, frameRateChanged = false)
+        }
+        sink.notifyCaptureInputChanged(change)
+    }
+
+    private fun updateSinkCaptureInput() {
+        val change = synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen) return
+            val active = lifecycle.canRunProduction(activeConfirmed = configuration.allowsProduction, revisionCurrent = configuration.hasProductionReadiness)
+            if (!active) {
+                if (sinkRevision == null) return
+                sinkRevision = null
+                return@synchronized CaptureInputChange.Paused(imageContinuityLost = false, frameRateChanged = false)
+            }
+            // Adoption and readiness loss clear the old revision before production can resume.
+            if (sinkRevision != null) return
+            val readiness = checkNotNull(configuration.prepareProductionReadiness())
+            val next = sink.newRevision(readiness.revision, readiness.plan.outputInfo)
+            sinkRevision = next
+            sinkImageContinuityIntact = true
+            CaptureInputChange.Active(next)
+        }
+        sink.notifyCaptureInputChanged(change)
+    }
+
+    internal fun sinkRevisionStatusLocked(configRevision: Long, revision: CaptureRevision): CaptureRevision.Status =
+        when {
+            !configuration.matchesAcceptedAndAdoptedRevision(configRevision) -> CaptureRevision.Status.Obsolete
+            !lifecycle.isOrdinaryAdmissionOpen -> CaptureRevision.Status.Closed
+            sinkRevision !== revision || !configuration.allowsProduction -> CaptureRevision.Status.Obsolete
+            else -> CaptureRevision.Status.Active
+        }
+
+    internal fun offerLayoutFailure(preparationId: PreparationId, cause: Exception) {
+        val actions = synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen || !sink.isPreparationLiveLocked(preparationId)) return
+            offerTerminalAndPlanActionsLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, cause))
+        }
+        runTerminalActions(actions)
+    }
+
+    private fun canStartProductionLocked(readiness: SessionConfiguration.ProductionReadiness): Boolean =
+        lifecycle.canRunProduction(activeConfirmed = configuration.allowsProduction, revisionCurrent = readiness.isCurrent(configuration))
+
+    private fun hasSourceAndProductionSlotLocked(): Boolean =
+        graph.captureLink.hasSourceOpportunityLocked() && !production.hasTrackedFrame && frameSlot.isFreeLocked
+
+    private fun startFreshProduction() {
+        val readiness = synchronized(sessionGate) {
+            if (!hasSourceAndProductionSlotLocked()) return
+            configuration.prepareProductionReadiness()
+        } ?: return
+        val nowNanos = try {
+            elapsedRealtimeClock.nowNanos()
+        } catch (failure: Exception) {
+            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
+            return
+        }
+        val pacing: FrameProduction.FreshGrantDecision
+        // Keep the lender and record local. A sink can retain the submission long after handback.
+        lateinit var lender: () -> BorrowResult
+        lateinit var record: FrameRecord
+        val reservation = synchronized(sessionGate) {
+            if (!canStartProductionLocked(readiness) || !hasSourceAndProductionSlotLocked()) return
+            pacing = production.prepareFreshGrant(readiness.parameters.frameRate, nowNanos)
+            if (pacing !is FrameProduction.FreshGrantDecision.Grant) return@synchronized null
+            lender = sink.lenderLocked(readiness.preparationId)
+            record = production.allocateRecord(readiness.revision, checkNotNull(sinkRevision))
+            frameSlot.reserveBorrowLocked(record, readiness.preparationId, pacing.grantNanos)
+        }
+        when (pacing) {
+            FrameProduction.FreshGrantDecision.InvalidEvidence ->
+                return offerFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("Invalid fresh cadence evidence"))
+
+            is FrameProduction.FreshGrantDecision.Deferred -> return armPacingWake(pacing.targetNanos, readiness.revision)
+            is FrameProduction.FreshGrantDecision.Grant -> Unit
+        }
+        val request = checkNotNull(reservation)
+        val borrowResult = try {
+            lender()
+        } catch (failure: Exception) {
+            InputFailure(ScreenCaptureProblem.InternalFailure, failure)
+        }
+        val borrowResultRecorded = synchronized(sessionGate) { frameSlot.recordBorrowResultLocked(request, borrowResult) }
+        if (!borrowResultRecorded) {
+            offerFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("Sink loan identity mismatch"))
+            return
+        }
+        val loan = when (borrowResult) {
+            is RgbaLoan -> borrowResult
+            BorrowResult.Busy -> return
+            is InputFailure -> {
+                offerCurrentProductionFailure(readiness, borrowResult.problem, borrowResult.cause)
+                return
+            }
+        }
+        var constructionFailure: Exception? = null
+        val read = synchronized(sessionGate) {
+            if (!canStartProductionLocked(readiness)) return@synchronized null
+            try {
+                production.createUninstalledRead(
+                    record = record,
+                    loan = loan,
+                    layout = readiness.plan.rgbaLayout,
+                    readReturnCallback = readReturnCallback,
+                )
+            } catch (failure: Exception) {
+                constructionFailure = failure
+                null
+            }
+        }
+        if (read == null) {
+            discardLoanBeforeInstallation(readiness, record, loan, null, constructionFailure)
+            return
+        }
+        installAndSubmitRead(readiness, read, pacing)
+    }
+
+    private fun installAndSubmitRead(
+        readiness: SessionConfiguration.ProductionReadiness,
+        read: CaptureReadBridge,
+        grant: FrameProduction.FreshGrantDecision.Grant,
+    ) {
+        val request = synchronized(sessionGate) {
+            if (!canStartProductionLocked(readiness) || !grant.isCurrent(production)) return@synchronized null
+            val installed = graph.captureLink.installReadLocked(read) ?: return@synchronized null
+            production.commitFreshRead(read, grant)
+            installed
+        }
+        if (request == null) {
+            discardLoanBeforeInstallation(readiness, read.record, read.loan, read)
+            return
+        }
+        val rejection = graph.captureLink.submitRead(request) as? CapturePostResult.Rejected ?: return
+        settleRejectedRead(read, rejection)
+    }
+
+    private fun settleRejectedRead(read: CaptureReadBridge, rejection: CapturePostResult.Rejected) {
+        val failure = SessionLifecycle.TerminalDecision.Failed(
+            ScreenCaptureProblem.InternalFailure,
+            rejection.cause ?: IllegalStateException("Capture Read dispatch was rejected"),
+        )
+        val (request, actions) = synchronized(sessionGate) {
+            val exactRequest = graph.captureLink.recordReadDispatchRejectionLocked(read)
+            if (exactRequest == null && !graph.captureLink.claimDetachedReadRejectionLocked(read)) return
+            val actions = if (exactRequest != null && lifecycle.isOrdinaryAdmissionOpen) {
+                offerTerminalAndPlanActionsLocked(failure)
+            } else {
+                null
+            }
+            exactRequest to actions
+        }
+
+        var handback: HandbackOutcome? = null
+        try {
+            handback = discardLoan(read.record, read.loan)
+        } finally {
+            if (request != null) synchronized(sessionGate) {
+                // Capture proved non-entry. Drop its exact bookkeeping even if the sink retains an unresolved loan.
+                val productionCleared = production.clearProduction(read, read.record) === read.record
+                val requestCleared = graph.captureLink.clearRejectedReadLocked(request)
+                val outcome = handback
+                check(outcome == null || (productionCleared && requestCleared))
+            }
+        }
+        if (request == null) sink.dispatchCloseIfReady()
+        if (handback !is HandbackOutcome.CorrelationMismatch) rejection.acknowledgeSettlement()
+        runTerminalActions(actions)
+    }
+
+    private fun discardLoanBeforeInstallation(
+        readiness: SessionConfiguration.ProductionReadiness,
+        record: FrameRecord,
+        loan: RgbaLoan,
+        read: CaptureReadBridge?,
+        constructionFailure: Exception? = null,
+    ) {
+        val outcome = discardLoan(record, loan)
+        val actions = synchronized(sessionGate) {
+            if (read != null && (outcome is HandbackOutcome.Returned ||
+                        (outcome is HandbackOutcome.CorrelationMismatch && outcome.returnedNormally))
+            ) {
+                production.clearUninstalledRead(read)
+            }
+            val canProduce = canStartProductionLocked(readiness)
+            if (!lifecycle.isOrdinaryAdmissionOpen) return@synchronized null
+            val handbackFailure = when (outcome) {
+                is HandbackOutcome.Returned -> if (canProduce) handbackFailureOrNull(outcome) else null
+                is HandbackOutcome.Threw, is HandbackOutcome.CorrelationMismatch -> handbackFailureOrNull(outcome)
+            }
+            val decision = when {
+                handbackFailure != null -> SessionLifecycle.TerminalDecision.Failed(handbackFailure.problem, handbackFailure.cause)
+                canProduce && constructionFailure != null -> SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, constructionFailure)
+                else -> return@synchronized null
+            }
+            offerTerminalAndPlanActionsLocked(decision)
+        }
+        runTerminalActions(actions)
+    }
+
+    private fun selectReturnedReadLocked(): ReturnedReadSelection? {
+        val read = graph.captureLink.peekReturnedReadLocked() ?: return null
+        val request = frameSlot.requestForLoanLocked(read.record, read.loan)
+        if (!graph.captureLink.matchesReturnedReadLocked(read) || !production.matchesInstalledRead(read) || request == null) {
+            graph.captureLink.quarantineReturnedReadLocked(read)
+            quarantinedRead = QuarantinedRead(read, production.quarantineRead(), frameSlot.quarantineProductionLocked())
+            val failure = IllegalStateException("Capture Read and sink loan correlation mismatch")
+            return ReturnedReadSelection.Quarantined(
+                offerTerminalAndPlanActionsLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, failure)),
+            )
+        }
+
+        check(graph.captureLink.takeReturnedReadLocked() === read)
+        val result = read.requireClaimedResultLocked()
+        val activeConfirmed = configuration.allowsProduction
+        val revisionCurrent = configuration.matchesAcceptedAndAdoptedRevision(read.record.configRevision)
+        // Admission closure alone does not make a selected fill stale.
+        val configurationCurrentAtSelection = activeConfirmed && revisionCurrent
+        val submit = result is CaptureReadResult.Filled && lifecycle.canRunProduction(activeConfirmed, revisionCurrent)
+        frameSlot.beginHandbackLocked(request, submit = submit)
+        when (result) {
+            is CaptureReadResult.Filled -> {
+                production.recordReadback(result.readbackDurationNanos)
+                if (!configurationCurrentAtSelection) production.recordStaleInputDrop()
+            }
+
+            is CaptureReadResult.Failed -> production.recordFailedInputDrop()
+            CaptureReadResult.CutoffInert -> Unit
+        }
+        if (submit) {
+            production.clearReadKeepingRecord(read, read.record)
+        } else {
+            production.clearProduction(read, read.record)
+        }
+        return ReturnedReadSelection.Selected(read, result, configurationCurrentAtSelection, request)
+    }
+
+    private fun consumeRead(selection: ReturnedReadSelection.Selected) {
+        val (read, result, configurationCurrentAtSelection, request) = selection
+        val outcome = executeInputHandback(request) {
+            if (request.isSubmitReserved) read.loan.submit(request) else read.loan.discard()
+        }
+        val actions = synchronized(sessionGate) {
+            val isStillEligible = configurationCurrentAtSelection && lifecycle.canRunProduction(
+                activeConfirmed = configuration.allowsProduction,
+                revisionCurrent = configuration.matchesAcceptedAndAdoptedRevision(read.record.configRevision),
+            )
+            val settlement = (outcome as? HandbackOutcome.Returned)?.settlement
+            val admission = settlement?.let {
+                frameSlot.recordHandbackReturnLocked(read.record, read.loan, it)
+            }
+            val failure = when (admission) {
+                SinkFrameSlot.HandbackAdmission.CallbackWithoutDeferral -> SessionLifecycle.HandbackFailure(
+                    ScreenCaptureProblem.InternalFailure,
+                    (settlement as? InputFailure)?.cause ?: IllegalStateException("Sink callback without transferred loan"),
+                )
+
+                SinkFrameSlot.HandbackAdmission.Mismatch -> SessionLifecycle.HandbackFailure(
+                    ScreenCaptureProblem.InternalFailure,
+                    IllegalStateException("Sink settlement return identity mismatch"),
+                )
+
+                else -> handbackFailureOrNull(outcome)
+            }
+            if (failure != null && result !is CaptureReadResult.Failed) production.recordFailedInputDrop()
+            if (settlement !== Handback.Deferred || admission == SinkFrameSlot.HandbackAdmission.Mismatch) {
+                production.clearProduction(null, read.record)
+            }
+            val admissionOpen = lifecycle.isOrdinaryAdmissionOpen
+            val decision = when {
+                result is CaptureReadResult.Failed && (isStillEligible || result.scope == CaptureFailureScope.OwnerInvalidated) ->
+                    SessionLifecycle.TerminalDecision.Failed(result.problem, result.cause)
+
+                failure != null && (isStillEligible || (admissionOpen &&
+                        (outcome is HandbackOutcome.Threw || admission == SinkFrameSlot.HandbackAdmission.CallbackWithoutDeferral))) ->
+                    SessionLifecycle.TerminalDecision.Failed(failure.problem, failure.cause)
+
+                admissionOpen && admission == SinkFrameSlot.HandbackAdmission.DuplicateCallback ->
+                    SessionLifecycle.TerminalDecision.Failed(
+                        ScreenCaptureProblem.InternalFailure,
+                        IllegalStateException("Sink production return correlation mismatch"),
+                    )
+
+                else -> null
+            }
+            decision?.let(::offerTerminalAndPlanActionsLocked)
+        }
+        runTerminalActions(actions)
+    }
+
+    private inline fun executeInputHandback(
+        request: SinkCallbacks.ProductionRequest,
+        handback: () -> Handback,
+    ): HandbackOutcome {
+        var returnedNormally = false
+        try {
+            val outcome = HandbackOutcome.Returned(handback())
+            returnedNormally = true
+            return outcome
+        } catch (failure: Exception) {
+            return HandbackOutcome.Threw(failure)
+        } finally {
+            if (!returnedNormally) synchronized(sessionGate) { frameSlot.markHandbackUnresolvedLocked(request) }
+        }
+    }
+
+    private fun discardLoan(record: FrameRecord, loan: RgbaLoan): HandbackOutcome {
+        val request = synchronized(sessionGate) {
+            frameSlot.tryBeginHandbackLocked(record, loan, submit = false)
+        } ?: return HandbackOutcome.CorrelationMismatch(IllegalStateException("Sink loan settlement identity mismatch"), returnedNormally = false)
+
+        val outcome = executeInputHandback(request) { loan.discard() }
+        if (outcome !is HandbackOutcome.Returned) return outcome
+        val admission = synchronized(sessionGate) {
+            frameSlot.recordHandbackReturnLocked(record, loan, outcome.settlement)
+        }
+        return if (admission == SinkFrameSlot.HandbackAdmission.Recorded) {
+            outcome
+        } else {
+            HandbackOutcome.CorrelationMismatch(IllegalStateException("Sink settlement return identity mismatch"), returnedNormally = true)
+        }
+    }
+
+    private fun handbackFailureOrNull(outcome: HandbackOutcome): SessionLifecycle.HandbackFailure? = when (outcome) {
+        is HandbackOutcome.Returned -> (outcome.settlement as? InputFailure)?.let {
+            SessionLifecycle.HandbackFailure(it.problem, it.cause)
+        }
+
+        is HandbackOutcome.Threw -> SessionLifecycle.HandbackFailure(ScreenCaptureProblem.InternalFailure, outcome.failure)
+        is HandbackOutcome.CorrelationMismatch -> SessionLifecycle.HandbackFailure(ScreenCaptureProblem.InternalFailure, outcome.failure)
+    }
+
+    private fun consumeDeferredHandback(fact: SinkFrameSlot.CompletionFact) {
+        val record = fact.record
+        when (val result = fact.result) {
+            Handback.Done -> synchronized(sessionGate) { production.clearProduction(null, record) }
+
+            null -> {
+                // Layout invalidation applies even when the completed frame is obsolete.
+                var publication: OrdinaryPublication.State? = null
+                synchronized(sessionGate) {
+                    production.clearProduction(null, record)
+                    if (!lifecycle.isOrdinaryAdmissionOpen) return
+                    sink.invalidateReadinessLocked(fact.preparationId)
+                    val invalidatesActivePlan = configuration.invalidateSinkReadiness(fact.preparationId)
+                    if (invalidatesActivePlan) {
+                        lifecycle.pauseProduction()
+                        production.suppressPacingWake()
+                        val paused = checkNotNull(configuration.prepareReconfiguration())
+                        publication = reservePausedStateLocked(paused)
+                    }
+                }
+                publication?.let {
+                    if (!publishOrdinary(it).canContinueOrdinaryWork) return
+                }
+                invalidateSinkInputContinuity()
+            }
+
+            is InputFailure -> {
+                var actions: TerminalActions? = null
+                synchronized(sessionGate) {
+                    val isCurrent = lifecycle.canRunProduction(
+                        activeConfirmed = configuration.allowsProduction,
+                        revisionCurrent = configuration.matchesAcceptedAndAdoptedRevision(record.configRevision),
+                    ) && production.currentRecordMatches(record)
+                    production.clearProduction(null, record)
+                    if (isCurrent) {
+                        actions = offerTerminalAndPlanActionsLocked(
+                            SessionLifecycle.TerminalDecision.Failed(result.problem, result.cause),
+                        )
+                    }
+                }
+                runTerminalActions(actions)
+            }
+        }
+    }
+
+    private fun armPacingWake(targetNanos: Long, revision: Long) {
+        synchronized(sessionGate) {
+            if (!lifecycle.isOrdinaryAdmissionOpen || !configuration.matchesAcceptedAndAdoptedRevision(revision)) return
+            production.armPacingWake(targetNanos, revision)
+        }
+        syncPacingWakeTask()
+    }
+
+    private fun enterPacingWake() {
+        val isCurrent = synchronized(sessionGate) {
+            val wake = pacingWakePostReservation
+            pacingWakePostReservation = null
+            wake != null && production.clearPacingWake(wake) && lifecycle.isOrdinaryAdmissionOpen &&
+                    configuration.matchesAcceptedAndAdoptedRevision(wake.configRevision)
+        }
+        if (isCurrent) requestControlTurn()
+    }
+
+    /**
+     * Revalidates the post reservation and logical wake after sampling the clock, then posts the delay rounded up
+     * to milliseconds. Runs on Control, so the callback cannot enter before this turn ends.
+     */
+    private fun syncPacingWakeTask() {
+        var removeExisting = false
+        var wakeToPost: FrameProduction.PacingWake? = null
+        synchronized(sessionGate) {
+            val logicalWake = if (lifecycle.isOrdinaryAdmissionOpen) {
+                production.currentPacingWake()
+            } else {
+                production.suppressPacingWake()
+                null
+            }
+            val reservedWake = pacingWakePostReservation
+            if (reservedWake !== logicalWake) {
+                pacingWakePostReservation = logicalWake
+                removeExisting = reservedWake != null
+                wakeToPost = logicalWake
+            }
+        }
+        val lane = graph.controlLane
+        if (removeExisting) lane.removeCallbacks(pacingWakeTask)
+        val wake = wakeToPost ?: return
+        val remainingNanos = try {
+            maxOf(0L, Math.subtractExact(wake.targetNanos, elapsedRealtimeClock.nowNanos()))
+        } catch (failure: Exception) {
+            settlePacingSchedulingFailure(wake, failure)
+            return
+        }
+        val stillPending = synchronized(sessionGate) {
+            pacingWakePostReservation === wake && production.currentPacingWake() === wake
+        }
+        if (!stillPending) return
+        val accepted = try {
+            lane.postDelayed(pacingWakeTask, nanosToCeilingMillis(remainingNanos))
+        } catch (failure: Exception) {
+            settlePacingSchedulingFailure(wake, failure)
+            return
+        }
+        if (!accepted) {
+            settlePacingSchedulingFailure(wake, IllegalStateException("Delayed Control pacing wake was rejected"))
+        }
+    }
+
+    private fun settlePacingSchedulingFailure(wake: FrameProduction.PacingWake, failure: Exception) {
+        val shouldFail = synchronized(sessionGate) {
+            if (pacingWakePostReservation !== wake) return@synchronized false
+            if (production.currentPacingWake() !== wake) return@synchronized false
+            pacingWakePostReservation = null
+            production.clearPacingWake(wake)
+        }
+        if (shouldFail) offerFailure(ScreenCaptureProblem.InternalFailure, failure)
+    }
+
+    private fun publishStatsIfDue() {
+        val nowNanos = try {
+            elapsedRealtimeClock.nowNanos()
+        } catch (failure: Exception) {
+            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
+            return
+        }
+        val candidate = try {
+            synchronized(sessionGate) {
+                if (!lifecycle.canRunProduction(activeConfirmed = configuration.allowsProduction, revisionCurrent = true)) return
+                production.prepareStatsPublication(nowNanos)
+            }
+        } catch (failure: Exception) {
+            offerFailure(ScreenCaptureProblem.InternalFailure, failure)
+            return
+        } ?: return
+        var publication: OrdinaryPublication.Stats? = null
+        synchronized(sessionGate) {
+            if (!lifecycle.canRunProduction(activeConfirmed = configuration.allowsProduction, revisionCurrent = true) || !candidate.isCurrent(production)) {
+                return@synchronized
+            }
+            production.commitStatsPublication(candidate)
+            publication = reserveStatsLocked(candidate.stats)
+        }
+        publication?.let(::publishOrdinary)
+    }
+
+    private fun handlePendingTerminal(): Boolean {
+        val pending = synchronized(sessionGate) {
+            if (lifecycle.isOrdinaryAdmissionOpen) return false
+            lifecycle.hasPendingTerminalDecision
+        }
+        if (pending) tryClaimAndPublishTerminal()
+        return true
+    }
+
+    private fun tryClaimAndPublishTerminal() {
+        if (synchronized(sessionGate) { lifecycle.isTerminalClaimed || ordinaryPublicationReservation != null }) return
+        // Defer terminal claim while cutoff is in progress. A caught cutoff Exception does not authorize physical close.
+        if (!sink.tryFinishCutoffAttempt()) return
+
+        val terminalPublication = try {
+            claimTerminalPublication()
+        } catch (failure: Exception) {
+            synchronized(sessionGate) {
+                if (controlTurnInProgress) terminalClaimFailure = failure
+            }
+            throw failure
+        }
+        if (terminalPublication == null) {
+            if (synchronized(sessionGate) { controlWorkPending }) requestControlTurn()
+            return
+        }
+        publishTerminal(terminalPublication)
+    }
+
+    private fun claimTerminalPublication(): TerminalPublication? {
+        while (true) {
+            var readSelection: ReturnedReadSelection? = null
+            val terminalPublication = synchronized(sessionGate) {
+                if (lifecycle.isTerminalClaimed) return@synchronized null
+                if (ordinaryPublicationReservation != null) return@synchronized null
+                val sessionGraph = installedGraph
+                if (sessionGraph != null) {
+                    selectReturnedReadLocked()?.let {
+                        readSelection = it
+                        return@synchronized null
+                    }
+                }
+
+                val lifecyclePreparation = lifecycle.prepareTerminal() ?: return@synchronized null
+                val configurationEvidence = configuration.prepareTerminalEvidence()
+                val quarantine = quarantinedRead
+                val productionSnapshot = production.prepareTerminal(quarantine?.production)
+                val candidate = TerminalPublication(
+                    lifecycle = lifecyclePreparation,
+                    production = productionSnapshot,
+                    state = terminalState(lifecyclePreparation.decision, configurationEvidence),
+                    retiringBootstrap = if (sessionGraph == null) checkNotNull(bootstrap) else null,
+                )
+
+                if (!lifecycle.isTerminalPreparationCurrent(candidate.lifecycle) ||
+                    !configurationEvidence.belongsTo(configuration) ||
+                    !candidate.production.isCurrent(production)
+                ) return@synchronized null
+                val readToDetach = candidate.production.installedRead.takeIf { quarantine == null }
+                if (sessionGraph != null) {
+                    check(sessionGraph.captureLink.canFreezeTerminalLocked(readToDetach, quarantine?.bridge))
+                }
+                check(frameSlot.canFreezeTerminalLocked(readToDetach?.record, readToDetach?.loan, quarantine?.slot))
+
+                // Detach the exact outstanding read. Quarantined evidence and physical loans survive freeze.
+                sessionGraph?.captureLink?.commitTerminalFreezeLocked(readToDetach)
+                sink.freezeTerminalLocked(configuration.settledRevision)
+                production.commitTerminal(candidate.production)
+                configuration.invalidateActiveConfiguration()
+                sinkRevision = null
+                pacingWakePostReservation = null
+                lifecycle.commitTerminal(candidate.lifecycle)
+                bootstrap = null
+                candidate
+            }
+            when (val read = readSelection) {
+                is ReturnedReadSelection.Selected -> consumeRead(read)
+                is ReturnedReadSelection.Quarantined -> runTerminalActions(read.actions)
+                null -> return terminalPublication
+            }
+        }
+    }
+
+    private fun publishTerminal(terminalPublication: TerminalPublication) {
+        val assignmentFailure = observations.publishTerminal(
+            finalStats = terminalPublication.production.finalStats,
+            terminalState = terminalPublication.state,
+        ) {
+            terminalDiagnostic(terminalPublication.lifecycle.decision)
+        }
+        // The claim fixes startup independently of publication. A wake failure reserved before claim still
+        // wins even if the rejecting thread has not notified waiters yet.
+        terminalPublication.lifecycle.startSettlement?.complete()
+        val receipt = synchronized(sessionGate) { terminalControlWakeFailure } ?: if (assignmentFailure != null) {
+            val cause = ScreenCaptureException.create(ScreenCaptureProblem.InternalFailure, assignmentFailure)
+            TerminalReceipt.Failed(terminalPublication.state, cause)
+        } else {
+            TerminalReceipt.Published(terminalPublication.state)
+        }
+        completeTerminalPublication(receipt)
+
+        fun attemptRetirement(action: () -> Unit) {
+            try {
+                action()
+            } catch (_: Exception) {
+                // Each owner retains its own release obligations. Continue the independent retirement requests.
+            }
+        }
+
+        val retiringBootstrap = terminalPublication.retiringBootstrap
+        if (retiringBootstrap != null) {
+            attemptRetirement { retiringBootstrap.requestRetirement() }
+        } else {
+            val sessionGraph = graph
+            attemptRetirement { sessionGraph.captureLink.requestRetirement() }
+            attemptRetirement { sessionGraph.controlLane.removeCallbacks(pacingWakeTask) }
+            attemptRetirement { sessionGraph.metricsAttachment.retire() }
+        }
+        attemptRetirement { sink.requestRetirement() }
+        installedGraph?.controlLane?.let { lane -> attemptRetirement { lane.requestQuit() } }
+    }
+
+    private fun completeTerminalPublication(receipt: TerminalReceipt) {
+        try {
+            terminalPublicationCompletion.complete(receipt)
+        } catch (failure: Exception) {
+            if (!terminalPublicationCompletion.isCompleted) throw failure
+        }
+    }
+
+    private fun terminalState(
+        decision: SessionLifecycle.TerminalDecision,
+        evidence: SessionConfiguration.TerminalEvidence,
+    ): ScreenCaptureState.Terminal = when (decision) {
+        SessionLifecycle.TerminalDecision.Requested ->
+            ScreenCaptureState.Stopped.create(ScreenCaptureStopReason.Requested, evidence.requestedParameters, evidence.lastOutputInfo)
+
+        SessionLifecycle.TerminalDecision.ProjectionStopped ->
+            ScreenCaptureState.Stopped.create(ScreenCaptureStopReason.ProjectionStopped, evidence.requestedParameters, evidence.lastOutputInfo)
+
+        is SessionLifecycle.TerminalDecision.Failed ->
+            ScreenCaptureState.Failed.create(decision.problem, evidence.requestedParameters, evidence.lastOutputInfo)
+    }
+
+    private fun terminalDiagnostic(decision: SessionLifecycle.TerminalDecision): SessionFlowPublisher.DiagnosticRequest? = when (decision) {
+        SessionLifecycle.TerminalDecision.Requested, SessionLifecycle.TerminalDecision.ProjectionStopped -> null
+        is SessionLifecycle.TerminalDecision.Failed -> SessionFlowPublisher.DiagnosticRequest(
+            source = "SessionCoordinator",
+            eventName = "TerminalFailure",
+            message = "Session failed: ${decision.problem.name}",
+            cause = decision.cause,
+        )
+    }
+
+    internal fun offerFailure(problem: ScreenCaptureProblem, cause: Throwable?) =
+        offerTerminal(SessionLifecycle.TerminalDecision.Failed(problem, cause))
+
+    private fun offerCurrentProductionFailure(readiness: SessionConfiguration.ProductionReadiness, problem: ScreenCaptureProblem, cause: Throwable?) {
+        val actions = synchronized(sessionGate) {
+            if (!canStartProductionLocked(readiness)) return@synchronized null
+            offerTerminalAndPlanActionsLocked(SessionLifecycle.TerminalDecision.Failed(problem, cause))
+        }
+        runTerminalActions(actions)
+    }
+
+    private fun offerTerminalLocked(decision: SessionLifecycle.TerminalDecision): Boolean {
+        val offer = (lifecycle.offerTerminal(decision) as? SessionLifecycle.TerminalOffer.Accepted) ?: return false
+        if (offer.closesOrdinaryAdmission) {
+            detachStartupDeadlineTaskLocked()
+            startupDeadlineHandoffFailure = null
+            sink.closeAdmissionLocked()
+            if (installedGraph == null) bootstrapOwnership.fenceFirstControlTransfer()
+        }
+        return true
+    }
+
+    private fun offerTerminalAndPlanActionsLocked(decision: SessionLifecycle.TerminalDecision): TerminalActions? {
+        check(Thread.holdsLock(sessionGate))
+        if (!offerTerminalLocked(decision)) return null
+        if (installedGraph == null) return TerminalActions(wake = null, tryPublishBeforeControlTransfer = true)
+        controlWorkPending = true
+        return TerminalActions(wake = reserveImmediateControlWakeLocked(), tryPublishBeforeControlTransfer = false)
+    }
+
+    private fun runTerminalActions(actions: TerminalActions?) {
+        if (actions == null) return
+        postControlWake(actions.wake)
+        if (actions.tryPublishBeforeControlTransfer) tryClaimAndPublishTerminal()
+    }
+
+    private fun offerTerminal(decision: SessionLifecycle.TerminalDecision) {
+        val actions = synchronized(sessionGate) {
+            val offered = offerTerminalAndPlanActionsLocked(decision)
+            if (offered != null) return@synchronized offered
+            if (decision === SessionLifecycle.TerminalDecision.Requested && installedGraph == null && lifecycle.hasPendingTerminalDecision) {
+                TerminalActions(wake = null, tryPublishBeforeControlTransfer = true)
+            } else {
+                null
+            }
+        }
+        runTerminalActions(actions)
+    }
 
     private companion object {
         private const val STARTUP_WINDOW_NANOS: Long = 10L * NANOS_PER_SECOND

@@ -7,6 +7,8 @@ import java.nio.Buffer
 internal interface GlesPlatform {
     fun getError(): Int
 
+    fun getExtensions(): String?
+
     fun getInteger(name: Int, values: IntArray)
 
     fun getFragmentHighFloatPrecisionFormat(range: IntArray, precision: IntArray)
@@ -17,7 +19,7 @@ internal interface GlesPlatform {
 
     fun texParameter(target: Int, name: Int, value: Int)
 
-    fun texImage2D(width: Int, height: Int)
+    fun texImage2D(widthPx: Int, heightPx: Int)
 
     fun deleteTextures(names: IntArray)
 
@@ -59,7 +61,7 @@ internal interface GlesPlatform {
 
     fun useProgram(program: Int)
 
-    fun viewport(width: Int, height: Int)
+    fun viewport(widthPx: Int, heightPx: Int)
 
     fun activeTexture(textureUnit: Int)
 
@@ -81,12 +83,17 @@ internal interface GlesPlatform {
 
     fun drawTriangleStrip()
 
-    /** Reads the current framebuffer as unsigned-byte RGBA into the caller-supplied carrier. */
-    fun readPixels(width: Int, height: Int, carrier: Buffer)
+    /**
+     * Call [setPackAlignmentToOne] before reading. A successful read writes `4 * widthPx * heightPx` bytes of
+     * unsigned-byte RGBA starting at the position of [readbackBuffer]. The platform binding leaves size validation to the
+     * caller, who must provide writable storage for that range.
+     */
+    fun readPixels(widthPx: Int, heightPx: Int, readbackBuffer: Buffer)
 }
 
 internal object AndroidGlesPlatform : GlesPlatform {
     override fun getError(): Int = GLES20.glGetError()
+    override fun getExtensions(): String? = GLES20.glGetString(GLES20.GL_EXTENSIONS)
     override fun getInteger(name: Int, values: IntArray) = GLES20.glGetIntegerv(name, values, 0)
     override fun getFragmentHighFloatPrecisionFormat(range: IntArray, precision: IntArray) =
         GLES20.glGetShaderPrecisionFormat(GLES20.GL_FRAGMENT_SHADER, GLES20.GL_HIGH_FLOAT, range, 0, precision, 0)
@@ -94,8 +101,8 @@ internal object AndroidGlesPlatform : GlesPlatform {
     override fun genTextures(names: IntArray) = GLES20.glGenTextures(1, names, 0)
     override fun bindTexture(target: Int, texture: Int) = GLES20.glBindTexture(target, texture)
     override fun texParameter(target: Int, name: Int, value: Int) = GLES20.glTexParameteri(target, name, value)
-    override fun texImage2D(width: Int, height: Int) = GLES20.glTexImage2D(
-        GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null,
+    override fun texImage2D(widthPx: Int, heightPx: Int) = GLES20.glTexImage2D(
+        GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, widthPx, heightPx, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null,
     )
 
     override fun deleteTextures(names: IntArray) = GLES20.glDeleteTextures(1, names, 0)
@@ -126,7 +133,7 @@ internal object AndroidGlesPlatform : GlesPlatform {
     override fun detachShader(program: Int, shader: Int) = GLES20.glDetachShader(program, shader)
     override fun deleteProgram(program: Int) = GLES20.glDeleteProgram(program)
     override fun useProgram(program: Int) = GLES20.glUseProgram(program)
-    override fun viewport(width: Int, height: Int) = GLES20.glViewport(0, 0, width, height)
+    override fun viewport(widthPx: Int, heightPx: Int) = GLES20.glViewport(0, 0, widthPx, heightPx)
     override fun activeTexture(textureUnit: Int) = GLES20.glActiveTexture(textureUnit)
     override fun uniform1i(location: Int, value: Int) = GLES20.glUniform1i(location, value)
     override fun uniform1f(location: Int, value: Float) = GLES20.glUniform1f(location, value)
@@ -141,6 +148,6 @@ internal object AndroidGlesPlatform : GlesPlatform {
     override fun setPackAlignmentToOne() = GLES20.glPixelStorei(GLES20.GL_PACK_ALIGNMENT, 1)
     override fun disable(capability: Int) = GLES20.glDisable(capability)
     override fun drawTriangleStrip() = GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-    override fun readPixels(width: Int, height: Int, carrier: Buffer) =
-        GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, carrier)
+    override fun readPixels(widthPx: Int, heightPx: Int, readbackBuffer: Buffer) =
+        GLES20.glReadPixels(0, 0, widthPx, heightPx, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, readbackBuffer)
 }

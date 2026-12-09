@@ -5,8 +5,7 @@ package io.screenstream.capture
  *
  * Events are published without suspension through the replay-free, bounded, lossy
  * [ScreenCaptureSession.diagnosticEvents] flow. A collector can run inline with emission. Use the events for
- * troubleshooting only. Sequence exhaustion silently stops later diagnostic emission. Instances retain identity
- * equality.
+ * troubleshooting only. Instances retain identity equality.
  *
  * @property sequence a positive, nonrepeating, nonwrapping session-local identifier. Collectors may observe gaps,
  *     and the value does not guarantee delivery or observed ordering.
@@ -28,6 +27,11 @@ public class ScreenCaptureDiagnosticEvent private constructor(
     init {
         require(sequence > 0L)
     }
+
+    /** Returns a diagnostic summary. Its format is not part of the API contract. */
+    public override fun toString(): String =
+        "ScreenCaptureDiagnosticEvent(sequence=$sequence, timestampEpochMillis=$timestampEpochMillis, source=$source, " +
+                "eventName=$eventName, message=$message, causeClass=${cause?.javaClass?.name})"
 
     internal companion object {
         @JvmSynthetic

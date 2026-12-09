@@ -6,16 +6,9 @@ import android.os.Looper
 import android.os.SystemClock
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
-import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
-
-/** Nonnegative, monotonic nanoseconds since boot, including deep sleep. */
-internal fun interface ElapsedRealtimeClock {
-    /** Samples elapsed realtime in nanoseconds. Consecutive samples can be equal. */
-    fun nowNanos(): Long
-}
 
 /**
  * Shared Android runtime defaults for Capture Engine sessions.
@@ -38,13 +31,11 @@ internal object AndroidCaptureRuntime {
     private val workerExecutor: Executor = Executors.newCachedThreadPool(workerThreadFactory)
     private val deadlineExecutor = Executors.newSingleThreadScheduledExecutor(deadlineThreadFactory)
 
+    // Either executor can throw during thread creation after handoff or enqueue. Even a
+    // RejectedExecutionException from that path cannot establish the non-entry required for false.
     internal val workerDispatcher = NonInlineDispatcher { task ->
-        try {
-            workerExecutor.execute(task)
-            true
-        } catch (_: RejectedExecutionException) {
-            false
-        }
+        workerExecutor.execute(task)
+        true
     }
 
     private object AndroidHandlerTaskPoster : HandlerTaskPoster {
@@ -65,31 +56,25 @@ internal object AndroidCaptureRuntime {
             thread.start()
         }
 
-        override fun looper(thread: HandlerThread): Looper? = thread.looper
+        override fun awaitLooper(thread: HandlerThread): Looper? = thread.looper
 
-        override fun handler(looper: Looper): Handler = Handler(looper)
+        override fun newHandler(looper: Looper): Handler = Handler(looper)
     }
 
     internal val handlerThreadPlatform: HandlerThreadPlatform = AndroidHandlerThreadPlatform
 
     internal val handlerTaskPoster: HandlerTaskPoster = AndroidHandlerTaskPoster
 
-    /** Places startup checks on a shared scheduler using relative nanoseconds. */
+    /**
+     * Places startup-deadline tasks on a shared single-thread scheduler using relative nanoseconds on
+     * `System.nanoTime()`, which excludes deep sleep. A task that still holds its Coordinator reference hands its check
+     * to a worker, where a current check rechecks elapsed realtime.
+     */
     internal val delayedEntryScheduler = DelayedEntryScheduler { task, delayNanos ->
         require(delayNanos >= 0L)
-        try {
-            deadlineExecutor.schedule(task, delayNanos, TimeUnit.NANOSECONDS)
-            true
-        } catch (_: RejectedExecutionException) {
-            false
-        }
+        deadlineExecutor.schedule(task, delayNanos, TimeUnit.NANOSECONDS)
+        true
     }
-
-    @field:JvmSynthetic
-    internal const val NANOS_PER_MILLISECOND: Long = 1_000_000L
-
-    @field:JvmSynthetic
-    internal const val NANOS_PER_SECOND: Long = 1_000_000_000L
 
     internal val elapsedRealtimeClock: ElapsedRealtimeClock = ElapsedRealtimeClock { SystemClock.elapsedRealtimeNanos() }
 

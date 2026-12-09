@@ -3,17 +3,13 @@ package io.screenstream.capture
 import androidx.annotation.CheckResult
 import androidx.annotation.FloatRange
 import androidx.annotation.IntRange
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Immutable parameters requested for screen capture.
  *
  * Source selection, crop, rotation, mirror, and output sizing are applied in that order. Instances
  * use structural equality across the public capture properties, and all nested parameter values are immutable.
- * Output is opaque, top-down RGBA using a nominal SDR/sRGB interpretation. The engine rejects an explicitly
- * observed Display P3 source on API 33 and later. Other gamut and HDR detection or conversion fall outside
- * the output contract.
+ * Output is opaque, top-down RGBA; [ColorMode] states the color assumptions.
  *
  * @property sourceRegion source area selected before crop and transforms. Defaults to
  *     [SourceRegion.Full].
@@ -23,7 +19,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * @property rotation clockwise rotation applied after crop. Defaults to [Rotation.Degrees0].
  * @property mirror reflection in the already-rotated image. Defaults to [Mirror.None].
  * @property colorMode output color conversion. Defaults to [ColorMode.Color].
- * @property frameRate timing policy for admitting fresh source frames. Defaults to [FrameRate.Auto].
+ * @property frameRate timing policy for fresh-read grants. Defaults to [FrameRate.Auto].
  */
 public class ScreenCaptureParameters(
     public val sourceRegion: SourceRegion = SourceRegion.Full,
@@ -34,16 +30,17 @@ public class ScreenCaptureParameters(
     public val colorMode: ColorMode = ColorMode.Color,
     public val frameRate: FrameRate = FrameRate.Auto,
 ) {
-    public override fun equals(other: Any?): Boolean {
-        return this === other || (other is ScreenCaptureParameters) &&
-                (sourceRegion == other.sourceRegion) &&
+    @JvmSynthetic
+    internal fun hasSameImageSettingsAs(other: ScreenCaptureParameters): Boolean =
+        (sourceRegion == other.sourceRegion) &&
                 (crop == other.crop) &&
                 (outputSize == other.outputSize) &&
                 (rotation == other.rotation) &&
                 (mirror == other.mirror) &&
-                (colorMode == other.colorMode) &&
-                (frameRate == other.frameRate)
-    }
+                (colorMode == other.colorMode)
+
+    public override fun equals(other: Any?): Boolean =
+        this === other || (other is ScreenCaptureParameters) && hasSameImageSettingsAs(other) && (frameRate == other.frameRate)
 
     public override fun hashCode(): Int {
         var result: Int = sourceRegion.hashCode()
@@ -78,7 +75,7 @@ public class ScreenCaptureParameters(
      * @param rotation replacement clockwise rotation.
      * @param mirror replacement oriented-image mirror.
      * @param colorMode replacement color mode.
-     * @param frameRate replacement timing policy for admitting fresh source frames.
+     * @param frameRate replacement timing policy for fresh-read grants.
      * @return a new [ScreenCaptureParameters] containing the supplied and retained values.
      */
     @CheckResult
@@ -99,17 +96,12 @@ public class ScreenCaptureParameters(
         colorMode = colorMode,
         frameRate = frameRate,
     )
-
-    public companion object {
-        /**
-         * Deeply immutable default value, structurally equal to [ScreenCaptureParameters] constructed
-         * with no arguments.
-         */
-        public val DEFAULT: ScreenCaptureParameters = ScreenCaptureParameters()
-    }
 }
 
-/** Source area selected in authoritative capture coordinates before crop and other transforms. */
+/**
+ * Source area selected in authoritative capture coordinates before crop and other transforms.
+ * Upstream resampling can mix pixels across the selection boundary. Do not use it for privacy redaction.
+ */
 public enum class SourceRegion {
     /** The complete capture area. */
     Full,
@@ -131,7 +123,8 @@ public enum class SourceRegion {
 }
 
 /**
- * Immutable structural nonnegative crop insets measured in pixels in the unrotated selected-region coordinate space.
+ * Immutable nonnegative crop insets in pixels, measured in the unrotated selected-region coordinate space.
+ * Instances use structural equality.
  *
  * Insets select content; they are not a privacy-redaction boundary. Whether the insets leave
  * nonempty content is validated later against authoritative capture geometry.
@@ -181,8 +174,15 @@ public class CropInsetsPx(
 /**
  * Final-image sizing policy applied after source selection, crop, rotation, and mirror.
  *
+ * On API 32 or later, reducing both axes can use a smaller capture surface that preserves the full
+ * source aspect ratio and aligns the final crop edges to surface pixel boundaries. The engine may
+ * reuse a larger compatible surface. Upstream resampling can change pixel values even for the same
+ * final dimensions.
+ *
  * Implementations are immutable structural values. Geometry-dependent arithmetic that cannot
  * produce valid dimensions is reported by the session as [ScreenCaptureProblem.InvalidRequest].
+ * Valid dimensions whose RGBA layout exceeds addressable size are reported as
+ * [ScreenCaptureProblem.ResourceExhausted].
  */
 public sealed interface OutputSize {
 
@@ -220,7 +220,7 @@ public sealed interface OutputSize {
     /**
      * Derives final image dimensions from positive target bounds.
      *
-     * The default [ContentMode.AspectFit] uses a common scale for the oriented dimensions before pixel rounding and
+     * The default [ContentMode.AspectFit] can upscale or downscale. It uses a common scale before pixel rounding and
      * adds no padding, so one final dimension may be smaller than its bound. For example, a `1920×1080` image fitted
      * within `1280×1280` becomes `1280×720`. [ContentMode.Stretch] uses the exact supplied width and height and can
      * distort the image.
@@ -265,11 +265,10 @@ public sealed interface OutputSize {
         Stretch,
 
         /**
-         * Preserves the oriented aspect ratio within the target bounds and adds no padding, so one
-         * final dimension may be smaller than its bound.
+         * Fits the oriented image inside the requested bounds using one scale and no padding.
          *
-         * A dimension not fixed at its bound is rounded to the nearest pixel and clamped to at
-         * least one pixel.
+         * The non-limiting dimension rounds to the nearest pixel with half-pixel ties up and a minimum
+         * of one pixel. Pixel rounding can change the final aspect ratio.
          */
         AspectFit,
     }
@@ -315,7 +314,7 @@ public enum class Mirror {
  * Shader precision can affect the resulting channel values.
  */
 public enum class ColorMode {
-    /** Leaves the quantized gamma-coded capture RGB channels unchanged. */
+    /** Keeps the sampled RGB channels. */
     Color,
 
     /**
@@ -325,77 +324,4 @@ public enum class ColorMode {
      * `(77 * R + 150 * G + 29 * B + 128) shr 8`.
      */
     Grayscale,
-}
-
-/**
- * Frame-production policy whose variants are immutable structural values.
- *
- * The engine applies this policy to fresh source-frame admission. Adopting a different policy resets capture pacing
- * history. Encoders own any separate pacing for their output.
- */
-public sealed interface FrameRate {
-
-    /** Admits fresh frames at the available source and processing-capacity pace. */
-    public data object Auto : FrameRate
-
-    /**
-     * Caps fresh source-frame admission at [fps] frames per second.
-     *
-     * The cap does not guarantee that frames are produced at that rate.
-     *
-     * @property fps maximum frames per second in [MAX_FPS_RANGE].
-     * @throws IllegalArgumentException if [fps] is outside [MAX_FPS_RANGE].
-     */
-    public class MaxFps(
-        @param:IntRange(from = 1, to = 120) @get:IntRange(from = 1, to = 120) public val fps: Int,
-    ) : FrameRate {
-        init {
-            require(fps in MAX_FPS_RANGE) { "fps must be in $MAX_FPS_RANGE" }
-        }
-
-        public override fun equals(other: Any?): Boolean {
-            if (this === other) return true
-            if (other !is MaxFps) return false
-
-            return fps == other.fps
-        }
-
-        public override fun hashCode(): Int = fps.hashCode()
-
-        public override fun toString(): String = "MaxFps(fps=$fps)"
-    }
-
-    /**
-     * Limits fresh-frame admission to at least [interval] between grants under the current pacing history. The first
-     * eligible source frame can be admitted immediately.
-     *
-     * @property interval sampling interval in [SAMPLING_INTERVAL_RANGE].
-     * @throws IllegalArgumentException if [interval] is outside [SAMPLING_INTERVAL_RANGE].
-     */
-    public class SamplingInterval(public val interval: Duration) : FrameRate {
-        init {
-            require(interval in SAMPLING_INTERVAL_RANGE) {
-                "interval must be in $SAMPLING_INTERVAL_RANGE"
-            }
-        }
-
-        public override fun equals(other: Any?): Boolean {
-            if (this === other) return true
-            if (other !is SamplingInterval) return false
-
-            return interval == other.interval
-        }
-
-        public override fun hashCode(): Int = interval.hashCode()
-
-        public override fun toString(): String = "SamplingInterval(interval=$interval)"
-    }
-
-    public companion object {
-        /** Inclusive valid range for [MaxFps.fps]. */
-        public val MAX_FPS_RANGE: kotlin.ranges.IntRange = 1..120
-
-        /** Inclusive valid range, `1,000` through `3,600,000` milliseconds, for fresh sampling. */
-        public val SAMPLING_INTERVAL_RANGE: ClosedRange<Duration> = 1_000.milliseconds..3_600_000.milliseconds
-    }
 }

@@ -18,12 +18,13 @@ internal class TargetOwner(
     private val eglOwner: EglOwner,
     private val frameSignalSink: FrameSignalSink,
     private val callbackBoundary: CaptureCallbackBoundary,
+    private val expectedProjectionToken: ProjectionOwner.Token,
     private val platformSdkInt: Int,
     private val platform: TargetPlatform = AndroidTargetPlatform,
 ) {
     /**
      * Reports a signal from the exact SurfaceTexture while the listener may be installed and the callback fence is open.
-     * [SessionCaptureOwner] decides whether that target can offer a read opportunity.
+     * [CaptureOwner] decides whether that target can offer a read opportunity.
      */
     internal fun interface FrameSignalSink {
         fun onFrameSignal(availability: SourceAvailability)
@@ -35,21 +36,25 @@ internal class TargetOwner(
         internal val glNameResidue: EglOwner.GLNameResidue? = null,
     )
 
-    /** Evidence that this target has no registered listener, including when installation was never attempted. */
+    /**
+     * Evidence that this target's listener was never installed or that registration was cleared after fencing.
+     * A queued callback can still enter and is ignored by the fence.
+     */
     internal class ListenerRemovalProof(private val owner: TargetOwner) {
         internal fun matches(target: TargetOwner): Boolean = owner === target
     }
 
     internal class ListenerRemovalOutcome(internal val proof: ListenerRemovalProof?, internal val failure: Throwable?)
 
-    private enum class FrameListenerState { NeverAttempted, InstallationAttempted, InstallationAmbiguous, Installed, RemovalAttempted, RemovalAmbiguous, RemovalReturned, }
+    private enum class FrameListenerState { NeverAttempted, MayBeInstalled, Removed, }
 
     private enum class ReleaseState { Eligible, Attempted, Released, }
 
     internal val sourceAvailability: SourceAvailability = SourceAvailability()
     private val callbackIdentity = CaptureCallbackIdentity.Target(sourceAvailability.token)
     private val textureNames = IntArray(1)
-    private val listenerAbsenceProof = ListenerRemovalProof(this)
+    private val preallocatedListenerProof = ListenerRemovalProof(this)
+    private var openAttempted = false
     private var oesTextureName = 0
     private var surfaceTexture: SurfaceTexture? = null
     private var surface: Surface? = null
@@ -59,7 +64,8 @@ internal class TargetOwner(
     private var listenerFenced = false
     private var frameListenerState = FrameListenerState.NeverAttempted
     private var frameListenerFailure: Throwable? = null
-    private var listenerRemovalProof: ListenerRemovalProof? = null
+    private var confirmedListenerProof: ListenerRemovalProof? = null
+    private var replacementProved = false
     private var surfaceReleaseState = ReleaseState.Eligible
     private var surfaceReleaseFailure: Throwable? = null
     private var surfaceTextureReleaseState = ReleaseState.Eligible
@@ -69,7 +75,7 @@ internal class TargetOwner(
 
     private val frameListener = SurfaceTexture.OnFrameAvailableListener { callbackTexture ->
         runCaptureCallback(callbackBoundary, callbackIdentity) {
-            if (listenerFenced || (!listenerMayBeInstalled) || (callbackTexture !== surfaceTexture)) {
+            if (listenerFenced || (frameListenerState != FrameListenerState.MayBeInstalled) || (callbackTexture !== surfaceTexture)) {
                 return@runCaptureCallback
             }
             frameSignalSink.onFrameSignal(sourceAvailability)
@@ -79,7 +85,7 @@ internal class TargetOwner(
     internal val producerSurface: Surface
         get() = checkNotNull(surface)
 
-    internal val retirementSurface: Surface?
+    internal val producerSurfaceOrNull: Surface?
         get() = surface
 
     internal val targetWidthPx: Int
@@ -91,31 +97,12 @@ internal class TargetOwner(
     internal val targetMode: CaptureTargetMode
         get() = checkNotNull(mode)
 
-    private val listenerMayBeInstalled: Boolean
-        get() = when (frameListenerState) {
-            FrameListenerState.InstallationAttempted,
-            FrameListenerState.InstallationAmbiguous,
-            FrameListenerState.Installed,
-            FrameListenerState.RemovalAttempted,
-            FrameListenerState.RemovalAmbiguous,
-                -> true
-
-            FrameListenerState.NeverAttempted,
-            FrameListenerState.RemovalReturned,
-                -> false
-        }
-
     internal val blocksEglInitializationRelease: Boolean
-        get() = ((frameListenerState != FrameListenerState.NeverAttempted) && (frameListenerState != FrameListenerState.RemovalReturned))
-                || (surface != null) || (surfaceTexture != null)
+        get() = (frameListenerState == FrameListenerState.MayBeInstalled) || (surface != null) || (surfaceTexture != null)
 
     internal fun open(plan: CapturePlan) {
-        check(oesTextureName == 0)
-        check(surfaceTexture == null)
-        check(surface == null)
-        check(mode == null)
-        check(widthPx == 0)
-        check(heightPx == 0)
+        check(!openAttempted) { "Target open was already attempted" }
+        openAttempted = true
         eglOwner.checkTargetAndOutputLimits(plan)
         eglOwner.runGlesGroup { gl ->
             gl.genTextures(textureNames)
@@ -157,18 +144,14 @@ internal class TargetOwner(
 
     internal fun installListener() {
         val texture = checkNotNull(surfaceTexture)
-        check(!listenerMayBeInstalled)
         check(frameListenerState == FrameListenerState.NeverAttempted)
         check(!listenerFenced)
+        // Registration can throw after installing the listener, so even a failed attempt requires a clear.
+        frameListenerState = FrameListenerState.MayBeInstalled
         try {
-            frameListenerState = FrameListenerState.InstallationAttempted
             platform.setFrameListener(texture, frameListener, captureHandler)
-            frameListenerState = FrameListenerState.Installed
         } catch (failure: Exception) {
-            if (frameListenerState != FrameListenerState.Installed) {
-                frameListenerState = FrameListenerState.InstallationAmbiguous
-                frameListenerFailure = failure
-            }
+            frameListenerFailure = failure
             throw CaptureBoundaryFailure(ScreenCaptureProblem.InternalFailure, failure)
         }
     }
@@ -178,13 +161,13 @@ internal class TargetOwner(
     /**
      * Requires the owning EGL context to be current. Latches the latest image, writes its transform, and returns
      * its data space, or zero when the platform lacks data-space support. Acquisition may consume an image even
-     * when the call throws.
+     * when the call throws. Latching must be the first GL-affecting call in its checked group because the platform
+     * consumer can discard pending GL errors while binding a new image.
      */
     internal fun latchFrameAndReadDataSpace(surfaceTexture: SurfaceTexture, transformMatrix: FloatArray): Int {
         try {
             platform.updateTexImage(surfaceTexture)
         } catch (failure: Exception) {
-            eglOwner.markUnusable()
             throw CaptureBoundaryFailure(problem = ScreenCaptureProblem.InternalFailure, physicalCause = failure)
         }
         try {
@@ -205,7 +188,6 @@ internal class TargetOwner(
         } catch (failure: CaptureBoundaryFailure) {
             throw failure
         } catch (failure: Exception) {
-            eglOwner.markUnusable()
             throw CaptureBoundaryFailure(problem = ScreenCaptureProblem.InternalFailure, physicalCause = failure)
         }
     }
@@ -221,32 +203,25 @@ internal class TargetOwner(
 
     internal fun fenceAndRemoveListener(): ListenerRemovalOutcome {
         if (listenerFenced) {
-            val proof = listenerRemovalProof
+            val proof = confirmedListenerProof
             val failure = frameListenerFailure
                 ?: if (proof == null) CapturePhysicalException("Target listener removal remains unproved") else null
             return ListenerRemovalOutcome(proof = proof, failure = failure)
         }
         listenerFenced = true
         val texture = surfaceTexture
-        if ((listenerMayBeInstalled) && (texture != null)) {
+        if ((frameListenerState == FrameListenerState.MayBeInstalled) && (texture != null)) {
             try {
-                frameListenerState = FrameListenerState.RemovalAttempted
                 platform.clearFrameListener(texture)
-                frameListenerState = FrameListenerState.RemovalReturned
-                frameListenerFailure = null
-                listenerRemovalProof = listenerAbsenceProof
             } catch (failure: Exception) {
-                if (frameListenerState == FrameListenerState.RemovalReturned) {
-                    return ListenerRemovalOutcome(proof = checkNotNull(listenerRemovalProof), failure = failure)
-                }
-                frameListenerState = FrameListenerState.RemovalAmbiguous
                 frameListenerFailure = failure
                 return ListenerRemovalOutcome(proof = null, failure = failure)
             }
-        } else {
-            listenerRemovalProof = listenerAbsenceProof
+            frameListenerState = FrameListenerState.Removed
+            frameListenerFailure = null
         }
-        return ListenerRemovalOutcome(proof = checkNotNull(listenerRemovalProof), failure = null)
+        confirmedListenerProof = preallocatedListenerProof
+        return ListenerRemovalOutcome(proof = preallocatedListenerProof, failure = null)
     }
 
     internal fun releaseAfterDisplayDetach(
@@ -258,19 +233,24 @@ internal class TargetOwner(
             val failure = CapturePhysicalException("Target release prerequisites are not proven")
             return ReleaseOutcome(cleanupFailure = failure, residue = failure)
         }
-        return releaseOwnedAndroidAndOes()
+        return releaseSurfaceAndTextures()
+    }
+
+    internal fun recordSurfaceReplacement(proof: ProjectionOwner.SurfaceReplacementProof) {
+        check(proof.matchesOldSurface(surface)) { "Replacement does not name the Target Surface" }
+        replacementProved = true
     }
 
     internal fun releaseAfterReplacement(
         listenerProof: ListenerRemovalProof?,
-        replacementProof: ProjectionOwner.SurfaceReplacementProof?,
+        displayReleaseProof: ProjectionOwner.VirtualDisplayReleaseProof? = null,
     ): ReleaseOutcome {
-        val ownedSurface = surface
-        if ((listenerProof?.matches(this) != true) || (replacementProof?.namesOld(ownedSurface) != true)) {
+        val displayReleased = displayReleaseProof?.matches(expectedProjectionToken) == true
+        if ((listenerProof?.matches(this) != true) || (!replacementProved && !displayReleased)) {
             val failure = CapturePhysicalException("Replaced Target release prerequisites are not proven")
             return ReleaseOutcome(cleanupFailure = failure, residue = failure)
         }
-        return releaseOwnedAndroidAndOes()
+        return releaseSurfaceAndTextures()
     }
 
     internal fun rollbackUnattached(): ReleaseOutcome {
@@ -278,18 +258,18 @@ internal class TargetOwner(
             val failure = CapturePhysicalException("Target candidate is not unattached")
             return ReleaseOutcome(cleanupFailure = failure, residue = failure)
         }
-        return releaseOwnedAndroidAndOes()
+        return releaseSurfaceAndTextures()
     }
 
     internal fun releaseAfterDisplayRelease(
         listenerProof: ListenerRemovalProof?,
         displayReleaseProof: ProjectionOwner.VirtualDisplayReleaseProof?,
     ): ReleaseOutcome {
-        if ((listenerProof?.matches(this) != true) || (displayReleaseProof == null)) {
+        if ((listenerProof?.matches(this) != true) || (displayReleaseProof?.matches(expectedProjectionToken) != true)) {
             val failure = CapturePhysicalException("Target display-release prerequisites are not proven")
             return ReleaseOutcome(cleanupFailure = failure, residue = failure)
         }
-        return releaseOwnedAndroidAndOes()
+        return releaseSurfaceAndTextures()
     }
 
     internal fun releaseKnownUnattached(listenerProof: ListenerRemovalProof?): ReleaseOutcome {
@@ -297,32 +277,26 @@ internal class TargetOwner(
             val failure = CapturePhysicalException("Unattached Target listener-removal prerequisite is not proven")
             return ReleaseOutcome(cleanupFailure = failure, residue = failure)
         }
-        return releaseOwnedAndroidAndOes()
+        return releaseSurfaceAndTextures()
     }
 
-    private fun releaseOwnedAndroidAndOes(): ReleaseOutcome {
+    private fun releaseSurfaceAndTextures(): ReleaseOutcome {
         val ownedSurface = surface
-        var cleanupFailure: Throwable? = null
-
         if (ownedSurface != null) {
             if (surfaceReleaseState == ReleaseState.Attempted) {
                 val failure = surfaceReleaseFailure
                     ?: CapturePhysicalException("Surface release returned without retiring its root")
                 return ReleaseOutcome(cleanupFailure = failure, residue = failure)
             }
+            surfaceReleaseState = ReleaseState.Attempted
             try {
-                surfaceReleaseState = ReleaseState.Attempted
                 platform.releaseSurface(ownedSurface)
-                surface = null
-                surfaceReleaseState = ReleaseState.Released
             } catch (failure: Exception) {
-                if (surfaceReleaseState != ReleaseState.Released) surfaceReleaseState = ReleaseState.Attempted
                 surfaceReleaseFailure = failure
-                if (surfaceReleaseState != ReleaseState.Released) {
-                    return ReleaseOutcome(cleanupFailure = failure, residue = failure)
-                }
-                cleanupFailure = failure
+                return ReleaseOutcome(cleanupFailure = failure, residue = failure)
             }
+            surface = null
+            surfaceReleaseState = ReleaseState.Released
         }
 
         val ownedSurfaceTexture = surfaceTexture
@@ -332,41 +306,37 @@ internal class TargetOwner(
                     ?: CapturePhysicalException("SurfaceTexture release returned without retiring its root")
                 return ReleaseOutcome(cleanupFailure = failure, residue = failure)
             }
+            surfaceTextureReleaseState = ReleaseState.Attempted
             try {
-                surfaceTextureReleaseState = ReleaseState.Attempted
                 platform.releaseSurfaceTexture(ownedSurfaceTexture)
-                surfaceTexture = null
-                surfaceTextureReleaseState = ReleaseState.Released
             } catch (failure: Exception) {
-                if (surfaceTextureReleaseState != ReleaseState.Released) {
-                    surfaceTextureReleaseState = ReleaseState.Attempted
-                }
                 surfaceTextureReleaseFailure = failure
-                if (surfaceTextureReleaseState != ReleaseState.Released) {
-                    return ReleaseOutcome(cleanupFailure = cleanupFailure ?: failure, residue = failure)
-                }
-                cleanupFailure = cleanupFailure ?: failure
+                return ReleaseOutcome(cleanupFailure = failure, residue = failure)
             }
+            surfaceTexture = null
+            surfaceTextureReleaseState = ReleaseState.Released
         }
 
         if ((oesTextureName != 0) && eglOwner.isHealthy && (oesTextureDeletionState == ReleaseState.Eligible)) {
             textureNames[0] = oesTextureName
-            try {
-                oesTextureDeletionState = ReleaseState.Attempted
+            oesTextureDeletionState = ReleaseState.Attempted
+            val deletionFailure = try {
                 eglOwner.runGlesGroup { gl ->
                     gl.deleteTextures(textureNames)
                     true
                 }
+                null
+            } catch (failure: Exception) {
+                (failure as? CaptureBoundaryFailure)?.physicalCause ?: failure
+            }
+            if (deletionFailure == null) {
                 oesTextureName = 0
                 oesTextureDeletionState = ReleaseState.Released
-            } catch (failure: Exception) {
-                if (oesTextureDeletionState != ReleaseState.Released) oesTextureDeletionState = ReleaseState.Attempted
-                val physicalFailure = (failure as? CaptureBoundaryFailure)?.physicalCause ?: failure
-                oesTextureDeletionFailure = physicalFailure
-                cleanupFailure = cleanupFailure ?: physicalFailure
+            } else {
+                oesTextureDeletionFailure = deletionFailure
             }
         }
-        cleanupFailure = cleanupFailure ?: oesTextureDeletionFailure
+        val cleanupFailure = oesTextureDeletionFailure
         val ownsAndroidResources = (surface != null) || (surfaceTexture != null)
         val residue = if (ownsAndroidResources || (oesTextureName != 0)) {
             cleanupFailure ?: CapturePhysicalException("Target retirement left an owned resource")
@@ -379,5 +349,40 @@ internal class TargetOwner(
             null
         }
         return ReleaseOutcome(cleanupFailure = cleanupFailure, residue = residue, glNameResidue = glNameResidue)
+    }
+}
+
+/**
+ * Coalesces frame signals into a single read opportunity for one target. Signals while available or reserved
+ * leave that opportunity unchanged. A successful or possibly consuming read clears the reservation. [settleReservation]
+ * restores availability when `sourceMayHaveBeenConsumed` is false. A later listener turn may signal another
+ * opportunity even if the last read already latched the image it announced.
+ */
+internal class SourceAvailability {
+    internal class Token
+
+    private enum class State { Unavailable, Available, Reserved, }
+
+    internal val token: Token = Token()
+    private var state: State = State.Unavailable
+
+    internal val isAvailable: Boolean
+        get() = state == State.Available
+
+    internal fun tryMarkAvailable(): Boolean {
+        if (state != State.Unavailable) return false
+        state = State.Available
+        return true
+    }
+
+    internal fun tryReserve(): Boolean {
+        if (state != State.Available) return false
+        state = State.Reserved
+        return true
+    }
+
+    internal fun settleReservation(sourceMayHaveBeenConsumed: Boolean) {
+        check(state == State.Reserved)
+        state = if (sourceMayHaveBeenConsumed) State.Unavailable else State.Available
     }
 }

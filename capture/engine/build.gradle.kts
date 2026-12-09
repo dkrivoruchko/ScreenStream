@@ -22,9 +22,11 @@ android {
     }
 
     testOptions {
+        targetSdk { version = release(rootProject.extra["targetSdkVersion"] as Int) }
         unitTests.all {
             // Allow Robolectric's FileDescriptor interceptor to access JDK SharedSecrets via reflection.
             it.jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
+            // Robolectric's API 36 and 37 runtimes require JDK 21 or later.
             it.javaLauncher.set(
                 javaToolchains.launcherFor {
                     languageVersion = JavaLanguageVersion.of(21)
@@ -47,4 +49,5 @@ dependencies {
     androidTestImplementation(libs.kotlin.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.uiautomator)
 }

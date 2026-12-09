@@ -3,23 +3,27 @@ package io.screenstream.capture
 import kotlin.time.Duration
 
 /**
- * An immutable, cumulative snapshot of capture input work in one session.
+ * An immutable, cumulative snapshot of capture input work in one session. Snapshots compare structurally over their
+ * measurement and counter values.
  *
  * The initial snapshot has zero counts and no readback measurement. During [ScreenCaptureState.Active], activity
  * can publish a changed snapshot when its elapsed-realtime sample is at least one second after the previous
  * committed sample, initially the session creation sample. Assignment can happen later. There is no sampling timer.
- * The final snapshot includes eligible evidence consumed before freeze and is assigned before terminal state.
+ * The final snapshot includes eligible evidence consumed before freeze. The engine attempts to assign it before
+ * terminal state. A final assignment [Exception] fails [ScreenCaptureSession.awaitStopped].
  * State and statistics are separate conflated flows with independent delivery.
  *
- * Counts saturate at [Long.MAX_VALUE]. Codec and delivery measurements belong to the encoder.
+ * Counts saturate at [Long.MAX_VALUE]. Processing and delivery measurements belong to the sink.
  *
  * @property capturedFrameCount successful RGBA fills selected before freeze, including stale fills and fills whose
  *     handback fails.
- * @property averageReadbackDuration finite, nonnegative mean of selected successful RGBA readbacks, including stale fills.
- *     A measured zero is valid. `null` means no readback sample.
- * @property staleInputDropCount successful fills selected for discard because their capture work became obsolete.
- * @property failedInputDropCount selected failed reads and immediate input settlement failures for selected reads.
- *     A failed read followed by a failed discard contributes one failure.
+ * @property averageReadbackDuration mean elapsed time spent in successful pixel readback calls selected for accounting,
+ *     including stale fills. The interval can include waiting for earlier GPU work. `null` means no sample. A measured
+ *     zero is valid.
+ * @property staleInputDropCount successful fills selected for discard because their capture work was already obsolete
+ *     at the handback decision.
+ * @property failedInputDropCount selected failed reads and immediate handback failures for selected reads, including
+ *     contained handback exceptions. A failed read followed by a failed discard adds one failure.
  */
 public class ScreenCaptureStats private constructor(
     public val capturedFrameCount: Long,

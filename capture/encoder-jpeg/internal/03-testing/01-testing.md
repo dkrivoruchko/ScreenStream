@@ -44,8 +44,7 @@ Assembly checks compilation and packaging only:
 ```
 
 Use the [engine device selection procedure](../../../engine/internal/03-testing/01-testing.md#instrumentation).
-Specify `--serial <serial>` for the intended device when several are available, especially for the opted-in
-projection lab that changes display settings.
+Specify `--serial <serial>` for the intended device when several are available.
 
 ```shell
 ./gradlew --configure-on-demand :capture:encoder-jpeg:connectedDebugAndroidTest
@@ -58,15 +57,13 @@ The JPEG module configures `androidx.test.runner.AndroidJUnitRunner`. See the [r
 
 ### Android suite boundaries and selection
 
-The JPEG Android suite declares 14 methods in six classes: four codec methods, nine ordinary real-projection histories, and one explicitly opted-in source-size lab.
+The JPEG Android suite declares 7 methods in four classes: four codec methods and three real-projection histories. The Engine suite runs its own real-projection histories with RGBA verdicts, including actual display rotation. See the [Engine Android suite](../../../engine/internal/03-testing/01-testing.md#android-suite-boundaries-and-selection).
 
 | Evidence layer | Fully qualified class | Methods / contract |
 | --- | --- | --- |
 | JPEG codec | `io.screenstream.capture.jpeg.internal.encoding.EncodingOwnerFrameworkJpegTest` | 1 method for `ENC-01` |
 | Native selection and registered JNI | `io.screenstream.capture.jpeg.internal.encoding.NativeJpegRuntimeTest` | 3 methods for `ENC-02`, `ENC-04`, `ENC-07`, and `ENC-09` |
-| Public projection with changes to output parameters | `io.screenstream.capture.device.ScreenCaptureProjectionSizingTest`, `io.screenstream.capture.device.ScreenCaptureProjectionReconfigurationTest` | 4 sizing and 3 reconfiguration methods for JPEG `IMG-02`. Recovery also contributes to `SES-03` and quality to `SES-06`. |
-| Public projection with actual phone rotation | `io.screenstream.capture.device.ScreenCaptureProjectionDisplayChangeTest` | 2 methods for JPEG `IMG-02` |
-| Public projection in the opted-in emulator source-size lab | `io.screenstream.capture.device.ScreenCaptureProjectionSourceResizeLabTest` | 1 method for JPEG `IMG-02` |
+| Public projection with changes to output parameters | `io.screenstream.capture.device.ScreenCaptureProjectionSizingTest`, `io.screenstream.capture.device.ScreenCaptureProjectionReconfigurationTest` | 1 sizing and 2 reconfiguration methods for JPEG `IMG-02`. Recovery also contributes to `SES-03` and quality to `SES-06`. |
 
 Use the [JPEG procedures](03-image-test-oracles.md) for codec eligibility and projection qualification. On API 37 the below-30 codec procedure is ineligible. The Engine's [raw procedures](../../../engine/internal/03-testing/03-image-test-oracles.md) define the graphics-precision qualification for its own raw fixture.
 
@@ -74,37 +71,20 @@ The real-consent histories below use the public factory. Each runner selector ha
 
 | Runner selector after the package prefix | Stable history ID |
 | --- | --- |
-| `ScreenCaptureProjectionSizingTest#defaultsPreserveWholeDisplayAndFreshContent` | `untouched-defaults` |
-| `ScreenCaptureProjectionSizingTest#explicitHalfSizeStretchPreservesWholeDisplayAndFreshContent` | `equal-output-full-input-control` |
 | `ScreenCaptureProjectionSizingTest#liveScaleRoundTripPreservesMapping` | `live-full-downscale-full` |
-| `ScreenCaptureProjectionSizingTest#liveScaleSequencePreservesWholeDisplayAndFreshContent` | `shrink-regrowth-growth` |
-| `ScreenCaptureProjectionReconfigurationTest#regionAndCropRoundTripsPreserveMapping` | `fixed-output-restriction-crop` |
 | `ScreenCaptureProjectionReconfigurationTest#invalidCropSuspendsAndRecoveryProducesFreshContent` | `invalid-crop-recovery` |
 | `ScreenCaptureProjectionReconfigurationTest#qualityOnlyUpdatesPreserveGeometryAndDeliverRequestedQualityMetadata` | `quality-only-reconfiguration` |
-| `ScreenCaptureProjectionDisplayChangeTest#rotationAtFullScalePreservesMapping` | `actual-rotation-full` |
-| `ScreenCaptureProjectionDisplayChangeTest#rotationAtDefaultScalePreservesMapping` | `actual-rotation-default` |
-| `ScreenCaptureProjectionSourceResizeLabTest#sourceAspectShrinkRoundTripPreservesMapping` | `source-aspect-shrink-lab` |
 
-For example, select one ordinary projection history:
+For example, select one projection history:
 
 ```shell
 ./gradlew --configure-on-demand :capture:encoder-jpeg:connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.class=io.screenstream.capture.device.ScreenCaptureProjectionSizingTest#defaultsPreserveWholeDisplayAndFreshContent
+  -Pandroid.testInstrumentationRunnerArguments.class=io.screenstream.capture.device.ScreenCaptureProjectionSizingTest#liveScaleRoundTripPreservesMapping
 ```
 
-Select the source-size lab separately and opt in explicitly:
+All real-consent procedures require an awake, unlocked device, mounted external media for evidence, a qualified SystemUI confirmation selector, and a test APK targeting 37. Verify the target with `aapt2 dump badging <test-apk>` and check the fixture's runtime qualification. On API 34 and above the fixture requires a selectable and confirmable whole-display option. Earlier releases can qualify with the confirmation-only dialog.
 
-```shell
-./gradlew --configure-on-demand :capture:encoder-jpeg:connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.class=io.screenstream.capture.device.ScreenCaptureProjectionSourceResizeLabTest#sourceAspectShrinkRoundTripPreservesMapping \
-  -Pandroid.testInstrumentationRunnerArguments.engine.sourceResizeLab=true
-```
-
-All real-consent procedures require an awake, unlocked device, mounted external media for evidence, a qualified SystemUI confirmation selector, and a test APK targeting 37. Verify the target with `aapt2 dump badging <test-apk>` and check the fixture's runtime qualification. On API 34 and above the fixture requires a selectable and confirmable whole-display option. Earlier releases can qualify with the confirmation-only dialog. Rotation additionally requires a natural-portrait device with `smallestScreenWidthDp < 600` and an observed change in actual display rotation and dimensions.
-
-The isolated size lab requires the API 37 emulator at logical `1080×2400`, density 420, and rotation 0. An absent argument triggers a JUnit assumption before host construction. An invalid argument or unqualified opted-in environment fails before changing any size override. The lab saves the reported physical and logical override state, executes `480×960 → exact original` through test `UiAutomation`, and restores a preexisting override by value or resets when none existed. Physical-device and app-window-sharing qualification require their own procedures.
-
-[ProjectionCaptureFixture](../../src/androidTest/kotlin/io/screenstream/capture/device/ProjectionCaptureFixture.kt) owns session and checkpoint progression, copied callback frames, source qualification, verdicts, and failure accounting. [ProjectionEvidence](../../src/androidTest/kotlin/io/screenstream/capture/device/ProjectionEvidence.kt) stores and exports snapshots. [ProjectionRotationControl](../../src/androidTest/kotlin/io/screenstream/capture/device/ProjectionRotationControl.kt) owns platform rotation state and commands. [ProjectionSourceResizeLab](../../src/androidTest/kotlin/io/screenstream/capture/device/ProjectionSourceResizeLab.kt) owns opted-in size mutation and restoration. The [test host](../../src/androidTest/kotlin/io/screenstream/capture/device/ProjectionTestHost.kt) owns the Activity, foreground service, and measured source View. [ProjectionImageOracle](../../src/androidTest/kotlin/io/screenstream/capture/device/ProjectionImageOracle.kt) judges source and JPEG content independently. Establish an image pass with a reached checkpoint that satisfies the [projection procedure](03-image-test-oracles.md#real-projection-procedures).
+[ProjectionCaptureFixture](../../src/androidTest/kotlin/io/screenstream/capture/device/ProjectionCaptureFixture.kt) owns session and checkpoint progression, copied callback frames, source qualification, verdicts, and failure accounting. [ProjectionEvidence](../../src/androidTest/kotlin/io/screenstream/capture/device/ProjectionEvidence.kt) stores and exports snapshots. The [test host](../../src/androidTest/kotlin/io/screenstream/capture/device/ProjectionTestHost.kt) owns the Activity, foreground service, and measured source View. [ProjectionImageOracle](../../src/androidTest/kotlin/io/screenstream/capture/device/ProjectionImageOracle.kt) judges source and JPEG content independently. Establish an image pass with a reached checkpoint that satisfies the [projection procedure](03-image-test-oracles.md#real-projection-procedures).
 
 Optional runner argument `engine.captureGeometryDiagnostics=true` records SurfaceFlinger `--frontend` then `--comp-displays` once per history, after its first source-qualified, recorded image failure. All-pass histories capture nothing. Each stdout dump is capped at 1 MiB and paired with command `System.nanoTime` brackets, the run, history and stage, and metadata for the last matched JPEG. Snapshots are non-atomic. The collection has no exit status or separate stderr. Denied, missing, truncated, or failed output is inconclusive. Diagnostic errors remain secondary to the image verdict and cleanup. Acceptance runs leave this flag absent or false.
 

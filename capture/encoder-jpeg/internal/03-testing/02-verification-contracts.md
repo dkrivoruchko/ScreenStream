@@ -19,7 +19,7 @@ JPEG keeps stable IDs for its evidence. For shared obligations, see the Engine c
 - [Metrics](../../../engine/internal/03-testing/02-verification-contracts.md#metrics), [capture and raw images](../../../engine/internal/03-testing/02-verification-contracts.md#capture-and-raw-images), and [Target replacement and reuse](../../../engine/internal/03-testing/02-verification-contracts.md#target-replacement-and-reuse)
 - [Observation, runtime, and test infrastructure](../../../engine/internal/03-testing/02-verification-contracts.md#observation-runtime-and-test-infrastructure)
 
-[JPEG IMG-02](#img-02) covers real-projection JPEG outcomes. [Engine IMG-02](../../../engine/internal/03-testing/02-verification-contracts.md#img-02) covers inspection of the renderer clamp refresh at a fixed output size. [Engine IMG-01](../../../engine/internal/03-testing/02-verification-contracts.md#img-01) covers the independent raw RGBA fixture.
+[JPEG IMG-02](#img-02) covers real-projection JPEG outcomes. [Engine IMG-03](../../../engine/internal/03-testing/02-verification-contracts.md#img-03) covers real-projection RGBA outcomes. [Engine IMG-02](../../../engine/internal/03-testing/02-verification-contracts.md#img-02) covers same-Target sampling after renderer Apply at fixed output dimensions. [Engine IMG-01](../../../engine/internal/03-testing/02-verification-contracts.md#img-01) covers the independent raw RGBA fixture.
 
 ## Public values and session decisions
 
@@ -76,7 +76,7 @@ JPEG keeps stable IDs for its evidence. For shared obligations, see the Engine c
 
 | ID | Obligation | Evidence and contributors |
 | --- | --- | --- |
-| <a id="img-02"></a> `IMG-02` | Real-consent projection procedures use the public Session factory and copied callback JPEGs to verify whole-source mapping, distributed scene freshness and per-frame capture metadata and committed JPEG quality. Histories cover default and equal-output explicit sizing, live scale round trips, a live output-scale shrink/regrowth/growth sequence, fixed-output region/crop changes, quality-only changes, invalid-crop recovery, actual display rotation at full/default scale, and a qualified emulator source-aspect-shrink lab with exact saved override restoration. Each checkpoint requires a fresh coherent image within its existing bound. Native input and actual source changes are qualified independently. Only reached stages can provide executed image evidence. These procedures leave Target allocation size and performance to their own checks. | Device. [ScreenCaptureProjectionSizingTest], [ScreenCaptureProjectionReconfigurationTest], [ScreenCaptureProjectionDisplayChangeTest], and [ScreenCaptureProjectionSourceResizeLabTest]. Use the [ten history selectors](01-testing.md#android-suite-boundaries-and-selection) and [independent oracle](03-image-test-oracles.md#real-projection-procedures). |
+| <a id="img-02"></a> `IMG-02` | Real-consent projection procedures use the public Session factory and copied callback JPEGs to verify whole-source mapping, distributed scene freshness and per-frame capture metadata and committed JPEG quality. Histories cover a live scale round trip, quality-only changes, and invalid-crop recovery. Each checkpoint requires a fresh coherent image within its existing bound. Native input is qualified independently. Only reached stages can provide executed image evidence. These procedures leave Target allocation size and performance to their own checks. | Device. [ScreenCaptureProjectionSizingTest] and [ScreenCaptureProjectionReconfigurationTest]. Use the [three history selectors](01-testing.md#android-suite-boundaries-and-selection) and [independent oracle](03-image-test-oracles.md#real-projection-procedures). |
 
 [consumer rules]: ../../src/main/keepRules/rules.keep
 [EncoderInvariantsTimingTest]: ../../src/test/kotlin/io/screenstream/capture/jpeg/internal/encoding/EncoderInvariantsTimingTest.kt
@@ -105,9 +105,7 @@ JPEG keeps stable IDs for its evidence. For shared obligations, see the Engine c
 [NativeJpegRuntimeTest]: ../../src/androidTest/kotlin/io/screenstream/capture/jpeg/internal/encoding/NativeJpegRuntimeTest.kt
 [NativeLibraryLoadCellStateTest]: ../../src/test/kotlin/io/screenstream/capture/jpeg/internal/encoding/NativeLibraryLoadCellStateTest.kt
 [NativeMallocCarrierLifecycleTest]: ../../src/test/kotlin/io/screenstream/capture/jpeg/internal/encoding/NativeMallocCarrierLifecycleTest.kt
-[ScreenCaptureProjectionDisplayChangeTest]: ../../src/androidTest/kotlin/io/screenstream/capture/device/ScreenCaptureProjectionDisplayChangeTest.kt
 [ScreenCaptureProjectionReconfigurationTest]: ../../src/androidTest/kotlin/io/screenstream/capture/device/ScreenCaptureProjectionReconfigurationTest.kt
 [ScreenCaptureProjectionSizingTest]: ../../src/androidTest/kotlin/io/screenstream/capture/device/ScreenCaptureProjectionSizingTest.kt
-[ScreenCaptureProjectionSourceResizeLabTest]: ../../src/androidTest/kotlin/io/screenstream/capture/device/ScreenCaptureProjectionSourceResizeLabTest.kt
 [version map]: ../../src/main/cpp/screen_capture_engine.map.txt
 [Writer cases]: ../../src/test/cpp/native_jpeg_runtime_test.cpp

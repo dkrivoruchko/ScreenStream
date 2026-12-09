@@ -51,14 +51,14 @@ public class ImageRect private constructor(
 }
 
 /**
- * Authoritative capture geometry for an applied output plan.
+ * Logical source geometry adopted for an applied output plan.
  *
- * Dimensions describe the unrotated capture-image coordinate space. Instances use structural
+ * Width and height describe the coordinate space before the requested rotation. Instances use structural
  * equality across all properties.
  *
  * @property widthPx positive capture width in pixels.
  * @property heightPx positive capture height in pixels.
- * @property densityDpi positive capture density in dots per inch.
+ * @property densityDpi positive logical density supplied by the configured capture metrics source, in dots per inch.
  */
 public class CaptureGeometry private constructor(
     public val widthPx: Int,
@@ -162,15 +162,24 @@ public class CaptureOutputInfo private constructor(
         }
     }
 
-    public override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is CaptureOutputInfo) return false
+    /**
+     * Compares applied plans while ignoring only [ScreenCaptureParameters.frameRate].
+     *
+     * The comparison includes source region, crop, output sizing policy, rotation, mirror, color mode,
+     * capture geometry including density, the applied rectangle and final image size. A match alone
+     * establishes neither identical pixels nor uninterrupted capture. Check revision status, permission
+     * to reuse pixels and compatibility with downstream encoding options separately.
+     */
+    public fun hasSameImageConfigurationAs(other: CaptureOutputInfo): Boolean =
+        parameters.hasSameImageSettingsAs(other.parameters) && hasSameResolvedGeometryAs(other)
 
-        return (parameters == other.parameters) &&
-                (captureGeometry == other.captureGeometry) &&
+    private fun hasSameResolvedGeometryAs(other: CaptureOutputInfo): Boolean =
+        (captureGeometry == other.captureGeometry) &&
                 (appliedSourceRect == other.appliedSourceRect) &&
                 (finalImageSize == other.finalImageSize)
-    }
+
+    public override fun equals(other: Any?): Boolean =
+        this === other || (other is CaptureOutputInfo) && (parameters == other.parameters) && hasSameResolvedGeometryAs(other)
 
     public override fun hashCode(): Int {
         var result: Int = parameters.hashCode()
