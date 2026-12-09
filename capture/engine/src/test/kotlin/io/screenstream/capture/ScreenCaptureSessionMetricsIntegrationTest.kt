@@ -4,10 +4,8 @@ import android.os.Build
 import io.screenstream.capture.testutil.ControllableMetricsSource
 import io.screenstream.capture.testutil.ControlledNonInlineDispatcher
 import io.screenstream.capture.testutil.CoordinatorMetricsHarness
+import io.screenstream.capture.testutil.DeliveredFrame
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.CapturePlatformFixture
-import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.FrameSnapshot
-import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.assertTestPayloadDimensions
-import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.copyFrame
 import io.screenstream.capture.testutil.SessionHarness
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -177,6 +175,58 @@ internal class ScreenCaptureSessionMetricsIntegrationTest {
     // Verification: SES-03
     @Test
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun successfulCompletionCloseDuringFirstActivePublicationSettlesStartOnSameTurn() = runTest {
+        val closeEntered = CountDownLatch(1)
+        val allowCloseReturn = CountDownLatch(1)
+        val source = ControllableMetricsSource {
+            closeEntered.countDown()
+            check(allowCloseReturn.await(5L, TimeUnit.SECONDS)) { "Metrics close was not released" }
+        }
+        val platform = CapturePlatformFixture()
+        val metrics = CaptureMetrics(widthPx = 8, heightPx = 6, densityDpi = 320)
+        val parameters = ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0))
+
+        CoordinatorMetricsHarness(source, platform, Build.VERSION_CODES.N).use { harness ->
+            var closeTask: ControlledNonInlineDispatcher.TaskHandle? = null
+            try {
+                val start = async(UnconfinedTestDispatcher(testScheduler)) { harness.session.start(parameters) }
+                harness.driveUntil(source::isSubscribed)
+
+                source.emit(metrics)
+                source.complete()
+                harness.processMetricsNotification()
+                val enteredClose = harness.enterNextWorker()
+                closeTask = enteredClose
+                assertTrue(closeEntered.await(5L, TimeUnit.SECONDS))
+                assertFalse(harness.session.state.value is ScreenCaptureState.Active)
+
+                val observedActive = AtomicBoolean()
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    harness.session.state.collect { state ->
+                        if (state is ScreenCaptureState.Active && !observedActive.get()) {
+                            allowCloseReturn.countDown()
+                            enteredClose.awaitSuccessfulCompletion()
+                            observedActive.set(true)
+                        }
+                    }
+                }
+
+                harness.driveUntil(observedActive::get)
+                testScheduler.runCurrent()
+                assertTrue(start.isCompleted)
+                start.await()
+                assertEquals(1, source.handleCloseCount())
+            } finally {
+                allowCloseReturn.countDown()
+                closeTask?.awaitSuccessfulCompletion()
+            }
+        }
+    }
+
+    // Verification: MET-03
+    // Verification: SES-03
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun postActiveCompletionRetainsFrozenGeometryForNewOutput() = runTest {
         val source = ControllableMetricsSource()
         val platform = CapturePlatformFixture()
@@ -248,6 +298,64 @@ internal class ScreenCaptureSessionMetricsIntegrationTest {
         }
     }
 
+    // Verification: SES-03
+    // Verification: UPD-01
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun parameterIngressBetweenMetricsPausePrepareAndCommitStillPublishesSuspended() = runTest {
+        val source = ControllableMetricsSource()
+        val platform = CapturePlatformFixture()
+        val metrics = CaptureMetrics(widthPx = 8, heightPx = 6, densityDpi = 320)
+        val initial = ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0))
+        val requested = initial.copy(outputSize = OutputSize.ScaleFactor(0.5))
+        val observedStates = mutableListOf<ScreenCaptureState>()
+        var publicationsAtIngress: Int? = null
+        lateinit var session: ScreenCaptureSession
+
+        CoordinatorMetricsHarness(
+            source,
+            platform,
+            Build.VERSION_CODES.N,
+            afterMetricsSuspensionPrepared = {
+                publicationsAtIngress = observedStates.size
+                session.updateParameters(requested)
+            },
+        ).use { harness ->
+            session = harness.session
+            val start = async(UnconfinedTestDispatcher(testScheduler)) { session.start(initial) }
+            harness.driveUntil(source::isSubscribed)
+            source.emit(metrics)
+            harness.driveUntil { session.state.value is ScreenCaptureState.Active }
+            start.await()
+            harness.drainAcceptedWork()
+            val lastApplied = assertIs<ScreenCaptureState.Active>(session.state.value).outputInfo
+
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                session.state.collect { observedStates.add(it) }
+            }
+
+            source.emit(null)
+            // Drive Control from the test body and let the request settle before sending any further Metrics.
+            harness.drainAcceptedWork()
+            // Metrics loss may already have published Reconfiguring for the old request before the hook.
+            val statesAfterIngress = observedStates.drop(checkNotNull(publicationsAtIngress))
+            val suspended = assertIs<ScreenCaptureState.Suspended>(statesAfterIngress.firstOrNull())
+            assertSame(ScreenCaptureProblem.CaptureUnavailable, suspended.problem)
+            assertSame(requested, suspended.requestedParameters)
+            assertEquals(lastApplied, suspended.lastOutputInfo)
+            assertEquals(suspended, session.state.value)
+            assertFalse(
+                statesAfterIngress.any { it is ScreenCaptureState.Reconfiguring && it.requestedParameters == requested },
+            )
+
+            source.emit(metrics)
+            harness.driveUntil { session.state.value is ScreenCaptureState.Active }
+            val recovered = assertIs<ScreenCaptureState.Active>(session.state.value)
+            assertSame(requested, recovered.requestedParameters)
+            assertEquals(ImageSize.create(4, 3), recovered.outputInfo.finalImageSize)
+        }
+    }
+
     // Verification: MET-03
     // Verification: SES-02
     @Test
@@ -294,8 +402,8 @@ internal class ScreenCaptureSessionMetricsIntegrationTest {
         CoordinatorMetricsHarness(source, platform, Build.VERSION_CODES.N, executionClock = clock).use { harness ->
             val invalidated = AtomicBoolean()
             val startReturned = AtomicBoolean()
-            val submittedFrames = CopyOnWriteArrayList<FrameSnapshot>()
-            val observation = harness.observeSubmittedRgba { frame -> submittedFrames += copyFrame(frame) }
+            val deliveredFrames = CopyOnWriteArrayList<DeliveredFrame>()
+            val observation = harness.observeDeliveredFrame { frame -> deliveredFrames += frame }
             try {
                 backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                     harness.session.state.collect { state ->
@@ -333,7 +441,7 @@ internal class ScreenCaptureSessionMetricsIntegrationTest {
                 assertSame(ScreenCaptureProblem.CaptureUnavailable, suspended.problem)
                 assertEquals(0, harness.inputAcquisitionCount())
                 assertEquals(0, platform.sourceUpdateCount())
-                assertTrue(submittedFrames.isEmpty())
+                assertTrue(deliveredFrames.isEmpty())
 
                 // Advance the elapsed clock and enter the original startup deadline task. First-Active reservation
                 // already consumed the deadline. Start is still pending after invalidation, and the obsolete task
@@ -358,17 +466,17 @@ internal class ScreenCaptureSessionMetricsIntegrationTest {
                 assertEquals(recoveredMetrics.densityDpi, active.outputInfo.captureGeometry.densityDpi)
 
                 harness.drainAcceptedWork()
-                val framesAfterRecovery = submittedFrames.size
+                val framesAfterRecovery = deliveredFrames.size
                 val readsAfterRecovery = platform.sourceUpdateCount()
                 val borrowsAfterRecovery = harness.inputAcquisitionCount()
                 val currentSeed = 83
                 platform.deliverSourceFrame(rgbaSeed = currentSeed)
-                harness.driveUntil { submittedFrames.size > framesAfterRecovery }
+                harness.driveUntil { deliveredFrames.size > framesAfterRecovery }
 
-                val frame = submittedFrames.drop(framesAfterRecovery).single()
+                val frame = deliveredFrames.drop(framesAfterRecovery).single()
                 assertEquals(active.outputInfo, frame.outputInfo)
-                assertTestPayloadDimensions(frame.bytes, recoveredMetrics.widthPx, recoveredMetrics.heightPx)
-                assertEquals(currentSeed.toByte(), frame.bytes.last())
+                assertEquals(ImageSize.create(recoveredMetrics.widthPx, recoveredMetrics.heightPx), frame.outputInfo.finalImageSize)
+                assertEquals(currentSeed.toByte(), frame.firstRgbaByte)
                 assertEquals(borrowsAfterRecovery + 1, harness.inputAcquisitionCount())
                 assertEquals(readsAfterRecovery + 1, platform.sourceUpdateCount())
             } finally {

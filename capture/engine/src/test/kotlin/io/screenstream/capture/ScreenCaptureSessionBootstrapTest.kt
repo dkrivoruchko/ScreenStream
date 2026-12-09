@@ -34,7 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import java.util.concurrent.CancellationException
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -221,15 +221,11 @@ internal class ScreenCaptureSessionBootstrapTest {
     fun acceptedFirstControlPostMayEnterDuringCallAndRetiresProjectionOnce() = runTest {
         val platform = CapturePlatformFixture()
         val parameters = ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0))
-        val projectionStopReturned = AtomicBoolean(false)
-        every { platform.projection.stop() } just Runs
-        every { platform.projectionPlatform.unregisterCallback(refEq(platform.projection), any()) } just Runs
-        every { platform.projectionPlatform.stop(refEq(platform.projection)) } answers {
-            projectionStopReturned.set(true)
-        }
+        val projectionStops = AtomicInteger()
+        every { platform.projection.stop() } answers { projectionStops.incrementAndGet() }
+        every { platform.projectionPlatform.stop(refEq(platform.projection)) } answers { projectionStops.incrementAndGet() }
         SessionHarness(
             bootstrapMode = SessionHarness.BootstrapMode.ImmediateMetrics,
-            bootstrapFault = SessionHarness.BootstrapFault.FirstControlPostEntersDuringCall,
             metrics = CaptureMetrics(widthPx = 8, heightPx = 6, densityDpi = 320),
             platformSdkInt = Build.VERSION_CODES.TIRAMISU,
             projection = platform.projection,
@@ -238,20 +234,26 @@ internal class ScreenCaptureSessionBootstrapTest {
             glesPlatform = platform.glesPlatform,
             targetPlatform = platform.targetPlatform,
         ).use { harness ->
+            val firstPost = SessionHarness.HeldFirstControlPost()
+            harness.scriptFirstControlPost(firstPost::post)
             val initialStats = harness.session.stats.value
             val start = async(UnconfinedTestDispatcher(testScheduler)) {
                 runCatching { harness.session.start(parameters) }.exceptionOrNull()
             }
 
             try {
+                val worker = checkNotNull(harness.enterNextWorker())
+                try {
+                    // The test driver enters Control while the Bootstrap worker is still inside post().
+                    firstPost.awaitSubmittedTask().run()
+                    assertEquals(ScreenCaptureState.Starting, harness.session.state.value)
+                } finally {
+                    firstPost.release()
+                    worker.awaitSuccessfulCompletion()
+                }
                 harness.driveUntil { harness.session.state.value is ScreenCaptureState.Active }
 
-                assertSame(
-                    SessionHarness.BootstrapFault.FirstControlPostEntersDuringCall,
-                    harness.consumedBootstrapFault(),
-                )
-                assertTrue(start.isCompleted)
-                assertNull(start.await())
+                assertNull(withTimeout(1.seconds) { start.await() })
                 assertIs<ScreenCaptureState.Active>(harness.session.state.value)
                 assertEquals(initialStats, harness.session.stats.value)
 
@@ -262,10 +264,8 @@ internal class ScreenCaptureSessionBootstrapTest {
                 val terminalStats = harness.session.stats.value
                 assertSame(ScreenCaptureStopReason.Requested, terminal.reason)
                 assertEquals(initialStats, terminalStats)
-                assertTrue(projectionStopReturned.get(), "Projection stop did not return before capture retirement completed")
-                verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+                assertEquals(1, projectionStops.get())
                 verify(exactly = 1) { platform.projectionPlatform.unregisterCallback(refEq(platform.projection), any()) }
-                verify(exactly = 0) { platform.projection.stop() }
             } finally {
                 try {
                     requestStopAndDrainAcceptedWork(harness)

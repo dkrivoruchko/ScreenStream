@@ -1,18 +1,25 @@
 package io.screenstream.capture.testutil
 
-import io.screenstream.capture.ScreenCaptureState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration.Companion.seconds
 
-/** Throws from the selected StateFlow collector resume dispatch, after the targeted value is visible. */
-internal suspend fun TestScope.withStateCollectorDispatchFailure(
-    state: StateFlow<ScreenCaptureState>,
-    matchesPublication: (ScreenCaptureState) -> Boolean,
+/**
+ * Throws from the selected StateFlow collector resume dispatch, after the targeted value is visible.
+ * Arrange for the collector to be suspended awaiting an update when the targeted value is assigned.
+ * An already queued resume can observe later values without another dispatch.
+ */
+internal suspend fun <T> TestScope.withStateCollectorDispatchFailure(
+    state: StateFlow<T>,
+    matchesPublication: (T) -> Boolean,
     beforeThrow: () -> Unit = {},
     failure: Exception = IllegalStateException("State collector dispatch failed"),
     test: suspend () -> Unit,
@@ -42,6 +49,8 @@ internal suspend fun TestScope.withStateCollectorDispatchFailure(
         collector.cancel()
         // Release the rejected resume without relying on another Flow notification.
         rejectedResume?.run()
-        collector.join()
+        withContext(NonCancellable) {
+            withTimeout(1.seconds) { collector.join() }
+        }
     }
 }

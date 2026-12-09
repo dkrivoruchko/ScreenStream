@@ -6,7 +6,10 @@ import android.view.Surface
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
+import io.mockk.mockk
 import io.mockk.verify
+import io.screenstream.capture.encoder.EncoderSession
+import io.screenstream.capture.testutil.DispatchOutcome
 import io.screenstream.capture.testutil.ManualDelayedEntryScheduler
 import io.screenstream.capture.testutil.RecordingRgbaEncoderSession
 import io.screenstream.capture.testutil.ScheduleAttemptKind
@@ -30,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -164,9 +168,12 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
     private fun capacityHarness(
         platform: CapturePlatformFixture,
         platformSdkInt: Int = Build.VERSION_CODES.S_V2,
-        delayedEntryScheduler: ManualDelayedEntryScheduler = ManualDelayedEntryScheduler(),
+        delayedEntryScheduler: ManualDelayedEntryScheduler? = null,
         encoder: RecordingRgbaEncoderSession? = null,
+        workerThreadCount: Int = 1,
+        afterWorkerDispatch: (Boolean) -> Unit = {},
     ): SessionHarness = SessionHarness(
+        workerThreadCount = workerThreadCount,
         bootstrapMode = SessionHarness.BootstrapMode.ImmediateMetrics,
         metrics = CaptureMetrics(8, 6, 320),
         platformSdkInt = platformSdkInt,
@@ -177,6 +184,7 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
         targetPlatform = platform.targetPlatform,
         delayedEntryScheduler = delayedEntryScheduler,
         encoderSessionOverride = encoder,
+        afterWorkerDispatch = afterWorkerDispatch,
     )
 
     // Verification: API-03
@@ -195,12 +203,14 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
             val start = backgroundScope.async(start = CoroutineStart.UNDISPATCHED) {
                 runCatching { harness.session.start(parameters) }.exceptionOrNull()
             }
+            assertTrue(harness.enterNextWorkerSuccessfully())
             harness.clock.setDefaultNanos(10L * 1_000_000_000L)
 
             val deadlineEntry = checkNotNull(harness.enterNextDelayedEntry()) {
                 "Accepted startup cutoff did not enter"
             }
             deadlineEntry.awaitSuccessfulCompletion()
+            assertTrue(harness.enterNextWorkerSuccessfully())
             runCurrent()
 
             val startFailure = assertIs<ScreenCaptureException>(start.await())
@@ -228,10 +238,12 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
             val start = async(start = CoroutineStart.UNDISPATCHED) {
                 runCatching { harness.session.start(ScreenCaptureParameters()) }
             }
-            // Run the accepted startup deadline check early while Bootstrap is still queued.
+            assertTrue(harness.enterNextWorkerSuccessfully())
+            // Run the accepted startup deadline check early with the first Control task still queued.
             harness.clock.setDefaultNanos(1_000_000_000L)
             harness.delayedEntryScheduler.enqueueReject()
             checkNotNull(harness.enterNextDelayedEntry()).awaitSuccessfulCompletion()
+            assertTrue(harness.enterNextWorkerSuccessfully())
 
             val failure = assertIs<ScreenCaptureException>(start.await().exceptionOrNull())
             assertSame(ScreenCaptureProblem.InternalFailure, failure.problem)
@@ -259,29 +271,33 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
             }
         }
 
-        capacityHarness(CapturePlatformFixture(), delayedEntryScheduler = scheduler).use { harness ->
-            val start = async(start = CoroutineStart.UNDISPATCHED) { harness.session.start(ScreenCaptureParameters()) }
-            harness.clock.setDefaultNanos(1_000_000_000L)
-            scheduler.enqueueReject()
-            val deadlineEntry = checkNotNull(harness.enterNextDelayedEntry())
-            val active = try {
-                // Pause the rearm submission after the scheduler selects rejection. Control can publish Active
-                // and settle start before the scheduling call returns.
-                check(rearmSubmissionReached.await(5L, TimeUnit.SECONDS)) { "Rearm submission did not enter" }
-                harness.driveUntil { harness.session.state.value is ScreenCaptureState.Active }
-                start.await()
-                assertIs<ScreenCaptureState.Active>(harness.session.state.value)
-            } finally {
-                rearmSubmissionMayReturn.countDown()
-            }
-            deadlineEntry.awaitSuccessfulCompletion()
-            assertEquals(
-                listOf(ScheduleAttemptKind.Accepted, ScheduleAttemptKind.Rejected),
-                scheduler.submissions().map { it.kind },
-            )
-            drainAcceptedSessionWork(harness)
+        scheduler.use {
+            capacityHarness(CapturePlatformFixture(), delayedEntryScheduler = scheduler, workerThreadCount = 2).use { harness ->
+                val start = async(start = CoroutineStart.UNDISPATCHED) { harness.session.start(ScreenCaptureParameters()) }
+                assertTrue(harness.enterNextWorkerSuccessfully())
+                harness.clock.setDefaultNanos(1_000_000_000L)
+                scheduler.enqueueReject()
+                checkNotNull(harness.enterNextDelayedEntry()).awaitSuccessfulCompletion()
+                val deadlineCheck = checkNotNull(harness.enterNextWorker())
+                val active = try {
+                    // Pause the rearm submission after the scheduler selects rejection. Control can publish Active
+                    // and settle start before the scheduling call returns.
+                    check(rearmSubmissionReached.await(5L, TimeUnit.SECONDS)) { "Rearm submission did not enter" }
+                    harness.driveUntil { harness.session.state.value is ScreenCaptureState.Active }
+                    start.await()
+                    assertIs<ScreenCaptureState.Active>(harness.session.state.value)
+                } finally {
+                    rearmSubmissionMayReturn.countDown()
+                }
+                deadlineCheck.awaitSuccessfulCompletion()
+                assertEquals(
+                    listOf(ScheduleAttemptKind.Accepted, ScheduleAttemptKind.Rejected),
+                    scheduler.submissions().map { it.kind },
+                )
+                drainAcceptedSessionWork(harness)
 
-            assertSame(active, harness.session.state.value)
+                assertSame(active, harness.session.state.value)
+            }
         }
     }
 
@@ -291,18 +307,20 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
     fun rearmClockReturningAfterFirstActiveDoesNotRescheduleDeadline() = runTest {
         val rearmClockEntered = CountDownLatch(1)
         val rearmClockMayReturn = CountDownLatch(1)
-        capacityHarness(CapturePlatformFixture()).use { harness ->
+        capacityHarness(CapturePlatformFixture(), workerThreadCount = 2).use { harness ->
             val start = async(start = CoroutineStart.UNDISPATCHED) { harness.session.start(ScreenCaptureParameters()) }
+            assertTrue(harness.enterNextWorkerSuccessfully())
             val earlyNanos = 1_000_000_000L
             harness.clock.setDefaultNanos(earlyNanos)
-            // Leave Bootstrap queued while the delayed task takes its first elapsed-realtime sample. The rearm
-            // then blocks on a second clock read, so Control can settle start before a second scheduling attempt.
+            // The check starts before first Control entry. Hold the rearm's second clock read while Control
+            // settles start, before the attempted second scheduling.
             harness.clock.enqueueValue(earlyNanos)
             harness.clock.enqueueValue(earlyNanos) {
                 rearmClockEntered.countDown()
                 assertTrue(rearmClockMayReturn.await(5L, TimeUnit.SECONDS), "Rearm clock read was not released")
             }
-            val deadlineEntry = checkNotNull(harness.enterNextDelayedEntry())
+            checkNotNull(harness.enterNextDelayedEntry()).awaitSuccessfulCompletion()
+            val deadlineCheck = checkNotNull(harness.enterNextWorker())
             val active = try {
                 assertTrue(rearmClockEntered.await(5L, TimeUnit.SECONDS), "Rearm clock read did not enter")
                 harness.driveUntil { harness.session.state.value is ScreenCaptureState.Active }
@@ -311,7 +329,7 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
             } finally {
                 rearmClockMayReturn.countDown()
             }
-            deadlineEntry.awaitSuccessfulCompletion()
+            deadlineCheck.awaitSuccessfulCompletion()
             assertEquals(
                 listOf(ScheduleAttemptKind.Accepted),
                 harness.delayedEntryScheduler.submissions().map { it.kind },
@@ -337,6 +355,148 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
 
             assertSame(active, harness.session.state.value)
             assertEquals(clockReads, harness.clock.readCount())
+        }
+    }
+
+    // Verification: API-03
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun deadlineWorkerHandoffFailureWaitsForFirstControlEntry() = runTest {
+        val dispatchFailure = IllegalStateException("deadline worker submit failed")
+        for (outcome in listOf(DispatchOutcome.Reject, DispatchOutcome.Throw(dispatchFailure))) {
+            SessionHarness(bootstrapMode = SessionHarness.BootstrapMode.ImmediateMetrics).use { harness ->
+                val start = async(start = CoroutineStart.UNDISPATCHED) {
+                    runCatching { harness.session.start(ScreenCaptureParameters()) }
+                }
+                harness.workerDispatcher.enqueue(outcome)
+
+                checkNotNull(harness.enterNextDelayedEntry()).awaitSuccessfulCompletion()
+                assertSame(ScreenCaptureState.Starting, harness.session.state.value)
+                assertFalse(start.isCompleted)
+
+                // The deadline failure leaves Bootstrap free to reach the first Control checkpoint.
+                assertTrue(harness.enterNextWorkerSuccessfully())
+                assertTrue(harness.enterNextControlTask())
+                val failure = assertIs<ScreenCaptureException>(start.await().exceptionOrNull())
+                assertSame(ScreenCaptureProblem.InternalFailure, failure.problem)
+                if (outcome is DispatchOutcome.Throw) assertSame(dispatchFailure, failure.cause)
+                assertSame(ScreenCaptureProblem.InternalFailure, assertIs<ScreenCaptureState.Failed>(harness.session.state.value).problem)
+                harness.drainWorkerTasks()
+            }
+        }
+    }
+
+    // Verification: API-03
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.S_V2])
+    fun lateDeadlineHandoffExceptionCannotReplaceAnEnteredCheck() = runTest {
+        val throwAfterPlacement = AtomicBoolean()
+        val workerPlaced = CountDownLatch(1)
+        val handoffMayThrow = CountDownLatch(1)
+        capacityHarness(
+            CapturePlatformFixture(),
+            afterWorkerDispatch = { accepted ->
+                if (accepted && throwAfterPlacement.compareAndSet(true, false)) {
+                    workerPlaced.countDown()
+                    check(handoffMayThrow.await(5L, TimeUnit.SECONDS)) { "Deadline worker handoff was not released" }
+                    throw IllegalStateException("Deadline worker submit threw after placement")
+                }
+            },
+        ).use { harness ->
+            val start = async(start = CoroutineStart.UNDISPATCHED) {
+                runCatching { harness.session.start(ScreenCaptureParameters()) }
+            }
+            assertTrue(harness.enterNextWorkerSuccessfully())
+            harness.clock.setDefaultNanos(1_000_000_000L)
+            throwAfterPlacement.set(true)
+            val timerEntry = checkNotNull(harness.enterNextDelayedEntry())
+            try {
+                assertTrue(workerPlaced.await(5L, TimeUnit.SECONDS), "Deadline worker was not placed")
+                assertTrue(harness.enterNextWorkerSuccessfully())
+                assertEquals(
+                    listOf(ScheduleAttemptKind.Accepted, ScheduleAttemptKind.Accepted),
+                    harness.delayedEntryScheduler.submissions().map { it.kind },
+                )
+            } finally {
+                handoffMayThrow.countDown()
+            }
+            timerEntry.awaitSuccessfulCompletion()
+            harness.driveUntil { harness.session.state.value !is ScreenCaptureState.Starting }
+            start.await().getOrThrow()
+            assertIs<ScreenCaptureState.Active>(harness.session.state.value)
+            requestStopAndDrainSession(harness)
+        }
+    }
+
+    // Verification: API-03
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun handedOffDeadlineAfterStopLeavesClockUnread() = runTest {
+        SessionHarness(bootstrapMode = SessionHarness.BootstrapMode.ImmediateMetrics).use { harness ->
+            val start = async(start = CoroutineStart.UNDISPATCHED) {
+                runCatching { harness.session.start(ScreenCaptureParameters()) }
+            }
+            assertTrue(harness.enterNextWorkerSuccessfully())
+            checkNotNull(harness.enterNextDelayedEntry()).awaitSuccessfulCompletion()
+            harness.session.requestStop()
+
+            val stopped = assertIs<ScreenCaptureState.Stopped>(harness.session.state.value)
+            assertIs<CancellationException>(start.await().exceptionOrNull())
+            val clockReads = harness.clock.readCount()
+            // The timer already handed off this worker task before the stop fenced the deadline.
+            assertTrue(harness.enterNextWorkerSuccessfully())
+            assertEquals(clockReads, harness.clock.readCount())
+            assertSame(stopped, harness.session.state.value)
+            harness.drainWorkerTasks()
+        }
+    }
+
+    // Verification: API-03
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun blockedDeadlineCutoffLeavesSharedTimerFreeAndWorkerThrowableIsCaptured() = runTest {
+        val cutoffEntered = CountDownLatch(1)
+        val cutoffMayThrow = CountDownLatch(1)
+        val encoder = mockk<EncoderSession>()
+        every { encoder.requestCutoff() } answers {
+            cutoffEntered.countDown()
+            check(cutoffMayThrow.await(5L, TimeUnit.SECONDS)) { "Expected test to release cutoff" }
+            throw AssertionError("Uncontained cutoff failure")
+        }
+        val scheduler = ManualDelayedEntryScheduler()
+        scheduler.use {
+            SessionHarness(
+                bootstrapMode = SessionHarness.BootstrapMode.ImmediateMetrics,
+                encoderSessionOverride = encoder,
+                delayedEntryScheduler = scheduler,
+            ).use { first ->
+                SessionHarness(bootstrapMode = SessionHarness.BootstrapMode.ImmediateMetrics, delayedEntryScheduler = scheduler).use { second ->
+                    backgroundScope.async(start = CoroutineStart.UNDISPATCHED) { first.session.start(ScreenCaptureParameters()) }
+                    val secondStart = async(start = CoroutineStart.UNDISPATCHED) {
+                        runCatching { second.session.start(ScreenCaptureParameters()) }
+                    }
+                    assertTrue(first.enterNextWorkerSuccessfully())
+                    assertTrue(second.enterNextWorkerSuccessfully())
+                    first.clock.setDefaultNanos(10_000_000_000L)
+                    second.clock.setDefaultNanos(10_000_000_000L)
+
+                    checkNotNull(first.enterNextDelayedEntry()).awaitSuccessfulCompletion()
+                    val firstCheck = checkNotNull(first.enterNextWorker())
+                    try {
+                        assertTrue(cutoffEntered.await(5L, TimeUnit.SECONDS), "First cutoff did not enter")
+                        checkNotNull(second.enterNextDelayedEntry()).awaitSuccessfulCompletion()
+                        assertTrue(second.enterNextWorkerSuccessfully())
+                        val failure = assertIs<ScreenCaptureException>(secondStart.await().exceptionOrNull())
+                        assertSame(ScreenCaptureProblem.CaptureUnavailable, failure.problem)
+                        assertSame(ScreenCaptureState.Starting, first.session.state.value)
+                    } finally {
+                        cutoffMayThrow.countDown()
+                    }
+                    firstCheck.awaitSuccessfulCompletion()
+                    assertSame(ScreenCaptureState.Starting, first.session.state.value)
+                    second.drainWorkerTasks()
+                }
+            }
         }
     }
 
@@ -515,7 +675,7 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
                     platform.targetPlatform.createSurface(any())
                     platform.targetPlatform.setFrameListener(any(), any(), any())
                 }
-                verify(exactly = 0) { platform.projectionPlatform.setSurface(any(), any()) }
+                platform.verifyNoProjectionTopologyChanges()
 
                 drainAcceptedSessionWork(harness)
                 assertSame(suspended, harness.session.state.value)
@@ -556,10 +716,7 @@ internal class ScreenCaptureSessionFailureAndRecoveryIntegrationTest {
                 assertEquals(4, recovered.outputInfo.finalImageSize.widthPx)
                 assertEquals(3, recovered.outputInfo.finalImageSize.heightPx)
                 verify(exactly = 4) { platform.targetPlatform.createSurfaceTexture(any()) }
-                verify(exactly = 1) {
-                    platform.projectionPlatform.createVirtualDisplay(any(), any(), any(), any(), any())
-                    platform.projectionPlatform.setSurface(any(), any())
-                }
+                platform.verifySingleSurfaceReplacement()
 
                 harness.session.updateParameters(downscaledParameters.copy())
                 drainAcceptedSessionWork(harness)

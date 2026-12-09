@@ -12,6 +12,7 @@ import io.screenstream.capture.Rotation
 import io.screenstream.capture.ScreenCaptureProblem
 import io.screenstream.capture.encoder.Rgba8888Layout
 import io.screenstream.capture.internal.runtime.ElapsedRealtimeClock
+import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -19,10 +20,11 @@ import java.nio.FloatBuffer
 /**
  * The vertex shader uses the CPU's inverse transform to map normalized output points back through mirror,
  * rotation, and crop into logical source coordinates normalized to the full source extent. The fragment
- * shader clamps sampling at cut edges to retained texel centers, flips top-down Y with `1 - y`, then
- * applies the acquired OES transform. Readback starts at the output's top row.
+ * shader clamps logical coordinates at cut edges toward retained texel centers, subject to shader precision,
+ * flips top-down Y with `1 - y`, then applies the acquired OES transform. Readback starts at the output's top row.
  * Upstream resampling still affects the result, so the clamp cannot establish a privacy boundary. The shader
- * rounds RGB8 half up in floating point before optional grayscale and writes opaque alpha.
+ * approximates half-up RGB8 quantization and the grayscale reference at the selected precision, and writes
+ * opaque alpha.
  */
 internal class GLRenderer(
     private val eglOwner: EglOwner,
@@ -38,6 +40,8 @@ internal class GLRenderer(
     )
 
     private enum class Retirement { Live, Attempted, Retired, }
+
+    private enum class OutputAllocation { Failed, InsufficientColorDepth, Ready, }
 
     private val textureNames = IntArray(1)
     private val framebufferNames = IntArray(1)
@@ -70,20 +74,23 @@ internal class GLRenderer(
     private var imageMinY = 0f
     private var imageMaxY = 1f
     private var sourceOpportunityRestorableAfterReadFailure = true
+    private var openAttempted = false
     private var retirement = Retirement.Live
     private var retirementFailure: Throwable? = null
 
     /**
-     * Whether a failed read that passed carrier validation stopped before attempting to latch the image.
+     * After [readFrameInto] fails, this is `true` if that call stopped before attempting to latch the image.
      * Capture can use this evidence to make the reservation available again for a still-current source.
      */
     internal val canRestoreSourceOpportunityAfterReadFailure: Boolean
         get() = sourceOpportunityRestorableAfterReadFailure
 
     internal fun open(plan: CapturePlan) {
-        check((programName == 0) && (outputTextureName == 0) && (framebufferName == 0))
+        check(!openAttempted) { "Renderer open was already attempted" }
+        openAttempted = true
         eglOwner.checkTargetAndOutputLimits(plan)
         refreshImageParameters(plan)
+        var output = OutputAllocation.Failed
         eglOwner.runGlesGroup { gl ->
             if (compileShader(gl, GLES20.GL_VERTEX_SHADER, VERTEX_SHADER) == 0) {
                 return@runGlesGroup false
@@ -120,8 +127,17 @@ internal class GLRenderer(
             }
             gl.detachShader(candidateProgram, vertexShaderName)
             gl.detachShader(candidateProgram, fragmentShaderName)
-            allocateOutput(gl, plan.rgbaLayout.widthPx, plan.rgbaLayout.heightPx, isReplacement = false)
+            output = allocateOutput(gl, plan.rgbaLayout.widthPx, plan.rgbaLayout.heightPx, isReplacement = false)
+            output != OutputAllocation.Failed
         }
+        requireOutputColorDepth(output)
+        eglOwner.runGlesGroup { gl ->
+            gl.deleteShader(vertexShaderName)
+            gl.deleteShader(fragmentShaderName)
+            true
+        }
+        vertexShaderName = 0
+        fragmentShaderName = 0
         outputLayout = plan.rgbaLayout
     }
 
@@ -139,6 +155,7 @@ internal class GLRenderer(
         }
         check(pendingFramebufferName == 0)
         check(pendingOutputTextureName == 0)
+        var output = OutputAllocation.Failed
         eglOwner.runGlesGroup { gl ->
             if (framebufferName != 0) {
                 framebufferNames[0] = framebufferName
@@ -148,8 +165,10 @@ internal class GLRenderer(
                 textureNames[0] = outputTextureName
                 gl.deleteTextures(textureNames)
             }
-            allocateOutput(gl, plan.rgbaLayout.widthPx, plan.rgbaLayout.heightPx, isReplacement = true)
+            output = allocateOutput(gl, plan.rgbaLayout.widthPx, plan.rgbaLayout.heightPx, isReplacement = true)
+            output != OutputAllocation.Failed
         }
+        requireOutputColorDepth(output)
         framebufferName = pendingFramebufferName
         outputTextureName = pendingOutputTextureName
         pendingFramebufferName = 0
@@ -164,13 +183,15 @@ internal class GLRenderer(
     /**
      * Latches the source, renders to the output framebuffer, and reads its pixels into the caller's exact direct
      * writable [carrier]. Returns the elapsed-realtime duration in nanoseconds around the pixel read. This can
-     * include waiting for earlier GPU work.
+     * include waiting for earlier GPU work. On device API 33 and later, exact `DATASPACE_DISPLAY_P3` reports
+     * `UnsupportedColorSpace` after latching if the GLES group stays healthy. The renderer skips drawing and pixel
+     * readback.
      */
     internal fun readFrameInto(carrier: ByteBuffer): Long {
+        sourceOpportunityRestorableAfterReadFailure = true
         val layout = checkNotNull(outputLayout)
         check(carrier.isExactWritableRgbaCarrier(layout.byteCount))
-        sourceOpportunityRestorableAfterReadFailure = true
-        return renderAndReadPixels(carrier)
+        return renderAndReadPixels(carrier, layout)
     }
 
     internal fun retireGLNamesAfterContextDestroyed(proof: EglOwner.GLNamespaceDestroyedProof): Boolean {
@@ -186,12 +207,14 @@ internal class GLRenderer(
         return true
     }
 
-    private fun renderAndReadPixels(carrier: ByteBuffer): Long {
-        val layout = checkNotNull(outputLayout)
+    private fun renderAndReadPixels(carrier: ByteBuffer, layout: Rgba8888Layout): Long {
         val sourceSurfaceTexture = targetOwner.requireSurfaceTexture()
+        val readbackCarrier: Buffer = carrier.duplicate()
+        readbackCarrier.clear()
         var unsupportedColorSpaceFailure: CaptureBoundaryFailure? = null
         var readbackStartedNanos = 0L
         var readbackFinishedNanos = 0L
+        eglOwner.requireReadBinding(probeContextLoss = false)
         eglOwner.runGlesGroup { gl ->
             // Invalidate restoration before updateTexImage: an entered call may consume the image even if it throws.
             sourceOpportunityRestorableAfterReadFailure = false
@@ -232,18 +255,19 @@ internal class GLRenderer(
             gl.disable(GLES20.GL_DITHER)
             gl.drawTriangleStrip()
             readbackStartedNanos = readbackClock.nowNanos()
-            gl.readPixels(layout.widthPx, layout.heightPx, carrier)
+            gl.readPixels(layout.widthPx, layout.heightPx, readbackCarrier)
             readbackFinishedNanos = readbackClock.nowNanos()
-            if ((carrier.position() != 0) || (carrier.limit() != layout.byteCount)) {
-                throw CaptureBoundaryFailure(
-                    problem = ScreenCaptureProblem.InternalFailure,
-                    physicalCause = CapturePhysicalException("Direct carrier range changed during readback"),
-                )
-            }
             true
         }
         // A GLES group failure takes precedence over the saved data-space rejection.
         unsupportedColorSpaceFailure?.let { throw it }
+        eglOwner.requireReadBinding(probeContextLoss = true)
+        if ((carrier.position() != 0) || (carrier.limit() != layout.byteCount)) {
+            throw CaptureBoundaryFailure(
+                problem = ScreenCaptureProblem.InternalFailure,
+                physicalCause = CapturePhysicalException("Direct carrier range changed during readback"),
+            )
+        }
         val readbackDurationNanos = try {
             Math.subtractExact(readbackFinishedNanos, readbackStartedNanos)
         } catch (failure: ArithmeticException) {
@@ -328,13 +352,8 @@ internal class GLRenderer(
                     gl.deleteTextures(textureNames)
                 }
                 if (programName != 0) {
+                    gl.useProgram(0)
                     gl.deleteProgram(programName)
-                }
-                if (vertexShaderName != 0) {
-                    gl.deleteShader(vertexShaderName)
-                }
-                if (fragmentShaderName != 0) {
-                    gl.deleteShader(fragmentShaderName)
                 }
                 true
             }
@@ -374,18 +393,14 @@ internal class GLRenderer(
         gl.compileShader(shader)
         shaderStatus[0] = GLES20.GL_FALSE
         gl.getShaderCompileStatus(shader, shaderStatus)
-        if (shaderStatus[0] != GLES20.GL_TRUE) {
-            gl.deleteShader(shader)
-            return 0
-        }
-        return shader
+        return if (shaderStatus[0] == GLES20.GL_TRUE) shader else 0
     }
 
-    private fun allocateOutput(gl: GlesPlatform, widthPx: Int, heightPx: Int, isReplacement: Boolean): Boolean {
+    private fun allocateOutput(gl: GlesPlatform, widthPx: Int, heightPx: Int, isReplacement: Boolean): OutputAllocation {
         textureNames[0] = 0
         gl.genTextures(textureNames)
         val texture = textureNames[0]
-        if (texture == 0) return false
+        if (texture == 0) return OutputAllocation.Failed
         if (isReplacement) {
             pendingOutputTextureName = texture
         } else {
@@ -400,7 +415,7 @@ internal class GLRenderer(
         framebufferNames[0] = 0
         gl.genFramebuffers(framebufferNames)
         val framebuffer = framebufferNames[0]
-        if (framebuffer == 0) return false
+        if (framebuffer == 0) return OutputAllocation.Failed
         if (isReplacement) {
             pendingFramebufferName = framebuffer
         } else {
@@ -408,14 +423,33 @@ internal class GLRenderer(
         }
         gl.bindFramebuffer(framebuffer)
         gl.framebufferTexture2D(texture)
-        if (gl.checkFramebufferStatus() != GLES20.GL_FRAMEBUFFER_COMPLETE) return false
-        gl.getInteger(GLES20.GL_RED_BITS, framebufferComponentBits)
-        val redBits = framebufferComponentBits[0]
-        gl.getInteger(GLES20.GL_GREEN_BITS, framebufferComponentBits)
-        val greenBits = framebufferComponentBits[0]
-        gl.getInteger(GLES20.GL_BLUE_BITS, framebufferComponentBits)
-        val blueBits = framebufferComponentBits[0]
-        return minOf(redBits, greenBits, blueBits) >= 8
+        if (gl.checkFramebufferStatus() != GLES20.GL_FRAMEBUFFER_COMPLETE) return OutputAllocation.Failed
+        val minimumBits = minOf(
+            readOutputComponentBits(gl, GLES20.GL_RED_BITS),
+            readOutputComponentBits(gl, GLES20.GL_GREEN_BITS),
+            readOutputComponentBits(gl, GLES20.GL_BLUE_BITS),
+        )
+        return when {
+            minimumBits < 0 -> OutputAllocation.Failed
+            minimumBits < 8 -> OutputAllocation.InsufficientColorDepth
+            else -> OutputAllocation.Ready
+        }
+    }
+
+    private fun readOutputComponentBits(gl: GlesPlatform, component: Int): Int {
+        framebufferComponentBits[0] = -1
+        gl.getInteger(component, framebufferComponentBits)
+        return framebufferComponentBits[0]
+    }
+
+    private fun requireOutputColorDepth(output: OutputAllocation) {
+        if (output == OutputAllocation.InsufficientColorDepth) {
+            eglOwner.markUnusable()
+            throw CaptureBoundaryFailure(
+                problem = ScreenCaptureProblem.CaptureUnavailable,
+                physicalCause = CapturePhysicalException("Output framebuffer has fewer than eight bits in an RGB channel"),
+            )
+        }
     }
 
     private companion object {
@@ -587,7 +621,6 @@ internal class GLRenderer(
 
         // Grayscale uses (77R + 150G + 29B) / 256 after RGB8 quantization, rounded half up.
         private const val FRAGMENT_BODY: String = """
-            uniform samplerExternalOES $SOURCE_TEXTURE_UNIFORM_NAME;
             uniform mat4 $OES_MATRIX_UNIFORM_NAME;
             uniform float $GRAYSCALE_UNIFORM_NAME;
             uniform float $IMAGE_MIN_X_UNIFORM_NAME;
@@ -616,7 +649,9 @@ internal class GLRenderer(
                 gl_FragColor = vec4(rgb8 / 255.0, 1.0);
             }
         """
-        private const val FRAGMENT_SHADER_HIGHP: String = "${FRAGMENT_EXTENSION}precision highp float;$FRAGMENT_BODY"
-        private const val FRAGMENT_SHADER_MEDIUMP: String = "${FRAGMENT_EXTENSION}precision mediump float;$FRAGMENT_BODY"
+        private const val FRAGMENT_SHADER_HIGHP: String = "${FRAGMENT_EXTENSION}precision highp float;\n" +
+                "uniform highp samplerExternalOES $SOURCE_TEXTURE_UNIFORM_NAME;$FRAGMENT_BODY"
+        private const val FRAGMENT_SHADER_MEDIUMP: String = "${FRAGMENT_EXTENSION}precision mediump float;\n" +
+                "uniform mediump samplerExternalOES $SOURCE_TEXTURE_UNIFORM_NAME;$FRAGMENT_BODY"
     }
 }

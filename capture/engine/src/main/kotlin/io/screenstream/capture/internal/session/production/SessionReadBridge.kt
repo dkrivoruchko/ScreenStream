@@ -21,8 +21,7 @@ internal class SessionReadBridge(
 
     /**
      * Elapsed-realtime nanoseconds sampled for the fresh-read grant. Read installation records this sample. The
-     * encoder receives it as `presentationTimeNs` when the loan is submitted for encoding. Encoded output commit
-     * uses a separate sample.
+     * encoder receives it as `presentationTimeNs` when the loan is submitted for encoding.
      */
     internal var captureGrantNanos: Long = 0L
 
@@ -47,11 +46,12 @@ internal class SessionReadBridge(
     }
 
     internal fun claimReturnedLocked(): Boolean {
-        if (decision != Decision.Open) return false
-        if (readResult == null) return false
+        if (!canClaimReturnedLocked()) return false
         decision = Decision.Claimed
         return true
     }
+
+    internal fun canClaimReturnedLocked(): Boolean = decision == Decision.Open && readResult != null
 
     internal fun claimRejectedBeforeEntryLocked(): Boolean {
         return (readResult == null) && when (decision) {
@@ -74,7 +74,11 @@ internal class SessionReadBridge(
     }
 
     internal fun detachLocked() {
-        check((decision == Decision.Open) && (readResult == null))
+        check(canDetachLocked())
+        commitDetachLocked()
+    }
+
+    internal fun commitDetachLocked() {
         decision = Decision.Detached
     }
 

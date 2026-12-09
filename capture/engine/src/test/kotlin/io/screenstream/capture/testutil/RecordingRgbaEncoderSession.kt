@@ -10,6 +10,7 @@ import io.screenstream.capture.encoder.Rgba8888Layout
 import io.screenstream.capture.encoder.TransferredInputResult
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Records the Engine's calls before any scripted plugin processing or output policy can hide them. */
 internal class RecordingRgbaEncoderSession(
@@ -20,12 +21,14 @@ internal class RecordingRgbaEncoderSession(
         { EncodingInputSettlement.Settled },
 ) : EncoderSession {
     private val preparationLog = CopyOnWriteArrayList<Rgba8888Layout>()
+    private val borrowAttemptCount = AtomicInteger()
     private val borrowLog = CopyOnWriteArrayList<EncoderInputResult.Borrowed>()
     private val discardLog = CopyOnWriteArrayList<EncoderInputResult.Borrowed>()
     private val submissionLog = CopyOnWriteArrayList<RgbaSubmission>()
     private val changeLog = CopyOnWriteArrayList<CaptureInputChange>()
 
     val preparations: List<Rgba8888Layout> get() = preparationLog.toList()
+    val borrowAttempts: Int get() = borrowAttemptCount.get()
     val borrowed: List<EncoderInputResult.Borrowed> get() = borrowLog.toList()
     val discarded: List<EncoderInputResult.Borrowed> get() = discardLog.toList()
     val submissions: List<RgbaSubmission> get() = submissionLog.toList()
@@ -38,7 +41,7 @@ internal class RecordingRgbaEncoderSession(
 
     override fun tryBorrow(): EncoderInputResult.Borrowed {
         // The recorder deliberately lends even if a test is holding readiness or a transferred result.
-        // A premature borrow must be visible to the test rather than blocked by the fake.
+        borrowAttemptCount.incrementAndGet()
         val layout = preparationLog.last()
         return object : EncoderInputResult.Borrowed(ByteBuffer.allocateDirect(layout.byteCount)) {
             override fun discard(): EncodingInputSettlement.Immediate {
@@ -71,7 +74,18 @@ internal class RgbaSubmission(
     val presentationTimeNs: Long,
 ) {
     val statusAtSubmit: CaptureRevision.Status = revision.status
-    private val pixels = ByteArray(loan.buffer.remaining()).also { loan.buffer.duplicate().get(it) }
+    val positionAtSubmit: Int
+    val limitAtSubmit: Int
+    val capacityAtSubmit: Int
+    private val pixels: ByteArray
+
+    init {
+        val submittedRange = loan.buffer.duplicate()
+        positionAtSubmit = submittedRange.position()
+        limitAtSubmit = submittedRange.limit()
+        capacityAtSubmit = submittedRange.capacity()
+        pixels = ByteArray(submittedRange.remaining()).also { submittedRange.get(it) }
+    }
 
     fun copyPixels(): ByteArray = pixels.copyOf()
 }

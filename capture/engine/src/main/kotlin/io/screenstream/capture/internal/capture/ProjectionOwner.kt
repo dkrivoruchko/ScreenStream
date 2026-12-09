@@ -8,17 +8,21 @@ import io.screenstream.capture.ScreenCaptureProblem
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Capture registers the projection callback before opening the sole virtual display. Reconfiguration reuses that
- * display at the selected target's extent and density. A returned resize confirms the request only. Producer
- * allocation and compositor convergence are unobserved. Captured-content geometry arrives independently.
+ * Capture registers the projection callback before creating the sole virtual display without a Surface, then adopts
+ * the returned display before offering it the initial Target Surface. Reconfiguration reuses that display at the
+ * selected target's extent and density. A returned resize confirms the request only. Producer allocation and
+ * compositor convergence are unobserved. Captured-content geometry arrives independently.
  *
- * Platform operations run on the Capture lane. [projectionCallbackHandler] forwards notifications with this
- * owner's [token] while callbacks are allowed.
- * Its looper must outlive the session so already-dispatched notifications can enter after unregister.
+ * Platform operations run on Capture. Projection callbacks run on the supplied process-owned Handler and pass the
+ * callback fence before forwarding this owner’s token. An invocation already admitted may finish after fencing.
+ * Queued notifications may enter after unregister.
  *
- * Retirement attempts projection stop once and reports its local result through [stopCompletion] before
- * unregistering. An entered replacement that throws leaves attachment ambiguous, so Capture retains both targets
- * until there is proof to release them.
+ * Retirement attempts projection stop at most once and offers its outcome to [stopCompletion], which keeps any
+ * earlier result, before attempting callback unregister. An initial attachment that throws or does not return
+ * requires display release before its Target is released. An entered replacement that throws leaves attachment
+ * ambiguous, so Capture retains both targets until there is proof to release them. [SessionCaptureOwner] serializes
+ * physical retirement and reuses the returned aggregate outcome. Repeated calls to the individual retirement methods
+ * report the evidence available at that call. Already-attempted platform operations are not retried.
  */
 internal class ProjectionOwner(
     private val projection: MediaProjection,
@@ -49,19 +53,28 @@ internal class ProjectionOwner(
         class Failed(internal val problem: ScreenCaptureProblem, internal val cause: Throwable) : VirtualDisplayCreationResult
     }
 
-    /** Evidence that the display has no attachment to the exact surface named by [matches]. */
+    /**
+     * Local retirement evidence for the exact Surface after a normally returned detach, established absence of an
+     * attachment, or normally returned display release. Producer drain requires independent evidence.
+     */
     internal class VirtualDisplayDetachProof(private val surface: Surface?) {
         internal fun matches(expectedSurface: Surface?): Boolean = surface === expectedSurface
     }
 
     private class VirtualDisplayDetachOutcome(val proof: VirtualDisplayDetachProof?, val failure: Throwable?)
 
-    /** Evidence that this owner has no outstanding display because release returned normally or absence was established. */
-    internal class VirtualDisplayReleaseProof
+    /**
+     * Local Target-retirement evidence issued by the matching projection owner after a normally returned display
+     * release or established absence. Server-side destruction and producer drain require independent evidence.
+     */
+    internal class VirtualDisplayReleaseProof(private val projectionToken: Token) {
+        internal fun matches(expectedProjectionToken: Token): Boolean = projectionToken === expectedProjectionToken
+    }
 
     /**
-     * Names the two exact surfaces after a normally returned replacement. The new surface can be promoted.
-     * Retirement of the old target also requires its listener-removal evidence.
+     * Records a normally returned replacement request for the exact old and new Surfaces. It permits local selection
+     * of the new consumer and, with the old listener-removal receipt, retirement of the old Target. Compositor
+     * attachment and producer drain require independent evidence.
      */
     internal class SurfaceReplacementProof(private val oldSurface: Surface, private val newSurface: Surface) {
         internal fun namesOld(expected: Surface?): Boolean = oldSurface === expected
@@ -81,24 +94,17 @@ internal class ProjectionOwner(
 
     private enum class CallbackRegistrationState { NotAttempted, RegistrationAttempted, Registered, UnregisterAttempted, Unregistered, }
 
-    private enum class VirtualDisplayState { NotAttempted, CreationAttempted, DeniedWithoutDisplay, ReturnedNull, Owned, ReleaseAttempted, Released, }
+    private enum class VirtualDisplayState { NotAttempted, CreationAttempted, CompletedWithoutHandle, Owned, ReleaseAttempted, Released, }
 
-    private fun VirtualDisplayState.provesDisplayWasNeverAcquired(): Boolean = when (this) {
-        VirtualDisplayState.NotAttempted,
-        VirtualDisplayState.DeniedWithoutDisplay,
-        VirtualDisplayState.ReturnedNull,
-            -> true
+    private fun VirtualDisplayState.provesDisplayWasNeverAcquired(): Boolean = this == VirtualDisplayState.NotAttempted
 
-        VirtualDisplayState.CreationAttempted,
-        VirtualDisplayState.Owned,
-        VirtualDisplayState.ReleaseAttempted,
-        VirtualDisplayState.Released,
-            -> false
-    }
-
-    /** Entered and ambiguous states retain the surface expected before the operation. */
+    /**
+     * Entered and ambiguous states retain the surface expected before the operation. An initial attachment attempt
+     * retains the Surface it passed and any ordinary exception it threw.
+     */
     private sealed interface SurfaceAttachmentChange {
         data object Eligible : SurfaceAttachmentChange
+        class InitialAttachAttempt(val surface: Surface, val failure: Throwable?) : SurfaceAttachmentChange
         class Entered(val expectedSurface: Surface?) : SurfaceAttachmentChange
         class Ambiguous(val expectedSurface: Surface?, val failure: Throwable) : SurfaceAttachmentChange
         class DetachProved(val proof: VirtualDisplayDetachProof) : SurfaceAttachmentChange
@@ -117,7 +123,7 @@ internal class ProjectionOwner(
     private var configuredWidthPx = 0
     private var configuredHeightPx = 0
     private var configuredDensityDpi = 0
-    private var lastConfirmedAttachedSurface: Surface? = null
+    private var lastRequestedSurface: Surface? = null
     private var surfaceAttachmentChange: SurfaceAttachmentChange = SurfaceAttachmentChange.Eligible
     private var projectionStop = ProjectionStop.Eligible
     private var displayReleaseFailure: Throwable? = null
@@ -158,7 +164,7 @@ internal class ProjectionOwner(
         }
     }
 
-    internal fun createVirtualDisplay(widthPx: Int, heightPx: Int, densityDpi: Int, surface: Surface): VirtualDisplayCreationResult {
+    internal fun createVirtualDisplay(widthPx: Int, heightPx: Int, densityDpi: Int): VirtualDisplayCreationResult {
         check(virtualDisplayState == VirtualDisplayState.NotAttempted)
         return try {
             virtualDisplayState = VirtualDisplayState.CreationAttempted
@@ -167,25 +173,40 @@ internal class ProjectionOwner(
                 widthPx = widthPx,
                 heightPx = heightPx,
                 densityDpi = densityDpi,
-                surface = surface,
             )
             if (createdDisplay == null) {
-                virtualDisplayState = VirtualDisplayState.ReturnedNull
+                virtualDisplayState = VirtualDisplayState.CompletedWithoutHandle
                 VirtualDisplayCreationResult.ReturnedNull
             } else {
                 virtualDisplay = createdDisplay
                 virtualDisplayState = VirtualDisplayState.Owned
-                lastConfirmedAttachedSurface = surface
                 configuredWidthPx = widthPx
                 configuredHeightPx = heightPx
                 configuredDensityDpi = densityDpi
                 VirtualDisplayCreationResult.Created
             }
         } catch (failure: SecurityException) {
-            virtualDisplayState = VirtualDisplayState.DeniedWithoutDisplay
+            virtualDisplayState = VirtualDisplayState.CompletedWithoutHandle
             VirtualDisplayCreationResult.Failed(problem = ScreenCaptureProblem.CaptureUnavailable, cause = failure)
         } catch (failure: Exception) {
+            virtualDisplayState = VirtualDisplayState.CompletedWithoutHandle
             VirtualDisplayCreationResult.Failed(problem = ScreenCaptureProblem.InternalFailure, cause = failure)
+        }
+    }
+
+    internal fun attachInitialSurface(surface: Surface): ProjectionOperationResult {
+        check(virtualDisplayState == VirtualDisplayState.Owned)
+        check((lastRequestedSurface == null) && (surfaceAttachmentChange === SurfaceAttachmentChange.Eligible))
+        val display = checkNotNull(virtualDisplay)
+        return try {
+            surfaceAttachmentChange = SurfaceAttachmentChange.InitialAttachAttempt(surface, failure = null)
+            platform.setSurface(display, surface)
+            lastRequestedSurface = surface
+            surfaceAttachmentChange = SurfaceAttachmentChange.Eligible
+            ProjectionOperationResult.Success
+        } catch (failure: Exception) {
+            surfaceAttachmentChange = SurfaceAttachmentChange.InitialAttachAttempt(surface, failure)
+            ProjectionOperationResult.Failure(ScreenCaptureProblem.InternalFailure, failure)
         }
     }
 
@@ -214,17 +235,23 @@ internal class ProjectionOwner(
             proof = null,
             failure = CapturePhysicalException("VirtualDisplay is unavailable"),
         )
-        if ((lastConfirmedAttachedSurface !== expectedOld) || (surfaceAttachmentChange !is SurfaceAttachmentChange.Eligible)) {
+        if ((lastRequestedSurface !== expectedOld) || (surfaceAttachmentChange !is SurfaceAttachmentChange.Eligible)) {
             return SurfaceReplacementOutcome(
                 proof = null,
                 failure = CapturePhysicalException("VirtualDisplay replacement does not name the current Surface"),
+            )
+        }
+        if (replacement === expectedOld) {
+            return SurfaceReplacementOutcome(
+                proof = null,
+                failure = CapturePhysicalException("VirtualDisplay replacement requires a different Surface"),
             )
         }
         val proof = SurfaceReplacementProof(expectedOld, replacement)
         return try {
             surfaceAttachmentChange = SurfaceAttachmentChange.Entered(expectedOld)
             platform.setSurface(display, replacement)
-            lastConfirmedAttachedSurface = replacement
+            lastRequestedSurface = replacement
             surfaceAttachmentChange = SurfaceAttachmentChange.Eligible
             SurfaceReplacementOutcome(proof = proof, failure = null)
         } catch (failure: Exception) {
@@ -236,6 +263,15 @@ internal class ProjectionOwner(
     private fun detachSurface(expectedSurface: Surface?): VirtualDisplayDetachOutcome {
         when (val state = surfaceAttachmentChange) {
             SurfaceAttachmentChange.Eligible -> Unit
+
+            is SurfaceAttachmentChange.InitialAttachAttempt -> {
+                val failure = when {
+                    state.surface !== expectedSurface -> CapturePhysicalException("VirtualDisplay initial attachment belongs to a different Surface")
+                    state.failure == null -> CapturePhysicalException("VirtualDisplay initial attachment has not returned")
+                    else -> null
+                }
+                return VirtualDisplayDetachOutcome(proof = null, failure = failure)
+            }
 
             is SurfaceAttachmentChange.Entered -> {
                 val failure = CapturePhysicalException("VirtualDisplay detach has not returned")
@@ -255,7 +291,7 @@ internal class ProjectionOwner(
                 if (state.proof.matches(expectedSurface)) {
                     return VirtualDisplayDetachOutcome(proof = state.proof, failure = null)
                 }
-                if (lastConfirmedAttachedSurface != null) {
+                if (lastRequestedSurface != null) {
                     val failure = CapturePhysicalException("VirtualDisplay detach proof belongs to a different Surface")
                     return VirtualDisplayDetachOutcome(proof = null, failure = failure)
                 }
@@ -269,12 +305,12 @@ internal class ProjectionOwner(
                 val failure = displayReleaseFailure ?: CapturePhysicalException("VirtualDisplay ownership is ambiguous")
                 VirtualDisplayDetachOutcome(proof = null, failure = failure)
             }
-        if (lastConfirmedAttachedSurface == null) {
+        if (lastRequestedSurface == null) {
             val proof = VirtualDisplayDetachProof(expectedSurface)
             surfaceAttachmentChange = SurfaceAttachmentChange.DetachProved(proof)
             return VirtualDisplayDetachOutcome(proof = proof, failure = null)
         }
-        if (lastConfirmedAttachedSurface !== expectedSurface) {
+        if (lastRequestedSurface !== expectedSurface) {
             val failure = CapturePhysicalException("VirtualDisplay is attached to a different Surface")
             return VirtualDisplayDetachOutcome(proof = null, failure = failure)
         }
@@ -282,7 +318,7 @@ internal class ProjectionOwner(
         return try {
             surfaceAttachmentChange = SurfaceAttachmentChange.Entered(expectedSurface)
             platform.setSurface(display = display, surface = null)
-            lastConfirmedAttachedSurface = null
+            lastRequestedSurface = null
             surfaceAttachmentChange = SurfaceAttachmentChange.DetachProved(proof)
             VirtualDisplayDetachOutcome(proof = proof, failure = null)
         } catch (failure: Exception) {
@@ -296,11 +332,26 @@ internal class ProjectionOwner(
         callbacksAllowed.set(false)
     }
 
+    internal val hasVirtualDisplay: Boolean
+        get() = virtualDisplay != null
+
+    internal val mayHaveAttachedSurface: Boolean
+        get() = (lastRequestedSurface != null) || (surfaceAttachmentChange is SurfaceAttachmentChange.InitialAttachAttempt) ||
+                (surfaceAttachmentChange is SurfaceAttachmentChange.Entered) ||
+                (surfaceAttachmentChange is SurfaceAttachmentChange.Ambiguous)
+
     /**
-     * A returned detachment failure still permits a display release attempt. A normal release return establishes
-     * both release and detachment evidence while preserving any earlier detach failure.
+     * When creation completed without returning a handle, retirement issues no detach or release evidence and reports
+     * no cleanup failure or residue. An ambiguous initial attachment skips detachment without reporting its returned
+     * failure again, and requires a normally returned release before Target retirement. Otherwise a returned
+     * detachment failure still permits a display release attempt. A normal release return establishes both release
+     * and detachment evidence while preserving any earlier detach failure.
      */
     internal fun retireDisplay(expectedSurface: Surface?): VirtualDisplayRetirementOutcome {
+        if (virtualDisplayState == VirtualDisplayState.CompletedWithoutHandle) {
+            // Creation completed without returning a display handle. Any server allocation is outside Capture's retirement authority.
+            return VirtualDisplayRetirementOutcome(detachProof = null, releaseProof = null, cleanupFailure = null, residue = null)
+        }
         val detach = detachSurface(expectedSurface)
         var cleanupFailure = detach.failure
         val display = virtualDisplay
@@ -311,7 +362,7 @@ internal class ProjectionOwner(
             }
             return VirtualDisplayRetirementOutcome(
                 detachProof = detach.proof,
-                releaseProof = if (definiteAbsence) VirtualDisplayReleaseProof() else null,
+                releaseProof = if (definiteAbsence) VirtualDisplayReleaseProof(token) else null,
                 cleanupFailure = cleanupFailure,
                 residue = residue,
             )
@@ -328,7 +379,7 @@ internal class ProjectionOwner(
             virtualDisplayState = VirtualDisplayState.ReleaseAttempted
             platform.release(display)
             virtualDisplay = null
-            lastConfirmedAttachedSurface = null
+            lastRequestedSurface = null
             virtualDisplayState = VirtualDisplayState.Released
             surfaceAttachmentChange = SurfaceAttachmentChange.DetachProved(VirtualDisplayDetachProof(expectedSurface))
             null
@@ -341,7 +392,7 @@ internal class ProjectionOwner(
         val proof = if (released) VirtualDisplayDetachProof(expectedSurface) else detach.proof
         return VirtualDisplayRetirementOutcome(
             detachProof = proof,
-            releaseProof = if (released) VirtualDisplayReleaseProof() else null,
+            releaseProof = if (released) VirtualDisplayReleaseProof(token) else null,
             cleanupFailure = cleanupFailure,
             residue = if (released) null else releaseFailure,
         )

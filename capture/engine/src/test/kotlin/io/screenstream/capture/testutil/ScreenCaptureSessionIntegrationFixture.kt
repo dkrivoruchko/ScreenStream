@@ -13,13 +13,13 @@ import android.opengl.GLES20
 import android.os.Handler
 import android.view.Surface
 import io.mockk.Called
+import io.mockk.MockKVerificationScope
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifyOrder
-import io.screenstream.capture.CaptureOutputInfo
 import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureState
 import io.screenstream.capture.internal.capture.EglPlatform
@@ -27,8 +27,10 @@ import io.screenstream.capture.internal.capture.GlesPlatform
 import io.screenstream.capture.internal.capture.ProjectionPlatform
 import io.screenstream.capture.internal.capture.TargetPlatform
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.yield
 import org.robolectric.Shadows.shadowOf
 import java.nio.Buffer
 import java.nio.ByteBuffer
@@ -47,10 +49,19 @@ internal object ScreenCaptureSessionIntegrationFixture {
         harness: SessionHarness,
         parameters: ScreenCaptureParameters,
     ) = coroutineScope {
-        val start = async(start = CoroutineStart.UNDISPATCHED) {
+        val start = async(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
             harness.session.start(parameters)
         }
-        harness.driveUntil { harness.session.state.value is ScreenCaptureState.Active }
+        repeat(32) {
+            if (start.isCompleted) return@coroutineScope start.await()
+            var progressed = harness.enterNextWorkerSuccessfully()
+            if (!start.isCompleted) progressed = harness.enterNextControlTask() || progressed
+            if (!start.isCompleted) progressed = harness.enterNextCaptureTask() || progressed
+            // An active Unconfined event loop can queue the caller's resume.
+            yield()
+            check(progressed || start.isCompleted) { "Controlled Session work became idle before start returned" }
+        }
+        check(start.isCompleted) { "Start did not return within the bounded Session drive" }
         start.await()
     }
 
@@ -89,26 +100,6 @@ internal object ScreenCaptureSessionIntegrationFixture {
         error("Controlled Session work did not quiesce within the bounded drain")
     }
 
-    /** Holds copied payload bytes and their immutable metadata for inspection after callback return. */
-    internal class FrameSnapshot(
-        val bytes: ByteArray,
-        val outputInfo: CaptureOutputInfo,
-        val sequence: Long,
-    )
-
-    internal fun copyFrame(frame: TestFrame): FrameSnapshot = FrameSnapshot(
-        bytes = frame.toByteArray(),
-        outputInfo = frame.outputInfo,
-        sequence = frame.sequence,
-    )
-
-    /** Checks the two integer dimensions in the synthetic payload header. */
-    internal fun assertTestPayloadDimensions(bytes: ByteArray, widthPx: Int, heightPx: Int) {
-        val descriptor = ByteBuffer.wrap(bytes)
-        assertEquals(widthPx, descriptor.int)
-        assertEquals(heightPx, descriptor.int)
-    }
-
     /** Checks the modeled RGBA payload at both ends of the carrier. */
     internal fun assertFixtureRgba(pixels: ByteArray, widthPx: Int, heightPx: Int, seed: Int) {
         assertEquals(widthPx * heightPx * 4, pixels.size)
@@ -124,15 +115,16 @@ internal object ScreenCaptureSessionIntegrationFixture {
         val glesPlatform: GlesPlatform = mockk()
         val targetPlatform: TargetPlatform = mockk()
 
-        private val virtualDisplay: VirtualDisplay = mockk()
+        val virtualDisplay: VirtualDisplay = mockk()
+        val initialSurface: Surface = mockk()
+        val initialSurfaceTexture: SurfaceTexture = mockk()
+        val replacementSurface: Surface = mockk()
+
         private val eglDisplay: EGLDisplay = mockk()
         private val eglConfig: EGLConfig = mockk()
         private val eglContext: EGLContext = mockk()
         private val eglPbuffer: EGLSurface = mockk()
-        private val initialSurfaceTexture: SurfaceTexture = mockk()
         private val replacementSurfaceTexture: SurfaceTexture = mockk()
-        private val initialSurface: Surface = mockk()
-        private val replacementSurface: Surface = mockk()
         private val initialOesTextureName = 101
         private var generatedTextureCount = 0
         private var generatedFramebufferCount = 0
@@ -172,6 +164,24 @@ internal object ScreenCaptureSessionIntegrationFixture {
         private val createdFramebuffers = mutableListOf<Int>()
         private val deletedTextureNames = mutableListOf<Int>()
         private val deletedFramebufferNames = mutableListOf<Int>()
+
+        fun projectionStopCount(): Int =
+            recordedStopAttempts { projection.stop() } +
+                    recordedStopAttempts { projectionPlatform.stop(refEq(projection)) }
+
+        private fun recordedStopAttempts(call: MockKVerificationScope.() -> Unit): Int {
+            // Count recorded invocations, including when a test replaces the stop answer with a throwing one.
+            var lastFailure: AssertionError? = null
+            for (count in 0..2) {
+                try {
+                    verify(exactly = count, verifyBlock = call)
+                    return count
+                } catch (failure: AssertionError) {
+                    lastFailure = failure
+                }
+            }
+            throw AssertionError("Could not verify zero, one, or two projection-stop attempts on this seam", lastFailure)
+        }
 
         fun verifyEglContextAndPbufferRetired() {
             verify(exactly = 1) {
@@ -293,14 +303,13 @@ internal object ScreenCaptureSessionIntegrationFixture {
                 targetPlatform.setFrameListener(refEq(initialSurfaceTexture), any(), any())
             }
             verify(exactly = 1) {
-                projectionPlatform.createVirtualDisplay(refEq(projection), any(), any(), any(), any())
-            }
-            verify {
-                projectionPlatform.createVirtualDisplay(refEq(projection), widthPx, heightPx, densityDpi, refEq(initialSurface))
+                projectionPlatform.createVirtualDisplay(refEq(projection), any(), any(), any())
+                projectionPlatform.setSurface(refEq(virtualDisplay), refEq(initialSurface))
             }
             verifyOrder {
                 projectionPlatform.registerCallback(refEq(projection), any(), any())
-                projectionPlatform.createVirtualDisplay(refEq(projection), widthPx, heightPx, densityDpi, refEq(initialSurface))
+                projectionPlatform.createVirtualDisplay(refEq(projection), widthPx, heightPx, densityDpi)
+                projectionPlatform.setSurface(refEq(virtualDisplay), refEq(initialSurface))
             }
         }
 
@@ -314,13 +323,25 @@ internal object ScreenCaptureSessionIntegrationFixture {
             }
         }
 
+        fun verifySingleSurfaceReplacement() {
+            verify(exactly = 1) {
+                projectionPlatform.createVirtualDisplay(refEq(projection), any(), any(), any())
+                projectionPlatform.setSurface(refEq(virtualDisplay), refEq(initialSurface))
+                projectionPlatform.setSurface(refEq(virtualDisplay), refEq(replacementSurface))
+            }
+            verify(exactly = 2) { projectionPlatform.setSurface(refEq(virtualDisplay), isNull(inverse = true)) }
+            verify(exactly = 0) { projectionPlatform.setSurface(refEq(virtualDisplay), isNull()) }
+        }
+
         fun verifyNoProjectionTopologyChanges() {
             verify(exactly = 1) {
-                projectionPlatform.createVirtualDisplay(refEq(projection), any(), any(), any(), any())
+                projectionPlatform.createVirtualDisplay(refEq(projection), any(), any(), any())
+                projectionPlatform.setSurface(refEq(virtualDisplay), any())
+                projectionPlatform.setSurface(refEq(virtualDisplay), refEq(initialSurface))
             }
             verify(exactly = 0) {
                 projectionPlatform.resize(refEq(virtualDisplay), any(), any(), any())
-                projectionPlatform.setSurface(refEq(virtualDisplay), any())
+                projectionPlatform.setSurface(refEq(virtualDisplay), isNull())
             }
         }
 
@@ -331,7 +352,6 @@ internal object ScreenCaptureSessionIntegrationFixture {
         }
 
         private fun deliverProjectionCallback(action: (MediaProjection.Callback) -> Unit) {
-            check(didReturnInitialVirtualDisplay)
             val callback = checkNotNull(projectionCallback)
             val handler = checkNotNull(projectionCallbackHandler)
             check(handler.post { action(callback) })
@@ -339,16 +359,14 @@ internal object ScreenCaptureSessionIntegrationFixture {
         }
 
         private fun configureProjection() {
+            every { projection.stop() } just Runs
             every { projectionPlatform.registerCallback(refEq(projection), any(), any()) } answers {
                 projectionCallback = secondArg()
                 projectionCallbackHandler = thirdArg()
             }
             every {
-                projectionPlatform.createVirtualDisplay(refEq(projection), any(), any(), any(), refEq(initialSurface))
+                projectionPlatform.createVirtualDisplay(refEq(projection), any(), any(), any())
             } answers {
-                synchronized(targetGate) {
-                    attachedSurfaceTexture = checkNotNull(surfaceTexturesBySurface[initialSurface])
-                }
                 didReturnInitialVirtualDisplay = true
                 virtualDisplay
             }
@@ -373,11 +391,7 @@ internal object ScreenCaptureSessionIntegrationFixture {
             every { eglPlatform.currentReadSurface } answers { currentSurface }
             every { eglPlatform.currentDrawSurface } answers { currentSurface }
             every { eglPlatform.getDefaultDisplay() } returns eglDisplay
-            every { eglPlatform.initialize(refEq(eglDisplay), any()) } answers {
-                secondArg<IntArray>()[0] = 1
-                secondArg<IntArray>()[1] = 5
-                true
-            }
+            every { eglPlatform.initialize(refEq(eglDisplay)) } returns true
             every { eglPlatform.chooseConfig(refEq(eglDisplay), any(), any(), any()) } answers {
                 arg<Array<EGLConfig?>>(2)[0] = eglConfig
                 arg<IntArray>(3)[0] = 1
@@ -405,6 +419,7 @@ internal object ScreenCaptureSessionIntegrationFixture {
 
         private fun configureGles() {
             every { glesPlatform.getError() } returns GLES20.GL_NO_ERROR
+            every { glesPlatform.getExtensions() } returns "GL_OES_EGL_image_external"
             every { glesPlatform.getInteger(any(), any()) } answers {
                 val values = secondArg<IntArray>()
                 when (firstArg<Int>()) {

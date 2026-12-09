@@ -141,7 +141,7 @@ internal class ScreenCaptureSessionTopologyTest {
                 if (hasResizeAuthority) {
                     platform.verifyAuthoritativeResizeBoundaries(widthPx = 6, heightPx = 4, densityDpi = 320)
                     verify(exactly = 1) { platform.projectionPlatform.resize(any(), any(), any(), any()) }
-                    verify(exactly = 1) { platform.projectionPlatform.setSurface(any(), any()) }
+                    platform.verifySingleSurfaceReplacement()
                 } else {
                     platform.verifyNoProjectionTopologyChanges()
                     platform.verifyNoReplacementTargetWasCreated()
@@ -370,7 +370,7 @@ internal class ScreenCaptureSessionTopologyTest {
             val configuredDisplay = slot<VirtualDisplay>()
             verify(exactly = 1) { platform.projectionPlatform.resize(capture(configuredDisplay), 6, 4, 320) }
             verify(exactly = 1) { platform.projectionPlatform.resize(any(), any(), any(), any()) }
-            verify(exactly = 1) { platform.projectionPlatform.setSurface(any(), any()) }
+            platform.verifySingleSurfaceReplacement()
             platform.verifyAuthoritativeResizeBoundaries(widthPx = 6, heightPx = 4, densityDpi = 320)
 
             metricsSource.emit(CaptureMetrics(widthPx = 10, heightPx = 7, densityDpi = 480))
@@ -387,7 +387,7 @@ internal class ScreenCaptureSessionTopologyTest {
             verify(exactly = 1) {
                 platform.projectionPlatform.resize(refEq(configuredDisplay.captured), 6, 4, 480)
             }
-            verify(exactly = 1) { platform.projectionPlatform.setSurface(any(), any()) }
+            platform.verifySingleSurfaceReplacement()
             verify(exactly = 2) {
                 platform.projectionPlatform.resize(any(), any(), any(), any())
             }

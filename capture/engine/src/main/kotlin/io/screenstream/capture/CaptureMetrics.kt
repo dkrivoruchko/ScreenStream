@@ -19,14 +19,17 @@ import kotlin.require
  * Supplies the dimensions and density used to configure capture geometry.
  *
  * Each [subscribe] call starts an independent observation. The source may invoke the observer inline, reentrantly,
- * concurrently, or on arbitrary source-owned threads. Return the handle promptly, report the current value, and
- * report later changes asynchronously. Callbacks have no deadline. [subscribe] and [AutoCloseable.close] may run
- * on an engine worker thread.
+ * concurrently, or on arbitrary source-owned threads. The session applies calls in the order it admits them and may
+ * coalesce intermediate values; serialize calls if their order matters. Return the handle promptly, report the
+ * current value, and report later changes asynchronously. Callbacks have no deadline. [subscribe] and
+ * [AutoCloseable.close] may run on an engine worker thread.
  *
  * The session retains the source by identity and subscribes at most once. Positive metrics can make the attachment
  * ready only after the exact non-null handle has been returned and adopted. After completion, failure, or retirement,
  * the session fences callbacks and attempts to close the handle at most once, even if it arrives after retirement.
- * A close [Exception] may fail the session while it still accepts failures. Resource release needs separate evidence.
+ * A close [Exception] recorded before retirement can fail the session with [ScreenCaptureProblem.InternalFailure]
+ * while failure is still admissible. If unavailable completion could still fail startup, the close failure can do so
+ * only when the session observes it first. Resource release needs separate evidence.
  *
  * Projection consent determines the captured content. Keep the source's Activity, window, display, and lifecycle
  * choices consistent with that consent.
@@ -36,8 +39,9 @@ public fun interface CaptureMetricsSource {
      * Starts one independent observation.
      *
      * A thrown [Exception] may fail the session with [ScreenCaptureProblem.InternalFailure] while it still accepts
-     * failures. Other throwables propagate normally. If this call throws before returning a handle, the source
-     * remains responsible for the resources it allocated.
+     * failures. A non-[Exception] throwable from this call or from close on an engine worker stops the session's
+     * metrics processing, and the failure reaches that thread's uncaught-exception handler. If this call throws
+     * before returning a handle, the source remains responsible for the resources it allocated.
      *
      * @param observer receiver that must tolerate inline, reentrant, concurrent, and arbitrary-thread calls.
      * @return the non-null handle for closing this exact observation.
@@ -58,8 +62,9 @@ public fun interface CaptureMetricsSource {
          *
          * Once the handle is adopted, positive frozen metrics remain usable while close is pending. A close
          * failure can make the attachment unready.
-         * Unavailable metrics stay unavailable and can fail startup with [ScreenCaptureProblem.CaptureUnavailable]
-         * before the first [ScreenCaptureState.Active], even while close is pending.
+         * Unavailable metrics stay unavailable. Once the handle is adopted, they can fail startup with
+         * [ScreenCaptureProblem.CaptureUnavailable] before the session reserves its first [ScreenCaptureState.Active]
+         * publication, even while close is pending.
          */
         public fun onComplete()
 
@@ -78,22 +83,28 @@ public fun interface CaptureMetricsSource {
         /**
          * Creates an immutable reusable source fixed to the exact supplied display object.
          *
-         * The source retains [context]'s application context and always reads the supplied [display] object. The
+         * The source retains [context]'s application context and samples through the supplied [display] object: on
+         * API levels 24 through 30 its real size, and on API level 31 and later the maximum window bounds of a window
+         * context for that display. Those bounds cover the display area available to application windows, including
+         * insets; they can be smaller than the logical display and do not follow the host Activity's window. The
          * application's [android.hardware.display.DisplayManager] must report a valid same-ID association. Losing
          * that association reports `null`. A later valid association can restore metrics.
          *
          * Each subscription registers independently. If you call [subscribe] directly, handle thrown setup exceptions
          * and [Observer.onFailure], which can run before [subscribe] returns. Close the returned handle when done.
-         * Close fences new observer calls synchronously and performs or waits for the single display-listener unregister
-         * attempt. Close can throw a recorded cleanup failure. Repeated or concurrent calls do not retry cleanup.
-         * An entered observer or in-flight window-context cleanup can outlive close.
+         * Close does not wait for observer calls: it stops admitting new ones, and a call admitted earlier can start
+         * after close returns. Close performs or waits for the single display-listener unregister attempt and can
+         * throw a recorded cleanup failure. Repeated or concurrent calls return that recorded outcome without
+         * retrying. On API level 31 and later, a window-context unregister left to in-flight work can finish after
+         * close returns. A failure that arrives after that return is not reported.
          *
          * @param context context whose application context supplies display services.
-         * @param display exact display object used as the metrics read target.
+         * @param display exact display object used as the metrics sampling target.
          * @return a reusable source whose subscriptions observe that fixed target.
          * @throws IllegalArgumentException if an application context or display service is unavailable, or if
          *     [display] is provably invalid or unassociated with that display service.
          */
+        @JvmStatic
         public fun fromDisplay(context: Context, display: Display): CaptureMetricsSource {
             return BuiltInCaptureMetricsSource.forFixedDisplay(context, display, AndroidCaptureRuntime.workerDispatcher)
         }

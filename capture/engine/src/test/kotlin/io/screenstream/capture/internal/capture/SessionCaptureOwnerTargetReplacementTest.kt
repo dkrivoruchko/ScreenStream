@@ -15,15 +15,20 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.view.Surface
+import io.mockk.Runs
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.spyk
 import io.screenstream.capture.ColorMode
 import io.screenstream.capture.ImageRect
 import io.screenstream.capture.Mirror
 import io.screenstream.capture.Rotation
 import io.screenstream.capture.ScreenCaptureProblem
 import io.screenstream.capture.encoder.Rgba8888Layout
+import io.screenstream.capture.internal.capture.SessionCaptureOwner.PostResult
 import io.screenstream.capture.internal.runtime.HandlerTaskPoster
+import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -32,8 +37,6 @@ import org.robolectric.annotation.LooperMode
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -50,26 +53,7 @@ import kotlin.test.fail
 @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE])
 @LooperMode(LooperMode.Mode.PAUSED)
 internal class SessionCaptureOwnerTargetReplacementTest {
-    private var savedNoDisplay: EGLDisplay? = null
-    private var savedNoContext: EGLContext? = null
-    private var savedNoSurface: EGLSurface? = null
-
-    @BeforeTest
-    fun installOpaqueEglSentinels() {
-        savedNoDisplay = EglSentinelAccess.noDisplay()
-        savedNoContext = EglSentinelAccess.noContext()
-        savedNoSurface = EglSentinelAccess.noSurface()
-        EglSentinelAccess.setNoDisplay(mockk())
-        EglSentinelAccess.setNoContext(mockk())
-        EglSentinelAccess.setNoSurface(mockk())
-    }
-
-    @AfterTest
-    fun restoreOpaqueEglSentinels() {
-        EglSentinelAccess.setNoDisplay(savedNoDisplay)
-        EglSentinelAccess.setNoContext(savedNoContext)
-        EglSentinelAccess.setNoSurface(savedNoSurface)
-    }
+    @get:Rule val eglSentinels = EglSentinelRule()
 
     // Verification: CAP-02
     // Verification: TGT-01
@@ -82,7 +66,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             val opened = fixture.open()
             fixture.targetPlatform.candidateSurfaceCreationFailure = failure
 
-            assertTrue(fixture.owner.postApply(fixture.replacementPlan))
+            assertPostAccepted(fixture.owner.postApply(fixture.replacementPlan))
             fixture.awaitPostedCaptureWork()
 
             val result = fixture.factPort.applyResults.single()
@@ -149,6 +133,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         }
     }
 
+    // Verification: TGT-01
     // Verification: TGT-02
     @Test
     fun candidateSurfaceDenialWithFailedTextureRollbackInvalidatesOwnerAndRetainsResidue() {
@@ -159,7 +144,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         fixture.targetPlatform.candidateSurfaceCreationFailure = denial
         fixture.targetPlatform.candidateSurfaceTextureReleaseFailure = releaseFailure
 
-        assertTrue(fixture.owner.postApply(fixture.replacementPlan))
+        assertPostAccepted(fixture.owner.postApply(fixture.replacementPlan))
         fixture.awaitPostedCaptureWork()
 
         assertInvalidatingFailure(fixture.factPort.applyResults.single(), denial)
@@ -182,6 +167,72 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         assertEquals(1, fixture.captureThreadQuitCount)
     }
 
+    // Verification: CAP-01
+    // Verification: CAP-03
+    // Verification: TGT-02
+    @Test
+    fun displayReleaseOrAbsenceMustBelongToTheTargetsProjection() {
+        val handler = Handler(Looper.getMainLooper())
+
+        fun projectionOwner(fixture: OwnerFixture): ProjectionOwner = ProjectionOwner(
+            projection = fixture.projection,
+            projectionCallbackHandler = handler,
+            callbackSink = mockk(),
+            callbackBoundary = mockk(),
+            platform = fixture.projectionPlatform,
+            stopCompletion = ProjectionStopCompletion(),
+        )
+
+        for (hasDisplay in listOf(false, true)) {
+            val fixture = OwnerFixture()
+            val foreignFixture = OwnerFixture()
+            val projection = projectionOwner(fixture)
+            val foreignProjection = projectionOwner(foreignFixture)
+            val egl = EglOwner(fixture.egl.platform, fixture.gles.platform)
+            egl.open()
+            val target = TargetOwner(
+                captureHandler = handler,
+                eglOwner = egl,
+                frameSignalSink = { error("Unexpected source callback") },
+                callbackBoundary = mockk(),
+                expectedProjectionToken = projection.token,
+                platformSdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                platform = fixture.targetPlatform,
+            )
+            val plan = fixture.initialPlan
+            target.open(plan)
+            target.installListener()
+
+            for ((owner, surface) in listOf(projection to target.producerSurface, foreignProjection to foreignFixture.initialSurface)) {
+                assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.registerCallback())
+                if (hasDisplay) {
+                    val result = owner.createVirtualDisplay(target.targetWidthPx, target.targetHeightPx, plan.densityDpi)
+                    assertSame(ProjectionOwner.VirtualDisplayCreationResult.Created, result)
+                    assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.attachInitialSurface(surface))
+                }
+            }
+
+            val listenerRemoval = target.fenceAndRemoveListener()
+            assertNull(listenerRemoval.failure)
+            val foreignProof = checkNotNull(foreignProjection.retireDisplay(foreignFixture.initialSurface).releaseProof)
+            val rejected = target.releaseAfterDisplayRelease(listenerRemoval.proof, foreignProof)
+            assertIs<CapturePhysicalException>(rejected.cleanupFailure)
+            assertSame(rejected.cleanupFailure, rejected.residue)
+            assertTrue(fixture.targetPlatform.surfaceReleaseAttempts.isEmpty())
+            assertTrue(fixture.targetPlatform.surfaceTextureReleaseAttempts.isEmpty())
+            assertTrue(fixture.gles.deletedTextures.isEmpty())
+
+            val ownProof = checkNotNull(projection.retireDisplay(target.retirementSurface).releaseProof)
+            val released = target.releaseAfterDisplayRelease(listenerRemoval.proof, ownProof)
+            assertNull(released.cleanupFailure)
+            assertNull(released.residue)
+            assertEquals(listOf(fixture.initialSurface), fixture.targetPlatform.releasedSurfaces)
+            assertEquals(listOf(fixture.initialSurfaceTexture), fixture.targetPlatform.releasedSurfaceTextures)
+            assertEquals(listOf(INITIAL_OES_TEXTURE), fixture.gles.deletedTextures)
+            assertNull(egl.close(allowInitializationRelease = !target.blocksEglInitializationRelease).residue)
+        }
+    }
+
     // Verification: TGT-02
     @Test
     fun ambiguousReplacementRequiresDisplayReleaseProofBeforeEitherTargetCanRetire() {
@@ -199,7 +250,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
                 assertTrue(fixture.targetPlatform.surfaceTextureReleaseAttempts.isEmpty())
             }
 
-            assertTrue(fixture.owner.postApply(fixture.replacementPlan))
+            assertPostAccepted(fixture.owner.postApply(fixture.replacementPlan))
             fixture.awaitPostedCaptureWork()
 
             assertInvalidatingFailure(fixture.factPort.applyResults.single(), replacementFailure)
@@ -267,7 +318,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             throw failure
         }
 
-        assertTrue(fixture.owner.postApply(fixture.replacementPlan))
+        assertPostAccepted(fixture.owner.postApply(fixture.replacementPlan))
         fixture.awaitPostedCaptureWork()
 
         assertInvalidatingFailure(fixture.factPort.applyResults.single(), failure)
@@ -304,7 +355,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             rotation = Rotation.Degrees180,
         )
 
-        assertTrue(fixture.owner.postApply(compatiblePlan))
+        assertPostAccepted(fixture.owner.postApply(compatiblePlan))
         fixture.awaitPostedCaptureWork()
 
         val applied = (fixture.factPort.applyResults.single() as? CaptureApplyResult.Applied)
@@ -312,7 +363,6 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         assertSame(compatiblePlan, applied.plan)
         assertSame(opened.sourceIdentity, applied.sourceIdentity)
         assertSame(fixture.initialSurface, fixture.projectionPlatform.platformAttachedSurface)
-        assertEquals(listOf(INITIAL_OES_TEXTURE), fixture.targetPlatform.createdOesTextureNames)
         assertEquals(0, fixture.projectionPlatform.replacementSurfaceCount)
 
         fixture.deliverSourceFrame(fixture.initialSurfaceTexture)
@@ -344,7 +394,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             targetHeightPx = 2,
         )
 
-        assertTrue(fixture.owner.postApply(shrinkPlan))
+        assertPostAccepted(fixture.owner.postApply(shrinkPlan))
         fixture.awaitPostedCaptureWork()
 
         val shrink = fixture.factPort.applyResults.single() as? CaptureApplyResult.Applied
@@ -352,7 +402,6 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         assertSame(shrinkPlan, shrink.plan)
         assertSame(opened.sourceIdentity, shrink.sourceIdentity)
         assertSame(fixture.initialSurface, fixture.projectionPlatform.platformAttachedSurface)
-        assertEquals(listOf(INITIAL_OES_TEXTURE), fixture.targetPlatform.createdOesTextureNames)
         assertEquals(Triple(4, 4, 320), fixture.projectionPlatform.configuredDisplay)
         assertEquals(0, fixture.projectionPlatform.resizeCount)
 
@@ -363,7 +412,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             targetWidthPx = 3,
             targetHeightPx = 3,
         )
-        assertTrue(fixture.owner.postApply(regrowthPlan))
+        assertPostAccepted(fixture.owner.postApply(regrowthPlan))
         fixture.awaitPostedCaptureWork()
         val regrowth = fixture.factPort.applyResults.last() as CaptureApplyResult.Applied
         assertSame(opened.sourceIdentity, regrowth.sourceIdentity)
@@ -378,7 +427,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             targetWidthPx = 6,
             targetHeightPx = 6,
         )
-        assertTrue(fixture.owner.postApply(growthPlan))
+        assertPostAccepted(fixture.owner.postApply(growthPlan))
         fixture.awaitPostedCaptureWork()
 
         val growth = fixture.factPort.applyResults.last() as? CaptureApplyResult.Applied
@@ -388,10 +437,6 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         assertEquals(1, fixture.projectionPlatform.resizeCount)
         assertNotSame(opened.sourceIdentity, growth.sourceIdentity)
         assertSame(fixture.candidateSurface, fixture.projectionPlatform.platformAttachedSurface)
-        assertEquals(
-            listOf(INITIAL_OES_TEXTURE, CANDIDATE_OES_TEXTURE),
-            fixture.targetPlatform.createdOesTextureNames,
-        )
         assertEquals(1, fixture.projectionPlatform.replacementSurfaceCount)
         assertEquals(listOf(fixture.initialSurface), fixture.targetPlatform.releasedSurfaces)
         assertEquals(listOf(fixture.initialSurfaceTexture), fixture.targetPlatform.releasedSurfaceTextures)
@@ -417,6 +462,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         assertSame(ScreenCaptureProblem.InternalFailure, rejected.problem)
         assertSame(CaptureFailureScope.OperationLocal, rejected.scope)
         assertFalse(rejected.sourceMayHaveBeenConsumed)
+        assertFalse(rejected.sourceOpportunityAvailable)
         assertCarrierUnchanged(initialBytes, staleCarrier)
         assertTrue(fixture.targetPlatform.frameAccessSurfaceTextures.isEmpty())
         assertEquals(0, fixture.gles.readPixelsCount)
@@ -450,6 +496,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         assertEquals(1, fixture.projectionPlatform.stopCount)
     }
 
+    // Verification: TGT-02
     // Verification: TGT-03
     @Test
     fun fullReplacementSelectsTheNewSurfaceBeforeDisplayResize() {
@@ -457,12 +504,57 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         val fixture = OwnerFixture(initialPlan = capturePlan(8, 6), replacementPlan = replacement)
         fixture.open()
         try {
-            assertTrue(fixture.owner.postApply(replacement))
+            assertPostAccepted(fixture.owner.postApply(replacement))
             fixture.awaitPostedCaptureWork()
             assertTrue(fixture.factPort.applyResults.single() is CaptureApplyResult.Applied)
             // This is the consumer selected at resize entry. Producer convergence is asynchronous.
             assertSame(fixture.candidateSurface, fixture.projectionPlatform.surfacesAtResize.single())
             assertEquals(Triple(6, 8, 320), fixture.projectionPlatform.configuredDisplay)
+            assertEquals(listOf(fixture.initialSurface), fixture.targetPlatform.releasedSurfaces)
+            assertEquals(listOf(fixture.initialSurfaceTexture), fixture.targetPlatform.releasedSurfaceTextures)
+            assertEquals(0, fixture.projectionPlatform.detachSurfaceCount)
+            assertEquals(0, fixture.projectionPlatform.releaseCount)
+        } finally {
+            fixture.owner.requestRetirement()
+            fixture.awaitPostedCaptureWork()
+        }
+    }
+
+    // Verification: CAP-06
+    @Test
+    fun onlyCurrentProjectionAndTargetCallbackFailuresReachSession() {
+        val fixture = OwnerFixture(spyOnOwner = true)
+        val frameSources = mutableListOf<SourceAvailability>()
+        val projectionTokens = mutableListOf<ProjectionOwner.Token>()
+        every { fixture.owner.onFrameSignal(capture(frameSources)) } answers { callOriginal() }
+        every { fixture.owner.onCapturedContentResize(capture(projectionTokens), any(), any()) } just Runs
+        try {
+            fixture.open()
+            fixture.deliverSourceFrame(fixture.initialSurfaceTexture)
+            fixture.projectionPlatform.registeredCallback.onCapturedContentResize(4, 4)
+            val initialTarget = CaptureCallbackIdentity.Target(frameSources.single().token)
+            val projection = CaptureCallbackIdentity.Projection(projectionTokens.single())
+            val foreignProjection = CaptureCallbackIdentity.Projection(ProjectionOwner.Token())
+            val failure = IllegalStateException("Capture callback failed")
+            val notifications = fixture.factPort.captureFailures
+
+            for (current in listOf(initialTarget, projection)) {
+                fixture.owner.onCallbackException(current, failure)
+                assertSame(failure, notifications.single())
+                notifications.clear()
+            }
+
+            assertPostAccepted(fixture.owner.postApply(fixture.replacementPlan))
+            fixture.awaitPostedCaptureWork()
+            assertIs<CaptureApplyResult.Applied>(fixture.factPort.applyResults.single())
+            fixture.owner.onCallbackException(initialTarget, failure)
+            fixture.owner.onCallbackException(foreignProjection, failure)
+            assertTrue(notifications.isEmpty())
+
+            fixture.owner.requestRetirement()
+            fixture.awaitPostedCaptureWork()
+            fixture.owner.onCallbackException(projection, failure)
+            assertTrue(notifications.isEmpty())
         } finally {
             fixture.owner.requestRetirement()
             fixture.awaitPostedCaptureWork()
@@ -477,7 +569,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         val fixture = OwnerFixture(initialPlan = initial)
         val opened = fixture.open()
 
-        assertTrue(fixture.owner.postApply(shrunk))
+        assertPostAccepted(fixture.owner.postApply(shrunk))
         fixture.awaitPostedCaptureWork()
 
         val applied = fixture.factPort.applyResults.single() as CaptureApplyResult.Applied
@@ -506,7 +598,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         val opened = fixture.open()
         val changed = capturePlan(8, 8, CaptureTargetMode.Downscaled, 2, 2, densityDpi = 480)
 
-        assertTrue(fixture.owner.postApply(changed))
+        assertPostAccepted(fixture.owner.postApply(changed))
         fixture.awaitPostedCaptureWork()
 
         val applied = fixture.factPort.applyResults.single() as CaptureApplyResult.Applied
@@ -516,14 +608,13 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         assertEquals(Triple(4, 4, 480), fixture.projectionPlatform.configuredDisplay)
         assertEquals(1, fixture.projectionPlatform.resizeCount)
         assertEquals(0, fixture.projectionPlatform.replacementSurfaceCount)
-        assertEquals(listOf(INITIAL_OES_TEXTURE), fixture.targetPlatform.createdOesTextureNames)
 
         assertTrue(fixture.factPort.sourceIdentities.isEmpty())
         val failure = IllegalStateException("density resize failed after changing display configuration")
         fixture.projectionPlatform.resizeFailure = failure
         val newDensity = capturePlan(8, 8, CaptureTargetMode.Downscaled, 2, 2, densityDpi = 640)
         assertFirstFrameFencedDuringApplyPublication(fixture, fixture.initialSurfaceTexture)
-        assertTrue(fixture.owner.postApply(newDensity))
+        assertPostAccepted(fixture.owner.postApply(newDensity))
         fixture.awaitPostedCaptureWork()
         fixture.factPort.onApplyResult = null
 
@@ -536,7 +627,8 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         assertEquals(emptyList(), fixture.factPort.sourceIdentities, "Invalidated Target published a source opportunity")
         assertTrue(fixture.factPort.captureFailures.isEmpty())
         assertInvalidatedRead(fixture, changed, opened.sourceIdentity)
-        assertInvalidatedApply(fixture, changed)
+        // A healthy graph would deny this plan during capacity preflight.
+        assertInvalidatedApply(fixture, planWithUnsupportedOutput(changed))
         assertTrue(fixture.targetPlatform.releasedSurfaces.isEmpty())
 
         fixture.owner.requestRetirement()
@@ -560,7 +652,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         fixture.projectionPlatform.resizeFailure = failure
         assertFirstFrameFencedDuringApplyPublication(fixture, fixture.candidateSurfaceTexture)
 
-        assertTrue(fixture.owner.postApply(fixture.replacementPlan))
+        assertPostAccepted(fixture.owner.postApply(fixture.replacementPlan))
         fixture.awaitPostedCaptureWork()
 
         fixture.factPort.onApplyResult = null
@@ -574,10 +666,13 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         fixture.projectionPlatform.resizeFailure = null
         assertInvalidatedApply(fixture, fixture.initialPlan)
 
+        // The candidate has detach proof. The old Target still needs its retained replacement proof.
+        fixture.projectionPlatform.releaseFailure = IllegalStateException("display release failed after detach")
         fixture.owner.requestRetirement()
         fixture.awaitPostedCaptureWork()
-        assertEquals(listOf(fixture.candidateSurface, fixture.initialSurface), fixture.targetPlatform.releasedSurfaces)
         assertEquals(listOf(fixture.candidateSurface), fixture.projectionPlatform.explicitlyDetachedSurfaces)
+        assertEquals(listOf(fixture.candidateSurface, fixture.initialSurface), fixture.targetPlatform.releasedSurfaces)
+        assertEquals(listOf(fixture.candidateSurfaceTexture, fixture.initialSurfaceTexture), fixture.targetPlatform.releasedSurfaceTextures)
         assertTrue(fixture.factPort.captureFailures.isEmpty())
         assertEquals(1, fixture.projectionPlatform.releaseCount)
         assertEquals(1, fixture.projectionPlatform.resizeCount)
@@ -595,13 +690,13 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             useRealCaptureThread = true,
         )
         try {
-            val opened = fixture.open()
+            fixture.open()
             fixture.projectionPlatform.resizeFailure = failure
             fixture.projectionPlatform.onResizeEntered = {
                 entered.countDown()
                 check(allowReturn.await(5, TimeUnit.SECONDS)) { "Test did not release the entered resize" }
             }
-            assertTrue(fixture.owner.postApply(fixture.replacementPlan))
+            assertPostAccepted(fixture.owner.postApply(fixture.replacementPlan))
             assertTrue(entered.await(5, TimeUnit.SECONDS))
             assertSame(fixture.candidateSurface, fixture.projectionPlatform.platformAttachedSurface)
             assertSame(fixture.candidateSurface, fixture.projectionPlatform.surfacesAtResize.single())
@@ -609,12 +704,6 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             assertTrue(fixture.targetPlatform.releasedSurfaces.isEmpty())
             assertTrue(fixture.targetPlatform.releasedSurfaceTextures.isEmpty())
             assertEquals(0, fixture.projectionPlatform.releaseCount)
-            assertFailsWith<IllegalStateException> {
-                fixture.owner.postRead(
-                    fixture.initialPlan, opened.sourceIdentity,
-                    ByteBuffer.allocateDirect(fixture.initialPlan.rgbaCarrierByteCount),
-                ) { fail("Unreturned resize admitted a read") }
-            }
             // Request retirement while resize is still entered. The gate controls the actual return, so both
             // targets and the absent Apply result can be checked independently of the retirement request.
             fixture.owner.requestRetirement()
@@ -644,7 +733,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         val oldSurfaceReleaseFailure = IllegalStateException("old Surface release failed")
         fixture.targetPlatform.initialSurfaceReleaseFailure = oldSurfaceReleaseFailure
 
-        assertTrue(fixture.owner.postApply(fixture.replacementPlan))
+        assertPostAccepted(fixture.owner.postApply(fixture.replacementPlan))
         fixture.awaitPostedCaptureWork()
 
         assertInvalidatingFailure(fixture.factPort.applyResults.single(), oldSurfaceReleaseFailure)
@@ -679,15 +768,17 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         assertEquals(1, fixture.projectionPlatform.unregisterCount)
         assertEquals(1, fixture.projectionPlatform.stopCount)
         assertHealthyEglRetirementBlocked(fixture)
-        assertFailsWith<IllegalStateException> {
-            val carrier = ByteBuffer.allocateDirect(fixture.initialPlan.rgbaCarrierByteCount)
-            fixture.owner.postRead(fixture.initialPlan, opened.sourceIdentity, carrier) { }
-        }
-        assertFailsWith<IllegalStateException> {
-            fixture.owner.postApply(fixture.replacementPlan)
-        }
+
+        val initialBytes = ByteArray(fixture.initialPlan.rgbaCarrierByteCount) { (it + 1).toByte() }
+        val carrier = carrierContaining(initialBytes)
+        val readResults = mutableListOf<CaptureReadResult>()
+        assertClosedAdmission(fixture.owner.postRead(fixture.initialPlan, opened.sourceIdentity, carrier) { readResults += it })
+        assertClosedAdmission(fixture.owner.postApply(fixture.replacementPlan))
         fixture.owner.requestRetirement()
         fixture.awaitPostedCaptureWork()
+        assertTrue(readResults.isEmpty())
+        assertCarrierUnchanged(initialBytes, carrier)
+        assertInvalidatingFailure(fixture.factPort.applyResults.single(), oldSurfaceReleaseFailure)
         assertEquals(
             listOf(fixture.initialSurface, fixture.candidateSurface),
             fixture.targetPlatform.surfaceReleaseAttempts,
@@ -701,13 +792,12 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         val opened = fixture.open()
         val denied = planWithUnsupportedOutput(fixture.initialPlan)
 
-        assertTrue(fixture.owner.postApply(denied))
+        assertPostAccepted(fixture.owner.postApply(denied))
         fixture.awaitPostedCaptureWork()
 
         assertTrue(fixture.factPort.applyResults.single() is CaptureApplyResult.ResourceDenied)
         assertEquals(0, fixture.projectionPlatform.resizeCount)
         assertEquals(0, fixture.projectionPlatform.replacementSurfaceCount)
-        assertEquals(listOf(INITIAL_OES_TEXTURE), fixture.targetPlatform.createdOesTextureNames)
         fixture.assertOldTargetStillReadable(opened.sourceIdentity)
         fixture.owner.requestRetirement()
         fixture.awaitPostedCaptureWork()
@@ -724,14 +814,13 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             fixture.gles.candidateAllocationError = GLES20.GL_OUT_OF_MEMORY
             fixture.gles.candidateAllocationReturnsName = generatesName
 
-            assertTrue(fixture.owner.postApply(fixture.replacementPlan))
+            assertPostAccepted(fixture.owner.postApply(fixture.replacementPlan))
             fixture.awaitPostedCaptureWork()
 
             val failed = fixture.factPort.applyResults.single() as CaptureApplyResult.Failed
             assertSame(ScreenCaptureProblem.ResourceExhausted, failed.problem)
             assertSame(CaptureFailureScope.OwnerInvalidated, failed.scope)
             assertInvalidatedRead(fixture, fixture.initialPlan, opened.sourceIdentity)
-            assertEquals(listOf(INITIAL_OES_TEXTURE), fixture.targetPlatform.createdOesTextureNames)
             assertTrue(fixture.factPort.sourceIdentities.isEmpty())
 
             fixture.owner.requestRetirement()
@@ -755,7 +844,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         // Arm the fault at deletion of the exact candidate name, after successful creation and Android denial.
         fixture.gles.candidateDeletionError = GLES20.GL_OUT_OF_MEMORY
 
-        assertTrue(fixture.owner.postApply(fixture.replacementPlan))
+        assertPostAccepted(fixture.owner.postApply(fixture.replacementPlan))
         fixture.awaitPostedCaptureWork()
 
         assertInvalidatingFailure(fixture.factPort.applyResults.single(), denial)
@@ -765,6 +854,50 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         assertEquals(listOf(CANDIDATE_OES_TEXTURE), fixture.gles.deletedTextures)
         assertEquals(1, fixture.egl.destroyContextCount)
         assertEquals(1, fixture.egl.releaseThreadCount)
+    }
+
+    // Verification: CAP-03
+    @Test
+    fun missingExternalImageExtensionFailsBeforeCreatingATarget() {
+        val fixture = OwnerFixture()
+        every { fixture.gles.platform.getExtensions() } returns "GL_OES_EGL_image_external_essl3"
+
+        fixture.owner.adoptProjection(fixture.projection)
+        assertPostAccepted(fixture.owner.postOpen(fixture.initialPlan))
+        fixture.awaitPostedCaptureWork()
+
+        val failure = assertIs<CaptureOpenResult.Failed>(fixture.factPort.openResult)
+        assertSame(ScreenCaptureProblem.CaptureUnavailable, failure.problem)
+        assertTrue(fixture.targetPlatform.createdSurfaceTextures.isEmpty())
+        assertTrue(fixture.targetPlatform.configuredBufferSizes.isEmpty())
+        assertNull(fixture.projectionPlatform.initialAttachment)
+        assertEquals(1, fixture.egl.destroyContextCount)
+        assertEquals(1, fixture.egl.releaseThreadCount)
+        fixture.owner.requestRetirement()
+        fixture.awaitPostedCaptureWork()
+    }
+
+    // Verification: CAP-03
+    @Test
+    fun insufficientReplacementColorDepthInvalidatesTheInstalledOwner() {
+        val fixture = OwnerFixture(replacementPlan = capturePlan(sourceWidthPx = 6, sourceHeightPx = 4, outputWidthPx = 3))
+        val opened = fixture.open()
+        fixture.gles.outputRedBits = 6
+
+        assertPostAccepted(fixture.owner.postApply(fixture.replacementPlan))
+        fixture.awaitPostedCaptureWork()
+
+        val failure = assertIs<CaptureApplyResult.Failed>(fixture.factPort.applyResults.single())
+        assertSame(ScreenCaptureProblem.CaptureUnavailable, failure.problem)
+        assertSame(CaptureFailureScope.OwnerInvalidated, failure.scope)
+        assertEquals(0, fixture.projectionPlatform.replacementSurfaceCount)
+        assertEquals(listOf(OUTPUT_TEXTURE), fixture.gles.deletedTextures)
+        assertInvalidatedRead(fixture, fixture.initialPlan, opened.sourceIdentity)
+
+        fixture.owner.requestRetirement()
+        fixture.awaitPostedCaptureWork()
+        assertEquals(listOf(OUTPUT_TEXTURE), fixture.gles.deletedTextures)
+        assertEquals(1, fixture.egl.destroyContextCount)
     }
 
     private fun assertInvalidatingFailure(result: CaptureApplyResult, cause: Exception) {
@@ -798,6 +931,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         assertSame(ScreenCaptureProblem.InternalFailure, rejected.problem)
         assertSame(CaptureFailureScope.OwnerInvalidated, rejected.scope)
         assertFalse(rejected.sourceMayHaveBeenConsumed)
+        assertFalse(rejected.sourceOpportunityAvailable)
         assertCarrierUnchanged(initialBytes, carrier)
         assertTrue(fixture.targetPlatform.frameAccessSurfaceTextures.isEmpty())
         assertEquals(0, fixture.gles.readPixelsCount)
@@ -808,15 +942,24 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         val resizeCount = fixture.projectionPlatform.resizeCount
         val replacementCount = fixture.projectionPlatform.replacementSurfaceCount
         val bufferSizes = fixture.targetPlatform.configuredBufferSizes.toList()
-        assertTrue(fixture.owner.postApply(plan))
+        assertPostAccepted(fixture.owner.postApply(plan))
         fixture.awaitPostedCaptureWork()
 
         val rejected = assertIs<CaptureApplyResult.Failed>(fixture.factPort.applyResults.drop(resultCount).single())
-        assertSame(ScreenCaptureProblem.CaptureUnavailable, rejected.problem)
+        assertSame(ScreenCaptureProblem.InternalFailure, rejected.problem)
         assertSame(CaptureFailureScope.OwnerInvalidated, rejected.scope)
         assertEquals(resizeCount, fixture.projectionPlatform.resizeCount)
         assertEquals(replacementCount, fixture.projectionPlatform.replacementSurfaceCount)
         assertEquals(bufferSizes, fixture.targetPlatform.configuredBufferSizes)
+    }
+
+    private fun assertClosedAdmission(result: PostResult) {
+        val rejection = assertIs<PostResult.Rejected>(result)
+        try {
+            assertNull(rejection.cause)
+        } finally {
+            rejection.acknowledgeSettlement()
+        }
     }
 
     private fun carrierContaining(bytes: ByteArray): ByteBuffer =
@@ -874,6 +1017,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
                         error("Unexpected callback failure: $failure")
                     }
                 },
+                expectedProjectionToken = ProjectionOwner.Token(),
                 platformSdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
                 platform = platform,
             )
@@ -941,6 +1085,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         val initialPlan: CapturePlan = capturePlan(sourceWidthPx = 4, sourceHeightPx = 4),
         val replacementPlan: CapturePlan = capturePlan(sourceWidthPx = 6, sourceHeightPx = 4),
         private val useRealCaptureThread: Boolean = false,
+        spyOnOwner: Boolean = false,
     ) {
         val projection: MediaProjection = mockk()
         val virtualDisplay: VirtualDisplay = mockk()
@@ -989,7 +1134,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
                 override fun removeCallbacks(handler: Handler, task: Runnable) = handler.removeCallbacks(task)
             }
             var nextReadbackSampleNanos = READBACK_START_NANOS
-            owner = SessionCaptureOwner(
+            val captureOwner = SessionCaptureOwner(
                 captureThread = captureThread,
                 captureHandler = captureHandler,
                 projectionCallbackHandler = captureHandler,
@@ -1005,12 +1150,14 @@ internal class SessionCaptureOwnerTargetReplacementTest {
                 targetPlatform = targetPlatform,
                 projectionStopCompletion = ProjectionStopCompletion(),
             )
+            owner = if (spyOnOwner) spyk(captureOwner) else captureOwner
         }
 
         fun open(): CaptureOpenResult.Opened {
             owner.adoptProjection(projection)
-            check(owner.postOpen(initialPlan))
+            assertPostAccepted(owner.postOpen(initialPlan))
             awaitPostedCaptureWork()
+            assertSame(initialSurface, projectionPlatform.initialAttachment)
             return factPort.openResult as? CaptureOpenResult.Opened
                 ?: error("Capture owner did not open")
         }
@@ -1039,7 +1186,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
 
         fun read(plan: CapturePlan, source: CaptureSourceIdentity, carrier: ByteBuffer): CaptureReadResult {
             val results = mutableListOf<CaptureReadResult>()
-            assertTrue(owner.postRead(plan, source, carrier) { results += it })
+            assertPostAccepted(owner.postRead(plan, source, carrier) { results += it })
             awaitPostedCaptureWork()
             return results.single()
         }
@@ -1107,6 +1254,8 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             private set
         var replacementFailure: Exception? = null
         var releaseFailure: Exception? = null
+        var initialAttachment: Surface? = null
+            private set
         var platformAttachedSurface: Surface? = null
             private set
         var resizeCount = 0
@@ -1121,9 +1270,12 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             private set
         var stopCount = 0
             private set
+        lateinit var registeredCallback: MediaProjection.Callback
+            private set
 
         override fun registerCallback(projection: MediaProjection, callback: MediaProjection.Callback, handler: Handler) {
             check(projection === this.projection)
+            registeredCallback = callback
         }
 
         override fun createVirtualDisplay(
@@ -1131,11 +1283,8 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             widthPx: Int,
             heightPx: Int,
             densityDpi: Int,
-            surface: Surface,
         ): VirtualDisplay {
             check(projection === this.projection)
-            check(surface === initialSurface)
-            platformAttachedSurface = surface
             configuredDisplay = Triple(widthPx, heightPx, densityDpi)
             return display
         }
@@ -1153,6 +1302,13 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         override fun setSurface(display: VirtualDisplay, surface: Surface?) {
             check(display === this.display)
             when {
+                surface === initialSurface -> {
+                    check(configuredDisplay != null)
+                    check(initialAttachment == null && platformAttachedSurface == null)
+                    initialAttachment = initialSurface
+                    platformAttachedSurface = initialSurface
+                }
+
                 surface === candidateSurface -> {
                     replacementSurfaceCount += 1
                     platformAttachedSurface = candidateSurface
@@ -1198,7 +1354,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
     ) : TargetPlatform {
         var candidateSurfaceCreationFailure: Exception? = null
         var candidateSurfaceTextureReleaseFailure: Exception? = null
-        val createdOesTextureNames = mutableListOf<Int>()
+        val createdSurfaceTextures = mutableListOf<SurfaceTexture>()
         val configuredBufferSizes = mutableListOf<BufferSize>()
         val surfaceReleaseAttempts = mutableListOf<Surface>()
         val releasedSurfaces = mutableListOf<Surface>()
@@ -1215,14 +1371,11 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         private var initialListener: SurfaceTexture.OnFrameAvailableListener? = null
         private var candidateListener: SurfaceTexture.OnFrameAvailableListener? = null
 
-        override fun createSurfaceTexture(oesTextureName: Int): SurfaceTexture {
-            createdOesTextureNames += oesTextureName
-            return when (oesTextureName) {
-                INITIAL_OES_TEXTURE -> initialSurfaceTexture
-                CANDIDATE_OES_TEXTURE -> candidateSurfaceTexture
-                else -> error("Unexpected OES texture name")
-            }
-        }
+        override fun createSurfaceTexture(oesTextureName: Int): SurfaceTexture = when (oesTextureName) {
+            INITIAL_OES_TEXTURE -> initialSurfaceTexture
+            CANDIDATE_OES_TEXTURE -> candidateSurfaceTexture
+            else -> error("Unexpected OES texture name")
+        }.also { createdSurfaceTextures += it }
 
         override fun setDefaultBufferSize(surfaceTexture: SurfaceTexture, widthPx: Int, heightPx: Int) {
             configuredBufferSizes += BufferSize(surfaceTexture, widthPx, heightPx)
@@ -1328,11 +1481,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             every { platform.currentReadSurface } answers { currentSurface }
             every { platform.currentDrawSurface } answers { currentSurface }
             every { platform.getDefaultDisplay() } returns display
-            every { platform.initialize(display, any()) } answers {
-                secondArg<IntArray>()[0] = 1
-                secondArg<IntArray>()[1] = 5
-                true
-            }
+            every { platform.initialize(display) } returns true
             every { platform.chooseConfig(display, any(), any(), any()) } answers {
                 arg<Array<EGLConfig?>>(2)[0] = config
                 arg<IntArray>(3)[0] = 1
@@ -1379,7 +1528,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         val deletedTextures = mutableListOf<Int>()
         var readPixelsCount = 0
             private set
-        private val generatedTextureNames = intArrayOf(INITIAL_OES_TEXTURE, OUTPUT_TEXTURE, CANDIDATE_OES_TEXTURE)
+        private val generatedTextureNames = intArrayOf(INITIAL_OES_TEXTURE, OUTPUT_TEXTURE, CANDIDATE_OES_TEXTURE, REPLACEMENT_OUTPUT_TEXTURE)
         private var nextTextureIndex = 0
         private var nextFramebufferName = FRAMEBUFFER_NAME
         private var nextShaderName = FIRST_SHADER_NAME
@@ -1388,6 +1537,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         var candidateAllocationError = GLES20.GL_NO_ERROR
         var candidateAllocationReturnsName = true
         var candidateDeletionError = GLES20.GL_NO_ERROR
+        var outputRedBits = 8
 
         init {
             every { platform.getError() } answers {
@@ -1395,6 +1545,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
                 pendingGlError = GLES20.GL_NO_ERROR
                 error
             }
+            every { platform.getExtensions() } returns "GL_OES_EGL_image_external"
             every { platform.getInteger(any(), any()) } answers {
                 when (firstArg<Int>()) {
                     GLES20.GL_MAX_TEXTURE_SIZE -> secondArg<IntArray>()[0] = 4_096
@@ -1403,7 +1554,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
                         secondArg<IntArray>()[1] = 4_096
                     }
 
-                    GLES20.GL_RED_BITS,
+                    GLES20.GL_RED_BITS -> secondArg<IntArray>()[0] = outputRedBits
                     GLES20.GL_GREEN_BITS,
                     GLES20.GL_BLUE_BITS,
                         -> secondArg<IntArray>()[0] = 8
@@ -1455,12 +1606,23 @@ internal class SessionCaptureOwnerTargetReplacementTest {
         private const val INITIAL_OES_TEXTURE = 101
         private const val OUTPUT_TEXTURE = 102
         private const val CANDIDATE_OES_TEXTURE = 103
+        private const val REPLACEMENT_OUTPUT_TEXTURE = 104
         private const val FRAMEBUFFER_NAME = 201
         private const val FIRST_SHADER_NAME = 301
         private const val PROGRAM_NAME = 401
         private const val READBACK_START_NANOS = 10L
         private const val READBACK_DURATION_NANOS = 7L
         private const val READBACK_BYTE: Byte = 73
+
+        private fun assertPostAccepted(result: PostResult) {
+            when (result) {
+                PostResult.Accepted -> Unit
+                is PostResult.Rejected -> {
+                    result.acknowledgeSettlement()
+                    fail("Capture command was rejected", result.cause)
+                }
+            }
+        }
 
         private fun carrierBytes(carrier: ByteBuffer): ByteArray =
             ByteArray(carrier.capacity()) { carrier[it] }
@@ -1473,6 +1635,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             targetHeightPx: Int = sourceHeightPx,
             rotation: Rotation = Rotation.Degrees0,
             densityDpi: Int = 320,
+            outputWidthPx: Int = 2,
         ): CapturePlan = CapturePlan(
             appliedSourceRect = ImageRect.create(0, 0, sourceWidthPx, sourceHeightPx),
             rotation = rotation,
@@ -1484,7 +1647,7 @@ internal class SessionCaptureOwnerTargetReplacementTest {
             targetMode = targetMode,
             minimumTargetWidthPx = targetWidthPx,
             minimumTargetHeightPx = targetHeightPx,
-            rgbaLayout = Rgba8888Layout.create(widthPx = 2, heightPx = 2),
+            rgbaLayout = Rgba8888Layout.create(widthPx = outputWidthPx, heightPx = 2),
         )
     }
 }

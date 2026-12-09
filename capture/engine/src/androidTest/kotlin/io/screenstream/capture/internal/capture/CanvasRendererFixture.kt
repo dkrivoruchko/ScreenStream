@@ -2,6 +2,8 @@ package io.screenstream.capture.internal.capture
 
 import android.graphics.Bitmap
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.SurfaceTexture
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -11,7 +13,6 @@ import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.assertEquals
 
@@ -23,42 +24,87 @@ import kotlin.test.assertEquals
 internal class CanvasRendererFixture(
     private val eglPlatform: EglPlatform = AndroidEglPlatform,
     private val targetPlatform: TargetPlatform = AndroidTargetPlatform,
-) : TargetOwner.FrameSignalSink, CaptureCallbackBoundary {
+) : TargetOwner.FrameSignalSink, CaptureCallbackBoundary, AutoCloseable {
     private val captureThread = HandlerThread("sce-img01-renderer").apply { start() }
     private val captureHandler = Handler(captureThread.looper)
     private val pendingTicket = AtomicReference<ReadTicket?>()
-    private val readTicketAdmissions = AtomicInteger()
-    private val canvasLockAttempts = AtomicInteger()
     private val closeRequested = AtomicBoolean(false)
+    // Written on the capture lane and published as a snapshot with the completed Readback.
+    private var latchedImage: LatchedImage? = null
 
     @Volatile
     private var quitRequestOutcome: Result<Unit>? = null
     private var cleanupWithoutWaiter: AwaitableCommand<Unit>? = null
 
-    val admittedReadTicketCount: Int
-        get() = readTicketAdmissions.get()
-
-    val canvasLockAttemptCount: Int
-        get() = canvasLockAttempts.get()
-
     fun render(
         plan: CapturePlan,
         targetImage: RawPixelOracle.TargetImage,
         caseName: String,
+        carrier: ByteBuffer = ByteBuffer.allocateDirect(plan.rgbaCarrierByteCount),
+        canvasFillColor: Int? = null,
+        onReadback: (Readback) -> Unit = {},
+    ): Readback = withResources(plan, caseName) { resources ->
+        renderFrame(resources, targetImage, caseName, carrier, canvasFillColor).also(onReadback)
+    }
+
+    fun renderSequence(
+        plans: List<CapturePlan>,
+        targetImage: RawPixelOracle.TargetImage,
+        caseName: String,
+    ): List<Readback> {
+        val initial = plans.first()
+        require(plans.all { plan ->
+            val sameTargetSize = plan.minimumTargetWidthPx == initial.minimumTargetWidthPx &&
+                    plan.minimumTargetHeightPx == initial.minimumTargetHeightPx
+            val sameOutputSize = plan.outputWidthPx == initial.outputWidthPx && plan.outputHeightPx == initial.outputHeightPx
+            sameTargetSize && sameOutputSize
+        }) { "$caseName: a same-Target sequence requires constant Target and output dimensions" }
+        return withResources(initial, caseName) { resources ->
+            plans.mapIndexed { index, plan ->
+                val frameName = "$caseName frame ${index + 1}"
+                if (index != 0) {
+                    val apply = AwaitableCommand("$frameName apply") {
+                        resources.eglOwner.checkTargetAndOutputLimits(plan)
+                        resources.renderer.applyAfterPreflight(plan)
+                    }
+                    check(captureHandler.post(apply)) { "$frameName: apply post was rejected" }
+                    apply.await()
+                }
+                renderFrame(resources, targetImage, frameName, ByteBuffer.allocateDirect(plan.rgbaCarrierByteCount))
+            }
+        }
+    }
+
+    private fun renderFrame(
+        resources: OpenedResources,
+        targetImage: RawPixelOracle.TargetImage,
+        caseName: String,
+        carrier: ByteBuffer,
+        canvasFillColor: Int? = null,
     ): Readback {
+        reportPrecision(caseName, resources.precision, selectedOutcome = "selected/attempted")
+        val ticket = ReadTicket(caseName) {
+            latchedImage = null
+            resources.renderer.readFrameInto(carrier)
+            checkNotNull(latchedImage) { "$caseName: the read produced no acquired image metadata" }
+        }
+        check(pendingTicket.compareAndSet(null, ticket)) { "$caseName: another frame ticket is pending" }
+        postTargetImage(resources.target.producerSurface, targetImage, ticket, canvasFillColor)
+        val acquired = ticket.await()
+        reportPrecision(caseName, resources.precision, selectedOutcome = "exercised")
+        return Readback(carrier, resources.precision, acquired.transform, acquired.timestampNanos)
+    }
+
+    private fun <T> withResources(
+        plan: CapturePlan,
+        caseName: String,
+        block: (OpenedResources) -> T,
+    ): T {
         check(!closeRequested.get())
         val resources = acquireResources(plan, caseName)
         var primaryFailure: Throwable? = null
         try {
-            reportPrecision(caseName, resources.precision, selectedOutcome = "selected/attempted")
-            val carrier = ByteBuffer.allocateDirect(plan.rgbaCarrierByteCount)
-            val ticket = ReadTicket(caseName, resources.renderer, carrier)
-            check(pendingTicket.compareAndSet(null, ticket)) { "$caseName: another frame ticket is pending" }
-            readTicketAdmissions.incrementAndGet()
-            postTargetImage(resources.target.producerSurface, targetImage, ticket)
-            ticket.await()
-            reportPrecision(caseName, resources.precision, selectedOutcome = "exercised")
-            return Readback(carrier, resources.precision)
+            return block(resources)
         } catch (failure: Throwable) {
             primaryFailure = failure
             throw failure
@@ -109,8 +155,12 @@ internal class CanvasRendererFixture(
         ) { "Capture HandlerThread rejected the shutdown marker" }
     }
 
-    fun close() {
+    override fun close() {
         requestClose()
+        awaitClosed()
+    }
+
+    fun awaitClosed() {
         try {
             captureThread.join(TIMEOUT_MILLIS)
         } catch (failure: InterruptedException) {
@@ -139,8 +189,14 @@ internal class CanvasRendererFixture(
                 eglOwner = eglOwner,
                 frameSignalSink = this,
                 callbackBoundary = this,
+                expectedProjectionToken = ProjectionOwner.Token(),
                 platformSdkInt = Build.VERSION.SDK_INT,
-                platform = targetPlatform,
+                platform = object : TargetPlatform by targetPlatform {
+                    override fun getTransformMatrix(surfaceTexture: SurfaceTexture, destination: FloatArray) {
+                        targetPlatform.getTransformMatrix(surfaceTexture, destination)
+                        latchedImage = LatchedImage(destination.copyOf(), surfaceTexture.timestamp)
+                    }
+                },
             )
             targetOwner = openedTarget
             openedTarget.open(plan)
@@ -166,34 +222,43 @@ internal class CanvasRendererFixture(
         surface: Surface,
         targetImage: RawPixelOracle.TargetImage,
         ticket: ReadTicket,
+        canvasFillColor: Int?,
     ) {
-        val bitmap = Bitmap.createBitmap(targetImage.widthPx, targetImage.heightPx, Bitmap.Config.ARGB_8888)
-        bitmap.density = Bitmap.DENSITY_NONE
-        bitmap.setPixels(
-            targetImage.copyTopDownArgbPixels(),
-            0,
-            targetImage.widthPx,
-            0,
-            0,
-            targetImage.widthPx,
-            targetImage.heightPx,
-        )
+        val bitmap = if (canvasFillColor == null) {
+            Bitmap.createBitmap(targetImage.widthPx, targetImage.heightPx, Bitmap.Config.ARGB_8888).apply {
+                density = Bitmap.DENSITY_NONE
+                setPixels(
+                    targetImage.copyTopDownArgbPixels(),
+                    0,
+                    targetImage.widthPx,
+                    0,
+                    0,
+                    targetImage.widthPx,
+                    targetImage.heightPx,
+                )
+            }
+        } else {
+            null
+        }
         var primaryFailure: Throwable? = null
         var canvasLocked = false
         var unlockAndPostAttempted = false
         var canvas: android.graphics.Canvas? = null
         try {
-            canvasLockAttempts.incrementAndGet()
             canvas = surface.lockCanvas(null)
             canvasLocked = true
             assertEquals(targetImage.widthPx, canvas.width, "${ticket.caseName}: Canvas width")
             assertEquals(targetImage.heightPx, canvas.height, "${ticket.caseName}: Canvas height")
-            val paint = Paint().apply {
-                isAntiAlias = false
-                isDither = false
-                isFilterBitmap = false
+            if (canvasFillColor != null) {
+                canvas.drawColor(canvasFillColor, PorterDuff.Mode.SRC)
+            } else {
+                val paint = Paint().apply {
+                    isAntiAlias = false
+                    isDither = false
+                    isFilterBitmap = false
+                }
+                canvas.drawBitmap(checkNotNull(bitmap), 0f, 0f, paint)
             }
-            canvas.drawBitmap(bitmap, 0f, 0f, paint)
             unlockAndPostAttempted = true
             surface.unlockCanvasAndPost(canvas)
             canvasLocked = false
@@ -209,7 +274,7 @@ internal class CanvasRendererFixture(
                     if (primary != null) primary.addSuppressed(unlockFailure) else throw unlockFailure
                 }
             }
-            bitmap.recycle()
+            bitmap?.recycle()
             if (primaryFailure != null) {
                 pendingTicket.compareAndSet(ticket, null)
                 ticket.fail(primaryFailure)
@@ -332,22 +397,20 @@ internal class CanvasRendererFixture(
             setup.awaitOutcome()
         } catch (failure: Throwable) {
             // The same handler orders this after setup, including when setup finished as the wait failed.
-            // No producer or read ticket was started. Retire in one turn that quitSafely can drain.
+            val cleanup = AwaitableCommand("$caseName abandoned setup cleanup") {
+                setup.claimOutcome().fold(
+                    onSuccess = { resources ->
+                        retireOnCaptureThread(resources.eglOwner, resources.target, resources.renderer)
+                            .throwIfAny("$caseName: setup retirement failed")
+                    },
+                    onFailure = failure::addSuppressed,
+                )
+            }
+            cleanupWithoutWaiter = cleanup
             try {
-                check(captureHandler.post {
-                    try {
-                        setup.claimOutcome().fold(
-                            onSuccess = { resources ->
-                                retireOnCaptureThread(resources.eglOwner, resources.target, resources.renderer).addTo(failure)
-                            },
-                            onFailure = failure::addSuppressed,
-                        )
-                    } catch (cleanupFailure: Throwable) {
-                        failure.addSuppressed(cleanupFailure)
-                    }
-                }) { "$caseName abandoned setup cleanup post was rejected" }
+                check(captureHandler.post(cleanup)) { "$caseName abandoned setup cleanup post was rejected" }
             } catch (cleanupFailure: Throwable) {
-                failure.addSuppressed(cleanupFailure)
+                cleanup.fail(cleanupFailure)
             }
             throw failure
         }
@@ -380,29 +443,18 @@ internal class CanvasRendererFixture(
     }
 
 
-    private class ReadTicket(
-        val caseName: String,
-        private val renderer: GLRenderer,
-        private val carrier: ByteBuffer,
-    ) {
-        private val completion = AwaitableCommand<Unit>("$caseName readback")
+    private class LatchedImage(val transform: FloatArray, val timestampNanos: Long)
 
-        fun read() {
-            try {
-                renderer.readFrameInto(carrier)
-                completion.succeed(Unit)
-            } catch (failure: Throwable) {
-                completion.fail(failure)
-            }
-        }
+    private class ReadTicket(val caseName: String, read: () -> LatchedImage) {
+        private val completion = AwaitableCommand("$caseName readback", read)
+
+        fun read() = completion.run()
 
         fun fail(failure: Throwable) {
             completion.fail(failure)
         }
 
-        fun await() {
-            completion.await()
-        }
+        fun await(): LatchedImage = completion.await()
     }
 
     /**
@@ -485,10 +537,12 @@ internal class CanvasRendererFixture(
     internal class Readback(
         val carrier: ByteBuffer,
         val precision: EglOwner.FragmentPrecision,
+        val transform: FloatArray,
+        val acquiredTimestampNanos: Long,
     )
 
     private companion object {
-        private const val TIMEOUT_MILLIS = 10_000L
+        private const val TIMEOUT_MILLIS = 30_000L
         private const val PRECISION_LOG_TAG = "GLRendererRawPixel"
     }
 }

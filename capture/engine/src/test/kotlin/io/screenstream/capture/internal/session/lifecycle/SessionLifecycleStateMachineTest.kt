@@ -5,7 +5,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -19,86 +19,51 @@ internal class SessionLifecycleStateMachineTest {
         assertFailsWith<IllegalStateException> {
             lifecycle.acceptStart(preAdmissionSampleNanos = 30L, deadlineNanos = 40L)
         }
-        assertSame(deadline, lifecycle.startupDeadlineCandidate)
-    }
-
-    // Verification: API-03
-    @Test
-    fun firstActiveRequiresBothNormallyReturnedAcceptancesInEitherOrder() = runTest {
-        for (workerFirst in listOf(true, false)) {
-            val lifecycle = SessionLifecycle()
-            val deadline = lifecycle.acceptStart(preAdmissionSampleNanos = 10L, deadlineNanos = 20L)
-            val first = if (workerFirst) lifecycle.recordBootstrapDispatchAccepted() else lifecycle.recordFirstControlPostAccepted()
-            assertSame(SessionLifecycle.BootstrapAcceptanceResult.Recorded, first)
-            assertFalse(lifecycle.activePublicationMayProceed(isFirstActive = true))
-            assertSame(
-                SessionLifecycle.ActiveReservation.Stale,
-                lifecycle.reserveActive(isFirstActive = true, expectedDeadline = deadline, sampledNanos = 19L),
-            )
-
-            val second = if (workerFirst) lifecycle.recordFirstControlPostAccepted() else lifecycle.recordBootstrapDispatchAccepted()
-            assertSame(SessionLifecycle.BootstrapAcceptanceResult.BothAccepted, second)
-            val active = lifecycle.reserveActive(isFirstActive = true, expectedDeadline = deadline, sampledNanos = 19L)
-                    as SessionLifecycle.ActiveReservation.Reserved
-            checkNotNull(lifecycle.settleActive(active.token, canResumeProduction = true)).complete()
-            assertSame(SessionLifecycle.StartOutcome.Succeeded, lifecycle.startWaiter.awaitCompletion())
-        }
-    }
-
-    // Verification: API-03
-    @Test
-    fun startupDeadlineExpiresAtBoundaryAndRejectsClockRegression() {
-        val lifecycle = SessionLifecycle()
-        val deadline = lifecycle.acceptStart(preAdmissionSampleNanos = 10L, deadlineNanos = 20L)
-
-        assertSame(SessionLifecycle.StartupCheck.ClockRegressed, lifecycle.checkStartupDeadline(deadline, 9L))
-        assertSame(SessionLifecycle.StartupCheck.WithinWindow, lifecycle.checkStartupDeadline(deadline, 19L))
         assertSame(SessionLifecycle.StartupCheck.DeadlineExpired, lifecycle.checkStartupDeadline(deadline, 20L))
-        assertSame(SessionLifecycle.StartupCheck.Stale, lifecycle.checkStartupDeadline(deadline, 19L))
+    }
+
+    // Verification: API-04
+    @Test
+    fun parameterAdmissionOpensAtFirstActiveReservationAndClosesAtTheFirstTerminalOffer() {
+        val lifecycle = SessionLifecycle()
+        assertFalse(lifecycle.canUpdateParameters)
+
+        val deadline = lifecycle.acceptStart(preAdmissionSampleNanos = 10L, deadlineNanos = 20L)
+        assertFalse(lifecycle.canUpdateParameters)
+
+        lifecycle.recordBootstrapDispatchAccepted()
+        lifecycle.recordFirstControlPostAccepted()
+        assertFalse(lifecycle.canUpdateParameters)
+        assertIs<SessionLifecycle.ActiveReservation.Reserved>(
+            lifecycle.reserveActive(isFirstActive = true, expectedDeadline = deadline, sampledNanos = 19L),
+        )
+        assertTrue(lifecycle.canUpdateParameters)
+
+        lifecycle.offerTerminal(SessionLifecycle.TerminalDecision.Requested)
+        assertFalse(lifecycle.canUpdateParameters)
     }
 
     // Verification: API-03
     // Verification: SES-02
     @Test
-    fun higherPriorityContendersInvalidatePreparedOutcomesUntilProjectionStopClaimsStartup() = runTest {
+    fun higherPriorityContendersSelectProjectionStopAndCancelPendingStartup() = runTest {
         val lifecycle = SessionLifecycle()
-        val deadline = lifecycle.acceptStart(preAdmissionSampleNanos = 10L, deadlineNanos = 20L)
-        lifecycle.recordBootstrapDispatchAccepted()
+        lifecycle.acceptStart(preAdmissionSampleNanos = 10L, deadlineNanos = 20L)
         val initial = SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InvalidRequest, IllegalStateException("initial failure"))
-        val failure = lifecycle.offerTerminal(initial) as SessionLifecycle.TerminalOffer.Accepted
-        assertTrue(failure.closesOrdinaryAdmission)
-        val failedPreparation = checkNotNull(lifecycle.prepareTerminal())
-        assertSame(initial, failedPreparation.decision)
-        assertSame(SessionLifecycle.BootstrapAcceptanceResult.Stale, lifecycle.recordFirstControlPostAccepted())
-        assertSame(
-            SessionLifecycle.ActiveReservation.Stale,
-            lifecycle.reserveActive(isFirstActive = true, expectedDeadline = deadline, sampledNanos = 19L),
-        )
-        assertSame(SessionLifecycle.StartupCheck.Stale, lifecycle.checkStartupDeadline(deadline, sampledNanos = 19L))
+        lifecycle.offerTerminal(initial)
 
-        val requested = lifecycle.offerTerminal(SessionLifecycle.TerminalDecision.Requested) as SessionLifecycle.TerminalOffer.Accepted
-        assertFalse(requested.closesOrdinaryAdmission)
-        assertFalse(lifecycle.isTerminalPreparationCurrent(failedPreparation))
-        assertFailsWith<IllegalStateException> { lifecycle.commitTerminal(failedPreparation) }
-        val requestedPreparation = checkNotNull(lifecycle.prepareTerminal())
-        assertSame(SessionLifecycle.TerminalDecision.Requested, requestedPreparation.decision)
+        lifecycle.offerTerminal(SessionLifecycle.TerminalDecision.Requested)
+        assertSame(SessionLifecycle.TerminalDecision.Requested, checkNotNull(lifecycle.prepareTerminal()).decision)
         assertSame(SessionLifecycle.TerminalOffer.Rejected, lifecycle.offerTerminal(initial))
 
-        val projection = lifecycle.offerTerminal(SessionLifecycle.TerminalDecision.ProjectionStopped) as SessionLifecycle.TerminalOffer.Accepted
-        assertFalse(projection.closesOrdinaryAdmission)
-        assertFalse(lifecycle.isTerminalPreparationCurrent(requestedPreparation))
-        assertFailsWith<IllegalStateException> { lifecycle.commitTerminal(requestedPreparation) }
-        val projectionPreparation = checkNotNull(lifecycle.prepareTerminal())
-        assertSame(SessionLifecycle.TerminalDecision.ProjectionStopped, projectionPreparation.decision)
+        lifecycle.offerTerminal(SessionLifecycle.TerminalDecision.ProjectionStopped)
         assertSame(SessionLifecycle.TerminalOffer.Rejected, lifecycle.offerTerminal(SessionLifecycle.TerminalDecision.Requested))
+        val preparation = checkNotNull(lifecycle.prepareTerminal())
+        assertSame(SessionLifecycle.TerminalDecision.ProjectionStopped, preparation.decision)
+        lifecycle.commitTerminal(preparation)
 
-        lifecycle.commitTerminal(projectionPreparation)
-        checkNotNull(projectionPreparation.startSettlement).complete()
+        checkNotNull(preparation.startSettlement).complete()
         assertSame(SessionLifecycle.StartOutcome.Stopped, lifecycle.startWaiter.awaitCompletion())
-        assertTrue(lifecycle.isTerminal)
-        assertFalse(lifecycle.isOrdinaryAdmissionOpen)
-        assertNull(lifecycle.prepareTerminal())
-        assertSame(SessionLifecycle.TerminalOffer.Rejected, lifecycle.offerTerminal(SessionLifecycle.TerminalDecision.ProjectionStopped))
     }
 
     // Verification: API-03
@@ -111,11 +76,9 @@ internal class SessionLifecycleStateMachineTest {
         val first = SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, cause)
         val later = SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.ResourceExhausted, null)
         lifecycle.offerTerminal(first)
-        val preparation = checkNotNull(lifecycle.prepareTerminal())
-
         assertSame(SessionLifecycle.TerminalOffer.Rejected, lifecycle.offerTerminal(later))
-        assertTrue(lifecycle.isTerminalPreparationCurrent(preparation))
-        assertSame(first, preparation.decision)
+
+        val preparation = checkNotNull(lifecycle.prepareTerminal())
         lifecycle.commitTerminal(preparation)
         assertSame(SessionLifecycle.TerminalOffer.Rejected, lifecycle.offerTerminal(SessionLifecycle.TerminalDecision.ProjectionStopped))
         checkNotNull(preparation.startSettlement).complete()

@@ -10,19 +10,22 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * A session accepts at most one [MediaProjection], can accept parameter changes while running, and uses one fixed
  * encoder session. A terminal session cannot restart. Create a new session with
- * host-provided projection authority for later capture. Terminal state ends capture authority and new work but is not
- * a receipt for physical cleanup. Call [stop] when the session is no longer needed. Each Flow property retains and
- * returns one stable read-only facade, and those flows remain open for the lifetime of this object.
+ * host-provided projection authority for later capture. A terminal state confirms that ordinary engine admission is
+ * closed. Session owners retain their outstanding work and cleanup obligations. Use [stop] to await logical shutdown
+ * and the local projection-stop result. Call [stop] when the session is no longer needed. Each Flow property retains
+ * and returns one stable read-only facade, and those flows remain open for the lifetime of this object.
  *
- * [start] and [stop] are main-safe suspending operations. [updateParameters] and [requestStop] are thread-safe
- * synchronous operations. [requestStop] can run the encoder cutoff hook and Flow publication on the calling
- * thread. Flow getters may be accessed from any thread and do not start capture.
+ * [start] and [stop] suspend when awaiting session results. [start] publishes its initial state on the calling thread.
+ * Before Control takes over, [start], [stop] and [requestStop] can invoke the encoder cutoff hook and publish terminal
+ * values on the calling thread. An exception from that publication propagates from [stop] or [requestStop] and can
+ * propagate from [start]. A non-`Exception` throwable from the hook propagates from the call. [updateParameters],
+ * [requestStop], and the Flow getters are thread-safe. Flow getters do not start capture.
  *
  * [ScreenCaptureProblem] is the only stable failure classification. Throwable details are optional best-effort
  * diagnostic context. Uncontained throwables retain ordinary Kotlin/JVM propagation and do not gain a fabricated
  * session problem or recovery guarantee.
  */
-public class ScreenCaptureSession internal constructor(
+public class ScreenCaptureSession private constructor(
     private val coordinator: SessionCoordinator,
 ) {
     /**
@@ -31,8 +34,10 @@ public class ScreenCaptureSession internal constructor(
      * Rapid assignments may be conflated. This flow is independent from [stats] and [diagnosticEvents], so there is no
      * guaranteed cross-flow collector ordering or atomic combined snapshot. An immediate dispatcher can run
      * collectors inline. Keep collectors nonblocking and avoid synchronous reentry into operations that depend
-     * on publication. A collector dispatch failure can fail the run during ordinary publication or interrupt
-     * shutdown during terminal publication.
+     * on publication. A collector dispatcher failure can fail the run during ordinary publication. A collector
+     * dispatcher failure during terminal assignment can leave startup or shutdown pending. The session still requests
+     * independent retirement after an ordinary publication exception. The exception can propagate from inline
+     * publication or reach the Control thread's uncaught-exception handler.
      */
     public val state: StateFlow<ScreenCaptureState>
         get() = coordinator.state
@@ -62,14 +67,14 @@ public class ScreenCaptureSession internal constructor(
      *
      * Normal return confirms that [ScreenCaptureState.Active] was assigned and the engine revalidated capture
      * readiness after publication. If that recheck fails, start remains pending until a later usable Active
-     * assignment or a terminal outcome. Once success is settled, it remains settled even if the session stops
-     * before the caller resumes.
+     * assignment or a terminal outcome. Once startup success settles, a later session stop leaves the shared result
+     * intact. Caller cancellation can still prevent that caller from returning normally.
      *
      * This operation does not wait for a source frame, target processing, or physical cleanup.
-     * The first Active assignment can be reserved within 10 seconds of the pre-admission elapsed-realtime sample,
-     * including deep sleep. A current check at or after expiry can fail startup with
-     * [ScreenCaptureProblem.CaptureUnavailable]. Reserving first Active ends the window, even if the subsequent
-     * readiness check fails.
+     * First `Active` requires a current readiness check with an elapsed-realtime sample before the ten-second deadline
+     * measured from the sample taken before start admission. A current sample at or after the deadline can fail
+     * startup with [ScreenCaptureProblem.CaptureUnavailable]. Reservation can follow the eligibility sample. Reserving
+     * first `Active` consumes the deadline even if readiness changes before startup settles.
      *
      * If this invocation enters while the session is fresh and observes caller cancellation before admission, it
      * atomically requests owner stop and propagates cancellation. Cancellation after admission likewise requests
@@ -98,9 +103,10 @@ public class ScreenCaptureSession internal constructor(
      * [ScreenCaptureState.Running] before submitting updates, and still handle a shutdown race. A state-based wait
      * should also handle an early [ScreenCaptureState.Stopped] or [ScreenCaptureState.Failed] without updating.
      *
-     * [parameters] is the complete desired snapshot. The engine retains it as supplied and reports geometry-dependent
-     * rejection through [state]. Invalid geometry reports [ScreenCaptureProblem.InvalidRequest]. Valid dimensions
-     * beyond RGBA capacity report [ScreenCaptureProblem.ResourceExhausted].
+     * [parameters] is the complete desired snapshot. The engine retains an unequal request as supplied; an equal
+     * request leaves the previously retained object in place. Geometry-dependent rejection is reported through [state].
+     * Invalid geometry reports [ScreenCaptureProblem.InvalidRequest]. Valid dimensions beyond RGBA capacity report
+     * [ScreenCaptureProblem.ResourceExhausted].
      *
      * An equal request is usually a no-op. If the latest accepted request is [ScreenCaptureState.Suspended] and
      * no newer request or reevaluation is pending, resubmitting it admits one reevaluation. A later update or terminal
@@ -143,7 +149,13 @@ public class ScreenCaptureSession internal constructor(
      *
      * This function is idempotent. It closes admission to start, parameter updates, and new session work before
      * returning, including when called before [start]. Before Control transfer it can invoke the encoder cutoff
-     * hook and publish terminal state inline. Outstanding work and cleanup can continue after it returns.
+     * hook and publish terminal state inline. An exception from that publication or a non-`Exception` throwable from
+     * the hook propagates to the caller. Outstanding work and cleanup can continue after it returns.
      */
     public fun requestStop(): Unit = coordinator.requestStop()
+
+    internal companion object {
+        @JvmSynthetic
+        internal fun create(coordinator: SessionCoordinator): ScreenCaptureSession = ScreenCaptureSession(coordinator)
+    }
 }

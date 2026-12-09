@@ -3,12 +3,13 @@ package io.screenstream.capture.internal.metrics
 import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.util.DisplayMetrics
 import android.view.Display
 import android.view.WindowManager
 import io.screenstream.capture.CaptureMetrics
+import io.screenstream.capture.internal.runtime.DispatchAttempt
 import io.screenstream.capture.internal.runtime.NonInlineDispatcher
 import java.lang.AutoCloseable
 import java.util.concurrent.atomic.AtomicBoolean
@@ -26,18 +27,23 @@ internal fun interface BuiltInMetricsOwnerDispatcher {
 }
 
 /**
- * Public subscriptions register the display listener before dispatching the first refresh. Initial dispatch rejection
- * or a thrown [Exception] escapes subscription after a cleanup attempt. The observation reports registration, refresh,
- * and later ordinary dispatch failures while admission is open. Dispatcher contract violations escape dispatch.
+ * Public subscriptions register the display listener before dispatching the first refresh. On initial dispatch,
+ * reentrant entry takes precedence over rejection or a thrown [Exception]; each closes admission and holds the
+ * scheduling claim through a cleanup attempt. If cleanup returns, subscription throws [IllegalStateException] on
+ * rejection or reentry, or rethrows the dispatch [Exception], with any distinct cleanup [Exception] suppressed.
+ * The observation reports registration, refresh, and later ordinary dispatch failures while admission is open.
+ * Dispatcher contract violations escape dispatch. A non-[Exception] thrown by the dispatcher's submission call closes
+ * admission, skips cleanup, and escapes unchanged; a returned handle can still be closed.
  * The owner-bound subscription registers and reads on its first Metrics turn.
  *
  * Refresh signals coalesce. The refresh that claims epoch invalidation or detects display loss reports unavailable
  * before reassociation, even with another refresh pending. Reads recheck epoch identity and display validity.
  * A pending refresh can suppress an ordinary sample at observer callback admission.
  *
- * Close fences new observer callbacks and serializes the single display-listener cleanup attempt. A concurrent close
- * may wait for that outcome. An entered observer or in-flight WindowContext registration or unregistration can
- * outlive close. A late registration settles its own deferred unregister attempt.
+ * Close fences observer-call admission; a call already admitted can start or finish after close returns. Caller close
+ * and automatic cleanup share one recorded outcome and the single display-listener unregister attempt, and a
+ * concurrent close may wait for it. In-flight WindowContext registration or unregister work can finish after close
+ * returns. A late registration settles its own deferred unregister, whose failure after close returns is unreported.
  */
 internal class BuiltInCaptureMetricsObservation private constructor(
     private val source: BuiltInCaptureMetricsSource,
@@ -82,6 +88,7 @@ internal class BuiltInCaptureMetricsObservation private constructor(
             val context = windowContext ?: return
             val exactCallback = callback ?: return
             synchronized(callbackGate) {
+                if (callbackState === ContextCallbackState.Closed) return
                 check(callbackState === ContextCallbackState.Prepared)
                 callbackState = ContextCallbackState.RegistrationAttempted
             }
@@ -173,104 +180,61 @@ internal class BuiltInCaptureMetricsObservation private constructor(
     private inner class PublicObservationDispatcher(
         private val delegate: NonInlineDispatcher,
     ) {
-        private val currentAttempt = AtomicReference<PublicDispatchAttempt?>()
-        private val initialAttemptClaimed = AtomicBoolean()
+        private val currentAttempt = AtomicReference<DispatchAttempt?>()
 
-        fun dispatch() {
-            val attempt = PublicDispatchAttempt(initial = !initialAttemptClaimed.getAndSet(true))
+        fun dispatch(initial: Boolean = false) {
+            val attempt = DispatchAttempt(::drainOneTurn)
             check(currentAttempt.compareAndSet(null, attempt)) { "Built-in metrics schedule already has an owner" }
             val accepted = try {
                 delegate.tryDispatch(attempt)
-            } catch (failure: Exception) {
-                if (!attempt.resolveIfPending(DispatchOutcome.Rejected)) {
-                    release(attempt)
-                    throw PublicDispatchContractViolation()
-                }
-                if (attempt.initial) {
-                    release(attempt)
-                    throw failure
-                }
-                containPublicDispatchFailure(failure)
-                release(attempt)
+            } catch (failure: Throwable) {
+                val resolved = attempt.resolve(accepted = false)
+                handleDispatchFailure(attempt, initial, failure, contractViolation = !resolved)
                 return
             }
-            if (!accepted) {
-                val resolved = attempt.resolve(DispatchOutcome.Rejected)
-                if (!resolved) {
-                    release(attempt)
-                    throw PublicDispatchContractViolation()
-                }
-                val rejection = IllegalStateException("Built-in metrics dispatch rejected")
-                if (attempt.initial) {
-                    release(attempt)
-                    throw rejection
-                }
-                containPublicDispatchFailure(rejection)
-                release(attempt)
-                return
-            }
-            if (!attempt.resolve(DispatchOutcome.Accepted)) {
-                release(attempt)
-                throw PublicDispatchContractViolation()
+            val resolved = attempt.resolve(accepted)
+            if (!accepted || !resolved) {
+                handleDispatchFailure(attempt, initial, cause = null, contractViolation = !resolved)
             }
         }
 
-        fun release(attempt: PublicDispatchAttempt): Boolean {
+        private fun handleDispatchFailure(
+            attempt: DispatchAttempt,
+            initial: Boolean,
+            cause: Throwable?,
+            contractViolation: Boolean,
+        ) {
+            val failure = when {
+                (cause != null) && (cause !is Exception) -> cause
+                contractViolation -> PublicDispatchContractViolation()
+                else -> cause ?: IllegalStateException("Built-in metrics dispatch rejected")
+            }
+            if (failure !is Exception) {
+                markFinished()
+                release(attempt)
+                throw failure
+            }
+            if (initial) {
+                try {
+                    failPublicSubscriptionStart(failure)
+                } finally {
+                    release(attempt)
+                }
+            }
+            if (contractViolation) {
+                release(attempt)
+                throw failure
+            }
+            containPublicDispatchFailure(failure)
+            release(attempt)
+        }
+
+        fun release(attempt: DispatchAttempt): Boolean {
             if (!currentAttempt.compareAndSet(attempt, null)) return false
             clearScheduled()
             return true
         }
     }
-
-    /**
-     * A worker may arrive before the submission returns. It waits for the outcome without entering the refresh.
-     * Reentrant execution on the submitting thread records a dispatcher contract violation instead of waiting.
-     */
-    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
-    private inner class PublicDispatchAttempt(val initial: Boolean) : Runnable {
-        private val dispatchingThread: Thread = Thread.currentThread()
-        private var outcome = DispatchOutcome.Pending
-
-        fun resolve(resolved: DispatchOutcome): Boolean = synchronized(this) {
-            check((resolved === DispatchOutcome.Accepted) || (resolved === DispatchOutcome.Rejected))
-            if (outcome === DispatchOutcome.ContractViolation) return@synchronized false
-            check(outcome === DispatchOutcome.Pending)
-            outcome = resolved
-            (this as Object).notifyAll()
-            true
-        }
-
-        fun resolveIfPending(resolved: DispatchOutcome): Boolean = synchronized(this) {
-            if (outcome !== DispatchOutcome.Pending) return@synchronized false
-            outcome = resolved
-            (this as Object).notifyAll()
-            true
-        }
-
-        override fun run() {
-            var interrupted = false
-            val enter = synchronized(this) {
-                if ((outcome === DispatchOutcome.Pending) && (Thread.currentThread() === dispatchingThread)) {
-                    outcome = DispatchOutcome.ContractViolation
-                    (this as Object).notifyAll()
-                    return@synchronized false
-                }
-                while (outcome === DispatchOutcome.Pending) {
-                    try {
-                        (this as Object).wait()
-                    } catch (_: InterruptedException) {
-                        interrupted = true
-                    }
-                }
-                if (outcome !== DispatchOutcome.Accepted) return@synchronized false
-                true
-            }
-            if (interrupted) Thread.currentThread().interrupt()
-            if (enter) drainOneTurn(this)
-        }
-    }
-
-    private enum class DispatchOutcome { Pending, Accepted, Rejected, ContractViolation, }
 
     private class PublicDispatchContractViolation : IllegalStateException(
         "NonInlineDispatcher invoked a built-in metrics task reentrantly on the calling thread",
@@ -281,12 +245,12 @@ internal class BuiltInCaptureMetricsObservation private constructor(
     private val closeGate = Any()
     private val closeAttempted = AtomicBoolean()
     private val listenerState = AtomicReference(ListenerState.Prepared)
-    private val closeFailure = AtomicReference<Exception?>()
+    private var closeFailure: Throwable? = null
     private val signals = AtomicInteger(OPEN or DIRTY)
     private val sdkInt: Int = source.platform.sdkInt
     private val mainHandler = source.platform.mainHandler()
     private val ownerDrainTask = Runnable { drainOneTurn(publicAttempt = null) }
-    private val legacyDimensions = Point()
+    private val legacyMetrics = DisplayMetrics()
 
     private val epochGate = Any()
     private val displayEpoch = AtomicReference<DisplayEpoch?>()
@@ -327,24 +291,28 @@ internal class BuiltInCaptureMetricsObservation private constructor(
                 failObservation(failure)
             } catch (_: Exception) {
                 requestClose()
-                closeResources()
+                closeResources(reportSettledFailure = false)
             }
             return
         }
-        try {
-            if (publicDispatcher == null) {
+        if (publicDispatcher == null) {
+            try {
                 scheduleDrain()
-            } else {
-                startInitialPublicDispatch()
+            } catch (failure: Exception) {
+                failPublicSubscriptionStart(failure)
             }
-        } catch (failure: Exception) {
-            requestClose()
-            val closeFailure = closeResources()
-            if ((closeFailure != null) && (closeFailure !== failure)) {
-                failure.addSuppressed(closeFailure)
-            }
-            throw failure
+        } else {
+            startInitialPublicDispatch()
         }
+    }
+
+    private fun failPublicSubscriptionStart(failure: Exception): Nothing {
+        requestClose()
+        val cleanupFailure = closeResources(reportSettledFailure = true)
+        if ((cleanupFailure != null) && (cleanupFailure !== failure)) {
+            failure.addSuppressed(cleanupFailure)
+        }
+        throw failure
     }
 
     internal fun startOnMetricsOwner() {
@@ -359,15 +327,14 @@ internal class BuiltInCaptureMetricsObservation private constructor(
             "Only an owner-bound built-in metrics observation may close on the Metrics owner"
         }
         requestClose()
-        val failure = closeResources()
+        val failure = closeResources(reportSettledFailure = true)
         clearDisplayEpochAfterClose()
         return failure
     }
 
     override fun close() {
         requestClose()
-        closeResources()?.let { throw it }
-        scheduleDrain()
+        closeResources(reportSettledFailure = true)?.let { throw it }
     }
 
     private fun claimStart() {
@@ -398,21 +365,13 @@ internal class BuiltInCaptureMetricsObservation private constructor(
 
     private fun scheduleDrain() {
         if (!started.get()) return
-        if ((listenerState.get() === ListenerState.RegistrationAttempted) ||
-            (listenerState.get() === ListenerState.RegisteredAwaitingInitialDispatch)
-        ) {
-            return
-        }
+        val state = listenerState.get()
+        if ((state === ListenerState.RegistrationAttempted) || (state === ListenerState.RegisteredAwaitingInitialDispatch)) return
         while (true) {
             val current = signals.get()
             if ((current and (SCHEDULED or FINISHED)) != 0) return
             if ((current and (DIRTY or CLOSE_REQUESTED)) == 0) return
             if (!signals.compareAndSet(current, current or SCHEDULED)) continue
-            if ((listenerState.get() === ListenerState.RegistrationAttempted) ||
-                (listenerState.get() === ListenerState.RegisteredAwaitingInitialDispatch)
-            ) {
-                return
-            }
             publicDispatcher?.dispatch() ?: dispatchOwnerDrain()
             return
         }
@@ -428,8 +387,12 @@ internal class BuiltInCaptureMetricsObservation private constructor(
         check(registered) {
             "Built-in metrics public registration was closed before its initial dispatch"
         }
-        dispatcher.dispatch()
-        scheduleDrain()
+        dispatcher.dispatch(initial = true)
+        try {
+            scheduleDrain()
+        } catch (failure: Exception) {
+            failPublicSubscriptionStart(failure)
+        }
     }
 
     private fun claimInitialSchedule() {
@@ -452,7 +415,7 @@ internal class BuiltInCaptureMetricsObservation private constructor(
         }
     }
 
-    private fun releaseScheduled(publicAttempt: PublicDispatchAttempt?): Boolean {
+    private fun releaseScheduled(publicAttempt: DispatchAttempt?): Boolean {
         publicAttempt?.let { return checkNotNull(publicDispatcher).release(it) }
         clearScheduled()
         return true
@@ -466,11 +429,13 @@ internal class BuiltInCaptureMetricsObservation private constructor(
         }
     }
 
-    private fun drainOneTurn(publicAttempt: PublicDispatchAttempt?) {
+    private fun drainOneTurn(publicAttempt: DispatchAttempt?) {
         val turnFailure = try {
             run turn@{
-                if ((signals.get() and CLOSE_REQUESTED) != 0) {
-                    closeResources()
+                val entrySignals = signals.get()
+                if ((entrySignals and FINISHED) != 0) return@turn
+                if ((entrySignals and CLOSE_REQUESTED) != 0) {
+                    closeResources(reportSettledFailure = false)
                     clearDisplayEpochAfterClose()
                     return@turn
                 }
@@ -483,7 +448,7 @@ internal class BuiltInCaptureMetricsObservation private constructor(
                     }
                 }
                 if ((signals.get() and CLOSE_REQUESTED) != 0) {
-                    closeResources()
+                    closeResources(reportSettledFailure = false)
                     return@turn
                 }
                 val refreshSignals = claimRefreshSignals()
@@ -504,7 +469,7 @@ internal class BuiltInCaptureMetricsObservation private constructor(
             requestClose()
             releaseScheduled(publicAttempt)
             try {
-                closeResources()
+                closeResources(reportSettledFailure = false)
             } catch (_: Exception) {
             }
             clearDisplayEpochAfterClose()
@@ -561,6 +526,7 @@ internal class BuiltInCaptureMetricsObservation private constructor(
             readEpoch = null
         }
         if (readEpoch == null) {
+            if ((signals.get() and OPEN) == 0) return
             val createdEpoch = createEpoch(selectedDisplay)
             val installed = synchronized(epochGate) {
                 ((signals.get() and OPEN) != 0) && displayEpoch.compareAndSet(null, createdEpoch)
@@ -620,20 +586,21 @@ internal class BuiltInCaptureMetricsObservation private constructor(
     private fun readMetrics(readEpoch: DisplayEpoch): CaptureMetrics? {
         val widthPx: Int
         val heightPx: Int
-        // On API 30, AOSP getMaximumWindowMetrics() derives bounds through getRealSize on its context's display.
+        val densityDpi: Int
         if (sdkInt < Build.VERSION_CODES.S) {
-            source.platform.getRealSize(readEpoch.display, legacyDimensions)
-            widthPx = legacyDimensions.x
-            heightPx = legacyDimensions.y
+            source.platform.getRealMetrics(readEpoch.display, legacyMetrics)
+            widthPx = legacyMetrics.widthPixels
+            heightPx = legacyMetrics.heightPixels
+            densityDpi = legacyMetrics.densityDpi
         } else {
             val bounds = source.platform.maximumWindowBounds(checkNotNull(readEpoch.windowManager))
             widthPx = bounds.width()
             heightPx = bounds.height()
+            // Bounds and density can reflect different updates.
+            densityDpi = source.platform
+                .createDisplayContext(source.applicationContext, readEpoch.display)
+                .resources.configuration.densityDpi
         }
-        // Read density from a fresh context for the same display. Bounds and density can reflect different updates.
-        val densityDpi = source.platform
-            .createDisplayContext(source.applicationContext, readEpoch.display)
-            .resources.configuration.densityDpi
         return if ((widthPx > 0) && (heightPx > 0) && (densityDpi > 0)) {
             CaptureMetrics(widthPx, heightPx, densityDpi)
         } else {
@@ -672,7 +639,7 @@ internal class BuiltInCaptureMetricsObservation private constructor(
 
     private fun failObservation(cause: Exception) {
         if (!admitObserverCallback(closeIngress = true, skipIfRefreshPending = false)) {
-            closeResources()
+            closeResources(reportSettledFailure = false)
             return
         }
         try {
@@ -682,7 +649,7 @@ internal class BuiltInCaptureMetricsObservation private constructor(
             throw failure
         }
         leaveObserverCallback()
-        closeResources()
+        closeResources(reportSettledFailure = false)
     }
 
     private fun containPublicDispatchFailure(cause: Exception) {
@@ -694,7 +661,7 @@ internal class BuiltInCaptureMetricsObservation private constructor(
         }
         if ((containmentFailure != null) && !closeAttempted.get()) {
             try {
-                closeResources()
+                closeResources(reportSettledFailure = false)
             } catch (_: Exception) {
             }
         }
@@ -731,34 +698,50 @@ internal class BuiltInCaptureMetricsObservation private constructor(
         }
     }
 
-    private fun closeResources(): Exception? {
-        val failure: Exception?
+    private fun closeResources(reportSettledFailure: Boolean): Exception? {
         synchronized(closeGate) {
             if ((listenerState.get() === ListenerState.Closed) || !closeAttempted.compareAndSet(false, true)) {
-                return closeFailure.get()
-            }
-            val state = listenerState.get()
-            val mustUnregister = (state === ListenerState.RegistrationAttempted) ||
-                    (state === ListenerState.RegisteredAwaitingInitialDispatch) ||
-                    (state === ListenerState.Registered)
-            val windowContextCallbackUnregisterFailure = retireDisplayEpoch()
-            val displayListenerUnregisterFailure = try {
-                if (mustUnregister) {
-                    source.platform.unregisterDisplayListener(source.displayManager, listener)
+                if (!reportSettledFailure) return null
+                return when (val failure = closeFailure) {
+                    null -> null
+                    is Exception -> failure
+                    else -> throw failure
                 }
-                null
-            } catch (cause: Exception) {
-                cause
             }
-            failure = windowContextCallbackUnregisterFailure ?: displayListenerUnregisterFailure
-            if ((windowContextCallbackUnregisterFailure != null) && (displayListenerUnregisterFailure != null) && (displayListenerUnregisterFailure !== windowContextCallbackUnregisterFailure)) {
-                windowContextCallbackUnregisterFailure.addSuppressed(displayListenerUnregisterFailure)
+            try {
+                val failure = unregisterResources()
+                closeFailure = failure
+                return failure
+            } catch (failure: Throwable) {
+                closeFailure = failure
+                throw failure
+            } finally {
+                listenerState.set(ListenerState.Closed)
+                markFinished()
             }
-            listenerState.set(ListenerState.Closed)
-            closeFailure.set(failure)
-            markFinished()
         }
-        return failure
+    }
+
+    private fun unregisterResources(): Exception? {
+        val state = listenerState.get()
+        val mustUnregister = (state === ListenerState.RegistrationAttempted) ||
+                (state === ListenerState.RegisteredAwaitingInitialDispatch) ||
+                (state === ListenerState.Registered)
+        val windowContextCallbackUnregisterFailure = retireDisplayEpoch()
+        val displayListenerUnregisterFailure = try {
+            if (mustUnregister) {
+                source.platform.unregisterDisplayListener(source.displayManager, listener)
+            }
+            null
+        } catch (cause: Exception) {
+            cause
+        }
+        if ((windowContextCallbackUnregisterFailure != null) && (displayListenerUnregisterFailure != null) &&
+            (windowContextCallbackUnregisterFailure !== displayListenerUnregisterFailure)
+        ) {
+            windowContextCallbackUnregisterFailure.addSuppressed(displayListenerUnregisterFailure)
+        }
+        return windowContextCallbackUnregisterFailure ?: displayListenerUnregisterFailure
     }
 
     private fun detachDisplayEpoch(expectedEpoch: DisplayEpoch): Boolean = synchronized(epochGate) {

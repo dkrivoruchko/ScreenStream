@@ -27,9 +27,11 @@ public object ScreenCaptureEngine {
      * throws, the host still owns it. Call [ScreenCaptureSession.stop] for every returned session, including
      * one that never starts.
      *
-     * When [captureMetricsSource] is null, the application [context] supplies the default display metrics.
-     * A supplied source is retained by identity. The engine then leaves [context] unused.
+     * When [captureMetricsSource] is null, the engine uses [context]'s application context to observe the default
+     * display. A supplied source is retained by identity. The engine then leaves [context] unused.
      * Subscription and close may run on an engine worker.
+     *
+     * A throwable from [CaptureEncoder.createSession] propagates unchanged.
      *
      * @param context application-context source for the default display metrics.
      * @param mediaProjection already-authorized projection transferred to this session on success.
@@ -58,15 +60,19 @@ public object ScreenCaptureEngine {
             val encoderSession = encoder.createSession { synchronized(sessionGate) { lifecycle.isOrdinaryAdmissionOpen } }
             attachedEncoderSession = encoderSession
             val coordinator = SessionCoordinator(metricsSourceSelection, encoderSession, sessionGate = sessionGate, lifecycle = lifecycle)
-            val session = ScreenCaptureSession(coordinator)
+            val session = ScreenCaptureSession.create(coordinator)
             coordinator.adoptProjection(mediaProjection)
             return session
         } catch (failure: Throwable) {
             // The plugin may retain the admission check even if its factory throws.
             synchronized(sessionGate) { lifecycle.offerTerminal(SessionLifecycle.TerminalDecision.Requested) }
-            val closeFailure = runCatching { attachedEncoderSession?.requestClose() }.exceptionOrNull()
-            if ((closeFailure != null) && (closeFailure !== failure)) {
-                failure.addSuppressed(closeFailure)
+            try {
+                attachedEncoderSession?.requestClose()
+            } catch (closeFailure: Exception) {
+                if (closeFailure !== failure) failure.addSuppressed(closeFailure)
+            } catch (closeFailure: Throwable) {
+                if (closeFailure !== failure) closeFailure.addSuppressed(failure)
+                throw closeFailure
             }
             throw failure
         }

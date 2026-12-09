@@ -27,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.startCoroutine
@@ -431,6 +432,39 @@ internal class ScreenCaptureSessionStartupTest {
                 retirement.awaitSuccessfulCompletion()
                 stop.await()
                 verify(exactly = 1) { projection.stop() }
+            }
+        }
+    }
+
+    // Verification: INP-01
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun inlineDuplicateFailsStartupAfterThePluginReturnsNormally() = runTest {
+        val platform = CapturePlatformFixture()
+        val bothReportsReturned = AtomicBoolean()
+        val encoder = RecordingRgbaEncoderSession(prepareInput = { _, events ->
+            events.prepared()
+            events.prepared()
+            bothReportsReturned.set(true)
+        })
+        activeStartupHarness(platform, encoder).use { harness ->
+            val session = harness.session
+            val startup = async(start = CoroutineStart.UNDISPATCHED) { runCatching { session.start() } }
+            try {
+                harness.driveUntil { session.state.value is ScreenCaptureState.Failed }
+                val failure = assertIs<ScreenCaptureException>(withTimeout(1.seconds) { startup.await() }.exceptionOrNull())
+                assertSame(ScreenCaptureProblem.InternalFailure, failure.problem)
+                val terminal = assertIs<ScreenCaptureState.Failed>(session.state.value)
+                assertSame(failure.problem, terminal.problem)
+                assertNull(terminal.lastOutputInfo)
+                assertTrue(bothReportsReturned.get())
+                assertTrue(encoder.borrowed.isEmpty())
+                drainAcceptedSessionWork(harness)
+                withTimeout(1.seconds) { session.stop() }
+                assertSame(terminal, session.state.value)
+            } finally {
+                requestStopAndDrainSession(harness)
+                startup.cancel()
             }
         }
     }

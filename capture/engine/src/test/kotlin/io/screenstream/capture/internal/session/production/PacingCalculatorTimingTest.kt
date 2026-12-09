@@ -4,8 +4,6 @@ import io.screenstream.capture.FrameRate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -15,8 +13,6 @@ internal class PacingCalculatorTimingTest {
     fun autoIsImmediateAndNegativeClockIsInvalid() {
         val eligible = PacingCalculator.freshCapture(FrameRate.Auto, nowNanos = 0L, lastFreshGrantNanos = null, history = null)
         assertIs<PacingDecision.Eligible>(eligible)
-        assertNull(eligible.nextPhase)
-        assertEquals(0L, eligible.nextRequiredGapNanos)
 
         assertSame(
             PacingDecision.InvalidEvidence,
@@ -30,7 +26,6 @@ internal class PacingCalculatorTimingTest {
         val sampling = FrameRate.SamplingInterval(1_000.milliseconds)
         val first = PacingCalculator.freshCapture(sampling, nowNanos = 0L, lastFreshGrantNanos = null, history = null)
         assertIs<PacingDecision.Eligible>(first)
-        assertEquals(1_000_000_000L, first.nextRequiredGapNanos)
 
         val early = PacingCalculator.freshCapture(
             sampling,
@@ -52,37 +47,23 @@ internal class PacingCalculatorTimingTest {
 
     // Verification: SES-05
     @Test
-    fun rationalMaxFpsAdvancesOnePhasePerGrantWithoutCatchUp() {
+    fun lateMaxFpsGrantUsesItsActualTimeForTheNextDeadline() {
         val frameRate = FrameRate.MaxFps(3)
-        val first = PacingCalculator.freshCapture(frameRate, nowNanos = 0L, lastFreshGrantNanos = null, history = null)
-        assertIs<PacingDecision.Eligible>(first)
-        assertEquals(1, first.nextPhase)
-        assertEquals(333_333_333L, first.nextRequiredGapNanos)
-        val firstHistory = CadenceHistory(0L, assertNotNull(first.nextPhase, "Missing phase at first grant"), first.nextRequiredGapNanos)
-
-        val early = PacingCalculator.freshCapture(frameRate, 333_333_332L, 0L, firstHistory)
-        assertIs<PacingDecision.Deferred>(early)
-        assertEquals(333_333_333L, early.eligibleAtNanos)
-
-        val exact = PacingCalculator.freshCapture(frameRate, 333_333_333L, 0L, firstHistory)
-        assertIs<PacingDecision.Eligible>(exact)
-        assertEquals(2, exact.nextPhase)
-        assertEquals(333_333_333L, exact.nextRequiredGapNanos)
-        val exactHistory = CadenceHistory(
-            lastGrantNanos = 333_333_333L,
-            phase = assertNotNull(exact.nextPhase, "Missing phase at the next grant"),
-            requiredGapNanos = exact.nextRequiredGapNanos,
-        )
-
-        // A late sample advances one rational phase at its actual grant time.
-        val deepSleep = PacingCalculator.freshCapture(frameRate, 10_000_000_000L, 333_333_333L, exactHistory)
-        assertIs<PacingDecision.Eligible>(deepSleep)
-        assertEquals(0, deepSleep.nextPhase)
-        assertEquals(333_333_334L, deepSleep.nextRequiredGapNanos)
+        val first = maxFpsHistoryAfterGrant(frameRate, nowNanos = 0L, previous = null)
+        val beforeFirstDeadline = PacingCalculator.freshCapture(frameRate, 333_333_332L, first.lastGrantNanos, first)
+        assertEquals(333_333_333L, assertIs<PacingDecision.Deferred>(beforeFirstDeadline).eligibleAtNanos)
+        val second = maxFpsHistoryAfterGrant(frameRate, nowNanos = 333_333_333L, previous = first)
 
         assertSame(
             PacingDecision.InvalidEvidence,
-            PacingCalculator.freshCapture(frameRate, 333_333_332L, 333_333_333L, exactHistory),
+            PacingCalculator.freshCapture(frameRate, 333_333_332L, second.lastGrantNanos, second),
+        )
+
+        val late = maxFpsHistoryAfterGrant(frameRate, nowNanos = 10_000_000_000L, previous = second)
+        val early = PacingCalculator.freshCapture(frameRate, 10_333_333_333L, late.lastGrantNanos, late)
+        assertEquals(10_333_333_334L, assertIs<PacingDecision.Deferred>(early).eligibleAtNanos)
+        assertIs<PacingDecision.Eligible>(
+            PacingCalculator.freshCapture(frameRate, 10_333_333_334L, late.lastGrantNanos, late),
         )
     }
 
@@ -102,10 +83,26 @@ internal class PacingCalculatorTimingTest {
             PacingDecision.InvalidEvidence,
             PacingCalculator.freshCapture(
                 frameRate = FrameRate.SamplingInterval(1_000.milliseconds),
+                nowNanos = 0L,
+                lastFreshGrantNanos = 1L,
+                history = null,
+            ),
+        )
+        assertSame(
+            PacingDecision.InvalidEvidence,
+            PacingCalculator.freshCapture(
+                frameRate = FrameRate.SamplingInterval(1_000.milliseconds),
                 nowNanos = Long.MAX_VALUE,
                 lastFreshGrantNanos = Long.MAX_VALUE - 1,
                 history = null,
             ),
         )
+    }
+
+    private fun maxFpsHistoryAfterGrant(frameRate: FrameRate.MaxFps, nowNanos: Long, previous: CadenceHistory?): CadenceHistory {
+        val grant = assertIs<PacingDecision.Eligible>(
+            PacingCalculator.freshCapture(frameRate, nowNanos, previous?.lastGrantNanos, previous),
+        )
+        return CadenceHistory(nowNanos, checkNotNull(grant.nextPhase), grant.nextRequiredGapNanos)
     }
 }

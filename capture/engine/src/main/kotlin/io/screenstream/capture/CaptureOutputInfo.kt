@@ -51,14 +51,14 @@ public class ImageRect private constructor(
 }
 
 /**
- * Authoritative capture geometry for an applied output plan.
+ * Logical source geometry adopted for an applied output plan.
  *
- * Dimensions describe the unrotated capture-image coordinate space. Instances use structural
+ * Width and height describe the coordinate space before the requested rotation. Instances use structural
  * equality across all properties.
  *
  * @property widthPx positive capture width in pixels.
  * @property heightPx positive capture height in pixels.
- * @property densityDpi positive capture density in dots per inch.
+ * @property densityDpi positive logical density supplied by the configured capture metrics source, in dots per inch.
  */
 public class CaptureGeometry private constructor(
     public val widthPx: Int,

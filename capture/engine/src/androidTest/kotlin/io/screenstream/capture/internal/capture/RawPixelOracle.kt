@@ -60,10 +60,6 @@ internal object RawPixelOracle {
     }
 
     internal class ExpectedImage(
-        internal val sourceLeftPx: Int,
-        internal val sourceTopPx: Int,
-        internal val sourceRightPx: Int,
-        internal val sourceBottomPx: Int,
         internal val widthPx: Int,
         internal val heightPx: Int,
         pixels: ByteArray,
@@ -144,96 +140,63 @@ internal object RawPixelOracle {
             }
         }
 
-        val pixels = ByteArray(outputDimensionsPx[0] * outputDimensionsPx[1] * RGBA_CHANNEL_COUNT)
-        for (outputY in 0 until outputDimensionsPx[1]) {
-            for (outputX in 0 until outputDimensionsPx[0]) {
-                var orientedX = (outputX + 0.5) * orientedWidthPx.toDouble() / outputDimensionsPx[0].toDouble()
-                var orientedY = (outputY + 0.5) * orientedHeightPx.toDouble() / outputDimensionsPx[1].toDouble()
+        val (outputWidth, outputHeight) = outputDimensionsPx
+        val target = case.targetImage
+        val fullTarget = case.expectedTargetMode == TargetMode.Full
+        val retainedX = if (fullTarget) sourceLeftPx until sourceRightPx else 0 until target.widthPx
+        val retainedY = if (fullTarget) sourceTopPx until sourceBottomPx else 0 until target.heightPx
+        val pixels = ByteArray(outputWidth * outputHeight * RGBA_CHANNEL_COUNT)
+        for (outputY in 0 until outputHeight) {
+            for (outputX in 0 until outputWidth) {
+                var orientedX = Coordinate((2L * outputX + 1) * orientedWidthPx, 2L * outputWidth)
+                var orientedY = Coordinate((2L * outputY + 1) * orientedHeightPx, 2L * outputHeight)
                 when (parameters.mirror) {
                     Mirror.None -> Unit
-                    Mirror.Horizontal -> orientedX = orientedWidthPx - orientedX
-                    Mirror.Vertical -> orientedY = orientedHeightPx - orientedY
+                    Mirror.Horizontal -> orientedX = orientedX.reflectedIn(orientedWidthPx)
+                    Mirror.Vertical -> orientedY = orientedY.reflectedIn(orientedHeightPx)
                 }
 
-                val cropRelativeXPx: Double
-                val cropRelativeYPx: Double
+                val cropRelativeX: Coordinate
+                val cropRelativeY: Coordinate
                 when (parameters.rotation) {
                     Rotation.Degrees0 -> {
-                        cropRelativeXPx = orientedX
-                        cropRelativeYPx = orientedY
+                        cropRelativeX = orientedX
+                        cropRelativeY = orientedY
                     }
 
                     Rotation.Degrees90 -> {
-                        cropRelativeXPx = orientedY
-                        cropRelativeYPx = croppedHeightPx - orientedX
+                        cropRelativeX = orientedY
+                        cropRelativeY = orientedX.reflectedIn(croppedHeightPx)
                     }
 
                     Rotation.Degrees180 -> {
-                        cropRelativeXPx = croppedWidthPx - orientedX
-                        cropRelativeYPx = croppedHeightPx - orientedY
+                        cropRelativeX = orientedX.reflectedIn(croppedWidthPx)
+                        cropRelativeY = orientedY.reflectedIn(croppedHeightPx)
                     }
 
                     Rotation.Degrees270 -> {
-                        cropRelativeXPx = croppedWidthPx - orientedY
-                        cropRelativeYPx = orientedX
+                        cropRelativeX = orientedY.reflectedIn(croppedWidthPx)
+                        cropRelativeY = orientedX
                     }
                 }
 
-                val normalizedX = (sourceLeftPx + cropRelativeXPx) / case.logicalWidthPx.toDouble()
-                val normalizedY = (sourceTopPx + cropRelativeYPx) / case.logicalHeightPx.toDouble()
-                val outputOffset = ((outputY * outputDimensionsPx[0]) + outputX) * RGBA_CHANNEL_COUNT
-                val retainedLeftPx: Int
-                val retainedTopPx: Int
-                val retainedRightPx: Int
-                val retainedBottomPx: Int
-                when (case.expectedTargetMode) {
-                    TargetMode.Full -> {
-                        retainedLeftPx = sourceLeftPx
-                        retainedTopPx = sourceTopPx
-                        retainedRightPx = sourceRightPx
-                        retainedBottomPx = sourceBottomPx
-                    }
-
-                    TargetMode.Downscaled -> {
-                        retainedLeftPx = 0
-                        retainedTopPx = 0
-                        retainedRightPx = case.targetImage.widthPx
-                        retainedBottomPx = case.targetImage.heightPx
-                    }
-                }
+                val x = texelWeights(cropRelativeX, sourceLeftPx, case.logicalWidthPx, target.widthPx, retainedX)
+                val y = texelWeights(cropRelativeY, sourceTopPx, case.logicalHeightPx, target.heightPx, retainedY)
                 val quantized = IntArray(RGB_CHANNEL_COUNT) { channel ->
-                    quantize(
-                        sampleBilinearWithClampedNeighbors(
-                            target = case.targetImage,
-                            normalizedX = normalizedX,
-                            normalizedY = normalizedY,
-                            retainedLeftPx = retainedLeftPx,
-                            retainedTopPx = retainedTopPx,
-                            retainedRightPx = retainedRightPx,
-                            retainedBottomPx = retainedBottomPx,
-                            channel = channel,
-                        ),
-                    )
+                    sampleBilinear(target, x, y, channel)
                 }
                 if (parameters.colorMode == ColorMode.Grayscale) {
                     val gray = ((77 * quantized[0]) + (150 * quantized[1]) + (29 * quantized[2]) + 128) shr 8
                     quantized.fill(gray)
                 }
+                val outputOffset = ((outputY * outputWidth) + outputX) * RGBA_CHANNEL_COUNT
                 for (channel in 0 until RGB_CHANNEL_COUNT) {
                     pixels[outputOffset + channel] = quantized[channel].toByte()
                 }
                 pixels[outputOffset + ALPHA_CHANNEL] = 0xFF.toByte()
             }
         }
-        return ExpectedImage(
-            sourceLeftPx = sourceLeftPx,
-            sourceTopPx = sourceTopPx,
-            sourceRightPx = sourceRightPx,
-            sourceBottomPx = sourceBottomPx,
-            widthPx = outputDimensionsPx[0],
-            heightPx = outputDimensionsPx[1],
-            pixels = pixels,
-        )
+        return ExpectedImage(outputWidth, outputHeight, pixels)
     }
 
     private fun expandTwoByTwo(source: TargetImage): TargetImage {
@@ -284,40 +247,50 @@ internal object RawPixelOracle {
             }
         }
 
-    private fun sampleBilinearWithClampedNeighbors(
-        target: TargetImage,
-        normalizedX: Double,
-        normalizedY: Double,
-        retainedLeftPx: Int,
-        retainedTopPx: Int,
-        retainedRightPx: Int,
-        retainedBottomPx: Int,
-        channel: Int,
-    ): Double {
-        val texelX = (normalizedX * target.widthPx) - 0.5
-        val texelY = (normalizedY * target.heightPx) - 0.5
-        val x0 = floor(texelX).toInt()
-        val y0 = floor(texelY).toInt()
-        val x1 = x0 + 1
-        val y1 = y0 + 1
-        val weightX = texelX - x0
-        val weightY = texelY - y0
-        // Weights come from the unclamped neighbors; only texel fetches are clamped to the retained rectangle.
-        val clampedX0 = x0.coerceIn(retainedLeftPx, retainedRightPx - 1)
-        val clampedX1 = x1.coerceIn(retainedLeftPx, retainedRightPx - 1)
-        val clampedY0 = y0.coerceIn(retainedTopPx, retainedBottomPx - 1)
-        val clampedY1 = y1.coerceIn(retainedTopPx, retainedBottomPx - 1)
-        val topLeft = target.rgbChannelAt(clampedX0, clampedY0, channel)
-        val topRight = target.rgbChannelAt(clampedX1, clampedY0, channel)
-        val bottomLeft = target.rgbChannelAt(clampedX0, clampedY1, channel)
-        val bottomRight = target.rgbChannelAt(clampedX1, clampedY1, channel)
-        return (topLeft * (1.0 - weightX) * (1.0 - weightY)) +
-                (topRight * weightX * (1.0 - weightY)) +
-                (bottomLeft * (1.0 - weightX) * weightY) +
-                (bottomRight * weightX * weightY)
+    private class Coordinate(val numerator: Long, val denominator: Long) {
+        fun reflectedIn(extentPx: Int): Coordinate = Coordinate(extentPx * denominator - numerator, denominator)
     }
 
-    private fun quantize(value: Double): Int = floor(value.coerceIn(0.0, 255.0) + 0.5).toInt()
+    private class TexelWeights(
+        val lower: Int,
+        val upper: Int,
+        val upperWeight: Long,
+        val denominator: Long,
+    ) {
+        val lowerWeight: Long = denominator - upperWeight
+    }
+
+    private fun texelWeights(
+        coordinate: Coordinate,
+        cropOrigin: Int,
+        logicalExtent: Int,
+        targetExtent: Int,
+        retained: IntRange,
+    ): TexelWeights {
+        // Express ((origin + coordinate) / logicalExtent) * targetExtent - 1/2 as a ratio.
+        val normalizedDenominator = coordinate.denominator * logicalExtent
+        val sourceNumerator = cropOrigin * coordinate.denominator + coordinate.numerator
+        val denominator = 2 * normalizedDenominator
+        val numerator = 2 * sourceNumerator * targetExtent - normalizedDenominator
+        val lower = Math.floorDiv(numerator, denominator)
+        // Clamp fetches to the retained rectangle while keeping the original interpolation weights.
+        return TexelWeights(
+            lower = lower.toInt().coerceIn(retained),
+            upper = (lower.toInt() + 1).coerceIn(retained),
+            upperWeight = numerator - lower * denominator,
+            denominator = denominator,
+        )
+    }
+
+    private fun sampleBilinear(target: TargetImage, x: TexelWeights, y: TexelWeights, channel: Int): Int {
+        val top = target.rgbChannelAt(x.lower, y.lower, channel) * x.lowerWeight +
+                target.rgbChannelAt(x.upper, y.lower, channel) * x.upperWeight
+        val bottom = target.rgbChannelAt(x.lower, y.upper, channel) * x.lowerWeight +
+                target.rgbChannelAt(x.upper, y.upper, channel) * x.upperWeight
+        val numerator = top * y.lowerWeight + bottom * y.upperWeight
+        val denominator = x.denominator * y.denominator
+        return ((numerator + denominator / 2) / denominator).toInt()
+    }
 
     private const val RGB_CHANNEL_COUNT = 3
     private const val RGBA_CHANNEL_COUNT = 4

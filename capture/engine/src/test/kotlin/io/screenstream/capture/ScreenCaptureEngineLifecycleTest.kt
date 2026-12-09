@@ -18,7 +18,10 @@ import io.screenstream.capture.encoder.Rgba8888Layout
 import io.screenstream.capture.internal.runtime.AndroidCaptureRuntime
 import io.screenstream.capture.internal.runtime.ElapsedRealtimeClock
 import io.screenstream.capture.testutil.ControlledNonInlineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.runner.RunWith
@@ -33,6 +36,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -51,7 +55,12 @@ internal class ScreenCaptureEngineLifecycleTest {
             val context = mockk<Context>()
             val projection = mockk<MediaProjection>(relaxed = true)
             try {
-                val session = rawIdleSession(projection, context = context) {}
+                val metricsSource = mockk<CaptureMetricsSource>()
+                every { metricsSource.subscribe(any()) } returns AutoCloseable {}
+                val encoderSession = mockk<EncoderSession>(relaxed = true)
+                val encoder = mockk<CaptureEncoder>()
+                every { encoder.createSession(any()) } returns encoderSession
+                val session = ScreenCaptureEngine.createSession(context, projection, encoder, metricsSource)
                 val state = session.state
                 val stats = session.stats
                 val diagnostics = session.diagnosticEvents
@@ -59,18 +68,34 @@ internal class ScreenCaptureEngineLifecycleTest {
                 assertSame(state, session.state)
                 assertSame(stats, session.stats)
                 assertSame(diagnostics, session.diagnosticEvents)
-                assertSame(ScreenCaptureState.NotStarted, state.value)
-                assertSame(ScreenCaptureState.NotStarted, state.first())
-                assertZeroStats(stats.value)
-                assertEquals(stats.value, stats.first())
-                verify { context wasNot Called }
-                verify { projection wasNot Called }
-                assertTrue(dispatcher.submissions().isEmpty())
+                var diagnosticsSubscribed = false
+                val diagnosticCollector = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    diagnostics.onSubscription { diagnosticsSubscribed = true }.collect { }
+                }
 
-                session.requestStop()
-                while (true) {
-                    val task = dispatcher.enterNext() ?: break
-                    task.awaitSuccessfulCompletion()
+                fun drainWorker() {
+                    repeat(16) {
+                        val task = dispatcher.enterNext() ?: return
+                        task.awaitSuccessfulCompletion()
+                    }
+                    error("Factory worker did not quiesce within the bounded drain")
+                }
+
+                try {
+                    check(diagnosticsSubscribed) { "Diagnostics collection did not enter" }
+                    assertEquals(ScreenCaptureState.NotStarted, state.first())
+                    assertZeroStats(stats.first())
+                    drainWorker()
+                    assertEquals(ScreenCaptureState.NotStarted, state.value)
+                    assertZeroStats(stats.value)
+                    verify { context wasNot Called }
+                    verify { projection wasNot Called }
+                    verify(exactly = 0) { metricsSource.subscribe(any()) }
+                    verify(exactly = 0) { encoderSession.prepare(any(), any()) }
+                } finally {
+                    diagnosticCollector.cancel()
+                    session.requestStop()
+                    drainWorker()
                 }
                 withTimeout(1.seconds) { session.stop() }
             } finally {
@@ -83,6 +108,7 @@ internal class ScreenCaptureEngineLifecycleTest {
     // Verification: SES-02
     // Verification: OBS-01
     // Verification: API-04
+    // Verification: API-01
     @Test
     fun successfulFactoryTransfersIdleProjectionAndRequestedStopFreezesDefaults() = runTest {
         ControlledNonInlineDispatcher().use { dispatcher ->
@@ -91,6 +117,9 @@ internal class ScreenCaptureEngineLifecycleTest {
             val projection = mockk<MediaProjection>(relaxed = true)
             try {
                 val session = rawIdleSession(projection, closeEncoderSession = {})
+                val otherProjection = mockk<MediaProjection>(relaxed = true)
+                val otherSession = rawIdleSession(otherProjection, closeEncoderSession = {})
+                assertNotEquals(session, otherSession)
                 val initialStats = session.stats.value
                 assertSame(ScreenCaptureState.NotStarted, session.state.value)
 
@@ -107,15 +136,33 @@ internal class ScreenCaptureEngineLifecycleTest {
                     session.updateParameters(ScreenCaptureParameters.DEFAULT)
                 }
 
-                session.requestStop()
-                while (true) {
-                    val task = dispatcher.enterNext() ?: break
-                    task.awaitSuccessfulCompletion()
+                fun drainWorker() {
+                    repeat(16) {
+                        val task = dispatcher.enterNext() ?: return
+                        task.awaitSuccessfulCompletion()
+                    }
+                    error("Factory worker did not quiesce within the bounded drain")
                 }
+
+                session.requestStop()
+                drainWorker()
                 withTimeout(1.seconds) { session.stop() }
                 assertSame(terminal, session.state.value)
                 assertEquals(initialStats, session.stats.value)
                 verify(exactly = 1) { projection.stop() }
+                assertEquals(ScreenCaptureState.NotStarted, otherSession.state.value)
+                assertZeroStats(otherSession.stats.value)
+                verify { otherProjection wasNot Called }
+
+                otherSession.requestStop()
+                val otherStopped = assertIs<ScreenCaptureState.Stopped>(otherSession.state.value)
+                assertEquals(ScreenCaptureStopReason.Requested, otherStopped.reason)
+                assertEquals(ScreenCaptureParameters.DEFAULT, otherStopped.requestedParameters)
+                drainWorker()
+                withTimeout(1.seconds) { otherSession.stop() }
+                assertEquals(terminal, session.state.value)
+                verify(exactly = 1) { projection.stop() }
+                verify(exactly = 1) { otherProjection.stop() }
             } finally {
                 unmockkObject(AndroidCaptureRuntime)
             }

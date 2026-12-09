@@ -5,7 +5,9 @@ package io.screenstream.capture
  *
  * Each value is internally coherent and uses structural equality. Rapid [ScreenCaptureSession.state]
  * assignments may be conflated, and a state value is not an atomic snapshot with [ScreenCaptureSession.stats].
- * A terminal [Stopped] or [Failed] value ends capture authority but is not a receipt for physical cleanup.
+ * A terminal state confirms that ordinary engine admission is closed. Session owners retain their outstanding work
+ * and cleanup obligations. Use [ScreenCaptureSession.stop] to await logical shutdown and the local projection-stop
+ * result.
  * Before terminal state freezes, selection prioritizes [ScreenCaptureStopReason.ProjectionStopped], then
  * [ScreenCaptureStopReason.Requested], then the first failure represented by [Failed].
  */
@@ -37,10 +39,11 @@ public sealed interface ScreenCaptureState {
     }
 
     /**
-     * Healthy capture with a compatible, usable effective output plan.
+     * The applied output configuration. The engine can open production after it rechecks that the assignment is
+     * current and capture is ready. The first frame can still be pending.
      *
-     * This state does not imply that a frame has already been produced or delivered. A visibility-only update
-     * may publish another structurally different `Active` snapshot without changing capture or statistics.
+     * A visibility-only update may publish another structurally different `Active` snapshot without changing
+     * capture or statistics.
      *
      * @property outputInfo the capture parameters and geometry for the currently applied output plan.
      * @property isCapturedContentVisible the latest informational visibility observation, or `null` when no
@@ -82,11 +85,11 @@ public sealed interface ScreenCaptureState {
     /**
      * Capture is reconciling a request or engine-observed change that invalidated the committed output plan.
      *
-     * When an adopted parameter update takes capture out of [Active], the engine assigns this state before
-     * dispatching the resulting reconfiguration work. Fresh output production is paused. A previously admitted
-     * callback may still enter and finish with its earlier immutable frame.
+     * An adopted parameter update that takes capture out of [Active] assigns a paused state before resulting physical
+     * reconfiguration. It can assign [Suspended] directly when a current readiness problem is already known. Fresh
+     * production is paused. Previously admitted work can still finish with its earlier frame.
      *
-     * @property requestedParameters the latest requested parameter snapshot being reconciled.
+     * @property requestedParameters the adopted request being reconciled. A newer accepted update can still be pending.
      * @property lastOutputInfo the output plan of the last assigned [Active] state, kept as history; it does
      *     not describe current availability or prove that a frame was submitted or encoded.
      * @property isCapturedContentVisible the latest informational visibility observation, or `null` when no
@@ -144,7 +147,8 @@ public sealed interface ScreenCaptureState {
      * [ScreenCaptureSession.updateParameters]. A previously admitted callback may still enter or finish with its
      * earlier immutable frame.
      *
-     * @property requestedParameters the latest requested parameter snapshot retained while paused.
+     * @property requestedParameters the adopted request retained while paused. A newer accepted update can still be
+     *     pending.
      * @property problem the stable, caller-facing reason capture is currently unavailable.
      * @property lastOutputInfo the output plan of the last assigned [Active] state, kept as history; it does
      *     not describe current availability or prove that a frame was submitted or encoded.
@@ -202,8 +206,9 @@ public sealed interface ScreenCaptureState {
      * A permanent, non-failure terminal state.
      *
      * The value freezes the requested parameters and the last [Active] output plan, even if no preceding
-     * [Running] value exposed those parameters. It ends capture authority but does not confirm callback return,
-     * resource release, or other physical cleanup.
+     * [Running] value exposed those parameters. A terminal state confirms that ordinary engine admission is closed.
+     * Session owners retain their outstanding work and cleanup obligations. Use [ScreenCaptureSession.stop] to await
+     * logical shutdown and the local projection-stop result.
      *
      * @property reason the stable reason the session stopped.
      * @property requestedParameters the latest durably accepted requested parameters at terminal selection, or
@@ -252,8 +257,9 @@ public sealed interface ScreenCaptureState {
      * A permanent terminal state selected because capture failed.
      *
      * The value freezes the requested parameters and the last [Active] output plan, even if no preceding
-     * [Running] value exposed those parameters. It ends capture authority but does not confirm callback return,
-     * resource release, or other physical cleanup.
+     * [Running] value exposed those parameters. A terminal state confirms that ordinary engine admission is closed.
+     * Session owners retain their outstanding work and cleanup obligations. Use [ScreenCaptureSession.stop] to await
+     * logical shutdown and the local projection-stop result.
      *
      * @property problem the stable, caller-facing failure semantics.
      * @property requestedParameters the latest durably accepted requested parameters at terminal selection, or
@@ -325,7 +331,10 @@ public enum class ScreenCaptureProblem {
     /** The current geometry and parameters cannot produce the requested result. */
     InvalidRequest,
 
-    /** The projection, capture source, or required capture metrics are unavailable. */
+    /**
+     * Projection authority, the capture source, required capture metrics, or a required graphics capability is
+     * unavailable, or a current startup check reaches expiry.
+     */
     CaptureUnavailable,
 
     /** A deterministic capacity or required creation or allocation boundary denied the request. */

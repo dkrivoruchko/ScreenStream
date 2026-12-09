@@ -82,12 +82,23 @@ internal sealed interface CaptureOpenResult {
         internal val projectionIdentity: CaptureProjectionIdentity,
     ) : CaptureOpenResult
 
-    class Failed(internal val problem: ScreenCaptureProblem, internal val cause: Throwable) : CaptureOpenResult
+    /**
+     * For a typed Open failure, [retirementFailure] carries the selected cleanup failure, or otherwise the unsafe
+     * residue, from inline retirement when it is a different throwable from [cause]. [problem] already includes its
+     * escalation to `InternalFailure`.
+     */
+    class Failed(
+        internal val problem: ScreenCaptureProblem,
+        internal val cause: Throwable,
+        internal val retirementFailure: Throwable? = null,
+    ) : CaptureOpenResult
 }
 
 /**
- * A failure with [CaptureFailureScope.OwnerInvalidated] scope may terminate the session after its request
- * becomes obsolete. [CaptureFailureScope.OperationLocal] affects only the current request.
+ * [CaptureFailureScope.OperationLocal]: Capture proved the owner still usable or fully rolled back; only this
+ * request failed. [CaptureFailureScope.OwnerInvalidated]: Capture can no longer prove its graph usable; later Apply
+ * and Read that pass the retirement cutoff fail before platform work, and Session treats the owner as failed even
+ * when the request is no longer current.
  */
 internal enum class CaptureFailureScope { OperationLocal, OwnerInvalidated, }
 
@@ -116,21 +127,25 @@ internal sealed interface CaptureReadResult {
     data object CutoffInert : CaptureReadResult
 
     /**
-     * [sourceMayHaveBeenConsumed] is true even if source acquisition threw after entry. A false value lets Capture
-     * restore an existing reservation. A failed read may have written bytes to the loan. Session submits only a
-     * successful read that is still current.
+     * [sourceMayHaveBeenConsumed] includes a latch attempt that threw. [sourceOpportunityAvailable] is separate
+     * evidence that the exact usable source still has an opportunity after this Read. Session restores its
+     * opportunity only from that evidence on an operation-local failure. A failed Read can leave bytes in the loan.
+     * Session submits only a current, successful fill.
      */
     class Failed(
         internal val problem: ScreenCaptureProblem,
         internal val cause: Throwable,
         internal val sourceMayHaveBeenConsumed: Boolean,
         internal val scope: CaptureFailureScope,
+        internal val sourceOpportunityAvailable: Boolean = false,
     ) : CaptureReadResult
 }
 
 /**
- * Receives the result of one accepted read, including pre-entry cutoff, after Capture settles any source
- * reservation and releases its command slot.
+ * Receives the result of one accepted read, including pre-entry cutoff, after Capture attempts any source
+ * reservation settlement and releases its command slot. If settlement throws an ordinary exception, Capture attempts
+ * retirement and returns an owner-invalidating failure that keeps the problem and cause of any failure this Read
+ * already produced.
  */
 internal fun interface CaptureReadReturnPort {
     fun onReadReturned(result: CaptureReadResult)
@@ -167,6 +182,9 @@ internal class SourceAvailability {
 
     internal val token: Token = Token()
     private var state: State = State.Unavailable
+
+    internal val isAvailable: Boolean
+        get() = state == State.Available
 
     internal fun markAvailable(): Boolean {
         if (state != State.Unavailable) return false

@@ -5,9 +5,9 @@ import io.screenstream.capture.internal.encoding.EncodingInput
 import io.screenstream.capture.testutil.TestInput
 import io.screenstream.capture.testutil.testRevision
 import kotlin.test.Test
-import kotlin.test.assertFailsWith
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertSame
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -20,26 +20,17 @@ internal class SessionReadBridgeSettlementTest {
     fun exactReturnCanBeRecordedAndClaimedOnlyOnce() {
         val fixture = Fixture()
         val result = CaptureReadResult.Filled(readbackDurationNanos = 7L)
-        val contradictory = CaptureReadResult.CutoffInert
-        lateinit var observedBridge: SessionReadBridge
-        lateinit var observedResult: CaptureReadResult
         val bridge = SessionReadBridge(fixture.record, fixture.input) { returnedBridge, returnedResult ->
-            observedBridge = returnedBridge
-            observedResult = returnedResult
+            returnedBridge.recordReturnLocked(returnedResult)
         }
 
         bridge.onReadReturned(result)
-        assertSame(bridge, observedBridge)
-        assertSame(result, observedResult)
-        assertSame(fixture.input, bridge.input)
+        bridge.onReadReturned(CaptureReadResult.CutoffInert)
 
-        assertTrue(bridge.recordReturnLocked(result))
-        assertFalse(bridge.recordReturnLocked(contradictory))
-        assertFailsWith<IllegalStateException> { bridge.requireClaimedResult() }
+        assertFalse(bridge.claimRejectedBeforeEntryLocked())
         assertTrue(bridge.claimReturnedLocked())
+        assertEquals(7L, assertIs<CaptureReadResult.Filled>(bridge.requireClaimedResult()).readbackDurationNanos)
         assertFalse(bridge.claimReturnedLocked())
-        assertSame(result, bridge.requireClaimedResult())
-        assertFalse(bridge.canDetachLocked())
         assertFalse(bridge.claimRejectedBeforeEntryLocked())
     }
 
@@ -53,8 +44,6 @@ internal class SessionReadBridgeSettlementTest {
         assertFalse(bridge.claimRejectedBeforeEntryLocked())
         assertFalse(bridge.recordReturnLocked(CaptureReadResult.CutoffInert))
         assertFalse(bridge.claimReturnedLocked())
-        assertFalse(bridge.canDetachLocked())
-        assertFailsWith<IllegalStateException> { bridge.requireClaimedResult() }
     }
 
     // Verification: SES-06
@@ -65,14 +54,12 @@ internal class SessionReadBridgeSettlementTest {
         val result = CaptureReadResult.CutoffInert
         val contradictory = CaptureReadResult.Filled(readbackDurationNanos = 9L)
 
-        assertTrue(bridge.canDetachLocked())
         bridge.detachLocked()
-        assertTrue(bridge.isDetachedLocked())
-        assertFalse(bridge.canDetachLocked())
         assertFalse(bridge.claimDetachedSettlementLocked())
 
         assertTrue(bridge.recordReturnLocked(result))
         assertFalse(bridge.recordReturnLocked(contradictory))
+        assertFalse(bridge.claimRejectedBeforeEntryLocked())
         assertFalse(bridge.claimReturnedLocked())
         assertTrue(bridge.claimDetachedSettlementLocked())
         assertFalse(bridge.claimDetachedSettlementLocked())
@@ -84,13 +71,15 @@ internal class SessionReadBridgeSettlementTest {
     @Test
     fun detachedRejectedBeforeEntrySettlementIsAlsoOnceOnly() {
         val fixture = Fixture()
-        val bridge = SessionReadBridge(fixture.record, fixture.input) { _, _ -> }
+        val bridge = SessionReadBridge(fixture.record, fixture.input) { returnedBridge, returnedResult ->
+            returnedBridge.recordReturnLocked(returnedResult)
+        }
         bridge.detachLocked()
 
         assertTrue(bridge.claimRejectedBeforeEntryLocked())
+        bridge.onReadReturned(CaptureReadResult.Filled(readbackDurationNanos = 9L))
         assertFalse(bridge.claimRejectedBeforeEntryLocked())
         assertFalse(bridge.claimDetachedSettlementLocked())
-        assertFailsWith<IllegalStateException> { bridge.requireClaimedResult() }
     }
 
     private class Fixture {

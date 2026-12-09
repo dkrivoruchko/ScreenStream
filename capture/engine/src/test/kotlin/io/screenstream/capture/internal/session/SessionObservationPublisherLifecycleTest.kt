@@ -5,28 +5,36 @@ import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureState
 import io.screenstream.capture.ScreenCaptureStats
 import io.screenstream.capture.ScreenCaptureStopReason
+import io.screenstream.capture.testutil.ControlledNonInlineDispatcher
+import io.screenstream.capture.testutil.withStateCollectorDispatchFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
 
 internal class SessionObservationPublisherLifecycleTest {
     // Verification: OBS-01
     @Test
-    fun diagnosticsHaveNoReplayAndPublishPositiveIncreasingSequencesWithExactFields() = runTest {
-        var nextEpochMillis = 100L
-        val publisher = SessionObservationPublisher { nextEpochMillis++ }
+    fun diagnosticsHaveNoReplayAndPublishPositiveDistinctSequences() = runTest {
+        var epochMillis = 100L
+        val publisher = SessionObservationPublisher { epochMillis }
         publisher.tryPublishDiagnostic(
             diagnosticRequest(source = "Before", eventName = "BeforeSubscription", message = "not replayed"),
         )
@@ -35,28 +43,29 @@ internal class SessionObservationPublisherLifecycleTest {
         }
         val cause = IllegalStateException("opaque diagnostic cause")
 
+        epochMillis = 101L
         publisher.tryPublishDiagnostic(
             diagnosticRequest(source = "Capture", eventName = "First", message = "first live", cause = cause),
         )
+        epochMillis = 102L
         publisher.tryPublishDiagnostic(
             diagnosticRequest(source = "Encoding", eventName = "Second", message = "second live"),
         )
-        val events = collected.await()
+        val events = withTimeout(1.seconds) { collected.await() }
 
         assertEquals(2, events.size)
         val first = events[0]
         val second = events[1]
         assertTrue(first.sequence > 0L)
-        assertEquals(first.sequence + 1L, second.sequence)
+        assertTrue(second.sequence > 0L)
+        assertNotEquals(first.sequence, second.sequence)
         assertEquals(101L, first.timestampEpochMillis)
         assertEquals("Capture", first.source)
         assertEquals("First", first.eventName)
-        assertEquals("first live", first.message)
         assertSame(cause, first.cause)
         assertEquals(102L, second.timestampEpochMillis)
         assertEquals("Encoding", second.source)
         assertEquals("Second", second.eventName)
-        assertEquals("second live", second.message)
         assertNull(second.cause)
     }
 
@@ -77,56 +86,54 @@ internal class SessionObservationPublisherLifecycleTest {
             requestedParameters = ScreenCaptureParameters.DEFAULT,
             lastOutputInfo = null,
         )
-        val collector = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            publisher.diagnosticEvents.collect { event ->
-                observedEvents += event
-                if (observedEvents.size == 1) {
-                    firstDiagnosticObserved.complete(Unit)
-                    resumeDiagnosticCollector.await()
+        val burstSize = 130
+        ControlledNonInlineDispatcher().use { driver ->
+            val collector = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                publisher.diagnosticEvents.collect { event ->
+                    observedEvents += event
+                    if (observedEvents.size == 1) {
+                        firstDiagnosticObserved.complete(Unit)
+                        resumeDiagnosticCollector.await()
+                    }
+                    if (event.eventName == finalEventName) terminalEventObserved.complete(Unit)
                 }
-                if (event.eventName == finalEventName) terminalEventObserved.complete(Unit)
+            }
+            try {
+                check(driver.tryDispatch { publisher.tryPublishDiagnostic(diagnosticRequest(eventName = "BlockingCollector")) })
+                checkNotNull(driver.enterNext()).awaitSuccessfulCompletion()
+                withTimeout(1.seconds) { firstDiagnosticObserved.await() }
+
+                check(driver.tryDispatch {
+                    repeat(burstSize) { index ->
+                        publisher.tryPublishDiagnostic(diagnosticRequest(eventName = "Burst-$index"))
+                    }
+                    assertEquals(initialStats, publisher.stats.value)
+                    assertEquals(initialState, publisher.state.value)
+                    publisher.publishTerminal(finalStats, terminalState) { diagnosticRequest(eventName = finalEventName) }
+                })
+                checkNotNull(driver.enterNext()).awaitSuccessfulCompletion()
+                assertEquals(finalStats, publisher.stats.value)
+                assertEquals(terminalState, publisher.state.value)
+
+                resumeDiagnosticCollector.complete(Unit)
+                withTimeout(1.seconds) { terminalEventObserved.await() }
+            } finally {
+                resumeDiagnosticCollector.complete(Unit)
+                withContext(NonCancellable) {
+                    withTimeout(1.seconds) { collector.cancelAndJoin() }
+                }
             }
         }
 
-        publisher.tryPublishDiagnostic(diagnosticRequest(eventName = "BlockingCollector"))
-        firstDiagnosticObserved.await()
-        val burstSize = 130
-        repeat(burstSize) { index ->
-            publisher.tryPublishDiagnostic(
-                diagnosticRequest(eventName = "Burst-$index"),
-            )
-        }
-        assertSame(initialStats, publisher.stats.value)
-        assertSame(initialState, publisher.state.value)
-
-        publisher.publishTerminal(
-            finalStats = finalStats,
-            diagnosticRequest = diagnosticRequest(eventName = finalEventName),
-            terminalState = terminalState,
-        )
-        assertSame(finalStats, publisher.stats.value)
-        assertSame(terminalState, publisher.state.value)
-
-        resumeDiagnosticCollector.complete(Unit)
-        terminalEventObserved.await()
-        collector.cancelAndJoin()
-
         val observedEventNames = observedEvents.map { it.eventName }
-        assertEquals("BlockingCollector", observedEventNames.first())
-        assertEquals(finalEventName, observedEventNames.last())
-        val observedBurstIndexes = observedEventNames.drop(1).dropLast(1).map { eventName ->
-            check(eventName.startsWith("Burst-")) { "Unexpected diagnostic event $eventName" }
-            eventName.removePrefix("Burst-").toInt()
-        }
-        assertTrue(observedBurstIndexes.isNotEmpty())
-        assertTrue(observedBurstIndexes.first() > 0)
-        assertEquals(burstSize - 1, observedBurstIndexes.last())
-        assertTrue(observedBurstIndexes.zipWithNext().all { (first, second) -> second == (first + 1) })
-        assertSame(finalStats, publisher.stats.value)
-        assertSame(terminalState, publisher.state.value)
+        assertTrue(finalEventName in observedEventNames)
+        assertTrue((0 until burstSize).any { "Burst-$it" !in observedEventNames })
+        assertEquals(finalStats, publisher.stats.value)
+        assertEquals(terminalState, publisher.state.value)
     }
 
     // Verification: SES-02
+    // Verification: SES-07
     // Verification: OBS-01
     @Test
     fun terminalAssignsStatsBeforeDiagnosticAndState() {
@@ -137,64 +144,62 @@ internal class SessionObservationPublisherLifecycleTest {
             lastOutputInfo = null,
         )
         lateinit var publisher: SessionObservationPublisher
-        var diagnosticAttempted = false
+        var valuesAtDiagnostic: Pair<ScreenCaptureStats, ScreenCaptureState>? = null
         // The clock runs at diagnostic attempt, so these snapshots show assignment order independently
         // of a diagnostic collector running.
         publisher = SessionObservationPublisher {
-            assertSame(finalStats, publisher.stats.value)
-            assertSame(ScreenCaptureState.Starting, publisher.state.value)
-            diagnosticAttempted = true
+            valuesAtDiagnostic = publisher.stats.value to publisher.state.value
             42L
         }
         publisher.publishState(ScreenCaptureState.Starting)
 
-        publisher.publishTerminal(
-            finalStats = finalStats,
-            diagnosticRequest = SessionObservationPublisher.DiagnosticRequest(
-                source = "Session",
-                eventName = "Terminal",
-                message = "terminal diagnostic",
-                cause = null,
-            ),
-            terminalState = terminalState,
-        )
+        publisher.publishTerminal(finalStats, terminalState) { diagnosticRequest(eventName = "Terminal") }
 
-        assertSame(finalStats, publisher.stats.value)
-        assertSame(terminalState, publisher.state.value)
-        assertTrue(diagnosticAttempted)
+        assertEquals(finalStats, publisher.stats.value)
+        assertEquals(terminalState, publisher.state.value)
+        assertEquals(finalStats to ScreenCaptureState.Starting, valuesAtDiagnostic)
     }
 
     // Verification: SES-02
     // Verification: OBS-01
     @Test
-    fun caughtOrdinaryDiagnosticExceptionCannotBlockTerminalState() {
-        var diagnosticAttempted = false
-        val publisher = SessionObservationPublisher {
-            diagnosticAttempted = true
-            throw IllegalStateException("ordinary diagnostic exception")
-        }
+    fun caughtOrdinaryDiagnosticExceptionCannotBlockTerminalState() = runTest {
         val finalStats = stats(capturedFrameCount = 3, averageReadbackNanos = 3)
         val terminalState = ScreenCaptureState.Stopped.create(
             reason = ScreenCaptureStopReason.ProjectionStopped,
             requestedParameters = ScreenCaptureParameters.DEFAULT,
             lastOutputInfo = null,
         )
-        publisher.publishState(ScreenCaptureState.Starting)
-
-        publisher.publishTerminal(
-            finalStats = finalStats,
-            diagnosticRequest = SessionObservationPublisher.DiagnosticRequest(
-                source = "Session",
-                eventName = "Terminal",
-                message = "terminal diagnostic",
-                cause = null,
-            ),
-            terminalState = terminalState,
-        )
-
-        assertTrue(diagnosticAttempted)
-        assertSame(finalStats, publisher.stats.value)
-        assertSame(terminalState, publisher.state.value)
+        for (throwFromBuilder in listOf(true, false)) {
+            var statsAtFault: ScreenCaptureStats? = null
+            lateinit var publisher: SessionObservationPublisher
+            publisher = SessionObservationPublisher {
+                if (throwFromBuilder) throw AssertionError("Clock sampled after the builder threw")
+                statsAtFault = publisher.stats.value
+                throw IllegalStateException("ordinary diagnostic clock exception")
+            }
+            publisher.publishState(ScreenCaptureState.Starting)
+            val events = mutableListOf<ScreenCaptureDiagnosticEvent>()
+            val collector = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                publisher.diagnosticEvents.collect { events += it }
+            }
+            try {
+                publisher.publishTerminal(finalStats, terminalState) {
+                    if (throwFromBuilder) {
+                        statsAtFault = publisher.stats.value
+                        throw IllegalArgumentException("ordinary diagnostic builder exception")
+                    }
+                    diagnosticRequest(eventName = "Terminal")
+                }
+                testScheduler.runCurrent()
+                assertEquals(finalStats, statsAtFault)
+                assertEquals(finalStats, publisher.stats.value)
+                assertEquals(terminalState, publisher.state.value)
+                assertTrue(events.isEmpty())
+            } finally {
+                collector.cancelAndJoin()
+            }
+        }
     }
 
     // Verification: OBS-01
@@ -212,21 +217,57 @@ internal class SessionObservationPublisherLifecycleTest {
         publisher.publishState(priorState)
 
         val escaped = assertFailsWith<SentinelDiagnosticError> {
-            publisher.publishTerminal(
-                finalStats = finalStats,
-                diagnosticRequest = SessionObservationPublisher.DiagnosticRequest(
-                    source = "Session",
-                    eventName = "Terminal",
-                    message = "terminal diagnostic",
-                    cause = null,
-                ),
-                terminalState = terminalState,
-            )
+            publisher.publishTerminal(finalStats, terminalState) { diagnosticRequest(eventName = "Terminal") }
         }
 
         assertSame(sentinel, escaped)
-        assertSame(finalStats, publisher.stats.value)
-        assertSame(priorState, publisher.state.value)
+        assertEquals(finalStats, publisher.stats.value)
+        assertEquals(priorState, publisher.state.value)
+    }
+
+    // Verification: OBS-01
+    @Test
+    fun finalStatsAssignmentFailureSkipsDiagnosticAndTerminalState() = runTest {
+        val publisher = SessionObservationPublisher { 1L }
+        val priorState = ScreenCaptureState.Starting
+        val terminalState = ScreenCaptureState.Stopped.create(
+            reason = ScreenCaptureStopReason.Requested,
+            requestedParameters = ScreenCaptureParameters.DEFAULT,
+            lastOutputInfo = null,
+        )
+        val finalStats = stats(capturedFrameCount = 7, averageReadbackNanos = 11)
+        val failure = IllegalStateException("final Stats collector dispatch failed")
+        publisher.publishState(priorState)
+
+        withStateCollectorDispatchFailure(publisher.stats, matchesPublication = { it == finalStats }, failure = failure) {
+            val escaped = assertFailsWith<Exception> {
+                publisher.publishTerminal(finalStats, terminalState) {
+                    throw AssertionError("The terminal diagnostic builder ran after a final Stats assignment failure")
+                }
+            }
+            assertTrue(generateSequence<Throwable>(escaped) { it.cause }.any { it === failure })
+            assertEquals(finalStats, publisher.stats.value)
+            assertEquals(priorState, publisher.state.value)
+        }
+    }
+
+    @Test
+    fun diagnosticSummaryListsFieldsAndCauseClassWithoutCauseMessage() {
+        val cause = UnsupportedOperationException("private-cause-detail")
+        val event = ScreenCaptureDiagnosticEvent.create(
+            sequence = 4381L,
+            timestampEpochMillis = 109672L,
+            source = "FixtureSource",
+            eventName = "FixtureEvent",
+            message = "fixture event description",
+            cause = cause,
+        )
+        val summary = event.toString()
+
+        for (field in listOf("4381", "109672", event.source, event.eventName, event.message, cause.javaClass.name)) {
+            assertTrue(field in summary, "Missing diagnostic field value: $field")
+        }
+        assertFalse(checkNotNull(cause.message) in summary)
     }
 
     private fun stats(

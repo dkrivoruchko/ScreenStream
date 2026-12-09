@@ -1,5 +1,6 @@
 package io.screenstream.capture.internal.encoding
 
+import io.screenstream.capture.ScreenCaptureException
 import io.screenstream.capture.ScreenCaptureProblem
 import io.screenstream.capture.encoder.CaptureRevision
 import io.screenstream.capture.encoder.EncoderInputEvents
@@ -11,52 +12,57 @@ import io.screenstream.capture.encoder.Rgba8888Layout
 import io.screenstream.capture.encoder.TransferredInputResult
 import io.screenstream.capture.testutil.TestInput
 import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /** A controllable plugin holds the old layout until it supplies settlement or reports that settlement failed. */
 internal class EncoderSessionOwnerTest {
+    // Verification: INP-01
     // Verification: SES-08
     @Test
-    fun concurrentTerminalContenderCannotTreatAnEnteredCutoffAsComplete() {
+    fun closeWaitsForEnteredCutoffToReturn() {
         val encoder = RecordingEncoderSession()
         val worker = CloseWorker()
         val owner = EncoderSessionOwner(encoder, worker::post, {}) { _, _ -> }
-        val entered = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        val complete = AtomicBoolean()
+        val results = mutableListOf<EncoderInputFailure?>()
+        owner.reconcileLayout(firstLayout, results::add)
+        val cutoffEntered = CountDownLatch(1)
+        val releaseCutoff = CountDownLatch(1)
         encoder.onCutoff = {
-            entered.countDown()
-            check(release.await(5, TimeUnit.SECONDS))
+            cutoffEntered.countDown()
+            assertTrue(releaseCutoff.await(5, TimeUnit.SECONDS), "Cutoff was not released")
         }
-        val first = Thread { complete.set(owner.tryFinishCutoffAttempt()) }
-        first.start()
+
+        val retirement = FutureTask { owner.retire() }
+        Thread(retirement).apply { isDaemon = true }.start()
         try {
-            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            assertTrue(cutoffEntered.await(5, TimeUnit.SECONDS), "Cutoff did not enter")
+            encoder.preparations.single().complete()
             assertFalse(owner.tryFinishCutoffAttempt())
-            assertFalse(complete.get())
+            // Drain while cutoff is still entered so a premature close cannot stay hidden in the queue.
+            worker.runAll()
             assertTrue(encoder.closeAttempts.isEmpty())
         } finally {
-            release.countDown()
-            first.join(5_000L)
+            releaseCutoff.countDown()
         }
-        assertFalse(first.isAlive)
-        assertTrue(complete.get())
-        assertTrue(owner.tryFinishCutoffAttempt())
-        assertEquals(1, encoder.cutoffRequests)
-        owner.retire()
+        retirement.get(5, TimeUnit.SECONDS)
         worker.runAll()
-        assertEquals(1, encoder.closeAttempts.size)
+        assertEquals(listOf<Rgba8888Layout?>(firstLayout), encoder.closeAttempts)
+        assertTrue(results.isEmpty())
     }
 
+    // Verification: INP-01
     // Verification: SES-08
     @Test
     fun pluginClosesLateUnusedLayoutAfterPreparationSettles() {
@@ -79,28 +85,7 @@ internal class EncoderSessionOwnerTest {
         assertTrue(results.isEmpty())
     }
 
-    // Verification: SES-08
-    @Test
-    fun terminalCloseWaitsForCutoffInvocationToReturnNormally() {
-        val encoder = RecordingEncoderSession()
-        val worker = CloseWorker()
-        val owner = EncoderSessionOwner(encoder, worker::post, {}, { _, _ -> })
-        val results = mutableListOf<EncoderInputFailure?>()
-        owner.reconcileLayout(firstLayout, results::add)
-        encoder.onCutoff = {
-            encoder.preparations.single().complete()
-            // Drain dispatched work while cutoff is still on the stack to expose an early close.
-            worker.runAll()
-            assertTrue(encoder.closeAttempts.isEmpty())
-        }
-
-        owner.retire()
-        worker.runAll()
-
-        assertEquals(listOf<Rgba8888Layout?>(firstLayout), encoder.closeAttempts)
-        assertTrue(results.isEmpty())
-    }
-
+    // Verification: INP-01
     // Verification: SES-08
     @Test
     fun throwingCutoffPreventsCloseEvenAfterLatePreparation() {
@@ -126,27 +111,24 @@ internal class EncoderSessionOwnerTest {
 
     // Verification: INP-01
     @Test
-    fun failedReplacementLeavesOldLayoutWithPluginAndDoesNotAuthorizeBorrow() {
+    fun replacementFailurePreservesItsOutcomeAndLeavesOldLayoutForClose() {
         val encoder = RecordingEncoderSession()
         val worker = CloseWorker()
         val owner = EncoderSessionOwner(encoder, worker::post, {}, { _, _ -> })
         val results = mutableListOf<EncoderInputFailure?>()
-        val failure = IllegalStateException("old layout could not settle")
         owner.reconcileLayout(firstLayout, results::add)
-        assertTrue(results.isEmpty())
-        assertFailsWith<IllegalStateException> { owner.acquireInput() }
         encoder.preparations.single().complete()
         assertEquals(listOf<EncoderInputFailure?>(null), results)
-        assertFailsWith<IllegalStateException> { encoder.preparations.single().events.prepared() }
+        results.clear()
 
-        assertSame(EncodingReconcileSubmission.Accepted, owner.reconcileLayout(secondLayout, results::add))
-        assertFailsWith<IllegalStateException> { owner.acquireInput() }
-        encoder.preparations.last().fail(failure)
+        val cause = IllegalStateException("old layout could not settle")
+        val failure = EncoderInputFailure(ScreenCaptureProblem.ResourceExhausted, cause)
+        owner.reconcileLayout(secondLayout, results::add)
+        encoder.preparations.last().events.prepared(failure)
 
-        assertSame(failure, checkNotNull(results.last()).cause)
-        assertSame(firstLayout, encoder.ownedLayout)
-        assertFailsWith<IllegalStateException> { owner.acquireInput() }
-        assertEquals(0, encoder.borrowAttempts)
+        val reportedFailure = assertNotNull(results.single())
+        assertEquals(failure.problem, reportedFailure.problem)
+        assertSame(cause, reportedFailure.cause)
         owner.retire()
         worker.runAll()
         assertEquals(listOf<Rgba8888Layout?>(firstLayout), encoder.closeAttempts)
@@ -154,35 +136,67 @@ internal class EncoderSessionOwnerTest {
 
     // Verification: INP-01
     @Test
-    fun failureAndInputAvailabilityRecheckTheExactPreparationAcrossReplacement() {
+    fun failuresRecheckTheExactPreparationAcrossReplacement() {
         val encoder = RecordingEncoderSession()
         val worker = CloseWorker()
-        var admitLater: ((() -> Unit) -> Unit)? = null
-        var admitted = false
-        var wakes = 0
-        val owner = EncoderSessionOwner(encoder, worker::post, { wakes++ }, { _, ifCurrent -> admitLater = ifCurrent })
+        var admitLater: (() -> Unit)? = null
+        val admittedFailures = mutableListOf<Exception>()
+        val owner = EncoderSessionOwner(encoder, worker::post, {}) { cause, ifCurrent ->
+            admitLater = { ifCurrent { admittedFailures += cause } }
+        }
         owner.reconcileLayout(firstLayout) {}
         val first = encoder.preparations.single()
         first.complete()
-        first.events.inputAvailable()
         first.events.failed(IllegalStateException("first layout"))
         owner.reconcileLayout(secondLayout) {}
         val second = encoder.preparations.last()
 
-        checkNotNull(admitLater).invoke { admitted = true }
-        assertFalse(admitted)
-        first.events.inputAvailable()
-        second.events.inputAvailable()
-        assertEquals(1, wakes)
-        second.events.failed(IllegalStateException("pending second layout"))
-        checkNotNull(admitLater).invoke { admitted = true }
-        assertTrue(admitted)
+        checkNotNull(admitLater).invoke()
+        assertTrue(admittedFailures.isEmpty())
+
+        val pendingFailure = IllegalStateException("pending second layout")
+        second.events.failed(pendingFailure)
+        checkNotNull(admitLater).invoke()
+        assertEquals(listOf<Exception>(pendingFailure), admittedFailures)
 
         second.complete()
-        second.events.inputAvailable()
-        assertEquals(2, wakes)
+        val readyFailure = IllegalStateException("ready second layout")
+        second.events.failed(readyFailure)
+        checkNotNull(admitLater).invoke()
+        assertEquals(listOf<Exception>(pendingFailure, readyFailure), admittedFailures)
     }
 
+    // Verification: INP-01
+    @Test
+    fun delayedDuplicateOffersFailureOnlyForTheCurrentPreparation() {
+        val encoder = RecordingEncoderSession()
+        val worker = CloseWorker()
+        val results = mutableListOf<EncoderInputFailure?>()
+        val admittedFailures = mutableListOf<Exception>()
+        val owner = EncoderSessionOwner(encoder, worker::post, {}) { cause, ifCurrent ->
+            ifCurrent { admittedFailures += cause }
+        }
+        owner.reconcileLayout(firstLayout, results::add)
+        val first = encoder.preparations.single()
+        assertTrue(results.isEmpty())
+        first.complete()
+        first.events.prepared()
+        assertEquals(1, admittedFailures.size)
+
+        owner.reconcileLayout(secondLayout, results::add)
+        val second = encoder.preparations.last()
+        first.events.prepared()
+        second.complete()
+        owner.retire()
+        second.events.prepared()
+        worker.runAll()
+
+        assertEquals(1, admittedFailures.size)
+        assertEquals(listOf<EncoderInputFailure?>(null, null), results)
+        assertEquals(listOf<Rgba8888Layout?>(secondLayout), encoder.closeAttempts)
+    }
+
+    // Verification: INP-01
     // Verification: SES-08
     @Test
     fun closeWaitsForPendingReplacementToSettleAfterActualCutoff() {
@@ -205,61 +219,84 @@ internal class EncoderSessionOwnerTest {
 
         encoder.preparations.last().settleOldLayoutAfterCutoff()
         worker.runAll()
-        assertEquals(listOf(firstLayout), encoder.installedLayouts)
         assertEquals(listOf<Rgba8888Layout?>(null), encoder.closeAttempts)
         assertEquals(listOf<EncoderInputFailure?>(null), results)
     }
 
-    // Verification: INP-01
-    @Test
-    fun rejectedReplacementLeavesOldLayoutOwnedUntilTerminalClose() {
-        val encoder = RecordingEncoderSession()
-        val worker = CloseWorker()
-        val owner = EncoderSessionOwner(encoder, worker::post, {}, { _, _ -> })
-        val results = mutableListOf<EncoderInputFailure?>()
-        owner.reconcileLayout(firstLayout, results::add)
-        encoder.preparations.single().complete()
-
-        val failure = IllegalStateException("plugin rejected replacement dispatch")
-        encoder.rejection = failure
-        assertSame(EncodingReconcileSubmission.Accepted, owner.reconcileLayout(secondLayout, results::add))
-        assertSame(failure, checkNotNull(results.last()).cause)
-        assertEquals(listOf(firstLayout), encoder.installedLayouts)
-        assertSame(firstLayout, encoder.ownedLayout)
-
-        owner.retire()
-        worker.runAll()
-        assertEquals(listOf<Rgba8888Layout?>(firstLayout), encoder.closeAttempts)
-    }
-
     // Verification: SES-08
     // Verification: INP-01
     @Test
-    fun inlineReadyFollowedByThrowDoesNotAuthorizeBorrow() {
+    fun throwingPreparationIgnoresInlineAndLaterReportsAndPreservesCause() {
         val encoder = RecordingEncoderSession()
         val worker = CloseWorker()
-        val owner = EncoderSessionOwner(encoder, worker::post, {}, { _, _ -> })
         val results = mutableListOf<EncoderInputFailure?>()
-        val failure = IllegalStateException("prepare threw after reporting ready")
+        val owner = EncoderSessionOwner(encoder, worker::post, {}) { _, _ ->
+            fail("A report from a throwing preparation offered another failure")
+        }
+        val failure = ScreenCaptureException.create(ScreenCaptureProblem.ResourceExhausted)
+        val report = EncoderInputFailure(ScreenCaptureProblem.InvalidRequest)
         encoder.onPrepare = { preparation ->
             preparation.complete()
+            preparation.events.prepared(report)
             assertTrue(results.isEmpty())
-            assertFailsWith<IllegalStateException> { owner.acquireInput() }
             throw failure
         }
 
-        assertSame(EncodingReconcileSubmission.Accepted, owner.reconcileLayout(firstLayout, results::add))
-        assertSame(failure, checkNotNull(results.single()).cause)
-        assertFailsWith<IllegalStateException> { owner.acquireInput() }
-        assertEquals(0, encoder.borrowAttempts)
+        owner.reconcileLayout(firstLayout, results::add)
+        val events = encoder.preparations.single().events
+        events.prepared()
+        events.prepared(report)
+        val failed = assertNotNull(results.single())
+        assertSame(ScreenCaptureProblem.InternalFailure, failed.problem)
+        assertSame(failure, failed.cause)
         owner.retire()
         worker.runAll()
         assertEquals(listOf<Rgba8888Layout?>(firstLayout), encoder.closeAttempts)
     }
 
+    // Verification: INP-01
+    @Test
+    fun nonExceptionPreparationThrowEscapesAndItsReportsRemainInert() {
+        val encoder = RecordingEncoderSession()
+        val worker = CloseWorker()
+        val results = mutableListOf<EncoderInputFailure?>()
+        val owner = EncoderSessionOwner(encoder, worker::post, {}) { _, _ ->
+            fail("A report from a throwing preparation offered a failure")
+        }
+        val failure = AssertionError("prepare did not return")
+        encoder.onPrepare = { preparation ->
+            preparation.complete()
+            throw failure
+        }
+
+        assertSame(failure, assertFailsWith<AssertionError> { owner.reconcileLayout(firstLayout, results::add) })
+        val events = encoder.preparations.single().events
+        events.prepared()
+        events.prepared(EncoderInputFailure(ScreenCaptureProblem.InvalidRequest))
+        assertTrue(results.isEmpty())
+    }
+
+    // Verification: INP-01
+    @Test
+    fun explicitPreparationFailurePreservesItsProblemAndCause() {
+        val encoder = RecordingEncoderSession()
+        val worker = CloseWorker()
+        val owner = EncoderSessionOwner(encoder, worker::post, {}, { _, _ -> })
+        val results = mutableListOf<EncoderInputFailure?>()
+        val cause = ScreenCaptureException.create(ScreenCaptureProblem.InternalFailure)
+        val failure = EncoderInputFailure(ScreenCaptureProblem.ResourceExhausted, cause)
+        encoder.onPrepare = { it.events.prepared(failure) }
+
+        assertSame(EncodingReconcileSubmission.Accepted, owner.reconcileLayout(firstLayout, results::add))
+        val failed = checkNotNull(results.single())
+        assertSame(ScreenCaptureProblem.ResourceExhausted, failed.problem)
+        assertSame(cause, failed.cause)
+    }
+
+    // Verification: INP-01
     // Verification: SES-08
     @Test
-    fun engineHeldLoanBlocksReplacementAndTerminalCloseUntilDiscardReturns() {
+    fun engineHeldLoanBlocksTerminalCloseUntilDiscardReturns() {
         val worker = CloseWorker()
         var discardReturned = false
         lateinit var encoder: RecordingEncoderSession
@@ -284,7 +321,6 @@ internal class EncoderSessionOwnerTest {
         val input = owner.acquireInput() as EncodingInput
         assertSame(pluginLoan.buffer, input.buffer)
 
-        assertFailsWith<IllegalStateException> { owner.reconcileLayout(secondLayout) {} }
         owner.retire()
         worker.runAll()
         assertTrue(encoder.closeAttempts.isEmpty())
@@ -294,6 +330,7 @@ internal class EncoderSessionOwnerTest {
         assertEquals(listOf<Rgba8888Layout?>(firstLayout), encoder.closeAttempts)
     }
 
+    // Verification: INP-01
     // Verification: SES-08
     @Test
     fun throwingDiscardKeepsExactLoanAndPreventsTerminalClose() {
@@ -327,12 +364,17 @@ internal class EncoderSessionOwnerTest {
     @Test
     fun rejectedCloseDoesNotReleaseTheLayoutOrRetry() {
         val encoder = RecordingEncoderSession()
-        var closeSubmissions = 0
+        val worker = CloseWorker()
+        var rejectNextClose = true
         val owner = EncoderSessionOwner(
             encoder,
-            {
-                closeSubmissions += 1
-                false
+            { task ->
+                if (rejectNextClose) {
+                    rejectNextClose = false
+                    false
+                } else {
+                    worker.post(task)
+                }
             },
             {},
             { _, _ -> },
@@ -343,22 +385,21 @@ internal class EncoderSessionOwnerTest {
         owner.retire()
         owner.retire()
 
-        assertEquals(1, encoder.cutoffRequests)
-        assertEquals(1, closeSubmissions)
+        worker.runAll()
         assertTrue(encoder.closeAttempts.isEmpty())
         assertSame(firstLayout, encoder.ownedLayout)
     }
 
     private class CloseWorker {
-        private val tasks = ArrayDeque<Runnable>()
+        private val tasks = ConcurrentLinkedQueue<Runnable>()
 
-        fun post(task: Runnable): Boolean {
-            tasks.addLast(task)
-            return true
-        }
+        fun post(task: Runnable): Boolean = tasks.offer(task)
 
         fun runAll() {
-            while (tasks.isNotEmpty()) tasks.removeFirst().run()
+            while (true) {
+                val task = tasks.poll() ?: return
+                task.run()
+            }
         }
     }
 
@@ -371,7 +412,6 @@ internal class EncoderSessionOwnerTest {
         ) {
             fun complete() {
                 ownedLayout = layout
-                installedLayouts += layout
                 events.prepared()
             }
 
@@ -385,26 +425,17 @@ internal class EncoderSessionOwnerTest {
         }
 
         val preparations = mutableListOf<Preparation>()
-        val installedLayouts = mutableListOf<Rgba8888Layout>()
         val closeAttempts = mutableListOf<Rgba8888Layout?>()
         var ownedLayout: Rgba8888Layout? = null
             private set
         var onCutoff: () -> Unit = {}
         var onPrepare: (Preparation) -> Unit = {}
-        var rejection: Exception? = null
         var cutoffRequests = 0
-            private set
-        var borrowAttempts = 0
             private set
 
         override fun prepare(layout: Rgba8888Layout, events: EncoderInputEvents) {
             check(cutoffRequests == 0)
             val preparation = Preparation(layout, events)
-            val failure = rejection
-            if (failure != null) {
-                preparation.fail(failure)
-                return
-            }
             preparations += preparation
             onPrepare(preparation)
         }
@@ -412,7 +443,6 @@ internal class EncoderSessionOwnerTest {
         override fun tryBorrow(): EncoderInputResult {
             checkNotNull(ownedLayout)
             check(cutoffRequests == 0)
-            borrowAttempts++
             return lend()
         }
 

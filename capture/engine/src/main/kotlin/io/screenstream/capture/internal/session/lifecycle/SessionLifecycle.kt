@@ -8,9 +8,10 @@ import kotlinx.coroutines.CompletableDeferred
  * Exclusive semantic owner of start admission, startup eligibility, pause state, terminal priority, and start
  * settlement for one session.
  *
- * The coordinator serializes access. The first `Active` reservation consumes the startup deadline and enters
- * Running before public assignment. If revalidation of the exact publication token leaves production paused,
- * start can remain pending until a usable Active settlement or terminal claim, with the deadline consumed.
+ * Callers serialize access to mutable lifecycle state under the session gate. The first `Active` reservation
+ * consumes the startup deadline and enters Running before public assignment. If revalidation of the exact
+ * publication token leaves production paused, start can remain pending until a usable Active settlement or
+ * terminal claim, with the deadline consumed.
  *
  * A terminal contender closes ordinary admission. Claim fixes the chosen outcome and issues a start
  * settlement only if none has already been issued. Completing the shared start result happens outside
@@ -38,10 +39,17 @@ internal class SessionLifecycle {
 
     internal class TerminalPreparation(internal val decision: TerminalDecision, internal val startSettlement: StartSettlement?)
 
+    internal class HandbackFailure(internal val problem: ScreenCaptureProblem, internal val cause: Throwable?)
+
     internal sealed interface TerminalDecision {
         data object Requested : TerminalDecision
         data object ProjectionStopped : TerminalDecision
-        class Failed(internal val problem: ScreenCaptureProblem, internal val cause: Throwable?) : TerminalDecision
+        class Failed(
+            internal val problem: ScreenCaptureProblem,
+            internal val cause: Throwable?,
+            internal val retirementFailure: Throwable? = null,
+            internal var handbackFailure: HandbackFailure? = null,
+        ) : TerminalDecision
     }
 
     /** Exact startup check identity. Both fields use elapsed-realtime nanoseconds. */
@@ -64,32 +72,30 @@ internal class SessionLifecycle {
 
     internal class StartSettlement private constructor(
         private val completion: CompletableDeferred<StartOutcome>,
-        private val outcome: Outcome,
+        private val outcome: StartOutcome,
     ) {
-        private sealed interface Outcome {
-            data object Succeeded : Outcome
-            data object Stopped : Outcome
-            class Failed(val failure: ScreenCaptureException) : Outcome
-        }
-
         internal fun complete() {
             try {
-                when (val selectedOutcome = outcome) {
-                    Outcome.Succeeded -> completion.complete(StartOutcome.Succeeded)
-                    Outcome.Stopped -> completion.complete(StartOutcome.Stopped)
-                    is Outcome.Failed -> completion.complete(StartOutcome.Failed(selectedOutcome.failure))
-                }
+                completion.complete(outcome)
             } catch (_: Exception) {
             }
         }
 
         internal companion object {
-            internal fun succeeded(completion: CompletableDeferred<StartOutcome>): StartSettlement = StartSettlement(completion, Outcome.Succeeded)
+            internal fun succeeded(completion: CompletableDeferred<StartOutcome>): StartSettlement = StartSettlement(completion, StartOutcome.Succeeded)
 
             internal fun fromTerminalDecision(completion: CompletableDeferred<StartOutcome>, decision: TerminalDecision): StartSettlement {
                 val outcome = when (decision) {
-                    TerminalDecision.Requested, TerminalDecision.ProjectionStopped -> Outcome.Stopped
-                    is TerminalDecision.Failed -> Outcome.Failed(ScreenCaptureException.create(decision.problem, decision.cause))
+                    TerminalDecision.Requested, TerminalDecision.ProjectionStopped -> StartOutcome.Stopped
+                    is TerminalDecision.Failed -> {
+                        val failure = ScreenCaptureException.create(decision.problem, decision.cause)
+                        decision.retirementFailure?.let { failure.addSuppressed(it) }
+                        val handbackCause = decision.handbackFailure?.cause
+                        if (handbackCause != null && handbackCause !== decision.cause && handbackCause !== decision.retirementFailure) {
+                            failure.addSuppressed(handbackCause)
+                        }
+                        StartOutcome.Failed(failure)
+                    }
                 }
                 return StartSettlement(completion, outcome)
             }
@@ -116,7 +122,6 @@ internal class SessionLifecycle {
     private var firstControlPostAccepted = false
 
     private var terminalDecision: TerminalDecision? = null
-    private var terminalClaimed = false
 
     internal fun acceptStart(preAdmissionSampleNanos: Long, deadlineNanos: Long): StartupDeadline {
         check((phase == Phase.NotStarted) && (terminalDecision == null)) { "ScreenCaptureSession can be started only once" }
@@ -126,8 +131,6 @@ internal class SessionLifecycle {
             startupDeadline = it
             phase = Phase.Starting
             productionPaused = true
-            bootstrapDispatchAccepted = false
-            firstControlPostAccepted = false
         }
     }
 
@@ -146,9 +149,7 @@ internal class SessionLifecycle {
         get() = bootstrapDispatchAccepted && firstControlPostAccepted
 
     internal val startupDeadlineCandidate: StartupDeadline?
-        get() = startupDeadline?.takeIf {
-            (firstActiveState == FirstActiveState.AwaitingFirstReservation) && !startupDeadlineExpired
-        }
+        get() = startupDeadline?.takeIf(::isStartupDeadlineCurrent)
 
     internal fun isStartupDeadlineCurrent(expected: StartupDeadline): Boolean =
         (startupDeadline === expected) && (phase == Phase.Starting) &&
@@ -174,8 +175,6 @@ internal class SessionLifecycle {
                 StartupCheck.WithinWindow -> Unit
             }
             startupDeadline = null
-        } else if ((phase != Phase.Running) || (firstActiveState == FirstActiveState.AwaitingFirstReservation)) {
-            return ActiveReservation.Stale
         }
         val startSettlement = if (!startSettlementIssued && (isFirstActive || (firstActiveState == FirstActiveState.StartSuccessPending))) {
             StartSettlement.succeeded(startCompletion)
@@ -211,7 +210,7 @@ internal class SessionLifecycle {
         get() = firstActiveState == FirstActiveState.AwaitingFirstReservation
 
     internal fun activePublicationMayProceed(isFirstActive: Boolean): Boolean {
-        return !((terminalDecision != null) || terminalClaimed || !productionPaused) && if (isFirstActive) {
+        return !((terminalDecision != null) || !productionPaused) && if (isFirstActive) {
             (phase == Phase.Starting) && (firstActiveState == FirstActiveState.AwaitingFirstReservation) && bootstrapSubmissionsAccepted
         } else {
             (phase == Phase.Running) && (firstActiveState != FirstActiveState.AwaitingFirstReservation)
@@ -222,14 +221,14 @@ internal class SessionLifecycle {
         get() = (phase == Phase.Running) && (terminalDecision == null)
 
     internal fun canRunProduction(sessionReady: Boolean, revisionCurrent: Boolean): Boolean =
-        (phase != Phase.Terminal) && (terminalDecision == null) && !productionPaused && sessionReady && revisionCurrent
+        (terminalDecision == null) && !productionPaused && sessionReady && revisionCurrent
 
     internal fun pauseProduction() {
         productionPaused = true
     }
 
     internal fun offerTerminal(decision: TerminalDecision): TerminalOffer {
-        if (terminalClaimed) return TerminalOffer.Rejected
+        if (isTerminal) return TerminalOffer.Rejected
         val closesOrdinaryAdmission = terminalDecision == null
         val accepted = when (terminalDecision) {
             null -> true
@@ -255,13 +254,13 @@ internal class SessionLifecycle {
     }
 
     internal val isTerminalPending: Boolean
-        get() = (terminalDecision != null) && !terminalClaimed
+        get() = (terminalDecision != null) && !isTerminal
 
     internal val isOrdinaryAdmissionOpen: Boolean
         get() = terminalDecision == null
 
     internal fun prepareTerminal(): TerminalPreparation? {
-        if (terminalClaimed) return null
+        if (isTerminal) return null
         val decision = terminalDecision ?: return null
         val startSettlement = if (startSettlementIssued) {
             null
@@ -272,23 +271,21 @@ internal class SessionLifecycle {
     }
 
     internal fun isTerminalPreparationCurrent(expected: TerminalPreparation): Boolean =
-        !terminalClaimed && (terminalDecision === expected.decision) && ((expected.startSettlement != null) == !startSettlementIssued)
+        !isTerminal && (terminalDecision === expected.decision) && ((expected.startSettlement != null) == !startSettlementIssued)
 
     internal fun commitTerminal(expected: TerminalPreparation) {
-        check(isTerminalPreparationCurrent(expected))
         if (expected.startSettlement != null) startSettlementIssued = true
-        terminalClaimed = true
-        phase = Phase.Terminal
         productionPaused = true
         startupDeadline = null
         pendingActivePublicationToken = null
+        phase = Phase.Terminal
     }
 
     internal val isTerminal: Boolean
         get() = phase == Phase.Terminal
 
     private fun recordBootstrapAcceptance(fromBootstrapDispatch: Boolean): BootstrapAcceptanceResult {
-        if ((phase != Phase.Starting) || terminalClaimed || (terminalDecision != null)) return BootstrapAcceptanceResult.Stale
+        if ((phase != Phase.Starting) || (terminalDecision != null)) return BootstrapAcceptanceResult.Stale
         if (fromBootstrapDispatch) {
             if (bootstrapDispatchAccepted) return BootstrapAcceptanceResult.Stale
             bootstrapDispatchAccepted = true

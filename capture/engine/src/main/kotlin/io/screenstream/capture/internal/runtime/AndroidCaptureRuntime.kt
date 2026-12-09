@@ -74,7 +74,11 @@ internal object AndroidCaptureRuntime {
 
     internal val handlerTaskPoster: HandlerTaskPoster = AndroidHandlerTaskPoster
 
-    /** Places startup checks on a shared scheduler using relative nanoseconds. */
+    /**
+     * Places startup-deadline tasks on a shared single-thread scheduler using relative nanoseconds on
+     * `System.nanoTime()`, which excludes deep sleep. A task that still holds its Coordinator reference hands its check
+     * to a worker, where a current check rechecks elapsed realtime.
+     */
     internal val delayedEntryScheduler = DelayedEntryScheduler { task, delayNanos ->
         require(delayNanos >= 0L)
         try {

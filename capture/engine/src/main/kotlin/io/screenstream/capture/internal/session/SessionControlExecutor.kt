@@ -17,8 +17,10 @@ internal class SessionControlExecutor(
 ) {
     /**
      * Releases entered-turn bookkeeping on exit. Normal return or a contained [Exception] allows the
-     * coordinator to reserve a successor wake if work remains pending. An escaping failure only releases
-     * the bookkeeping.
+     * coordinator to reserve a successor wake if work remains pending. An [Exception] the coordinator does not
+     * accept as a run failure, which happens after terminal claim or when a terminal claim attempt throws, and any
+     * non-`Exception` throwable escape to the Control thread's uncaught-exception handler after the bookkeeping is
+     * released.
      */
     internal fun enterTurn() {
         var allowSuccessorWake = false

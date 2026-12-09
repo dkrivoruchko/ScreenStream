@@ -3,9 +3,11 @@ package io.screenstream.capture.internal.session.topology
 import android.os.Build.VERSION_CODES
 import io.screenstream.capture.CaptureGeometry
 import io.screenstream.capture.CaptureOutputInfo
+import io.screenstream.capture.ColorMode
 import io.screenstream.capture.CropInsetsPx
 import io.screenstream.capture.ImageRect
 import io.screenstream.capture.ImageSize
+import io.screenstream.capture.Mirror
 import io.screenstream.capture.OutputSize
 import io.screenstream.capture.Rotation
 import io.screenstream.capture.ScreenCaptureParameters
@@ -28,11 +30,16 @@ import kotlin.math.floor
  * rotation-adjusted output. A multiple that reaches the source extent keeps the full target.
  */
 internal sealed interface SessionPlanResolution {
-    class Resolved(
+    sealed class Resolved(
         internal val capturePlan: CapturePlan,
+    ) : SessionPlanResolution
+
+    class Provisional(capturePlan: CapturePlan) : Resolved(capturePlan)
+
+    class Definitive(
+        capturePlan: CapturePlan,
         internal val outputInfo: CaptureOutputInfo,
-        internal val isProvisional: Boolean,
-    ) : SessionPlanResolution {
+    ) : Resolved(capturePlan) {
         /** The exact layout shared by the Capture plan and encoder input layout reconciliation. */
         internal val rgbaLayout: Rgba8888Layout
             get() = capturePlan.rgbaLayout
@@ -99,92 +106,80 @@ internal sealed interface SessionPlanResolution {
                 }
             }
 
-            val finalImageSize: ImageSize
+            val finalImageSize = resolveFinalImageSize(requestedParameters.outputSize, orientedWidthPx, orientedHeightPx)
+                ?: return Rejected(
+                    problem = ScreenCaptureProblem.InvalidRequest,
+                    cause = IllegalArgumentException("output dimensions cannot be represented"),
+                )
+            val rgbaLayout = try {
+                Rgba8888Layout.create(finalImageSize.widthPx, finalImageSize.heightPx)
+            } catch (failure: ArithmeticException) {
+                return Rejected(ScreenCaptureProblem.ResourceExhausted, failure)
+            }
+
             val targetMode: CaptureTargetMode
             val minimumTargetWidthPx: Int
             val minimumTargetHeightPx: Int
-            val rgbaLayout: Rgba8888Layout
-            try {
-                finalImageSize = resolveFinalImageSize(requestedParameters.outputSize, orientedWidthPx, orientedHeightPx)
-                    ?: return Rejected(
-                        problem = ScreenCaptureProblem.InvalidRequest,
-                        cause = IllegalArgumentException("output dimensions cannot be represented"),
-                    )
-                rgbaLayout = Rgba8888Layout.create(finalImageSize.widthPx, finalImageSize.heightPx)
+            val scaleFactor = requestedParameters.outputSize as? OutputSize.ScaleFactor
+            val isDownscaledTargetEligible = (platformSdkInt >= VERSION_CODES.S_V2) &&
+                    (requestedParameters.sourceRegion == SourceRegion.Full) && (crop == CropInsetsPx.ZERO) && (scaleFactor != null) && (scaleFactor.factor < 1.0)
+            if (isDownscaledTargetEligible) {
+                val width = sourceWidthPx.toLong()
+                val height = sourceHeightPx.toLong()
+                var gcdCandidate = width
+                var gcdRemainder = height
+                while (gcdRemainder != 0L) {
+                    val remainder = gcdCandidate % gcdRemainder
+                    gcdCandidate = gcdRemainder
+                    gcdRemainder = remainder
+                }
+                val greatestCommonDivisor = gcdCandidate
+                val reducedWidth = width / greatestCommonDivisor
+                val reducedHeight = height / greatestCommonDivisor
+                val minTargetWidthPx: Long
+                val minTargetHeightPx: Long
+                when (requestedParameters.rotation) {
+                    Rotation.Degrees0, Rotation.Degrees180 -> {
+                        minTargetWidthPx = finalImageSize.widthPx.toLong()
+                        minTargetHeightPx = finalImageSize.heightPx.toLong()
+                    }
 
-                val scaleFactor = requestedParameters.outputSize as? OutputSize.ScaleFactor
-                val isDownscaledTargetEligible = (platformSdkInt >= VERSION_CODES.S_V2) &&
-                        (requestedParameters.sourceRegion == SourceRegion.Full) && (crop == CropInsetsPx.ZERO) && (scaleFactor != null) && (scaleFactor.factor < 1.0)
-                if (isDownscaledTargetEligible) {
-                    val width = sourceWidthPx.toLong()
-                    val height = sourceHeightPx.toLong()
-                    var gcdCandidate = width
-                    var gcdRemainder = height
-                    while (gcdRemainder != 0L) {
-                        val remainder = gcdCandidate % gcdRemainder
-                        gcdCandidate = gcdRemainder
-                        gcdRemainder = remainder
+                    Rotation.Degrees90, Rotation.Degrees270 -> {
+                        minTargetWidthPx = finalImageSize.heightPx.toLong()
+                        minTargetHeightPx = finalImageSize.widthPx.toLong()
                     }
-                    val greatestCommonDivisor = gcdCandidate
-                    val reducedWidth = width / greatestCommonDivisor
-                    val reducedHeight = height / greatestCommonDivisor
-                    val minTargetWidthPx: Long
-                    val minTargetHeightPx: Long
-                    when (requestedParameters.rotation) {
-                        Rotation.Degrees0, Rotation.Degrees180 -> {
-                            minTargetWidthPx = finalImageSize.widthPx.toLong()
-                            minTargetHeightPx = finalImageSize.heightPx.toLong()
-                        }
-
-                        Rotation.Degrees90, Rotation.Degrees270 -> {
-                            minTargetWidthPx = finalImageSize.heightPx.toLong()
-                            minTargetHeightPx = finalImageSize.widthPx.toLong()
-                        }
-                    }
-                    val minMultipleForWidth = Math.addExact(
-                        minTargetWidthPx / reducedWidth,
-                        if ((minTargetWidthPx % reducedWidth) == 0L) 0L else 1L,
-                    )
-                    val minMultipleForHeight = Math.addExact(
-                        minTargetHeightPx / reducedHeight,
-                        if ((minTargetHeightPx % reducedHeight) == 0L) 0L else 1L,
-                    )
-                    val aspectRatioMultiple = minOf(
-                        greatestCommonDivisor,
-                        maxOf(
-                            1L,
-                            maxOf(minMultipleForWidth, minMultipleForHeight),
-                        ),
-                    )
-                    if (aspectRatioMultiple < greatestCommonDivisor) {
-                        val downscaledWidth = Math.multiplyExact(reducedWidth, aspectRatioMultiple)
-                        val downscaledHeight = Math.multiplyExact(reducedHeight, aspectRatioMultiple)
-                        if ((downscaledWidth !in (1L..Int.MAX_VALUE.toLong())) || (downscaledHeight !in (1L..Int.MAX_VALUE.toLong()))) {
-                            throw ArithmeticException("positive dimension does not fit Int")
-                        }
-                        targetMode = CaptureTargetMode.Downscaled
-                        minimumTargetWidthPx = downscaledWidth.toInt()
-                        minimumTargetHeightPx = downscaledHeight.toInt()
-                    } else {
-                        targetMode = CaptureTargetMode.Full
-                        minimumTargetWidthPx = sourceWidthPx
-                        minimumTargetHeightPx = sourceHeightPx
-                    }
+                }
+                val minMultipleForWidth = minTargetWidthPx / reducedWidth +
+                        if ((minTargetWidthPx % reducedWidth) == 0L) 0L else 1L
+                val minMultipleForHeight = minTargetHeightPx / reducedHeight +
+                        if ((minTargetHeightPx % reducedHeight) == 0L) 0L else 1L
+                val aspectRatioMultiple = minOf(
+                    greatestCommonDivisor,
+                    maxOf(
+                        1L,
+                        maxOf(minMultipleForWidth, minMultipleForHeight),
+                    ),
+                )
+                if (aspectRatioMultiple < greatestCommonDivisor) {
+                    val downscaledWidth = reducedWidth * aspectRatioMultiple
+                    val downscaledHeight = reducedHeight * aspectRatioMultiple
+                    targetMode = CaptureTargetMode.Downscaled
+                    minimumTargetWidthPx = downscaledWidth.toInt()
+                    minimumTargetHeightPx = downscaledHeight.toInt()
                 } else {
                     targetMode = CaptureTargetMode.Full
                     minimumTargetWidthPx = sourceWidthPx
                     minimumTargetHeightPx = sourceHeightPx
                 }
-            } catch (_: ArithmeticException) {
-                return Rejected(
-                    problem = ScreenCaptureProblem.ResourceExhausted,
-                    cause = ArithmeticException("capture dimensions exceed the supported arithmetic range"),
-                )
+            } else {
+                targetMode = CaptureTargetMode.Full
+                minimumTargetWidthPx = sourceWidthPx
+                minimumTargetHeightPx = sourceHeightPx
             }
             return try {
                 val geometry = CaptureGeometry.create(sourceWidthPx, sourceHeightPx, densityDpi)
                 val appliedSourceRect = ImageRect.create(sourceLeftPx, sourceTopPx, sourceRightPx, sourceBottomPx)
-                Resolved(
+                Definitive(
                     capturePlan = CapturePlan(
                         appliedSourceRect = appliedSourceRect,
                         rotation = requestedParameters.rotation,
@@ -204,10 +199,7 @@ internal sealed interface SessionPlanResolution {
                         appliedSourceRect = appliedSourceRect,
                         finalImageSize = finalImageSize,
                     ),
-                    isProvisional = false,
                 )
-            } catch (failure: ArithmeticException) {
-                Rejected(ScreenCaptureProblem.ResourceExhausted, failure)
             } catch (failure: Exception) {
                 Rejected(ScreenCaptureProblem.InternalFailure, failure)
             }
@@ -221,22 +213,12 @@ internal sealed interface SessionPlanResolution {
                 )
             }
             return try {
-                val provisionalParameters = ScreenCaptureParameters(
-                    outputSize = OutputSize.TargetSize(
-                        widthPx = PROVISIONAL_OUTPUT_DIMENSION_PX,
-                        heightPx = PROVISIONAL_OUTPUT_DIMENSION_PX,
-                        contentMode = OutputSize.ContentMode.Stretch,
-                    ),
-                )
-                val geometry = CaptureGeometry.create(widthPx, heightPx, densityDpi)
-                val appliedSourceRect = ImageRect.create(0, 0, widthPx, heightPx)
-                val finalImageSize = ImageSize.create(PROVISIONAL_OUTPUT_DIMENSION_PX, PROVISIONAL_OUTPUT_DIMENSION_PX)
-                Resolved(
+                Provisional(
                     capturePlan = CapturePlan(
-                        appliedSourceRect = appliedSourceRect,
-                        rotation = provisionalParameters.rotation,
-                        mirror = provisionalParameters.mirror,
-                        colorMode = provisionalParameters.colorMode,
+                        appliedSourceRect = ImageRect.create(0, 0, widthPx, heightPx),
+                        rotation = Rotation.Degrees0,
+                        mirror = Mirror.None,
+                        colorMode = ColorMode.Color,
                         sourceWidthPx = widthPx,
                         sourceHeightPx = heightPx,
                         densityDpi = densityDpi,
@@ -245,16 +227,7 @@ internal sealed interface SessionPlanResolution {
                         minimumTargetHeightPx = heightPx,
                         rgbaLayout = Rgba8888Layout.create(PROVISIONAL_OUTPUT_DIMENSION_PX, PROVISIONAL_OUTPUT_DIMENSION_PX),
                     ),
-                    outputInfo = CaptureOutputInfo.create(
-                        parameters = provisionalParameters,
-                        captureGeometry = geometry,
-                        appliedSourceRect = appliedSourceRect,
-                        finalImageSize = finalImageSize,
-                    ),
-                    isProvisional = true,
                 )
-            } catch (failure: ArithmeticException) {
-                Rejected(ScreenCaptureProblem.ResourceExhausted, failure)
             } catch (failure: Exception) {
                 Rejected(ScreenCaptureProblem.InternalFailure, failure)
             }
@@ -281,8 +254,8 @@ internal sealed interface SessionPlanResolution {
                 is OutputSize.TargetSize -> when (outputSize.contentMode) {
                     OutputSize.ContentMode.Stretch -> ImageSize.create(outputSize.widthPx, outputSize.heightPx)
                     OutputSize.ContentMode.AspectFit -> {
-                        val widthProduct = Math.multiplyExact(outputSize.widthPx.toLong(), orientedHeightPx.toLong())
-                        val heightProduct = Math.multiplyExact(outputSize.heightPx.toLong(), orientedWidthPx.toLong())
+                        val widthProduct = outputSize.widthPx.toLong() * orientedHeightPx.toLong()
+                        val heightProduct = outputSize.heightPx.toLong() * orientedWidthPx.toLong()
                         if (widthProduct <= heightProduct) {
                             ImageSize.create(
                                 outputSize.widthPx,
@@ -290,7 +263,7 @@ internal sealed interface SessionPlanResolution {
                                     outputSize.heightPx.toLong(),
                                     maxOf(
                                         1L,
-                                        Math.addExact(widthProduct, orientedWidthPx / 2L) / orientedWidthPx.toLong(),
+                                        (widthProduct + orientedWidthPx / 2L) / orientedWidthPx.toLong(),
                                     ),
                                 ).toInt(),
                             )
@@ -300,7 +273,7 @@ internal sealed interface SessionPlanResolution {
                                     outputSize.widthPx.toLong(),
                                     maxOf(
                                         1L,
-                                        Math.addExact(heightProduct, orientedHeightPx / 2L) / orientedHeightPx.toLong(),
+                                        (heightProduct + orientedHeightPx / 2L) / orientedHeightPx.toLong(),
                                     ),
                                 ).toInt(),
                                 outputSize.heightPx,

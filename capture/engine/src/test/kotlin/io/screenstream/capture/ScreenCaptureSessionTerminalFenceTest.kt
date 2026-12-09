@@ -22,10 +22,14 @@ import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.s
 import io.screenstream.capture.testutil.SessionHarness
 import io.screenstream.capture.testutil.withStateCollectorDispatchFailure
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -36,7 +40,12 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -53,7 +62,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * Explicit entry and return boundaries keep work outstanding at terminal claim. The encoder recorder
  * observes the exact Capture loan or submitted input before plugin policy can filter it. Public outcomes
- * and frozen values establish cutoff. The Control-post count is used only for TERM-01's no-wake obligation.
+ * and frozen values establish cutoff.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -69,7 +78,6 @@ internal class ScreenCaptureSessionTerminalFenceTest {
         val successorPlatform = CapturePlatformFixture()
         val encodeEntered = CountDownLatch(1)
         val encodeMayReturn = CountDownLatch(1)
-        val resultSupplied = CountDownLatch(1)
         val lateFailure = EncoderInputFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("late encoding result"))
 
         ControlledNonInlineDispatcher().use { encodingWorker ->
@@ -79,7 +87,6 @@ internal class ScreenCaptureSessionTerminalFenceTest {
                         encodeEntered.countDown()
                         check(encodeMayReturn.await(5, TimeUnit.SECONDS)) { "Old encoding result was not released" }
                         complete(lateFailure)
-                        resultSupplied.countDown()
                     },
                 )
                 EncodingInputSettlement.Transferred
@@ -120,11 +127,9 @@ internal class ScreenCaptureSessionTerminalFenceTest {
                         assertEquals(1L, stats.capturedFrameCount)
                         assertEquals(0L, stats.failedInputDropCount)
                         assertEquals(0L, stats.staleInputDropCount)
-                        assertEquals(1L, resultSupplied.count)
 
                         encodeMayReturn.countDown()
                         encodingTask.awaitSuccessfulCompletion()
-                        assertEquals(0L, resultSupplied.count)
                         drainAcceptedSessionWork(old)
                         assertEquals(terminal, old.session.state.value)
                         assertEquals(stats, old.session.stats.value)
@@ -140,9 +145,7 @@ internal class ScreenCaptureSessionTerminalFenceTest {
                         assertEquals(successorOutput, assertIs<ScreenCaptureState.Active>(successor.session.state.value).outputInfo)
                         assertEquals(terminal, old.session.state.value)
                         assertEquals(stats, old.session.stats.value)
-                        verify(exactly = 0) {
-                            successorPlatform.projectionPlatform.stop(refEq(successorPlatform.projection))
-                        }
+                        assertEquals(0, successorPlatform.projectionStopCount())
                     } finally {
                         encodeMayReturn.countDown()
                         encodingTask?.awaitSuccessfulCompletion()
@@ -155,6 +158,7 @@ internal class ScreenCaptureSessionTerminalFenceTest {
     }
 
     // Verification: TERM-01
+    // Verification: SES-06
     // Verification: SES-07
     @Test
     @Config(sdk = [Build.VERSION_CODES.R])
@@ -172,7 +176,6 @@ internal class ScreenCaptureSessionTerminalFenceTest {
         projectionStopHarness(platform, encoder = encoder, sdk = Build.VERSION_CODES.R).use { harness ->
             lateinit var terminal: ScreenCaptureState.Stopped
             lateinit var finalStats: ScreenCaptureStats
-            var postsAtFreeze = -1
             val stopper = Thread({
                 try {
                     check(readEntered.await(5, TimeUnit.SECONDS)) { "Capture did not enter readPixels" }
@@ -188,8 +191,7 @@ internal class ScreenCaptureSessionTerminalFenceTest {
                 startActiveSession(harness, PROJECTION_STOP_PARAMETERS)
                 val active = assertIs<ScreenCaptureState.Active>(harness.session.state.value)
                 val statsBeforeRead = harness.session.stats.value
-                platform.runOnceDuringNextReadback { destination ->
-                    assertSame(encoder.borrowed.single().buffer, destination)
+                platform.runOnceDuringNextReadback {
                     readEntered.countDown()
                     check(requestReturned.await(5, TimeUnit.SECONDS)) { "requestStop waited for the entered read" }
                     requestFailure.get()?.let { throw AssertionError("requestStop failed during readPixels", it) }
@@ -198,14 +200,17 @@ internal class ScreenCaptureSessionTerminalFenceTest {
                     driveControlOnlyUntilTerminal(harness)
                     terminal = assertIs<ScreenCaptureState.Stopped>(harness.session.state.value)
                     finalStats = harness.session.stats.value
-                    postsAtFreeze = harness.controlPostCount()
                     assertTrue(encoder.discarded.isEmpty())
                     assertTrue(encoder.submissions.isEmpty())
                 }
 
                 stopper.start()
                 platform.deliverSourceFrame(rgbaSeed = 61, dataSpace = DataSpace.DATASPACE_SRGB)
-                harness.driveUntil { encoder.discarded.isNotEmpty() }
+                check(harness.enterNextControlTask())
+                val read = checkNotNull(harness.claimNextCaptureTask())
+                // The entered Read drives claim inside readPixels. After it returns, no further Control task enters
+                // before the exact discard is checked.
+                read.run()
                 stopper.join(5_000)
                 assertFalse(stopper.isAlive)
 
@@ -216,11 +221,9 @@ internal class ScreenCaptureSessionTerminalFenceTest {
                 assertSame(ScreenCaptureStopReason.Requested, terminal.reason)
                 assertEquals(active.outputInfo, terminal.lastOutputInfo)
                 assertEquals(statsBeforeRead, finalStats)
-                assertEquals(postsAtFreeze, harness.controlPostCount())
 
                 drainAcceptedSessionWork(harness)
                 assertSame(loan, encoder.discarded.single())
-                assertEquals(postsAtFreeze, harness.controlPostCount())
                 assertEquals(terminal, harness.session.state.value)
                 assertEquals(finalStats, harness.session.stats.value)
             } finally {
@@ -267,8 +270,8 @@ internal class ScreenCaptureSessionTerminalFenceTest {
                     old.session.stop()
                     assertEquals(terminal, old.session.state.value)
                     assertEquals(successorOutput, assertIs<ScreenCaptureState.Active>(successor.session.state.value).outputInfo)
-                    verify(exactly = 1) { oldPlatform.projectionPlatform.stop(refEq(oldPlatform.projection)) }
-                    verify(exactly = 0) { successorPlatform.projectionPlatform.stop(refEq(successorPlatform.projection)) }
+                    assertEquals(1, oldPlatform.projectionStopCount())
+                    assertEquals(0, successorPlatform.projectionStopCount())
                 } finally {
                     requestStopAndDrainSession(old)
                     requestStopAndDrainSession(successor)
@@ -299,11 +302,11 @@ internal class ScreenCaptureSessionTerminalFenceTest {
                 check(harness.enterNextCaptureTask())
                 val failure = assertInternalStopFailure(withTimeout(1.seconds) { stopped.await() })
                 assertSame(cause, failure.cause)
-                assertSame(failure, runCatching { harness.session.stop() }.exceptionOrNull())
+                assertSame(cause, assertInternalStopFailure(runCatching { withTimeout(1.seconds) { harness.session.stop() } }).cause)
                 assertSame(ScreenCaptureStopReason.Requested, terminal.reason)
                 assertEquals(terminal, harness.session.state.value)
                 assertEquals(stats, harness.session.stats.value)
-                verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+                assertEquals(1, platform.projectionStopCount())
             } finally {
                 requestStopAndDrainSession(harness)
             }
@@ -337,7 +340,7 @@ internal class ScreenCaptureSessionTerminalFenceTest {
             check(harness.enterNextCaptureTask())
             withTimeout(1.seconds) { stopped.await() }
             harness.session.stop()
-            verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+            assertEquals(1, platform.projectionStopCount())
             verify(exactly = 1) {
                 platform.projectionPlatform.unregisterCallback(refEq(platform.projection), refEq(callback.captured))
             }
@@ -358,8 +361,7 @@ internal class ScreenCaptureSessionTerminalFenceTest {
         projectionStopHarness(platform).use { harness ->
             startActiveSession(harness, PROJECTION_STOP_PARAMETERS)
             drainAcceptedSessionWork(harness)
-            // Projection ownership has transferred to Capture. Rejecting Bootstrap's remaining retirement
-            // dispatch leaves the projection-stop result with Capture.
+            // Rejecting the Metrics retirement dispatch leaves the projection-stop result with Capture.
             harness.workerDispatcher.enqueueReject()
             val dispatcher = UnconfinedTestDispatcher(testScheduler)
             lateinit var cancelled: Deferred<Unit>
@@ -376,9 +378,9 @@ internal class ScreenCaptureSessionTerminalFenceTest {
             assertFailsWith<CancellationException> { cancelled.await() }
             assertFalse(surviving.isCompleted)
             check(harness.enterNextCaptureTask())
-            surviving.await()
+            withTimeout(1.seconds) { surviving.await() }
             harness.session.stop()
-            verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+            assertEquals(1, platform.projectionStopCount())
             requestStopAndDrainSession(harness)
         }
     }
@@ -427,7 +429,7 @@ internal class ScreenCaptureSessionTerminalFenceTest {
             assertSame(ScreenCaptureStopReason.Requested, terminal.reason)
             drainAcceptedSessionWork(harness)
             withTimeout(1.seconds) { stopped.await() }
-            verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+            assertEquals(1, platform.projectionStopCount())
         }
     }
 
@@ -454,22 +456,22 @@ internal class ScreenCaptureSessionTerminalFenceTest {
             harness.session.updateParameters(PROJECTION_STOP_PARAMETERS.copy(rotation = Rotation.Degrees90))
 
             assertFailsWith<CancellationException> { cancelled.await() }
-            val failure = assertInternalStopFailure(withTimeout(1.seconds) { surviving.await() })
-            assertSame(failure, runCatching { withTimeout(1.seconds) { harness.session.stop() } }.exceptionOrNull())
+            assertInternalStopFailure(withTimeout(1.seconds) { surviving.await() })
+            assertInternalStopFailure(runCatching { withTimeout(1.seconds) { harness.session.stop() } })
             assertFailsWith<IllegalStateException> {
                 harness.session.updateParameters(PROJECTION_STOP_PARAMETERS.copy(rotation = Rotation.Degrees180))
             }
             assertEquals(active, harness.session.state.value)
             assertEquals(activeStats, harness.session.stats.value)
-            verify(exactly = 0) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+            assertEquals(0, platform.projectionStopCount())
 
             // The injected projection callback can drive a later terminal turn without changing the shared failure.
             platform.deliverProjectionStopped()
             requestStopAndDrainSession(harness)
             val stopped = assertIs<ScreenCaptureState.Stopped>(harness.session.state.value)
             assertSame(ScreenCaptureStopReason.ProjectionStopped, stopped.reason)
-            verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
-            assertSame(failure, runCatching { withTimeout(1.seconds) { harness.session.stop() } }.exceptionOrNull())
+            assertEquals(1, platform.projectionStopCount())
+            assertInternalStopFailure(runCatching { withTimeout(1.seconds) { harness.session.stop() } })
         }
     }
 
@@ -491,10 +493,10 @@ internal class ScreenCaptureSessionTerminalFenceTest {
 
             val failure = assertInternalStopFailure(runCatching { withTimeout(1.seconds) { harness.session.stop() } })
             assertSame(postFailure, failure.cause)
-            assertSame(ScreenCaptureState.Starting, harness.session.state.value)
+            assertEquals(ScreenCaptureState.Starting, harness.session.state.value)
             assertFalse(startup.isCompleted)
             assertFailsWith<IllegalStateException> { harness.session.start() }
-            verify(exactly = 0) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+            assertEquals(0, platform.projectionStopCount())
 
             // Entering the retained Capture Open delivers its return fact through the link, giving Control
             // another opportunity to progress the requested shutdown.
@@ -502,8 +504,8 @@ internal class ScreenCaptureSessionTerminalFenceTest {
             requestStopAndDrainSession(harness)
             assertIs<CancellationException>(withTimeout(1.seconds) { startup.await() }.exceptionOrNull())
             assertSame(ScreenCaptureStopReason.Requested, assertIs<ScreenCaptureState.Stopped>(harness.session.state.value).reason)
-            assertSame(failure, runCatching { withTimeout(1.seconds) { harness.session.stop() } }.exceptionOrNull())
-            verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+            assertSame(postFailure, assertInternalStopFailure(runCatching { withTimeout(1.seconds) { harness.session.stop() } }).cause)
+            assertEquals(1, platform.projectionStopCount())
         }
     }
 
@@ -535,7 +537,7 @@ internal class ScreenCaptureSessionTerminalFenceTest {
                 assertNull(terminal.lastOutputInfo)
                 assertIs<CancellationException>(withTimeout(1.seconds) { startup.await() }.exceptionOrNull())
                 assertFalse(stopped.isCompleted)
-                verify(exactly = 0) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+                assertEquals(0, platform.projectionStopCount())
 
                 // Enter Open before the later Retire on the same Capture queue. Cutoff Open is inert except
                 // for returning its exact projection-stop result.
@@ -544,11 +546,12 @@ internal class ScreenCaptureSessionTerminalFenceTest {
                 drainAcceptedSessionWork(harness)
                 verify(exactly = 0) {
                     platform.projectionPlatform.registerCallback(any(), any(), any())
-                    platform.projectionPlatform.createVirtualDisplay(any(), any(), any(), any(), any())
-                    platform.projection.stop()
+                    platform.projectionPlatform.createVirtualDisplay(any(), any(), any(), any())
+                    platform.projectionPlatform.setSurface(any(), any())
+                    platform.projectionPlatform.release(any())
                 }
-                verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
-                assertSame(terminal, harness.session.state.value)
+                assertEquals(1, platform.projectionStopCount())
+                assertEquals(terminal, harness.session.state.value)
                 assertEquals(finalStats, harness.session.stats.value)
             } finally {
                 requestStopAndDrainSession(harness)
@@ -557,6 +560,7 @@ internal class ScreenCaptureSessionTerminalFenceTest {
         }
     }
 
+    // Verification: OBS-01
     // Verification: SES-08
     @Test
     @Config(sdk = [Build.VERSION_CODES.N])
@@ -564,6 +568,7 @@ internal class ScreenCaptureSessionTerminalFenceTest {
         checkReconfiguringCollectorDispatchFailure(requestStopBeforeThrow = false)
     }
 
+    // Verification: OBS-01
     // Verification: SES-08
     // Verification: SES-02
     @Test
@@ -582,6 +587,7 @@ internal class ScreenCaptureSessionTerminalFenceTest {
             val output = assertIs<ScreenCaptureState.Active>(session.state.value).outputInfo
             val stats = session.stats.value
             val establishedPreparation = encoder.preparations.single()
+            val establishedActive = encoder.inputChanges.single()
             withStateCollectorDispatchFailure(
                 session.state,
                 matchesPublication = { it is ScreenCaptureState.Reconfiguring },
@@ -610,8 +616,8 @@ internal class ScreenCaptureSessionTerminalFenceTest {
                 assertFalse(stop.isCompleted)
                 drainAcceptedSessionWork(harness)
                 withTimeout(1.seconds) { stop.await() }
-                verify(exactly = 1) { platform.projectionPlatform.stop(refEq(platform.projection)) }
-                verify(exactly = 0) { platform.projection.stop() }
+                assertEquals(listOf(establishedActive), encoder.inputChanges)
+                assertEquals(1, platform.projectionStopCount())
             }
         }
     }
@@ -623,14 +629,306 @@ internal class ScreenCaptureSessionTerminalFenceTest {
         val platform = CapturePlatformFixture()
         projectionStopHarness(platform).use { harness ->
             startActiveSession(harness, PROJECTION_STOP_PARAMETERS)
+            val output = assertIs<ScreenCaptureState.Active>(harness.session.state.value).outputInfo
             harness.setNextCapturePostOutcome(DispatchOutcome.Reject)
             val stopped = async(UnconfinedTestDispatcher(testScheduler)) { runCatching { harness.session.stop() } }
             driveControlOnlyUntilTerminal(harness)
-            val failure = assertIs<ScreenCaptureException>(stopped.await().exceptionOrNull())
-            assertSame(ScreenCaptureProblem.InternalFailure, failure.problem)
-            assertSame(failure, runCatching { harness.session.stop() }.exceptionOrNull())
-            requestStopAndDrainSession(harness)
-            verify(exactly = 0) { platform.projectionPlatform.stop(refEq(platform.projection)) }
+            val terminal = assertIs<ScreenCaptureState.Stopped>(harness.session.state.value)
+            assertEquals(ScreenCaptureStopReason.Requested, terminal.reason)
+            assertEquals(PROJECTION_STOP_PARAMETERS, terminal.requestedParameters)
+            assertEquals(output, terminal.lastOutputInfo)
+            assertInternalStopFailure(withTimeout(1.seconds) { stopped.await() })
+
+            platform.deliverProjectionStopped()
+            assertInternalStopFailure(runCatching { withTimeout(1.seconds) { harness.session.stop() } })
+            drainAcceptedSessionWork(harness)
+            assertEquals(terminal, harness.session.state.value)
+            assertEquals(0, platform.projectionStopCount())
+        }
+    }
+
+    // Verification: OBS-01
+    // Verification: SES-08
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun terminalStateCollectorFaultEscapesControlAndStillRetiresOwners() = runTest {
+        checkTerminalCollectorFault(failFinalStats = false)
+    }
+
+    // Verification: OBS-01
+    // Verification: SES-08
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun finalStatsCollectorFaultEscapesControlAndStillRetiresOwners() = runTest {
+        checkTerminalCollectorFault(failFinalStats = true)
+    }
+
+    private suspend fun TestScope.checkTerminalCollectorFault(failFinalStats: Boolean) {
+        val platform = CapturePlatformFixture()
+        val recorder = RecordingRgbaEncoderSession()
+        val encoder = CloseRecordingEncoder(recorder)
+        val fault = IllegalStateException("Terminal collector resume failed")
+        projectionStopHarness(platform, encoder = encoder).use { harness ->
+            val session = harness.session
+            startActiveSession(harness, PROJECTION_STOP_PARAMETERS)
+            if (failFinalStats) {
+                // One completed fill is pending for the freeze, below the ordinary Stats interval.
+                platform.deliverSourceFrame(rgbaSeed = 119)
+                harness.driveUntil { recorder.submissions.isNotEmpty() }
+                drainAcceptedSessionWork(harness)
+            }
+            val quit = observeControlQuit(harness)
+            val checkShutdown: suspend () -> Unit = {
+                val waiter = async(start = CoroutineStart.UNDISPATCHED) { session.stop() }
+                try {
+                    val escaped = assertFailsWith<Exception> { harness.enterNextControlTask() }
+                    assertTrue(generateSequence<Throwable>(escaped) { it.cause }.any { it === fault })
+                    withTimeout(1.seconds) { quit.await() }
+                    drainAcceptedSessionWork(harness)
+                    assertEquals(1, platform.projectionStopCount())
+                    assertEquals(1, encoder.closeRequests.get())
+                    testScheduler.runCurrent()
+                    assertFalse(waiter.isCompleted)
+                } finally {
+                    waiter.cancel()
+                    withTimeout(1.seconds) { waiter.join() }
+                }
+            }
+            if (failFinalStats) {
+                withStateCollectorDispatchFailure(
+                    session.stats,
+                    matchesPublication = { it.capturedFrameCount == 1L },
+                    failure = fault,
+                    test = checkShutdown,
+                )
+            } else {
+                withStateCollectorDispatchFailure(
+                    session.state,
+                    matchesPublication = { it is ScreenCaptureState.Stopped },
+                    failure = fault,
+                    test = checkShutdown,
+                )
+            }
+        }
+    }
+
+    // Verification: SES-08
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun terminalPublicationWaiterDispatchFaultPreservesNormalShutdown() = runTest {
+        val platform = CapturePlatformFixture()
+        val encoder = CloseRecordingEncoder(RecordingRgbaEncoderSession())
+        projectionStopHarness(platform, encoder = encoder).use { harness ->
+            val session = harness.session
+            startActiveSession(harness, PROJECTION_STOP_PARAMETERS)
+            val quit = observeControlQuit(harness)
+            val dispatcher = RejectFirstResume(StandardTestDispatcher(testScheduler))
+            val faulted = async(dispatcher, start = CoroutineStart.UNDISPATCHED) { session.stop() }
+            val healthy = async(start = CoroutineStart.UNDISPATCHED) { session.stop() }
+            try {
+                check(harness.enterNextControlTask())
+                dispatcher.checkResumeWasHeld()
+                withTimeout(1.seconds) { quit.await() }
+                drainAcceptedSessionWork(harness)
+                withTimeout(1.seconds) { healthy.await() }
+                val terminal = assertIs<ScreenCaptureState.Stopped>(session.state.value)
+                assertEquals(ScreenCaptureStopReason.Requested, terminal.reason)
+                assertEquals(1, platform.projectionStopCount())
+                assertEquals(1, encoder.closeRequests.get())
+            } finally {
+                faulted.cancel()
+                dispatcher.releaseRejectedResume()
+                withTimeout(1.seconds) { faulted.join() }
+            }
+        }
+    }
+
+    // Verification: SES-08
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun rejectedWakeWaiterDispatchFaultPreservesSharedFailureAndLaterPublication() = runTest {
+        val platform = CapturePlatformFixture()
+        projectionStopHarness(platform).use { harness ->
+            val session = harness.session
+            startActiveSession(harness, PROJECTION_STOP_PARAMETERS)
+            drainAcceptedSessionWork(harness)
+            val before = session.state.value
+            val beforeStats = session.stats.value
+            val dispatcher = RejectFirstResume(StandardTestDispatcher(testScheduler))
+            var faulted: Deferred<Result<Unit>>? = null
+            lateinit var healthy: Deferred<Result<Unit>>
+            try {
+                harness.runBeforeNextControlPost {
+                    // Both waiters join the shutdown while the update's reserved wake has no post receipt.
+                    faulted = async(dispatcher, start = CoroutineStart.UNDISPATCHED) { runCatching { session.stop() } }
+                    healthy = async(start = CoroutineStart.UNDISPATCHED) { runCatching { session.stop() } }
+                }
+                harness.setNextControlPostOutcome(DispatchOutcome.Reject)
+                val update = PROJECTION_STOP_PARAMETERS.copy(rotation = Rotation.Degrees90)
+                session.updateParameters(update)
+
+                dispatcher.checkResumeWasHeld()
+                assertInternalStopFailure(withTimeout(1.seconds) { healthy.await() })
+                assertEquals(before, session.state.value)
+                assertEquals(beforeStats, session.stats.value)
+                assertEquals(0, platform.projectionStopCount())
+
+                platform.deliverProjectionStopped()
+                requestStopAndDrainSession(harness)
+                val terminal = assertIs<ScreenCaptureState.Stopped>(session.state.value)
+                assertEquals(ScreenCaptureStopReason.ProjectionStopped, terminal.reason)
+                assertEquals(update, terminal.requestedParameters)
+                assertEquals(1, platform.projectionStopCount())
+                assertInternalStopFailure(runCatching { withTimeout(1.seconds) { session.stop() } })
+            } finally {
+                val waiter = faulted
+                waiter?.cancel()
+                dispatcher.releaseRejectedResume()
+                withTimeout(1.seconds) { waiter?.join() }
+                requestStopAndDrainSession(harness)
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun rawStartingCollectorThrowLetsExplicitStopSettleThePendingRequest() = runTest {
+        val platform = CapturePlatformFixture()
+        projectionStopHarness(platform).use { harness ->
+            val session = harness.session
+            val fatal = AssertionError("Raw Starting collector resume failed")
+            var retainedResume: (() -> Unit)? = null
+            val interceptor = object : AbstractCoroutineContextElement(ContinuationInterceptor), ContinuationInterceptor {
+                override fun <T> interceptContinuation(continuation: Continuation<T>): Continuation<T> =
+                    object : Continuation<T> {
+                        override val context: CoroutineContext = continuation.context
+
+                        override fun resumeWith(result: Result<T>) {
+                            if (retainedResume == null && session.state.value == ScreenCaptureState.Starting) {
+                                retainedResume = { continuation.resumeWith(result) }
+                                session.requestStop()
+                                throw fatal
+                            }
+                            continuation.resumeWith(result)
+                        }
+                    }
+            }
+            // A non-dispatcher interceptor exercises a raw resume failure, without dispatcher exception wrapping.
+            val collector = backgroundScope.launch(interceptor, start = CoroutineStart.UNDISPATCHED) {
+                session.state.collect {}
+            }
+            try {
+                assertSame(fatal, assertFailsWith<AssertionError> { session.start(PROJECTION_STOP_PARAMETERS) })
+                assertEquals(ScreenCaptureState.Starting, session.state.value)
+                assertEquals(0, platform.projectionStopCount())
+
+                val stop = async(start = CoroutineStart.UNDISPATCHED) { session.stop() }
+                drainAcceptedSessionWork(harness)
+                withTimeout(1.seconds) { stop.await() }
+                val terminal = assertIs<ScreenCaptureState.Stopped>(session.state.value)
+                assertEquals(ScreenCaptureStopReason.Requested, terminal.reason)
+                assertEquals(PROJECTION_STOP_PARAMETERS, terminal.requestedParameters)
+                assertEquals(1, platform.projectionStopCount())
+            } finally {
+                collector.cancel()
+                retainedResume?.invoke()
+                withTimeout(1.seconds) { collector.join() }
+                requestStopAndDrainSession(harness)
+            }
+        }
+    }
+
+    // Verification: OBS-01
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun ordinaryStatsCollectorFaultFailsTheRunAndAllowsNormalStop() = runTest {
+        val platform = CapturePlatformFixture()
+        val encoder = RecordingRgbaEncoderSession()
+        projectionStopHarness(platform, encoder = encoder).use { harness ->
+            val session = harness.session
+            try {
+                startActiveSession(harness, PROJECTION_STOP_PARAMETERS)
+                val previousOutput = assertIs<ScreenCaptureState.Active>(session.state.value).outputInfo
+                withStateCollectorDispatchFailure(session.stats, matchesPublication = { it.capturedFrameCount == 1L }) {
+                    harness.clock.setDefaultNanos(1_000_000_000L)
+                    platform.deliverSourceFrame(rgbaSeed = 147)
+                    harness.driveUntil { session.state.value is ScreenCaptureState.Failed }
+                    val failed = assertIs<ScreenCaptureState.Failed>(session.state.value)
+                    assertEquals(ScreenCaptureProblem.InternalFailure, failed.problem)
+                    assertEquals(previousOutput, failed.lastOutputInfo)
+                    drainAcceptedSessionWork(harness)
+                    withTimeout(1.seconds) { session.stop() }
+                    assertEquals(1, platform.projectionStopCount())
+                }
+            } finally {
+                requestStopAndDrainSession(harness)
+            }
+        }
+    }
+
+    // Verification: SES-02
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.N])
+    fun projectionStopAfterClaimLeavesTheClaimedOutcomeUnchanged() = runTest {
+        val platform = CapturePlatformFixture()
+        projectionStopHarness(platform).use { harness ->
+            val session = harness.session
+            try {
+                startActiveSession(harness, PROJECTION_STOP_PARAMETERS)
+                session.requestStop()
+                driveControlOnlyUntilTerminal(harness)
+                val terminal = assertIs<ScreenCaptureState.Stopped>(session.state.value)
+                val finalStats = session.stats.value
+                assertEquals(ScreenCaptureStopReason.Requested, terminal.reason)
+
+                // The registered callback can arrive after the run's claim and before Capture retirement enters.
+                platform.deliverProjectionStopped()
+                drainAcceptedSessionWork(harness)
+                withTimeout(1.seconds) { session.stop() }
+
+                assertEquals(terminal, session.state.value)
+                assertEquals(finalStats, session.stats.value)
+                assertEquals(1, platform.projectionStopCount())
+            } finally {
+                requestStopAndDrainSession(harness)
+            }
+        }
+    }
+
+    private fun observeControlQuit(harness: SessionHarness): Deferred<Unit> {
+        val quit = CompletableDeferred<Unit>()
+        every { harness.controlThread().quitSafely() } answers {
+            quit.complete(Unit)
+            true
+        }
+        return quit
+    }
+
+    private class RejectFirstResume(private val fallback: CoroutineDispatcher) : CoroutineDispatcher() {
+        private var rejectedResume: Runnable? = null
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (rejectedResume == null) {
+                rejectedResume = block
+                throw IllegalStateException("Shutdown waiter resume failed")
+            }
+            fallback.dispatch(context, block)
+        }
+
+        fun checkResumeWasHeld() {
+            checkNotNull(rejectedResume) { "Shutdown waiter never reached the scripted dispatch failure" }
+        }
+
+        fun releaseRejectedResume() {
+            rejectedResume?.run()
+        }
+    }
+
+    private class CloseRecordingEncoder(delegate: EncoderSession) : EncoderSession by delegate {
+        val closeRequests = AtomicInteger()
+
+        override fun requestClose() {
+            closeRequests.incrementAndGet()
         }
     }
 

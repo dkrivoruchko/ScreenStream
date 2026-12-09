@@ -2,6 +2,7 @@ package io.screenstream.capture.internal.session
 
 import android.media.projection.MediaProjection
 import io.screenstream.capture.internal.capture.CaptureApplyResult
+import io.screenstream.capture.internal.capture.CaptureFailureScope
 import io.screenstream.capture.internal.capture.CaptureOpenResult
 import io.screenstream.capture.internal.capture.CapturePlan
 import io.screenstream.capture.internal.capture.CaptureProjectionIdentity
@@ -12,15 +13,18 @@ import io.screenstream.capture.internal.capture.SessionCaptureOwner
 import io.screenstream.capture.internal.session.production.SessionReadBridge
 
 /**
- * Correlates the coordinator's bounded capture requests with exact returned capture facts.
+ * Correlates Open and Apply through their sole pending slots. Successful returns must match the exact submitted plan
+ * and, for Open, the exact adopted projection identity. Read returns identify the exact loan through its return port.
+ * The Link binds projection identity at adoption and matches admitted stops until terminal freeze. It holds matching
+ * resize and visibility until Control commits a matching Open success and discards both on failed or cut-off Open.
  *
  * Open, Apply, and Read have separate slots and at most one is pending. Capture returns establish the installed
  * plan and source identity. The coordinator decides currentness against the desired revision. Source callbacks
- * require the installed source. Resize and visibility require the projection identity, which can first be recorded
- * during Open.
+ * require the installed source. Resize and visibility are accepted only while Open is pending or a plan is installed.
  *
  * Terminal freeze discards ordinary facts and retains an unresolved read for its exact late Capture return
  * or definite pre-entry rejection. The coordinator then attempts to discard that loan outside the session gate.
+ * A Read quarantined for a correlation mismatch keeps its exact return through freeze and receives no handback.
  * Methods ending in `Locked` require that gate. A matching callback can arrive before submission returns.
  */
 internal class SessionCaptureLink(
@@ -40,7 +44,7 @@ internal class SessionCaptureLink(
         internal val sourceIdentity: CaptureSourceIdentity,
     )
 
-    internal class ResizeFact(internal val projectionIdentity: CaptureProjectionIdentity, internal val widthPx: Int, internal val heightPx: Int)
+    internal class ResizeFact(internal val widthPx: Int, internal val heightPx: Int)
 
     internal enum class ReadReturnAdmission { Recorded, Detached, MismatchOrDuplicate, }
 
@@ -49,6 +53,7 @@ internal class SessionCaptureLink(
     private var pendingApply: ApplyRequest? = null
     private var pendingRead: ReadRequest? = null
     private var openFact: OpenFact? = null
+    private var openCommitted = false
     private var applyFact: ApplyFact? = null
     private var installedCapturePlan: CapturePlan? = null
     private var installedSourceIdentity: CaptureSourceIdentity? = null
@@ -59,11 +64,12 @@ internal class SessionCaptureLink(
     private var returnedRead: SessionReadBridge? = null
     private var rejectedRead: ReadRequest? = null
     private var detachedRead: SessionReadBridge? = null
+    private var quarantinedRead: SessionReadBridge? = null
     private var terminalFrozen = false
 
     internal fun bindOwnerLocked(candidate: SessionCaptureOwner, projection: MediaProjection) {
         check(!::owner.isInitialized)
-        candidate.adoptProjection(projection)
+        projectionIdentity = candidate.adoptProjection(projection)
         owner = candidate
     }
 
@@ -74,7 +80,7 @@ internal class SessionCaptureLink(
         return OpenRequest(plan).also { pendingOpen = it }
     }
 
-    internal fun submitOpen(request: OpenRequest): Boolean = owner.postOpen(request.plan)
+    internal fun submitOpen(request: OpenRequest): SessionCaptureOwner.PostResult = owner.postOpen(request.plan)
 
     internal fun settleOpenRejectedLocked(request: OpenRequest): Boolean {
         if (pendingOpen !== request) return false
@@ -85,31 +91,35 @@ internal class SessionCaptureLink(
     internal fun recordOpenReturnedLocked(result: CaptureOpenResult): OpenFact? {
         if (terminalFrozen) return null
         val request = pendingOpen ?: return null
+        if (result is CaptureOpenResult.Opened && (result.plan !== request.plan || result.projectionIdentity !== projectionIdentity)) {
+            return null
+        }
+        check(openFact == null)
         pendingOpen = null
         sourceOpportunityAvailable = false
         when (result) {
             is CaptureOpenResult.Opened -> {
-                val existingProjection = projectionIdentity
-                check((existingProjection == null) || (existingProjection === result.projectionIdentity))
-                projectionIdentity = result.projectionIdentity
                 installedCapturePlan = result.plan
                 installedSourceIdentity = result.sourceIdentity
             }
 
-            is CaptureOpenResult.Failed -> {
-                projectionIdentity = null
+            is CaptureOpenResult.Failed, CaptureOpenResult.CutoffInert -> {
                 installedCapturePlan = null
                 installedSourceIdentity = null
                 pendingResizeFact = null
+                pendingVisibility = null
             }
-
-            CaptureOpenResult.CutoffInert -> Unit
         }
-        check(openFact == null)
         return OpenFact(request, result).also { openFact = it }
     }
 
     internal fun takeOpenFactLocked(): OpenFact? = openFact.also { openFact = null }
+
+    internal fun recordOpenCommittedLocked() {
+        if (!terminalFrozen) openCommitted = true
+    }
+
+    internal fun isOpenCommittedLocked(): Boolean = openCommitted
 
     internal fun prepareApplyLocked(configRevision: Long, plan: CapturePlan): ApplyRequest {
         check(!terminalFrozen)
@@ -119,7 +129,7 @@ internal class SessionCaptureLink(
         return ApplyRequest(configRevision, plan).also { pendingApply = it }
     }
 
-    internal fun submitApply(request: ApplyRequest): Boolean = owner.postApply(request.plan)
+    internal fun submitApply(request: ApplyRequest): SessionCaptureOwner.PostResult = owner.postApply(request.plan)
 
     internal fun settleApplyRejectedLocked(request: ApplyRequest): Boolean {
         if (pendingApply !== request) return false
@@ -130,6 +140,8 @@ internal class SessionCaptureLink(
     internal fun recordApplyReturnedLocked(result: CaptureApplyResult): ApplyFact? {
         if (terminalFrozen) return null
         val request = pendingApply ?: return null
+        if (result is CaptureApplyResult.Applied && result.plan !== request.plan) return null
+        check(applyFact == null)
         pendingApply = null
         when (result) {
             is CaptureApplyResult.Applied -> {
@@ -144,7 +156,6 @@ internal class SessionCaptureLink(
             CaptureApplyResult.CutoffInert,
                 -> Unit
         }
-        check(applyFact == null)
         return ApplyFact(request, result).also { applyFact = it }
     }
 
@@ -164,7 +175,7 @@ internal class SessionCaptureLink(
         return ReadRequest(read, plan, sourceIdentity).also { pendingRead = it }
     }
 
-    internal fun submitRead(request: ReadRequest): Boolean =
+    internal fun submitRead(request: ReadRequest): SessionCaptureOwner.PostResult =
         owner.postRead(
             plan = request.plan,
             sourceIdentity = request.sourceIdentity,
@@ -173,6 +184,7 @@ internal class SessionCaptureLink(
         )
 
     internal fun recordReadDispatchRejectionLocked(read: SessionReadBridge): ReadRequest? {
+        if (terminalFrozen || quarantinedRead != null) return null
         val request = pendingRead
         if (request?.bridge === read) {
             pendingRead = null
@@ -185,37 +197,43 @@ internal class SessionCaptureLink(
     }
 
     internal fun settleDetachedReadDispatchRejectionLocked(read: SessionReadBridge): Boolean {
-        if (detachedRead !== read) return false
+        if (quarantinedRead != null || detachedRead !== read) return false
         detachedRead = null
         check(read.claimRejectedBeforeEntryLocked())
         return true
     }
 
-    internal fun settleRejectedReadLocked(request: ReadRequest, restoreOpportunity: Boolean): Boolean {
-        if (rejectedRead !== request) return false
+    internal fun settleRejectedReadLocked(request: ReadRequest): Boolean {
+        if (quarantinedRead != null || rejectedRead !== request) return false
         rejectedRead = null
-        if (restoreOpportunity && pendingRead == null && installedCapturePlan === request.plan && installedSourceIdentity === request.sourceIdentity) {
-            sourceOpportunityAvailable = true
-        }
         return true
     }
 
-    /** Restores an allowed source opportunity only when failure left the exact installed source unconsumed. */
+    /**
+     * Restores the recorded opportunity only for a correlated operation-local failure that confirms availability on
+     * the exact installed plan and source while ordinary admission is open. A correlated owner-invalidating failure
+     * clears it.
+     */
     internal fun recordReadReturnedLocked(
         read: SessionReadBridge,
         result: CaptureReadResult,
         allowSourceOpportunityRestore: Boolean,
     ): ReadReturnAdmission {
+        if (quarantinedRead != null) return ReadReturnAdmission.MismatchOrDuplicate
         val request = pendingRead
         if (request?.bridge === read) {
             if (!read.recordReturnLocked(result)) return ReadReturnAdmission.MismatchOrDuplicate
             check(returnedRead == null)
             pendingRead = null
             returnedRead = read
-            if (allowSourceOpportunityRestore && result is CaptureReadResult.Failed && !result.sourceMayHaveBeenConsumed &&
-                installedCapturePlan === request.plan && installedSourceIdentity === request.sourceIdentity
-            ) {
-                sourceOpportunityAvailable = true
+            if (result is CaptureReadResult.Failed) {
+                if (result.scope == CaptureFailureScope.OwnerInvalidated) {
+                    sourceOpportunityAvailable = false
+                } else if (allowSourceOpportunityRestore && result.sourceOpportunityAvailable &&
+                    installedCapturePlan === request.plan && installedSourceIdentity === request.sourceIdentity
+                ) {
+                    sourceOpportunityAvailable = true
+                }
             }
             return ReadReturnAdmission.Recorded
         }
@@ -228,14 +246,29 @@ internal class SessionCaptureLink(
     }
 
     internal fun takeReturnedReadLocked(): SessionReadBridge? {
-        val read = returnedRead ?: return null
+        val read = peekReturnedReadLocked() ?: return null
         check(read.claimReturnedLocked())
         returnedRead = null
         return read
     }
 
-    internal fun prevalidateTerminalFreezeLocked(activeRead: SessionReadBridge?): Boolean {
-        if (terminalFrozen || returnedRead != null || rejectedRead != null || detachedRead != null) return false
+    internal fun peekReturnedReadLocked(): SessionReadBridge? = if (terminalFrozen || quarantinedRead != null) null else returnedRead
+
+    internal fun matchesReturnedReadLocked(read: SessionReadBridge): Boolean =
+        !terminalFrozen && returnedRead === read && pendingRead == null && rejectedRead == null && detachedRead == null &&
+                read.canClaimReturnedLocked()
+
+    internal fun quarantineReturnedReadLocked(read: SessionReadBridge) {
+        quarantinedRead = read
+    }
+
+    internal fun prevalidateTerminalFreezeLocked(
+        activeRead: SessionReadBridge?,
+        quarantinedRead: SessionReadBridge? = null,
+    ): Boolean {
+        if (terminalFrozen || this.quarantinedRead !== quarantinedRead) return false
+        if (quarantinedRead != null) return activeRead == null && returnedRead === quarantinedRead
+        if (returnedRead != null || rejectedRead != null || detachedRead != null) return false
         val pending = pendingRead?.bridge
         return if (activeRead == null) {
             pending == null
@@ -246,10 +279,15 @@ internal class SessionCaptureLink(
 
     internal fun freezeTerminalLocked(activeRead: SessionReadBridge?) {
         check(prevalidateTerminalFreezeLocked(activeRead))
+        commitTerminalFreezeLocked(activeRead)
+    }
+
+    internal fun commitTerminalFreezeLocked(activeRead: SessionReadBridge?) {
         terminalFrozen = true
         pendingOpen = null
         pendingApply = null
         openFact = null
+        openCommitted = false
         applyFact = null
         installedCapturePlan = null
         installedSourceIdentity = null
@@ -259,7 +297,7 @@ internal class SessionCaptureLink(
         sourceOpportunityAvailable = false
         if (activeRead != null) {
             pendingRead = null
-            activeRead.detachLocked()
+            activeRead.commitDetachLocked()
             detachedRead = activeRead
         }
     }
@@ -273,31 +311,29 @@ internal class SessionCaptureLink(
 
     internal fun sourceOpportunityAvailableLocked(): Boolean = sourceOpportunityAvailable
 
-    /** Accepts the first projection callback during pending Open, then requires that exact identity. */
-    internal fun matchOrRecordProjectionIdentityLocked(identity: CaptureProjectionIdentity): Boolean {
-        if (terminalFrozen) return false
-        val current = projectionIdentity
-        if (current == null && pendingOpen != null) {
-            projectionIdentity = identity
-            return true
-        }
-        return current === identity
-    }
+    /** Matches the exact adopted projection identity until terminal freeze. */
+    internal fun matchesProjectionIdentityLocked(identity: CaptureProjectionIdentity): Boolean =
+        !terminalFrozen && projectionIdentity === identity
+
+    private fun acceptsProjectionContentFactsLocked(identity: CaptureProjectionIdentity): Boolean =
+        matchesProjectionIdentityLocked(identity) && (pendingOpen != null || installedCapturePlan != null)
 
     internal fun recordResizeFactLocked(identity: CaptureProjectionIdentity, widthPx: Int, heightPx: Int): ResizeFact? {
-        if (!matchOrRecordProjectionIdentityLocked(identity) || widthPx <= 0 || heightPx <= 0) return null
-        return ResizeFact(identity, widthPx, heightPx).also { pendingResizeFact = it }
+        if (!acceptsProjectionContentFactsLocked(identity) || widthPx <= 0 || heightPx <= 0) return null
+        return ResizeFact(widthPx, heightPx).also { pendingResizeFact = it }
     }
 
-    internal fun takeResizeFactLocked(): ResizeFact? = pendingResizeFact.also { pendingResizeFact = null }
+    internal fun takeResizeFactLocked(): ResizeFact? =
+        if (openCommitted) pendingResizeFact.also { pendingResizeFact = null } else null
 
     internal fun recordVisibilityLocked(identity: CaptureProjectionIdentity, isVisible: Boolean): Boolean {
-        if (!matchOrRecordProjectionIdentityLocked(identity)) return false
+        if (!acceptsProjectionContentFactsLocked(identity)) return false
         pendingVisibility = isVisible
         return true
     }
 
-    internal fun takeVisibilityLocked(): Boolean? = pendingVisibility.also { pendingVisibility = null }
+    internal fun takeVisibilityLocked(): Boolean? =
+        if (openCommitted) pendingVisibility.also { pendingVisibility = null } else null
 
     internal fun retire() = owner.requestRetirement()
 

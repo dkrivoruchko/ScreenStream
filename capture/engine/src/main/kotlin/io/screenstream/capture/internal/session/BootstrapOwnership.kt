@@ -8,14 +8,18 @@ import android.os.HandlerThread
  * Owns the accepted projection and constructed lanes until the coordinator commits their transfer.
  * After cutoff, Bootstrap retains any untransferred resources for retirement.
  *
- * Runnable entry can race the return from posting. The coordinator calls [commitFirstControlTransfer] only
- * after it installs the graph and Capture adopts the projection. If cutoff wins, entry records arrival
- * without transferring ownership.
+ * Runnable entry can race the return from posting. The coordinator binds Capture to the projection and commits the
+ * ownership transfer before installing the prepared graph. If cutoff wins, entry records arrival without transferring
+ * ownership.
  *
- * Once entry is observed during posting, the post return or throw releases the retained references. With no
- * observed entry, false proves non-entry. After a thrown [Exception], retain the references until entry or
- * a Control quit attempt returns false during cutoff. Cutoff observed before the post attempt releases the
- * unposted references. Cutoff racing that check can still leave a post to settle.
+ * The first Control task claims entry before reading the startup clock. A false post or an ordinary post exception
+ * that wins before entry revokes the exact task and releases its graph. A revoked runnable is inert. An entry claim
+ * or task release detaches the runnable's reference to Bootstrap. If entry is claimed during posting, Bootstrap
+ * retains the task identity until the submission settles. If entry wins, the entered task retains its settlement
+ * obligations. An ordinary submission failure offers `InternalFailure` through the owner in effect. First `Active`
+ * still requires both normal acceptance returns. If an accepted post is still awaiting entry, entry or a cutoff
+ * Control quit attempt that returns `false` releases the retained task references. Cutoff can revoke unentered work
+ * after an interrupted submission. Until then, a later entry of that work is refused.
  */
 internal class BootstrapOwnership {
     internal enum class LaneStartDecision { Admitted, Cutoff, }
@@ -23,7 +27,11 @@ internal class BootstrapOwnership {
     internal enum class Lane { Control, Capture, }
 
     internal sealed interface FirstControlEntry {
-        class TransferAllowed(internal val acceptedProjection: MediaProjection) : FirstControlEntry
+        class TransferAllowed(
+            internal val acceptedProjection: MediaProjection,
+            internal val graph: SessionBootstrap.PreparedGraph,
+        ) : FirstControlEntry
+
         data object CutoffInert : FirstControlEntry
     }
 
@@ -35,9 +43,9 @@ internal class BootstrapOwnership {
 
     private enum class ProjectionStopState { NotOwned, Owned, StopClaimed, StopFailed, }
 
-    private enum class LaneState { Absent, Constructed, StartCalling, Started, StartFailed, QuitCalling, RetainedAfterQuitAttempt, }
+    private enum class LaneState { Absent, Constructed, StartCalling, Started, StartFailed, QuitCalling, QuitAttemptFinished, }
 
-    private enum class FirstControlPostState { Absent, Rooted, Calling, EntryObservedDuringCall, AwaitingEntry, Settled, }
+    private enum class FirstControlPostState { Absent, Calling, EntryObservedDuringCall, AwaitingEntry, Interrupted, Settled, }
 
     private val gate = Any()
 
@@ -55,8 +63,8 @@ internal class BootstrapOwnership {
     private var captureHandler: Handler? = null
     private var captureLaneState: LaneState = LaneState.Absent
 
-    private var firstControlExecutor: SessionControlExecutor? = null
-    private var firstControlTask: Runnable? = null
+    private var laneHandlerSetup: Lane? = null
+    private var firstControlTask: SessionBootstrap.FirstControlTask? = null
     private var preparedFirstControlEntry: FirstControlEntry.TransferAllowed? = null
 
     internal fun adoptAcceptedProjection(mediaProjection: MediaProjection) = synchronized(gate) {
@@ -66,10 +74,15 @@ internal class BootstrapOwnership {
         projectionStopState = ProjectionStopState.Owned
     }
 
-    /** Closes ownership transfer while retaining any existing first-post settlement obligation. */
+    /**
+     * Closes ownership transfer and drops the prepared entry. An interrupted post is released; any other pending
+     * first-post settlement obligation remains.
+     */
     internal fun fenceFirstControlTransfer(): Boolean = synchronized(gate) {
         if (firstControlTransferState != FirstControlTransferState.Pending) return false
         firstControlTransferState = FirstControlTransferState.CutoffInert
+        preparedFirstControlEntry = null
+        if (firstControlPostState == FirstControlPostState.Interrupted) releaseFirstControlPostReferences()
         return true
     }
 
@@ -93,13 +106,6 @@ internal class BootstrapOwnership {
         controlLaneState = LaneState.StartFailed
     }
 
-    internal fun recordControlHandler(thread: HandlerThread, handler: Handler) = synchronized(gate) {
-        check(controlThread === thread)
-        check(controlLaneState == LaneState.Started || controlLaneState == LaneState.QuitCalling || controlLaneState == LaneState.RetainedAfterQuitAttempt)
-        check(controlHandler == null)
-        controlHandler = handler
-    }
-
     internal fun recordCaptureThread(thread: HandlerThread) = synchronized(gate) {
         check(firstControlTransferState == FirstControlTransferState.Pending || firstControlTransferState == FirstControlTransferState.CutoffInert)
         check(captureLaneState == LaneState.Absent && captureThread == null)
@@ -120,93 +126,101 @@ internal class BootstrapOwnership {
         captureLaneState = LaneState.StartFailed
     }
 
-    internal fun recordCaptureHandler(thread: HandlerThread, handler: Handler) = synchronized(gate) {
-        check(captureThread === thread)
-        check(captureLaneState == LaneState.Started || captureLaneState == LaneState.QuitCalling || captureLaneState == LaneState.RetainedAfterQuitAttempt)
-        check(captureHandler == null)
-        captureHandler = handler
-    }
-
-    internal fun retainFirstControlTask(executor: SessionControlExecutor, task: Runnable) = synchronized(gate) {
-        check(firstControlTransferState == FirstControlTransferState.Pending || firstControlTransferState == FirstControlTransferState.CutoffInert)
-        check(firstControlPostState == FirstControlPostState.Absent)
-        check(firstControlExecutor == null && firstControlTask == null && preparedFirstControlEntry == null)
-        val preparedEntry = if (firstControlTransferState == FirstControlTransferState.Pending) {
-            FirstControlEntry.TransferAllowed(requireTransferableProjection())
-        } else {
-            null
+    internal fun claimLaneHandlerSetup(lane: Lane, thread: HandlerThread): Boolean = synchronized(gate) {
+        if (firstControlTransferState != FirstControlTransferState.Pending) return false
+        check(laneHandlerSetup == null)
+        when (lane) {
+            Lane.Control -> check(controlThread === thread && controlLaneState == LaneState.Started && controlHandler == null)
+            Lane.Capture -> check(captureThread === thread && captureLaneState == LaneState.Started && captureHandler == null)
         }
-        firstControlExecutor = executor
-        firstControlTask = task
-        preparedFirstControlEntry = preparedEntry
-        firstControlPostState = FirstControlPostState.Rooted
+        laneHandlerSetup = lane
+        true
     }
 
-    internal fun recordFirstControlPostAttempt(executor: SessionControlExecutor, task: Runnable) = synchronized(gate) {
-        check(firstControlExecutor === executor && firstControlTask === task)
-        check(firstControlPostState == FirstControlPostState.Rooted)
-        firstControlPostState = FirstControlPostState.Calling
+    internal fun finishLaneHandlerSetup(lane: Lane, thread: HandlerThread, handler: Handler?) = synchronized(gate) {
+        check(laneHandlerSetup == lane)
+        when (lane) {
+            Lane.Control -> check(controlThread === thread)
+            Lane.Capture -> check(captureThread === thread)
+        }
+        laneHandlerSetup = null
+        if (firstControlTransferState == FirstControlTransferState.Pending) {
+            when (lane) {
+                Lane.Control -> controlHandler = handler
+                Lane.Capture -> captureHandler = handler
+            }
+        }
+        clearSettledLaneReferences(lane)
     }
 
-    internal fun recordFirstControlPostResult(executor: SessionControlExecutor, task: Runnable, accepted: Boolean) = synchronized(gate) {
-        check(firstControlExecutor === executor && firstControlTask === task)
+    internal fun reserveFirstControlPost(task: SessionBootstrap.FirstControlTask, graph: SessionBootstrap.PreparedGraph) =
+        synchronized(gate) {
+            check(firstControlPostState == FirstControlPostState.Absent)
+            check(firstControlTask == null && preparedFirstControlEntry == null)
+            preparedFirstControlEntry = FirstControlEntry.TransferAllowed(requireTransferableProjection(), graph)
+            firstControlTask = task
+            firstControlPostState = FirstControlPostState.Calling
+        }
+
+    internal fun recordFirstControlPostResult(task: SessionBootstrap.FirstControlTask, accepted: Boolean) = synchronized(gate) {
+        check(firstControlTask === task)
         when (firstControlPostState) {
             FirstControlPostState.EntryObservedDuringCall -> releaseFirstControlPostReferences()
 
-            FirstControlPostState.Calling -> if (accepted) {
+            FirstControlPostState.Calling -> if (accepted && firstControlTransferState == FirstControlTransferState.Pending) {
                 firstControlPostState = FirstControlPostState.AwaitingEntry
             } else {
                 releaseFirstControlPostReferences()
-                check(firstControlTransferState != FirstControlTransferState.Transferred)
             }
 
             else -> error("First Control post returned from an invalid state: $firstControlPostState")
         }
+        clearSettledLaneReferences(Lane.Control)
     }
 
-    internal fun recordFirstControlPostException(executor: SessionControlExecutor, task: Runnable) = synchronized(gate) {
-        check(firstControlExecutor === executor && firstControlTask === task)
+    internal fun recordFirstControlPostInterruption(task: SessionBootstrap.FirstControlTask) = synchronized(gate) {
+        if (firstControlTask !== task) return@synchronized
         when (firstControlPostState) {
             FirstControlPostState.EntryObservedDuringCall -> releaseFirstControlPostReferences()
-            FirstControlPostState.Calling -> firstControlPostState = FirstControlPostState.AwaitingEntry
-            else -> error("First Control post threw from an invalid state: $firstControlPostState")
+
+            FirstControlPostState.Calling -> if (firstControlTransferState == FirstControlTransferState.CutoffInert) {
+                releaseFirstControlPostReferences()
+            } else {
+                firstControlPostState = FirstControlPostState.Interrupted
+            }
+
+            else -> Unit
         }
+        clearSettledLaneReferences(Lane.Control)
     }
 
-    internal fun discardUnpostedFirstControlTask(executor: SessionControlExecutor, task: Runnable) = synchronized(gate) {
-        check(firstControlTransferState == FirstControlTransferState.CutoffInert)
-        check(firstControlExecutor === executor && firstControlTask === task)
-        check(firstControlPostState == FirstControlPostState.Rooted)
-        releaseFirstControlPostReferences()
-    }
-
-    internal fun enterFirstControlTask(executor: SessionControlExecutor, task: Runnable): FirstControlEntry = synchronized(gate) {
-        check(firstControlExecutor === executor && firstControlTask === task)
-        check(firstControlPostState == FirstControlPostState.Calling || firstControlPostState == FirstControlPostState.AwaitingEntry) {
-            "First Control task entered from an invalid post state: $firstControlPostState"
-        }
-
-        if (firstControlPostState == FirstControlPostState.Calling) {
-            firstControlPostState = FirstControlPostState.EntryObservedDuringCall
-        }
+    internal fun claimFirstControlEntry(task: SessionBootstrap.FirstControlTask): FirstControlEntry? = synchronized(gate) {
+        if (firstControlTask !== task) return null
+        if (firstControlPostState != FirstControlPostState.Calling && firstControlPostState != FirstControlPostState.AwaitingEntry) return null
 
         val entry = when (firstControlTransferState) {
             FirstControlTransferState.Pending -> checkNotNull(preparedFirstControlEntry)
             FirstControlTransferState.CutoffInert -> FirstControlEntry.CutoffInert
             FirstControlTransferState.Transferred -> error("First Control task entered more than once")
         }
-        if (firstControlPostState == FirstControlPostState.AwaitingEntry) {
+        if (firstControlPostState == FirstControlPostState.Calling) {
+            firstControlPostState = FirstControlPostState.EntryObservedDuringCall
+            preparedFirstControlEntry = null
+            task.detach()
+        } else {
             releaseFirstControlPostReferences()
         }
         return entry
     }
 
-    internal fun commitFirstControlTransfer() = synchronized(gate) {
-        check(firstControlTransferState == FirstControlTransferState.Pending)
+    internal fun prevalidateFirstControlTransfer(projection: MediaProjection) = synchronized(gate) {
+        check(requireTransferableProjection() === projection)
         check(firstControlPostState == FirstControlPostState.EntryObservedDuringCall || firstControlPostState == FirstControlPostState.Settled)
+    }
+
+    internal fun commitFirstControlTransfer() = synchronized(gate) {
         firstControlTransferState = FirstControlTransferState.Transferred
         projectionStopState = ProjectionStopState.NotOwned
-        preparedFirstControlEntry = null
         acceptedProjection = null
         controlThread = null
         controlHandler = null
@@ -246,37 +260,40 @@ internal class BootstrapOwnership {
 
     internal fun claimCaptureLaneQuit(): LaneQuitClaim? = synchronized(gate) { claimLaneQuit(Lane.Capture) }
 
-    internal fun recordLaneQuitReturned(claim: LaneQuitClaim, quitRequested: Boolean) = synchronized(gate) {
+    internal fun finishLaneQuitAttempt(claim: LaneQuitClaim, quitRequested: Boolean?) = synchronized(gate) {
         when (claim.lane) {
             Lane.Control -> {
                 check(controlThread === claim.thread && controlLaneState == LaneState.QuitCalling)
-                controlLaneState = LaneState.RetainedAfterQuitAttempt
-                if (!quitRequested) {
-                    if (firstControlTransferState == FirstControlTransferState.CutoffInert &&
-                        firstControlPostState == FirstControlPostState.AwaitingEntry
-                    ) {
-                        releaseFirstControlPostReferences()
-                    }
+                controlLaneState = LaneState.QuitAttemptFinished
+                if (quitRequested == false && firstControlPostState == FirstControlPostState.AwaitingEntry) {
+                    releaseFirstControlPostReferences()
                 }
             }
 
             Lane.Capture -> {
                 check(captureThread === claim.thread && captureLaneState == LaneState.QuitCalling)
-                captureLaneState = LaneState.RetainedAfterQuitAttempt
+                captureLaneState = LaneState.QuitAttemptFinished
             }
         }
+        clearSettledLaneReferences(claim.lane)
     }
 
-    internal fun recordLaneQuitFailure(claim: LaneQuitClaim) = synchronized(gate) {
-        when (claim.lane) {
+    private fun clearSettledLaneReferences(lane: Lane) {
+        if (laneHandlerSetup == lane) return
+        when (lane) {
             Lane.Control -> {
-                check(controlThread === claim.thread && controlLaneState == LaneState.QuitCalling)
-                controlLaneState = LaneState.RetainedAfterQuitAttempt
+                if (controlLaneState != LaneState.QuitAttemptFinished ||
+                    firstControlPostState == FirstControlPostState.Calling ||
+                    firstControlPostState == FirstControlPostState.EntryObservedDuringCall
+                ) return
+                controlThread = null
+                controlHandler = null
             }
 
             Lane.Capture -> {
-                check(captureThread === claim.thread && captureLaneState == LaneState.QuitCalling)
-                captureLaneState = LaneState.RetainedAfterQuitAttempt
+                if (captureLaneState != LaneState.QuitAttemptFinished) return
+                captureThread = null
+                captureHandler = null
             }
         }
     }
@@ -298,9 +315,6 @@ internal class BootstrapOwnership {
         val thread: HandlerThread
         when (lane) {
             Lane.Control -> {
-                if (firstControlPostState == FirstControlPostState.Rooted || firstControlPostState == FirstControlPostState.Calling) {
-                    return null
-                }
                 if (controlLaneState != LaneState.Constructed && controlLaneState != LaneState.Started && controlLaneState != LaneState.StartFailed) {
                     return null
                 }
@@ -343,7 +357,7 @@ internal class BootstrapOwnership {
 
     private fun releaseFirstControlPostReferences() {
         firstControlPostState = FirstControlPostState.Settled
-        firstControlExecutor = null
+        firstControlTask?.detach()
         firstControlTask = null
         preparedFirstControlEntry = null
     }

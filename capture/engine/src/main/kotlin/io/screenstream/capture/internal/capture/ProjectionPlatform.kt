@@ -9,7 +9,7 @@ import android.view.Surface
 internal interface ProjectionPlatform {
     fun registerCallback(projection: MediaProjection, callback: MediaProjection.Callback, handler: Handler)
 
-    fun createVirtualDisplay(projection: MediaProjection, widthPx: Int, heightPx: Int, densityDpi: Int, surface: Surface): VirtualDisplay?
+    fun createVirtualDisplay(projection: MediaProjection, widthPx: Int, heightPx: Int, densityDpi: Int): VirtualDisplay?
 
     fun resize(display: VirtualDisplay, widthPx: Int, heightPx: Int, densityDpi: Int)
 
@@ -34,14 +34,13 @@ internal object AndroidProjectionPlatform : ProjectionPlatform {
         widthPx: Int,
         heightPx: Int,
         densityDpi: Int,
-        surface: Surface,
     ): VirtualDisplay? = projection.createVirtualDisplay(
         /* name = */ VIRTUAL_DISPLAY_NAME,
         /* width = */ widthPx,
         /* height = */ heightPx,
         /* dpi = */ densityDpi,
         /* flags = */ DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-        /* surface = */ surface,
+        /* surface = */ null,
         /* callback = */ null,
         /* handler = */ null,
     )

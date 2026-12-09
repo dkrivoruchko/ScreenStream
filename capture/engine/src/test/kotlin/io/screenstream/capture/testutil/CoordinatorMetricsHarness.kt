@@ -59,13 +59,14 @@ internal class CoordinatorMetricsHarness(
     platform: CapturePlatformFixture,
     platformSdkInt: Int,
     executionClock: ElapsedRealtimeClock = { 0L },
+    afterMetricsSuspensionPrepared: (() -> Unit)? = null,
 ) : AutoCloseable {
     private val handlerEnvironment = ManualHandlerEnvironment()
     private val workerDispatcher = ControlledNonInlineDispatcher(workerThreadCount = 2)
     internal val delayedEntryScheduler = ManualDelayedEntryScheduler()
 
     private val inputAcquisitions = AtomicInteger()
-    private val encoder = ControlledEncoderSession(SerialTaskSlot(workerDispatcher), executionClock)
+    private val encoder = ControlledEncoderSession(SerialTaskSlot(workerDispatcher))
     private val coordinator = SessionCoordinator(
         metricsSourceSelection = SessionMetricsSourceSelection.Explicit(source),
         encoderSession = object : EncoderSession by encoder {
@@ -85,9 +86,10 @@ internal class CoordinatorMetricsHarness(
         eglPlatform = platform.eglPlatform,
         glesPlatform = platform.glesPlatform,
         targetPlatform = platform.targetPlatform,
+        afterMetricsSuspensionPrepared = afterMetricsSuspensionPrepared,
     )
 
-    internal val session: ScreenCaptureSession = ScreenCaptureSession(coordinator)
+    internal val session: ScreenCaptureSession = ScreenCaptureSession.create(coordinator)
 
     init {
         coordinator.adoptProjection(platform.projection)
@@ -95,8 +97,8 @@ internal class CoordinatorMetricsHarness(
 
     internal fun inputAcquisitionCount(): Int = inputAcquisitions.get()
 
-    internal fun observeSubmittedRgba(consumer: (TestFrame) -> Unit): RgbaObservation =
-        encoder.observeSubmittedRgba(consumer)
+    internal fun observeDeliveredFrame(consumer: (DeliveredFrame) -> Unit): RgbaObservation =
+        encoder.observeDeliveredFrame(consumer)
 
     internal fun driveUntil(condition: () -> Boolean) {
         repeat(DRIVE_LIMIT) {
@@ -140,8 +142,7 @@ internal class CoordinatorMetricsHarness(
 
     override fun close() {
         try {
-            if ((session.state.value !== ScreenCaptureState.NotStarted) &&
-                (session.state.value !is ScreenCaptureState.Stopped) &&
+            if ((session.state.value !is ScreenCaptureState.Stopped) &&
                 (session.state.value !is ScreenCaptureState.Failed)
             ) {
                 session.requestStop()
@@ -200,6 +201,7 @@ private class ManualHandlerEnvironment : HandlerThreadPlatform, HandlerTaskPoste
             when (handlerCount++) {
                 0 -> controlHandler = handler
                 1 -> captureHandler = handler
+                2 -> Unit // Projection-callback Handler, requested through this seam with the main Looper.
                 else -> error("Unexpected Handler request")
             }
         }

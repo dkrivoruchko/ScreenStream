@@ -11,7 +11,6 @@ import io.screenstream.capture.CaptureMetrics
 import io.screenstream.capture.CaptureMetricsSource
 import io.screenstream.capture.CaptureOutputInfo
 import io.screenstream.capture.ScreenCaptureSession
-import io.screenstream.capture.ScreenCaptureState
 import io.screenstream.capture.encoder.EncoderSession
 import io.screenstream.capture.encoder.TransferredInputResult
 import io.screenstream.capture.internal.capture.AndroidEglPlatform
@@ -23,6 +22,7 @@ import io.screenstream.capture.internal.capture.GlesPlatform
 import io.screenstream.capture.internal.capture.ProjectionPlatform
 import io.screenstream.capture.internal.capture.TargetPlatform
 import io.screenstream.capture.internal.metrics.SessionMetricsSourceSelection
+import io.screenstream.capture.internal.runtime.DelayedEntryScheduler
 import io.screenstream.capture.internal.runtime.ElapsedRealtimeClock
 import io.screenstream.capture.internal.runtime.HandlerTaskPoster
 import io.screenstream.capture.internal.runtime.HandlerThreadPlatform
@@ -51,8 +51,13 @@ internal class SessionHarness(
     discardInput: () -> Unit = {},
     encoderSessionOverride: EncoderSession? = null,
     projection: MediaProjection? = null,
-    internal val delayedEntryScheduler: ManualDelayedEntryScheduler = ManualDelayedEntryScheduler(),
+    delayedEntryScheduler: ManualDelayedEntryScheduler? = null,
+    wrapDelayedEntryScheduler: (DelayedEntryScheduler) -> DelayedEntryScheduler = { it },
+    afterWorkerDispatch: (Boolean) -> Unit = {},
 ) : AutoCloseable {
+    private val ownsDelayedEntryScheduler = delayedEntryScheduler == null
+    internal val delayedEntryScheduler: ManualDelayedEntryScheduler = delayedEntryScheduler ?: ManualDelayedEntryScheduler()
+
     internal enum class BootstrapMode {
         FailFast,
         ImmediateMetrics,
@@ -64,9 +69,48 @@ internal class SessionHarness(
         ControlThreadStartThrows,
         ControlLooperReturnsNull,
         ControlHandlerConstructionThrows,
+        CaptureThreadStartThrows,
+        CaptureLooperReturnsNull,
+        CaptureHandlerConstructionThrows,
+        ProjectionCallbackHandlerConstructionThrows,
         FirstControlPostReturnsFalse,
-        FirstControlPostEntersDuringCall,
         FirstControlPostThrows,
+    }
+
+    internal enum class BootstrapPlatformCall {
+        ConstructControlThread,
+        ConstructCaptureThread,
+        StartControlThread,
+        StartCaptureThread,
+        ConstructControlHandler,
+        ConstructCaptureHandler,
+    }
+
+    /** Hands the submitted runnable to a separate driver while the poster's return is held. */
+    internal class HeldFirstControlPost {
+        private val submitted = CountDownLatch(1)
+        private val released = CountDownLatch(1)
+        private lateinit var task: Runnable
+        private var failure: Throwable? = null
+
+        fun post(task: Runnable): Boolean {
+            this.task = task
+            submitted.countDown()
+            check(released.await(5L, TimeUnit.SECONDS)) { "First Control post return was not released" }
+            failure?.let { throw it }
+            return true
+        }
+
+        fun awaitSubmittedTask(): Runnable {
+            check(submitted.await(5L, TimeUnit.SECONDS)) { "First Control post did not submit its task" }
+            return task
+        }
+
+        fun release(failure: Throwable? = null) {
+            if (released.count == 0L) return
+            this.failure = failure
+            released.countDown()
+        }
     }
 
     internal enum class DelayedControlOutcome {
@@ -183,6 +227,7 @@ internal class SessionHarness(
         private val looper: Looper = Looper.getMainLooper()
         private var threadCount = 0
         private var handlerCount = 0
+        var onCall: (BootstrapPlatformCall) -> Unit = {}
 
         init {
             every { controlThread.quitSafely() } returns true
@@ -192,8 +237,8 @@ internal class SessionHarness(
         override fun newThread(name: String): HandlerThread {
             checkSessionConstructed()
             return when (threadCount++) {
-                0 -> controlThread
-                1 -> captureThread
+                0 -> controlThread.also { onCall(BootstrapPlatformCall.ConstructControlThread) }
+                1 -> captureThread.also { onCall(BootstrapPlatformCall.ConstructCaptureThread) }
                 else -> error("Unexpected HandlerThread request: $name")
             }
         }
@@ -201,16 +246,25 @@ internal class SessionHarness(
         override fun start(thread: HandlerThread) {
             checkSessionConstructed()
             check((thread === controlThread) || (thread === captureThread))
-            if ((thread === controlThread) && (bootstrapFault == BootstrapFault.ControlThreadStartThrows)) {
+            val control = thread === controlThread
+            onCall(if (control) BootstrapPlatformCall.StartControlThread else BootstrapPlatformCall.StartCaptureThread)
+            val failure = if (control) BootstrapFault.ControlThreadStartThrows else BootstrapFault.CaptureThreadStartThrows
+            if (bootstrapFault == failure) {
                 recordFault(bootstrapFault)
-                throw IllegalStateException("Injected Control HandlerThread start failure")
+                val lane = if (control) "Control" else "Capture"
+                throw IllegalStateException("Injected $lane HandlerThread start failure")
             }
         }
 
         override fun looper(thread: HandlerThread): Looper? {
             checkSessionConstructed()
             check((thread === controlThread) || (thread === captureThread))
-            if ((thread === controlThread) && (bootstrapFault == BootstrapFault.ControlLooperReturnsNull)) {
+            val missingLooper = if (thread === controlThread) {
+                BootstrapFault.ControlLooperReturnsNull
+            } else {
+                BootstrapFault.CaptureLooperReturnsNull
+            }
+            if (bootstrapFault == missingLooper) {
                 recordFault(bootstrapFault)
                 return null
             }
@@ -220,13 +274,31 @@ internal class SessionHarness(
         override fun handler(looper: Looper): Handler {
             checkSessionConstructed()
             check(looper === this.looper)
-            check(handlerCount < 2)
-            if ((handlerCount == 0) && (bootstrapFault == BootstrapFault.ControlHandlerConstructionThrows)) {
+            val failure = when (handlerCount) {
+                0 -> {
+                    onCall(BootstrapPlatformCall.ConstructControlHandler)
+                    BootstrapFault.ControlHandlerConstructionThrows
+                }
+                1 -> {
+                    onCall(BootstrapPlatformCall.ConstructCaptureHandler)
+                    BootstrapFault.CaptureHandlerConstructionThrows
+                }
+                2 -> BootstrapFault.ProjectionCallbackHandlerConstructionThrows
+                else -> error("Unexpected Handler request")
+            }
+            if (bootstrapFault == failure) {
                 recordFault(bootstrapFault)
-                throw IllegalStateException("Injected Control Handler construction failure")
+                val owner = when (handlerCount) {
+                    0 -> "Control"
+                    1 -> "Capture"
+                    else -> "projection-callback"
+                }
+                throw IllegalStateException("Injected $owner Handler construction failure")
             }
             handlerCount += 1
-            return Handler(looper).also(registerHandler)
+            return Handler(looper).also { handler ->
+                if (handlerCount <= 2) registerHandler(handler)
+            }
         }
     }
 
@@ -244,7 +316,10 @@ internal class SessionHarness(
         private var controlPosts = 0
         private var capturePosts = 0
         private var firstControlPostAttempted = false
+        private var firstControlPost: ((Runnable) -> Boolean)? = null
         private var beforeNextControlPost: (() -> Unit)? = null
+        private var beforeNextCapturePost: (() -> Unit)? = null
+        private var afterNextAcceptedControlPost: (() -> Unit)? = null
         private var afterNextControlCallbackRemoval: (() -> Unit)? = null
 
         fun registerHandler(handler: Handler) = synchronized(gate) {
@@ -266,61 +341,81 @@ internal class SessionHarness(
             nextCapturePostOutcome = outcome
         }
 
-        override fun post(handler: Handler, task: Runnable): Boolean = synchronized(gate) {
-            when (handler) {
-                controlHandler -> {
-                    controlPosts += 1
-                    if (!firstControlPostAttempted) {
-                        firstControlPostAttempted = true
-                        when (bootstrapFault) {
-                            BootstrapFault.FirstControlPostReturnsFalse -> {
-                                recordFault(bootstrapFault)
-                                return@synchronized false
-                            }
+        fun scriptFirstControlPost(action: (Runnable) -> Boolean) = synchronized(gate) {
+            check(!firstControlPostAttempted && firstControlPost == null)
+            firstControlPost = action
+        }
 
-                            BootstrapFault.FirstControlPostEntersDuringCall -> {
-                                recordFault(bootstrapFault)
-                                task.run()
-                                return@synchronized true
+        override fun post(handler: Handler, task: Runnable): Boolean {
+            if (synchronized(gate) { handler === captureHandler }) return postCapture(task)
+            val script = synchronized(gate) {
+                when (handler) {
+                    controlHandler -> {
+                        controlPosts += 1
+                        if (!firstControlPostAttempted) {
+                            firstControlPostAttempted = true
+                            firstControlPost?.let {
+                                firstControlPost = null
+                                return@synchronized it
                             }
-
-                            BootstrapFault.FirstControlPostThrows -> {
-                                recordFault(bootstrapFault)
-                                throw IllegalStateException("Injected first Control Handler post failure")
+                            when (bootstrapFault) {
+                                BootstrapFault.FirstControlPostReturnsFalse -> {
+                                    recordFault(bootstrapFault)
+                                    return false
+                                }
+                                BootstrapFault.FirstControlPostThrows -> {
+                                    recordFault(bootstrapFault)
+                                    throw IllegalStateException("Injected first Control Handler post failure")
+                                }
+                                else -> Unit
                             }
-
-                            else -> Unit
+                        }
+                        beforeNextControlPost?.also {
+                            beforeNextControlPost = null
+                            it()
+                        }
+                        val outcome = nextControlPostOutcome
+                        nextControlPostOutcome = DispatchOutcome.Accept
+                        when (outcome) {
+                            DispatchOutcome.Accept -> Unit
+                            DispatchOutcome.Reject -> return false
+                            is DispatchOutcome.Throw -> throw outcome.failure
+                        }
+                        controlTasks.addLast(task)
+                        afterNextAcceptedControlPost?.let { action ->
+                            afterNextAcceptedControlPost = null
+                            return@synchronized { _: Runnable ->
+                                action()
+                                true
+                            }
                         }
                     }
-                    beforeNextControlPost?.also {
-                        beforeNextControlPost = null
-                        it()
-                    }
-                    val outcome = nextControlPostOutcome
-                    nextControlPostOutcome = DispatchOutcome.Accept
-                    when (outcome) {
-                        DispatchOutcome.Accept -> Unit
-                        DispatchOutcome.Reject -> return@synchronized false
-                        is DispatchOutcome.Throw -> throw outcome.failure
-                    }
-                    controlTasks.addLast(task)
-                }
 
-                captureHandler -> {
-                    val outcome = nextCapturePostOutcome
-                    nextCapturePostOutcome = DispatchOutcome.Accept
-                    when (outcome) {
-                        DispatchOutcome.Accept -> Unit
-                        DispatchOutcome.Reject -> return@synchronized false
-                        is DispatchOutcome.Throw -> throw outcome.failure
-                    }
-                    captureTasks.addLast(task)
-                    capturePosts += 1
+                    else -> error("Task was posted to an unknown Handler")
                 }
-
-                else -> error("Task was posted to an unknown Handler")
+                return true
             }
-            true
+            // Submission hooks run outside the queue lock so another driver can enter posted work.
+            return script(task)
+        }
+
+        private fun postCapture(task: Runnable): Boolean {
+            val beforePost = synchronized(gate) {
+                beforeNextCapturePost.also { beforeNextCapturePost = null }
+            }
+            beforePost?.invoke()
+            return synchronized(gate) {
+                val outcome = nextCapturePostOutcome
+                nextCapturePostOutcome = DispatchOutcome.Accept
+                when (outcome) {
+                    DispatchOutcome.Accept -> Unit
+                    DispatchOutcome.Reject -> return@synchronized false
+                    is DispatchOutcome.Throw -> throw outcome.failure
+                }
+                captureTasks.addLast(task)
+                capturePosts += 1
+                true
+            }
         }
 
         override fun postDelayed(handler: Handler, task: Runnable, delayMillis: Long): Boolean = synchronized(gate) {
@@ -370,6 +465,16 @@ internal class SessionHarness(
             beforeNextControlPost = action
         }
 
+        fun runBeforeNextCapturePost(action: () -> Unit) = synchronized(gate) {
+            check(beforeNextCapturePost == null) { "A before-Capture-post action is already armed" }
+            beforeNextCapturePost = action
+        }
+
+        fun runAfterNextAcceptedControlPost(action: () -> Unit) = synchronized(gate) {
+            check(afterNextAcceptedControlPost == null)
+            afterNextAcceptedControlPost = action
+        }
+
         fun runAfterNextControlCallbackRemoval(action: () -> Unit) = synchronized(gate) {
             check(afterNextControlCallbackRemoval == null) { "An after-Control-callback-removal action is already armed" }
             afterNextControlCallbackRemoval = action
@@ -413,8 +518,6 @@ internal class SessionHarness(
     private val failFastHandlerTaskPoster = FailFastHandlerTaskPoster()
     private var manualHandlerThreadPlatform: ManualHandlerThreadPlatform? = null
     private var manualHandlerTaskPoster: ManualHandlerTaskPoster? = null
-    private val workerSubmissionGate = Any()
-    private val workerSubmissionStates = ArrayList<ScreenCaptureState>()
     internal val encoderTargetPreparationCount = AtomicInteger()
     private var constructedSession: ScreenCaptureSession? = null
 
@@ -446,10 +549,7 @@ internal class SessionHarness(
             failFastHandlerTaskPoster
         }
         val observedWorkerDispatcher = NonInlineDispatcher { task ->
-            synchronized(workerSubmissionGate) {
-                workerSubmissionStates += checkNotNull(constructedSession).state.value
-            }
-            workerDispatcher.tryDispatch(task)
+            workerDispatcher.tryDispatch(task).also(afterWorkerDispatch)
         }
         val metricsSource = CaptureMetricsSource { observer ->
             metricsSubscriptions.incrementAndGet()
@@ -467,7 +567,7 @@ internal class SessionHarness(
             metricsCloseHandle
         }
         controlledEncoder = ControlledEncoderSession(
-            SerialTaskSlot(observedWorkerDispatcher), clock, encodeResult, discardInput, encoderTargetPreparationCount::incrementAndGet,
+            SerialTaskSlot(observedWorkerDispatcher), encodeResult, discardInput, encoderTargetPreparationCount::incrementAndGet,
         )
         coordinator = SessionCoordinator(
             metricsSourceSelection = SessionMetricsSourceSelection.Explicit(metricsSource),
@@ -475,7 +575,7 @@ internal class SessionHarness(
             workerDispatcher = observedWorkerDispatcher,
             handlerThreadPlatform = handlerThreadPlatform,
             handlerTaskPoster = handlerTaskPoster,
-            delayedEntryScheduler = delayedEntryScheduler,
+            delayedEntryScheduler = wrapDelayedEntryScheduler(this.delayedEntryScheduler),
             elapsedRealtimeClock = clock,
             currentEpochMillis = { 0L },
             platformSdkInt = platformSdkInt,
@@ -486,13 +586,13 @@ internal class SessionHarness(
         )
         sessionProjection = projection ?: mockk(relaxed = true)
         coordinator.adoptProjection(sessionProjection)
-        val createdSession = ScreenCaptureSession(coordinator)
+        val createdSession = ScreenCaptureSession.create(coordinator)
         constructedSession = createdSession
         session = createdSession
         clock.resetReadCount()
     }
 
-    internal fun observeSubmittedRgba(consumer: (TestFrame) -> Unit): RgbaObservation = controlledEncoder.observeSubmittedRgba(consumer)
+    internal fun observeDeliveredFrame(consumer: (DeliveredFrame) -> Unit): RgbaObservation = controlledEncoder.observeDeliveredFrame(consumer)
 
     internal fun signalControl(): Unit = coordinator.signalControl()
 
@@ -543,6 +643,13 @@ internal class SessionHarness(
 
     internal fun enterNextControlTask(): Boolean = checkNotNull(manualHandlerTaskPoster).enterNextControl()
 
+    internal fun scriptFirstControlPost(action: (Runnable) -> Boolean) =
+        checkNotNull(manualHandlerTaskPoster).scriptFirstControlPost(action)
+
+    internal fun onBootstrapPlatformCall(action: (BootstrapPlatformCall) -> Unit) {
+        checkNotNull(manualHandlerThreadPlatform).onCall = action
+    }
+
     internal fun enterNextCaptureTask(): Boolean = checkNotNull(manualHandlerTaskPoster).enterNextCapture()
 
     internal fun enterNextDelayedControlTask(): Boolean =
@@ -567,6 +674,15 @@ internal class SessionHarness(
 
     internal fun runBeforeNextControlPost(action: () -> Unit) {
         checkNotNull(manualHandlerTaskPoster).runBeforeNextControlPost(action)
+    }
+
+    internal fun runBeforeNextCapturePost(action: () -> Unit) {
+        checkNotNull(manualHandlerTaskPoster).runBeforeNextCapturePost(action)
+    }
+
+    /** Runs after the next accepted ordinary Control task is queued and before post returns. */
+    internal fun runAfterNextAcceptedControlPost(action: () -> Unit) {
+        checkNotNull(manualHandlerTaskPoster).runAfterNextAcceptedControlPost(action)
     }
 
     internal fun runAfterNextControlCallbackRemoval(action: () -> Unit) {
@@ -598,13 +714,13 @@ internal class SessionHarness(
 
     internal fun captureThread(): HandlerThread = checkNotNull(manualHandlerThreadPlatform).captureThread
 
-    internal fun workerSubmissionStates(): List<ScreenCaptureState> =
-        synchronized(workerSubmissionGate) { workerSubmissionStates.toList() }
-
     override fun close() {
         metricsSubscribeMayReturn.countDown()
-        delayedEntryScheduler.close()
-        workerDispatcher.close()
+        try {
+            if (ownsDelayedEntryScheduler) delayedEntryScheduler.close()
+        } finally {
+            workerDispatcher.close()
+        }
     }
 
     private companion object {

@@ -18,6 +18,7 @@ import io.screenstream.capture.internal.runtime.ElapsedRealtimeClock
 import io.screenstream.capture.internal.runtime.HandlerTaskPoster
 import io.screenstream.capture.internal.runtime.HandlerThreadPlatform
 import io.screenstream.capture.internal.runtime.NonInlineDispatcher
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Builds one session's owner graph and starts its Control and Capture lanes off the caller thread.
@@ -59,6 +60,18 @@ internal class SessionBootstrap(
         internal val encodingLink: SessionEncodingLink,
     )
 
+    internal class FirstControlTask(bootstrap: SessionBootstrap) : Runnable {
+        private val bootstrap = AtomicReference<SessionBootstrap?>(bootstrap)
+
+        override fun run() {
+            bootstrap.get()?.runFirstControlTask(this)
+        }
+
+        internal fun detach() {
+            bootstrap.set(null)
+        }
+    }
+
     internal fun dispatch() {
         val accepted = try {
             workerDispatcher.tryDispatch {
@@ -97,30 +110,29 @@ internal class SessionBootstrap(
             failure
         }
         // A retained retirement path can claim stop and race this failure to complete the shared result.
-        if ((failure != null) && ownership.hasUnclaimedProjectionStop()) projectionStopCompletion.completeExceptionally(failure)
+        if ((failure != null) && ownership.hasUnclaimedProjectionStop()) {
+            try {
+                projectionStopCompletion.completeExceptionally(failure)
+            } catch (completionFailure: Exception) {
+                if (!projectionStopCompletion.isCompleted) throw completionFailure
+            }
+        }
     }
 
     private fun runBootstrap() {
+        if (retireIfCutoff()) return
         val controlThread = handlerThreadPlatform.newThread(CONTROL_THREAD_NAME)
         ownership.recordControlThread(controlThread)
         if (!startControlThread(controlThread)) return
         if (retireIfCutoff()) return
-        val controlLooper = handlerThreadPlatform.looper(controlThread)
-            ?: throw IllegalStateException("Control HandlerThread returned no Looper")
-        if (retireIfCutoff()) return
-        val controlHandler = handlerThreadPlatform.handler(controlLooper)
-        ownership.recordControlHandler(controlThread, controlHandler)
+        val controlHandler = prepareLaneHandler(BootstrapOwnership.Lane.Control, controlThread) ?: return
         if (retireIfCutoff()) return
 
         val captureThread = handlerThreadPlatform.newThread(CAPTURE_THREAD_NAME)
         ownership.recordCaptureThread(captureThread)
         if (!startCaptureThread(captureThread)) return
         if (retireIfCutoff()) return
-        val captureLooper = handlerThreadPlatform.looper(captureThread)
-            ?: throw IllegalStateException("Capture HandlerThread returned no Looper")
-        if (retireIfCutoff()) return
-        val captureHandler = handlerThreadPlatform.handler(captureLooper)
-        ownership.recordCaptureHandler(captureThread, captureHandler)
+        val captureHandler = prepareLaneHandler(BootstrapOwnership.Lane.Capture, captureThread) ?: return
         if (retireIfCutoff()) return
 
         val executor = SessionControlExecutor(
@@ -133,7 +145,7 @@ internal class SessionBootstrap(
         val captureOwner = SessionCaptureOwner(
             captureThread = captureThread,
             captureHandler = captureHandler,
-            projectionCallbackHandler = Handler(Looper.getMainLooper()),
+            projectionCallbackHandler = handlerThreadPlatform.handler(Looper.getMainLooper()),
             handlerTaskPoster = handlerTaskPoster,
             factPort = captureLink,
             readbackClock = readbackClock,
@@ -158,43 +170,64 @@ internal class SessionBootstrap(
                 owner = encoderSessionOwner,
             ),
         )
-        val firstControlTask = object : Runnable {
-            override fun run() {
-                val entry = try {
-                    coordinator.enterFirstControlTask(ownership, executor, this, preparedGraph)
-                } catch (failure: Exception) {
-                    try {
-                        coordinator.onBootstrapFailure(ownership, failure)
-                    } catch (_: Exception) {
-                    }
-                    retireAfterCutoff()
-                    return
-                }
-                when (entry) {
-                    is BootstrapOwnership.FirstControlEntry.TransferAllowed -> executor.enterTurn()
-                    BootstrapOwnership.FirstControlEntry.CutoffInert -> retireAfterCutoff()
-                }
-            }
+        val firstControlTask = FirstControlTask(this)
+        if (!coordinator.reserveFirstControlPost(ownership, firstControlTask, preparedGraph)) {
+            retireAfterCutoff()
+            return
         }
-        ownership.retainFirstControlTask(executor, firstControlTask)
-        if (discardFirstControlTaskAndRetireIfCutoff(executor, firstControlTask)) return
-        ownership.recordFirstControlPostAttempt(executor, firstControlTask)
         val accepted = try {
             handlerTaskPoster.post(controlHandler, firstControlTask)
         } catch (failure: Exception) {
             try {
-                ownership.recordFirstControlPostException(executor, firstControlTask)
+                ownership.recordFirstControlPostResult(firstControlTask, accepted = false)
             } catch (_: Exception) {
             }
             throw failure
+        } catch (failure: Throwable) {
+            ownership.recordFirstControlPostInterruption(firstControlTask)
+            throw failure
         }
-        ownership.recordFirstControlPostResult(executor, firstControlTask, accepted)
+        ownership.recordFirstControlPostResult(firstControlTask, accepted)
         if (accepted) {
             coordinator.onFirstControlPostAccepted(ownership)
         } else {
             coordinator.onBootstrapFailure(ownership, IllegalStateException("First Control post was rejected"))
         }
         retireIfCutoff()
+    }
+
+    private fun runFirstControlTask(task: FirstControlTask) {
+        val entry = try {
+            coordinator.enterFirstControlTask(ownership, task)
+        } catch (failure: Exception) {
+            try {
+                coordinator.onBootstrapFailure(ownership, failure)
+            } catch (_: Exception) {
+            }
+            retireAfterCutoff()
+            return
+        } ?: return
+        when (entry) {
+            is BootstrapOwnership.FirstControlEntry.TransferAllowed -> entry.graph.executor.enterTurn()
+            BootstrapOwnership.FirstControlEntry.CutoffInert -> retireAfterCutoff()
+        }
+    }
+
+    private fun prepareLaneHandler(lane: BootstrapOwnership.Lane, thread: HandlerThread): Handler? {
+        if (!ownership.claimLaneHandlerSetup(lane, thread)) {
+            retireAfterCutoff()
+            return null
+        }
+        var handler: Handler? = null
+        try {
+            val looper = handlerThreadPlatform.looper(thread)
+                ?: throw IllegalStateException("$lane HandlerThread returned no Looper")
+            if (retireIfCutoff()) return null
+            handler = handlerThreadPlatform.handler(looper)
+            return handler
+        } finally {
+            ownership.finishLaneHandlerSetup(lane, thread, handler)
+        }
     }
 
     private fun startControlThread(thread: HandlerThread): Boolean {
@@ -230,13 +263,6 @@ internal class SessionBootstrap(
             throw failure
         }
         ownership.recordCaptureThreadStarted(thread)
-        return true
-    }
-
-    private fun discardFirstControlTaskAndRetireIfCutoff(executor: SessionControlExecutor, task: Runnable): Boolean {
-        if (!coordinator.fenceBootstrapIfAdmissionClosed(ownership)) return false
-        ownership.discardUnpostedFirstControlTask(executor, task)
-        retireAfterCutoff()
         return true
     }
 
@@ -284,16 +310,12 @@ internal class SessionBootstrap(
     }
 
     private fun requestLaneQuit(claim: BootstrapOwnership.LaneQuitClaim) {
-        val quitRequested = try {
-            claim.thread.quitSafely()
-        } catch (_: Exception) {
-            try {
-                ownership.recordLaneQuitFailure(claim)
-            } catch (_: Exception) {
-            }
-            return
+        var quitRequested: Boolean? = null
+        try {
+            quitRequested = claim.thread.quitSafely()
+        } finally {
+            ownership.finishLaneQuitAttempt(claim, quitRequested)
         }
-        ownership.recordLaneQuitReturned(claim, quitRequested)
     }
 
     private companion object {

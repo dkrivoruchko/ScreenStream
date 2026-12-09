@@ -15,21 +15,7 @@ This page defines how authoritative capture geometry becomes tightly packed, top
 
 ## Operation order
 
-The logical operations for a fresh read are:
-
-```text
-authoritative source geometry
-→ source-region selection
-→ unrotated crop
-→ clockwise rotation
-→ mirror in the rotated image
-→ output sizing
-→ source dataspace check where supported and nominal sRGB interpretation
-→ color mode
-→ opaque top-down RGBA8888 readback
-```
-
-Session resolves geometry, the retained rectangle, transforms, and sizing before Capture reads. With the plan installed, Capture latches the latest `SurfaceTexture` image, checks the acquired transform for finite values, and applies the [source-color policy](#color-and-readback). A successful read draws one OES pass and reads directly into the exact [RGBA loan](01-capture.md#readback-and-rgba-loan).
+Session resolves source selection, crop in unrotated coordinates, clockwise rotation, mirror in the rotated image, and final output sizing in that order. Capture acquires the source image, checks its transform for finite values, and applies the [source-color policy](#color-and-readback) before drawing. A successful read samples the image and applies color in one draw, then reads opaque, top-down RGBA8888 into the [exact loan](01-capture.md#readback-and-rgba-loan).
 
 ## Geometry and inverse coordinates
 
@@ -55,7 +41,7 @@ The source coordinate is `p = ((sx0 + xs) / W, (sy0 + ys) / H)`. Capture derives
 
 ## Retained-edge sampling
 
-For the applied half-open rectangle `(L,T,R,B)`, the renderer derives logical bounds `xmin = (L + 0.5) / W` when `L > 0`, otherwise `0`; `xmax = (R - 0.5) / W` when `R < W`, otherwise `1`; and the corresponding `ymin`/`ymax` from `T`, `B`, and `H`. Each fragment clamps `p` in logical image space, then samples once with linear filtering at the coordinates derived from `M × (clampedX, 1 - clampedY, 0, 1)`, where `M` is the matrix from the same acquired `SurfaceTexture` image. The GL readback row at framebuffer `y = 0` already represents the logical output top. When both sides cut a one-pixel dimension, their clamp bounds coincide. An uncut side keeps its whole-image bound. Edge repetition is defined on the retained logical grid. The clamp cannot undo Android’s upstream filtering or establish a boundary in the producer’s original pixels. The [capture component](01-capture.md#rendering-and-readback) owns the renderer mechanics.
+For the applied half-open rectangle `(L,T,R,B)`, the renderer derives logical bounds `xmin = (L + 0.5) / W` when `L > 0`, otherwise `0`; `xmax = (R - 0.5) / W` when `R < W`, otherwise `1`; and the corresponding `ymin`/`ymax` from `T`, `B`, and `H`. Each fragment clamps `p` in logical image space, then samples once with linear filtering at the coordinates derived from `M × (clampedX, 1 - clampedY, 0, 1)`, where `M` is the matrix from the same acquired `SurfaceTexture` image. The GL readback row at framebuffer `y = 0` already represents the logical output top. When both sides cut a one-pixel dimension, their clamp bounds coincide. An uncut side keeps its whole-image bound. The clamp implements edge repetition on the logical grid in ideal arithmetic. Shader precision and the acquired transform can allow neighbouring physical texels to contribute. Upstream resampling can already have mixed producer pixels before the clamp runs. Each output pixel takes one bilinear sample. Large reductions can skip acquired texels and alias. The [capture component](01-capture.md#rendering-and-readback) owns the renderer mechanics.
 
 The fixture-specific identity-grid CPU oracle and its upstream-resampling limit belong to the [image test oracles](../03-testing/03-image-test-oracles.md#raw-rgba-fixture).
 
@@ -73,7 +59,7 @@ outputAxis = max(1, rounded)
 
 Both `scaled` and `rounded` must be finite, and `rounded` must lie in `0..Int.MAX_VALUE`, before conversion and the one-pixel clamp. A positive factor that rounds a small dimension to zero therefore produces one pixel; an overflowing result is rejected rather than clamped into a representable size.
 
-For `AspectFit` with requested positive bounds `(Aw,Ah)`, compare checked `Aw*Rh` and `Ah*Rw`:
+For `AspectFit` with requested positive bounds `(Aw,Ah)`, compare `Aw*Rh` and `Ah*Rw`:
 
 ```text
 if Aw*Rh <= Ah*Rw:
@@ -84,7 +70,7 @@ else:
     Ow = clamp((Ah*Rw + Rh/2) / Rh, 1, Aw)
 ```
 
-The products and rounding sums use checked `Long` arithmetic; all divisions in this formula are integer division. The added half-denominator gives half-up rounding. A retained `5 x 3` source with `8 x 8` bounds therefore derives `8 x 5`. `Stretch` uses the requested positive bounds exactly.
+Products and rounding sums use `Long` arithmetic. Integer division with the added half-denominator gives half-up rounding. A retained `5 x 3` source with `8 x 8` bounds therefore derives `8 x 5`. `Stretch` uses the requested positive bounds exactly.
 
 Representable image geometry and an addressable RGBA carrier are separate checks. Unrepresentable output dimensions are `InvalidRequest`. After sizing, `Rgba8888Layout` checks `rowBytes = 4 * Ow` and `byteCount = rowBytes * Oh` with exact multiplication. Both must fit `Int.MAX_VALUE`. An unaddressable RGBA layout is `ResourceExhausted`. Capture checks texture and viewport capacity separately. The input plugin reports failures to prepare the layout or lend a buffer through the [input contract](../../docs/encoder-plugin.md). The public [error guide](../../docs/usage.md#handle-errors-and-recovery) owns caller handling.
 
@@ -100,17 +86,17 @@ requiredWidth, requiredHeight = (Ow, Oh) at 0°/180°, (Oh, Ow) at 90°/270°
 k = min(g, max(1, ceil(requiredWidth / rw), ceil(requiredHeight / rh)))
 ```
 
-The ceiling is computed by integer quotient plus one only for a nonzero remainder, with checked arithmetic. If `k < g`, create a Downscaled Target `(rw*k, rh*k)`; otherwise keep the Full Target `(W,H)`. Products must remain positive representable dimensions; arithmetic overflow rejects the plan as `ResourceExhausted`. This is the smallest integer aspect multiple sufficient for both rotation-aware output axes.
+If `k < g`, select Downscaled mode with minimum extent `(rw*k, rh*k)`, the smallest integer aspect multiple that covers both rotation-adjusted output axes. Otherwise select a Full Target of `(W,H)`.
 
-A healthy Target can be reused only when the source dimensions and Target mode stay unchanged. A Full Target then already has the required extent. A Downscaled Target must cover the new rotation-aware minimum on both axes and can keep a larger existing extent. The aspect and whole-Target source mapping remain valid because both extents were derived for the same source dimensions. For source `(W,H)` and Target `(Tw,Th)`, aspect equality means exact integer `Tw*H == Th*W`, which the current implementation satisfies by construction because every Downscaled Target is an integer multiple of the same reduced source ratio. The whole-Target mapping cannot assume that a size-compatible, different-aspect Surface contains no bars. Reuse must preserve the mapping, not merely update effective metadata. A source-size change always replaces the Target, even when the old Target would fit. From API 32, Android uniformly fits and centers the content in the Surface. A mismatch with either the VirtualDisplay or the Surface aspect can cause letterboxing. [Android projection sizing](https://developer.android.com/media/grow/media-projection#media_projection_size), [Android captured-content resize](https://developer.android.com/reference/android/media/projection/MediaProjection.Callback#onCapturedContentResize(int,%20int))
+Reuse requires a healthy Target, unchanged source dimensions, and unchanged Target mode. A Full Target already matches the source extent. A Downscaled Target can retain a larger extent if it covers both axes of the new minimum. All Downscaled extents for those source dimensions share the same reduced aspect ratio. A source-size or mode change requires replacement. From API 32, Android uniformly fits and centers the content in the Surface. A mismatch with either the VirtualDisplay or the Surface aspect can cause letterboxing. [Android projection sizing](https://developer.android.com/media/grow/media-projection#media_projection_size), [Android captured-content resize](https://developer.android.com/reference/android/media/projection/MediaProjection.Callback#onCapturedContentResize(int,%20int))
 
 Capture configures the VirtualDisplay to the selected Target’s extent and current density. On reuse, it keeps that Target’s extent even if the new minimum is smaller. [Target replacement](01-capture.md#target-replacement) owns attachment, promotion, resize, and retirement ordering. A smaller Target requests a reduced physical input size. The logical source coordinate space, output dimensions, and transform order follow the same rules for either Target mode. Configured extents describe the request. Actual producer-buffer allocation and performance require measurement. API 24–31 always use the full Target. API 34+ uses a full Target for [provisional capture setup](../01-session/01-session.md#first-active-and-start-settlement). Requested-output resolution and effective-output publication require authoritative dimensions.
 
 ## Applied output identity
 
-The [requested and applied output model](../../docs/architecture.md#requested-and-applied-output) defines `requestedParameters` and `Active.outputInfo`. Session resolves `CaptureOutputInfo` from the applied parameters, authoritative width and height, Metrics density, applied source rectangle, and final size. The [Session geometry rules](../01-session/01-session.md#configuration-and-geometry-adoption) govern which dimension source is authoritative. `Active.outputInfo` describes the applied configuration and can be observed before the first input is submitted. Each submitted loan carries a `CaptureRevision` with the applied `outputInfo` for its pixels and live admission status. A parameter, geometry, or input-readiness change can leave the requested and applied configurations different during reconciliation. Capture renders using the installed physical plan. The input plugin interprets submitted pixels using their revision's `outputInfo`.
+Session builds `CaptureOutputInfo` from the adopted parameters, the authoritative width and height selected under [geometry adoption](../01-session/01-session.md#configuration-and-geometry-adoption), Metrics density, the applied source rectangle, and the final size. The [requested and applied output model](../../docs/architecture.md#requested-and-applied-output) defines how it appears to callers. Capture renders with the installed physical plan; a submitted loan's `CaptureRevision` carries the `outputInfo` of the revision that granted it.
 
-Different source-region or crop requests can resolve to the same physical plan. Session still compares adopted image settings when reporting image continuity to the input plugin. Every [Capture Apply](01-capture.md#rendering-and-readback) refreshes the inverse transform, color mode, and retained-edge bounds, including an Apply that reuses the final-size framebuffer.
+Different source-region or crop requests can resolve to the same applied source rectangle and physical plan. [Image continuity](../01-session/03-production.md#input-coordination) still follows the adopted request.
 
 ## Color and readback
 
@@ -124,4 +110,4 @@ On API 33+, an exact `DATASPACE_DISPLAY_P3` value skips draw and readback after 
 
 [SessionPlanResolution](../../src/main/kotlin/io/screenstream/capture/internal/session/topology/SessionPlanResolution.kt) resolves authoritative geometry, output sizes, and the Target minimum. [Rgba8888Layout](../../src/main/kotlin/io/screenstream/capture/encoder/RgbaInput.kt) checks byte addressability. [GLRenderer](../../src/main/kotlin/io/screenstream/capture/internal/capture/GLRenderer.kt) implements inverse coordinates, retained-edge bounds, shaders, and readback.
 
-`SessionPlanResolutionGeometryTest` and `Rgba8888LayoutValidationTest` exercise integer geometry and carrier limits. `GLRendererRawPixelTest` exercises actual pixels on a device. The [image test oracles](../03-testing/03-image-test-oracles.md) own the exact CPU fixture interpretation, filtering limits, and color tolerances. The [verification catalog](../03-testing/02-verification-contracts.md) owns the `IMG-01` raw-image obligation.
+The verification catalogue owns [geometry resolution](../03-testing/02-verification-contracts.md#ses-04), [geometry authority](../03-testing/02-verification-contracts.md#ses-10), [Target reuse](../03-testing/02-verification-contracts.md#tgt-03), and [raw output](../03-testing/02-verification-contracts.md#img-01). The [image test oracles](../03-testing/03-image-test-oracles.md#raw-rgba-fixture) define pixel fixtures and tolerances.

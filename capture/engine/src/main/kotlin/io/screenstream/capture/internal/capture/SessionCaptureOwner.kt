@@ -1,6 +1,7 @@
 package io.screenstream.capture.internal.capture
 
 import android.media.projection.MediaProjection
+import android.os.Build.VERSION_CODES
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -15,17 +16,19 @@ import java.nio.ByteBuffer
  *
  * Session bootstrap uses the main looper for [projectionCallbackHandler] so dispatched notifications can still
  * enter after unregister. Notifications carry the exact adopted registration. A stop notification fences later
- * projection callbacks, reports the stop, and requests Capture-lane retirement.
+ * projection callbacks, reports the stop, and requests Capture-lane retirement. A stop already admitted by the
+ * callback fence can still be forwarded after clean physical retirement.
  *
  * Once [ProjectionOwner.SurfaceReplacementProof] identifies the candidate surface, Capture promotes the candidate
  * and its source identity and retains the old target for cleanup. [installedPlan] advances after display
  * configuration and any old-target cleanup succeed. Ambiguous attachments and unreturned operations keep every
  * possibly owned resource rooted until release is proved.
  *
- * An invalidating Apply fences later Apply and Read commands and source opportunities. A retirement request closes
- * command admission. Entered work retains its resources until physical settlement, and retirement is attempted
- * once. [projectionStopCompletion] reports the local stop result separately from callback unregister, graphics
- * cleanup, and Capture thread exit.
+ * An owner-invalidating Apply or Read closes further graph use and source admission before Capture reports its
+ * result. A retirement request closes command admission. Entered work retains its resources until physical
+ * settlement, and retirement is attempted once. [projectionStopCompletion] reports the local stop result or a
+ * definite Retire rejection, whichever settles it first, separately from callback unregister, graphics cleanup, and
+ * Capture thread exit.
  */
 internal class SessionCaptureOwner(
     private val captureThread: HandlerThread,
@@ -52,7 +55,7 @@ internal class SessionCaptureOwner(
             val returnPort: CaptureReadReturnPort,
         ) : Command {
             var reservedSource: SourceAvailability? = null
-            var sourceReservationSettled = false
+            var sourceMayHaveBeenConsumed = false
         }
 
         data object Retire : Command
@@ -64,6 +67,28 @@ internal class SessionCaptureOwner(
         class Read(val returnPort: CaptureReadReturnPort, val result: CaptureReadResult) : CommandResult
     }
 
+    /**
+     * Outcome of one Capture command submission. A submission that fails validation before reservation returns
+     * [Rejected] with that exception without posting; its acknowledgement has no effect. After a retirement request, a
+     * valid Open, Apply or Read submission returns [Rejected] without posting. A `false` post, or an ordinary poster
+     * exception, returns [Rejected] only if Capture revokes the exact command before entry; [Rejected.cause] carries
+     * that exception, if any. If entry already happened, the post returns [Accepted]. After settling the exact rejected
+     * request or Read loan, or after attempting the shared stop completion for a Retire, the caller calls
+     * [Rejected.acknowledgeSettlement]. Until then the revoked command blocks a new Capture thread quit claim.
+     */
+    internal sealed interface PostResult {
+        data object Accepted : PostResult
+
+        class Rejected(
+            val cause: Exception?,
+            private val onSettled: (() -> Unit)? = null,
+        ) : PostResult {
+            fun acknowledgeSettlement() {
+                onSettled?.invoke()
+            }
+        }
+    }
+
     private sealed interface RetirementState {
         data object NotStarted : RetirementState
         data object Entered : RetirementState
@@ -73,16 +98,23 @@ internal class SessionCaptureOwner(
     private class RetirementOutcome(
         val cleanupFailure: Throwable?,
         val unsafeResidue: Throwable?,
-        val projectionResidue: Throwable?,
-        val retainedProjectionOwner: ProjectionOwner?,
-        val retainedProjectionIdentity: CaptureProjectionIdentity?,
     )
 
     private class CleanupAttempt<T>(val value: T?, val failure: Throwable?)
 
+    private enum class PostState { Pending, Entered, Revoked }
+
     private inner class PostedCommand(private val command: Command) : Runnable {
+        val isRetirement = command === Command.Retire
+        var state = PostState.Pending
+
         override fun run() {
-            val cutoff = synchronized(ownerGate) { retirementRequested && (command !is Command.Retire) }
+            val cutoff = synchronized(ownerGate) {
+                val current = if (isRetirement) unresolvedRetirementPost else unresolvedWorkPost
+                if ((current !== this) || (state !== PostState.Pending)) return
+                state = PostState.Entered
+                retirementRequested && !isRetirement
+            }
             val result = if (cutoff) {
                 when (command) {
                     is Command.Open -> {
@@ -101,14 +133,29 @@ internal class SessionCaptureOwner(
             } else {
                 runCommand(command)
             }
-            releasePostedRoot(this, command)
-            result?.let(::publishResult)
+            var shouldQuit = synchronized(ownerGate) {
+                if (result != null) {
+                    check(!commandResultPublicationPending)
+                    commandResultPublicationPending = true
+                }
+                clearPostedRootLocked(this)
+                claimCaptureThreadQuitLocked()
+            }
+            if (result != null) {
+                publishResult(result)
+                shouldQuit = synchronized(ownerGate) {
+                    commandResultPublicationPending = false
+                    claimCaptureThreadQuitLocked()
+                }
+            }
+            if (shouldQuit) requestCaptureThreadQuit()
         }
     }
 
     private val ownerGate = Any()
     private var unresolvedWorkPost: PostedCommand? = null
     private var unresolvedRetirementPost: PostedCommand? = null
+    private var commandResultPublicationPending = false
     private var openSubmissionAttempted = false
     private var retirementRequested = false
     private var captureThreadQuitAttempted = false
@@ -118,6 +165,10 @@ internal class SessionCaptureOwner(
 
     @Volatile
     private var projectionIdentity: CaptureProjectionIdentity? = null
+
+    @Volatile
+    private var adoptedProjectionIdentity: CaptureProjectionIdentity? = null
+
     private var eglOwner: EglOwner? = null
     private var currentTargetOwner: TargetOwner? = null
     private var currentSourceIdentity: CaptureSourceIdentity? = null
@@ -132,8 +183,8 @@ internal class SessionCaptureOwner(
     private var activeCommand: Command? = null
 
     /** Takes physical projection ownership once, before an Open submission. Platform setup happens on the Capture lane. */
-    internal fun adoptProjection(mediaProjection: MediaProjection) = synchronized(ownerGate) {
-        check((projectionOwner == null) && (projectionIdentity == null)) { "Capture projection was already adopted" }
+    internal fun adoptProjection(mediaProjection: MediaProjection): CaptureProjectionIdentity = synchronized(ownerGate) {
+        check((projectionOwner == null) && (adoptedProjectionIdentity == null)) { "Capture projection was already adopted" }
         check(!openSubmissionAttempted) { "Capture open was already submitted" }
         check(!retirementRequested) { "Capture is retiring" }
         val projection = ProjectionOwner(
@@ -145,96 +196,129 @@ internal class SessionCaptureOwner(
             stopCompletion = projectionStopCompletion,
         )
         projectionOwner = projection
-        projectionIdentity = CaptureProjectionIdentity(this, projection.token)
+        val identity = CaptureProjectionIdentity(this, projection.token)
+        projectionIdentity = identity
+        adoptedProjectionIdentity = identity
+        identity
     }
 
     /**
-     * Makes the one Open submission attempt for this owner. The Boolean reports dispatch acceptance.
-     * [SessionCaptureFactPort.onOpenReturned] reports the physical result or pre-entry cutoff. The handler can
-     * process the command before this call returns.
+     * Makes the one Open submission attempt for this owner. [SessionCaptureFactPort.onOpenReturned] reports the
+     * physical result or pre-entry cutoff. The handler can process the command before this call returns.
      */
-    internal fun postOpen(plan: CapturePlan): Boolean {
-        synchronized(ownerGate) {
-            check(!openSubmissionAttempted) { "Capture open was already submitted" }
-            check(!retirementRequested) { "Capture is retiring" }
-            check(projectionOwner != null) { "Capture projection was not adopted" }
-            openSubmissionAttempted = true
-        }
-        val command = Command.Open(plan)
-        return post(command)
-    }
+    internal fun postOpen(plan: CapturePlan): PostResult = postWork(Command.Open(plan))
 
-    /** Posts a plan change. The Boolean reports dispatch acceptance, while [SessionCaptureFactPort.onApplyReturned] reports its outcome. */
-    internal fun postApply(plan: CapturePlan): Boolean = post(Command.Apply(plan))
+    /** Posts a plan change. [SessionCaptureFactPort.onApplyReturned] reports its outcome. */
+    internal fun postApply(plan: CapturePlan): PostResult = postWork(Command.Apply(plan))
 
     /**
-     * The Boolean reports dispatch acceptance. At Capture entry the carrier must expose the exact RGBA range,
-     * the plan must be the installed instance, and the source identity must match the current target with a read
-     * opportunity. Keep [writableCarrier] exclusively loaned until definite dispatch rejection or return through
-     * [returnPort]. Pre-entry cutoff leaves the carrier untouched.
+     * Before posting, reject a carrier unless it is direct and writable, with position zero and limit equal to
+     * capacity. At Capture entry the carrier must expose the exact RGBA range, the plan must be the installed instance,
+     * and the source identity must match the current target with a read opportunity. Keep [writableCarrier] exclusively
+     * loaned until definite dispatch rejection or return through [returnPort]. Pre-entry cutoff leaves the carrier
+     * untouched.
      */
     internal fun postRead(
         plan: CapturePlan,
         sourceIdentity: CaptureSourceIdentity,
         writableCarrier: ByteBuffer,
         returnPort: CaptureReadReturnPort,
-    ): Boolean {
-        require(writableCarrier.isDirect && !writableCarrier.isReadOnly)
-        require(writableCarrier.position() == 0)
-        require(writableCarrier.limit() == writableCarrier.capacity())
-        return post(Command.Read(plan, sourceIdentity, writableCarrier, returnPort))
+    ): PostResult {
+        if (!writableCarrier.isDirect || writableCarrier.isReadOnly ||
+            writableCarrier.position() != 0 || writableCarrier.limit() != writableCarrier.capacity()
+        ) {
+            return PostResult.Rejected(IllegalArgumentException("Invalid Capture Read carrier"))
+        }
+        return postWork(Command.Read(plan, sourceIdentity, writableCarrier, returnPort))
     }
 
     /**
-     * Closes ordinary command admission and attempts to post retirement once. Entered work must settle before
-     * the retirement turn can run. Dispatch rejection completes [projectionStopCompletion] exceptionally if it
-     * is still pending. A cutoff Open or command failure can already have settled projection stop inline.
+     * Closes ordinary command admission. A Retire post is attempted at most once, and not at all if physical
+     * retirement has already returned. A definite pre-entry rejection attempts to complete [projectionStopCompletion]
+     * exceptionally. Capture acknowledges the rejection when that call returns, or after an ordinary exception if the
+     * result is already final. An ordinary exception that leaves the result pending propagates without
+     * acknowledgement. Entered ordinary work settles before the physical retirement turn can run. A cutoff Open or
+     * command failure can already have settled projection stop inline.
      */
     internal fun requestRetirement() {
-        synchronized(ownerGate) {
+        val posted: PostedCommand?
+        val shouldQuit = synchronized(ownerGate) {
             if (retirementRequested) return
             retirementRequested = true
+            posted = if (retirement is RetirementState.Returned) null else PostedCommand(Command.Retire)
+            unresolvedRetirementPost = posted
+            claimCaptureThreadQuitLocked()
         }
-        val accepted = try {
-            post(Command.Retire)
-        } catch (failure: Exception) {
-            projectionStopCompletion.completeExceptionally(failure)
-            return
+        if (shouldQuit) requestCaptureThreadQuit()
+        if (posted == null) return
+        val result = submitPostedCommand(posted)
+        if (result is PostResult.Rejected) {
+            try {
+                projectionStopCompletion.completeExceptionally(result.cause ?: CapturePhysicalException("Capture retirement dispatch was rejected"))
+            } catch (failure: Exception) {
+                if (!projectionStopCompletion.isCompleted) throw failure
+            }
+            result.acknowledgeSettlement()
         }
-        if (!accepted) projectionStopCompletion.completeExceptionally(CapturePhysicalException("Capture retirement dispatch was rejected"))
     }
 
-    private fun post(command: Command): Boolean {
-        val posted = PostedCommand(command)
-        synchronized(ownerGate) {
-            if (command is Command.Retire) {
-                check(unresolvedRetirementPost == null)
-                unresolvedRetirementPost = posted
-            } else {
-                check(!retirementRequested) { "Capture is retiring" }
-                check(unresolvedWorkPost == null) { "Capture command already unresolved" }
-                unresolvedWorkPost = posted
+    private fun postWork(command: Command): PostResult {
+        val posted = synchronized(ownerGate) {
+            val opening = command is Command.Open
+            if (opening && openSubmissionAttempted) {
+                return PostResult.Rejected(IllegalStateException("Capture open was already submitted"))
             }
+            if (retirementRequested) return PostResult.Rejected(cause = null)
+            if (opening && projectionOwner == null) {
+                return PostResult.Rejected(IllegalStateException("Capture projection was not adopted"))
+            }
+            if (unresolvedWorkPost != null) {
+                return PostResult.Rejected(IllegalStateException("Capture command already unresolved"))
+            }
+            val reserved = PostedCommand(command)
+            if (opening) openSubmissionAttempted = true
+            unresolvedWorkPost = reserved
+            reserved
         }
-        // The poster contract makes false or a thrown Exception definite rejection. A non-Exception throwable or
-        // an unreturned post leaves its root unresolved until the exact runnable settles.
+        return submitPostedCommand(posted)
+    }
+
+    private fun submitPostedCommand(posted: PostedCommand): PostResult {
+        // A false post rules out entry. An ordinary exception races the runnable’s entry claim.
         val accepted = try {
             handlerTaskPoster.post(captureHandler, posted)
         } catch (failure: Exception) {
-            releasePostedRoot(posted, command)
-            throw failure
+            return revokeUnenteredPost(posted, failure) ?: PostResult.Accepted
         }
-        if (!accepted) releasePostedRoot(posted, command)
-        return accepted
+        if (accepted) return PostResult.Accepted
+        return checkNotNull(revokeUnenteredPost(posted, cause = null))
     }
 
-    private fun releasePostedRoot(posted: PostedCommand, command: Command) {
+    private fun revokeUnenteredPost(posted: PostedCommand, cause: Exception?): PostResult.Rejected? {
         synchronized(ownerGate) {
-            if (command is Command.Retire) {
-                if (unresolvedRetirementPost === posted) unresolvedRetirementPost = null
-            } else if (unresolvedWorkPost === posted) {
-                unresolvedWorkPost = null
-            }
+            if (posted.state === PostState.Entered) return null
+            check(posted.state === PostState.Pending)
+            posted.state = PostState.Revoked
+        }
+        return PostResult.Rejected(cause) { settleRejectedPost(posted) }
+    }
+
+    private fun settleRejectedPost(posted: PostedCommand) {
+        val shouldQuit = synchronized(ownerGate) {
+            check(posted.state === PostState.Revoked)
+            clearPostedRootLocked(posted)
+            claimCaptureThreadQuitLocked()
+        }
+        if (shouldQuit) requestCaptureThreadQuit()
+    }
+
+    private fun clearPostedRootLocked(posted: PostedCommand) {
+        if (posted.isRetirement) {
+            check(unresolvedRetirementPost === posted)
+            unresolvedRetirementPost = null
+        } else {
+            check(unresolvedWorkPost === posted)
+            unresolvedWorkPost = null
         }
     }
 
@@ -248,15 +332,19 @@ internal class SessionCaptureOwner(
                 is Command.Read -> CommandResult.Read(command.returnPort, settleReadReservation(command, executeRead(command)))
                 Command.Retire -> {
                     checkCaptureThread()
-                    if (retireOrGetOutcome(command) != null) requestCaptureThreadQuit()
+                    retireOrGetOutcome(command)
                     null
                 }
             }
         } catch (failure: Exception) {
             retireAfterCommandFailure(command, failure)
         }
-        val applyFailure = (result as? CommandResult.Apply)?.result as? CaptureApplyResult.Failed
-        if ((installedPlan != null) && (applyFailure?.scope == CaptureFailureScope.OwnerInvalidated)) {
+        val failureScope = when (result) {
+            is CommandResult.Apply -> (result.result as? CaptureApplyResult.Failed)?.scope
+            is CommandResult.Read -> (result.result as? CaptureReadResult.Failed)?.scope
+            is CommandResult.Open, null -> null
+        }
+        if ((installedPlan != null) && (failureScope == CaptureFailureScope.OwnerInvalidated)) {
             graphInvalidated = true
         }
         activeCommand = null
@@ -268,7 +356,7 @@ internal class SessionCaptureOwner(
         if ((projectionOwner == null) || (installedPlan != null) || (retirement !== RetirementState.NotStarted)) {
             return CaptureOpenResult.Failed(
                 problem = ScreenCaptureProblem.InternalFailure,
-                cause = CapturePhysicalException("Capture is already open"),
+                cause = CapturePhysicalException("Capture is not available for an entered open"),
             )
         }
         val projection = checkNotNull(projectionOwner)
@@ -286,6 +374,7 @@ internal class SessionCaptureOwner(
                 eglOwner = egl,
                 frameSignalSink = this,
                 callbackBoundary = this,
+                expectedProjectionToken = projection.token,
                 platformSdkInt = platformSdkInt,
                 platform = targetPlatform,
             )
@@ -296,8 +385,12 @@ internal class SessionCaptureOwner(
             val glRenderer = GLRenderer(egl, target, fragmentPrecision, readbackClock, platformSdkInt)
             renderer = glRenderer
             glRenderer.open(command.plan)
+            if (synchronized(ownerGate) { retirementRequested }) {
+                checkNotNull(retireOrGetOutcome(command))
+                return CaptureOpenResult.CutoffInert
+            }
             when (
-                val creation = projection.createVirtualDisplay(target.targetWidthPx, target.targetHeightPx, command.plan.densityDpi, target.producerSurface)
+                val creation = projection.createVirtualDisplay(target.targetWidthPx, target.targetHeightPx, command.plan.densityDpi)
             ) {
                 ProjectionOwner.VirtualDisplayCreationResult.Created -> Unit
                 ProjectionOwner.VirtualDisplayCreationResult.ReturnedNull -> throw CaptureBoundaryFailure(
@@ -306,6 +399,10 @@ internal class SessionCaptureOwner(
                 )
 
                 is ProjectionOwner.VirtualDisplayCreationResult.Failed -> throw CaptureBoundaryFailure(creation.problem, creation.cause)
+            }
+            when (val attachment = projection.attachInitialSurface(target.producerSurface)) {
+                is ProjectionOwner.ProjectionOperationResult.Failure -> throw CaptureBoundaryFailure(attachment.problem, attachment.cause)
+                ProjectionOwner.ProjectionOperationResult.Success -> Unit
             }
             installedPlan = command.plan
             return CaptureOpenResult.Opened(
@@ -318,7 +415,11 @@ internal class SessionCaptureOwner(
             val outcome = checkNotNull(retireOrGetOutcome(command))
             val retirementFailure = outcome.cleanupFailure ?: outcome.unsafeResidue
             val problem = if (retirementFailure == null) failure.problem else ScreenCaptureProblem.InternalFailure
-            return CaptureOpenResult.Failed(problem, primary)
+            return CaptureOpenResult.Failed(
+                problem = problem,
+                cause = primary,
+                retirementFailure = retirementFailure?.takeUnless { it === primary },
+            )
         } catch (failure: Exception) {
             retireOrGetOutcome(command)
             return CaptureOpenResult.Failed(ScreenCaptureProblem.InternalFailure, failure)
@@ -335,8 +436,13 @@ internal class SessionCaptureOwner(
         if (graphInvalidated || (retirement !== RetirementState.NotStarted) || (oldPlan == null) ||
             (oldTarget == null) || (projection == null) || (egl == null) || (glRenderer == null)
         ) {
+            val problem = if (graphInvalidated && (oldPlan != null)) {
+                ScreenCaptureProblem.InternalFailure
+            } else {
+                ScreenCaptureProblem.CaptureUnavailable
+            }
             return CaptureApplyResult.Failed(
-                problem = ScreenCaptureProblem.CaptureUnavailable,
+                problem = problem,
                 cause = CapturePhysicalException("Capture is not available for an entered apply"),
                 scope = CaptureFailureScope.OwnerInvalidated,
             )
@@ -386,6 +492,7 @@ internal class SessionCaptureOwner(
                 eglOwner = egl,
                 frameSignalSink = this,
                 callbackBoundary = this,
+                expectedProjectionToken = projection.token,
                 platformSdkInt = platformSdkInt,
                 platform = targetPlatform,
             )
@@ -447,6 +554,7 @@ internal class SessionCaptureOwner(
             replacementOutcome.failure?.let { throw CaptureBoundaryFailure(ScreenCaptureProblem.InternalFailure, it) }
             val surfaceReplacementProof = checkNotNull(replacementOutcome.proof)
             check(surfaceReplacementProof.namesNew(replacement.producerSurface))
+            oldTarget.recordSurfaceReplacement(surfaceReplacementProof)
 
             targetCandidate = null
             candidateMayBeAttached = false
@@ -456,13 +564,13 @@ internal class SessionCaptureOwner(
             retiringTarget = oldTarget
             glRenderer.replaceTarget(replacement)
 
-            // Promotion precedes resize so notifications observe the selected consumer. If resize fails or never
-            // returns, retirement can still distinguish the attached target from the old target.
+            // Select the new consumer before resize so retirement knows which Target is current if resize fails
+            // or remains in flight.
             when (val resize = projection.configureDisplayIfChanged(replacement.targetWidthPx, replacement.targetHeightPx, newPlan.densityDpi)) {
                 is ProjectionOwner.ProjectionOperationResult.Failure -> throw CaptureBoundaryFailure(resize.problem, resize.cause)
                 ProjectionOwner.ProjectionOperationResult.Success -> Unit
             }
-            val oldTargetRetirement = oldTarget.releaseAfterReplacement(listenerRemoval.proof, surfaceReplacementProof)
+            val oldTargetRetirement = oldTarget.releaseAfterReplacement(listenerRemoval.proof)
             if (oldTargetRetirement.residue == null) retiringTarget = null
             (oldTargetRetirement.cleanupFailure ?: oldTargetRetirement.residue)?.let { retirementFailure ->
                 return CaptureApplyResult.Failed(
@@ -504,34 +612,39 @@ internal class SessionCaptureOwner(
                 scope = CaptureFailureScope.OwnerInvalidated,
             )
         }
-        if (!command.writableCarrier.isExactWritableRgbaCarrier(currentPlan.rgbaCarrierByteCount) ||
-            (command.plan !== currentPlan) || !command.sourceIdentity.names(this, target.sourceAvailability)
-        ) {
+        val source = target.sourceAvailability
+        val matchesInstalledSource = (command.plan === currentPlan) && command.sourceIdentity.names(this, source)
+        if (!matchesInstalledSource || !command.writableCarrier.isExactWritableRgbaCarrier(currentPlan.rgbaCarrierByteCount)) {
+            val scope = egl.failureScope()
             return CaptureReadResult.Failed(
                 problem = ScreenCaptureProblem.InternalFailure,
                 cause = CapturePhysicalException("Entered Capture read does not match the installed plan/source owner"),
                 sourceMayHaveBeenConsumed = false,
-                scope = egl.failureScope(),
+                scope = scope,
+                sourceOpportunityAvailable = matchesInstalledSource && (scope == CaptureFailureScope.OperationLocal) && source.isAvailable,
             )
         }
-        if (!target.sourceAvailability.tryReserve()) {
+        if (!source.tryReserve()) {
             return CaptureReadResult.Failed(
                 problem = ScreenCaptureProblem.InternalFailure,
-                cause = CapturePhysicalException("Entered Capture read does not match the installed plan/source owner"),
+                cause = CapturePhysicalException("Entered Capture read has no available source opportunity"),
                 sourceMayHaveBeenConsumed = false,
                 scope = egl.failureScope(),
             )
         }
-        command.reservedSource = target.sourceAvailability
+        command.reservedSource = source
         return try {
             val readbackDurationNanos = glRenderer.readFrameInto(command.writableCarrier)
             CaptureReadResult.Filled(readbackDurationNanos)
         } catch (failure: CaptureBoundaryFailure) {
+            val sourceMayHaveBeenConsumed = !glRenderer.canRestoreSourceOpportunityAfterReadFailure
+            val scope = egl.failureScope()
             CaptureReadResult.Failed(
                 problem = failure.problem,
                 cause = failure.physicalCause,
-                sourceMayHaveBeenConsumed = !glRenderer.canRestoreSourceOpportunityAfterReadFailure,
-                scope = egl.failureScope(),
+                sourceMayHaveBeenConsumed = sourceMayHaveBeenConsumed,
+                scope = scope,
+                sourceOpportunityAvailable = !sourceMayHaveBeenConsumed && (scope == CaptureFailureScope.OperationLocal),
             )
         } catch (failure: Exception) {
             CaptureReadResult.Failed(
@@ -545,37 +658,55 @@ internal class SessionCaptureOwner(
 
     private fun retireOrGetOutcome(command: Command): RetirementOutcome? =
         when (val current = retirement) {
-            RetirementState.NotStarted -> retirePhysical(command).also(::enforceProjectionResidueRetention)
+            RetirementState.NotStarted -> {
+                val outcome = retirePhysical(command)
+                val shouldQuit = synchronized(ownerGate) {
+                    retirement = RetirementState.Returned(outcome)
+                    claimCaptureThreadQuitLocked()
+                }
+                if (shouldQuit) requestCaptureThreadQuit()
+                outcome
+            }
+
             RetirementState.Entered -> null
-            is RetirementState.Returned -> current.outcome.also(::enforceProjectionResidueRetention)
+            is RetirementState.Returned -> current.outcome
         }
 
     private fun retirePhysical(command: Command): RetirementOutcome {
         checkCaptureThread()
         check(activeCommand === command)
         check(retirement === RetirementState.NotStarted)
-        retirement = RetirementState.Entered
+        synchronized(ownerGate) { retirement = RetirementState.Entered }
         val projection = projectionOwner
-        val projectionIdentityAtEntry = projectionIdentity
         val currentTarget = currentTargetOwner
+        val currentTargetKnownUnattached = projection?.mayHaveAttachedSurface == false
         val candidate = targetCandidate
         val oldTarget = retiringTarget
+
+        fun retireDisplay() = attemptCleanup { projection?.retireDisplay(currentTarget?.retirementSurface) }
+
         projection?.fenceCallbacks()
+        val earlyDisplayRetirement = if ((platformSdkInt < VERSION_CODES.UPSIDE_DOWN_CAKE) && (projection?.hasVirtualDisplay == true)) {
+            retireDisplay()
+        } else {
+            null
+        }
         val projectionRetirement = attemptCleanup { projection?.stopProjectionAndUnregisterCallback() }
 
         val currentListenerRemoval = attemptCleanup { currentTarget?.fenceAndRemoveListener() }
         val candidateListenerRemoval = attemptCleanup { candidate?.fenceAndRemoveListener() }
         val oldListenerRemoval = attemptCleanup { oldTarget?.fenceAndRemoveListener() }
-        val displayRetirement = attemptCleanup { projection?.retireDisplay(currentTarget?.retirementSurface) }
+        val displayRetirement = earlyDisplayRetirement ?: retireDisplay()
         val rendererRetirement = attemptCleanup { renderer?.close() }
 
         val currentRetirement = attemptCleanup {
             currentTarget?.let { target ->
                 val releaseProof = displayRetirement.value?.releaseProof
-                if (releaseProof != null) {
-                    target.releaseAfterDisplayRelease(currentListenerRemoval.value?.proof, releaseProof)
-                } else {
-                    target.releaseAfterDisplayDetach(currentListenerRemoval.value?.proof, displayRetirement.value?.detachProof)
+                val listenerProof = currentListenerRemoval.value?.proof
+                when {
+                    currentTargetKnownUnattached -> target.releaseKnownUnattached(listenerProof)
+                    releaseProof != null -> target.releaseAfterDisplayRelease(listenerProof, releaseProof)
+                    else -> target.releaseAfterDisplayDetach(listenerProof, displayRetirement.value?.detachProof)
                 }
             }
         }
@@ -589,7 +720,7 @@ internal class SessionCaptureOwner(
             }
         }
         val oldTargetRetirement = attemptCleanup {
-            oldTarget?.releaseAfterDisplayRelease(oldListenerRemoval.value?.proof, displayRetirement.value?.releaseProof)
+            oldTarget?.releaseAfterReplacement(oldListenerRemoval.value?.proof, displayRetirement.value?.releaseProof)
         }
 
         val egl = eglOwner
@@ -653,13 +784,7 @@ internal class SessionCaptureOwner(
             proof = namespaceDestroyedProof,
         )
 
-        var unsafeResidue = displayRetirement.failure ?: displayRetirement.value?.let { retirement ->
-            if (retirement.releaseProof == null) {
-                retirement.residue ?: CapturePhysicalException("VirtualDisplay release remains unproved")
-            } else {
-                null
-            }
-        }
+        var unsafeResidue = displayRetirement.failure ?: displayRetirement.value?.residue
         unsafeResidue = unsafeResidue ?: currentResidue
         unsafeResidue = unsafeResidue ?: candidateResidue
         unsafeResidue = unsafeResidue ?: oldResidue
@@ -687,30 +812,10 @@ internal class SessionCaptureOwner(
             installedPlan = null
         }
 
-        val outcome = RetirementOutcome(
+        return RetirementOutcome(
             cleanupFailure = cleanupFailure,
             unsafeResidue = unsafeResidue,
-            projectionResidue = projectionResidue,
-            retainedProjectionOwner = projection.takeIf { projectionResidue != null },
-            retainedProjectionIdentity = projectionIdentityAtEntry.takeIf { projectionResidue != null },
         )
-        retirement = RetirementState.Returned(outcome)
-        return outcome
-    }
-
-    private fun enforceProjectionResidueRetention(outcome: RetirementOutcome) {
-        if (outcome.projectionResidue == null) return
-        val retainedProjection = checkNotNull(outcome.retainedProjectionOwner) {
-            "Projection retirement residue has no retained owner"
-        }
-        val retainedIdentity = checkNotNull(outcome.retainedProjectionIdentity) {
-            "Projection retirement residue has no retained identity"
-        }
-        check(projectionOwner === retainedProjection) { "Projection retirement residue lost its exact owner" }
-        check(projectionIdentity === retainedIdentity) { "Projection retirement residue lost its exact identity" }
-        check(retainedIdentity.names(this, retainedProjection.token)) {
-            "Retained projection identity does not match its owner"
-        }
     }
 
     private inline fun <T> attemptCleanup(action: () -> T?): CleanupAttempt<T> = try {
@@ -734,17 +839,27 @@ internal class SessionCaptureOwner(
     }
 
     private fun settleReadReservation(command: Command.Read, result: CaptureReadResult): CaptureReadResult {
-        val reservedSource = command.reservedSource
-        if ((reservedSource != null) && !command.sourceReservationSettled) {
-            val sourceMayHaveBeenConsumed = when (result) {
-                is CaptureReadResult.Filled -> true
-                is CaptureReadResult.Failed -> result.sourceMayHaveBeenConsumed
-                CaptureReadResult.CutoffInert -> false
-            }
-            reservedSource.settleReservation(sourceMayHaveBeenConsumed)
-            command.sourceReservationSettled = true
+        val reservedSource = command.reservedSource ?: return result
+        command.sourceMayHaveBeenConsumed = when (result) {
+            is CaptureReadResult.Filled -> true
+            is CaptureReadResult.Failed -> result.sourceMayHaveBeenConsumed
+            CaptureReadResult.CutoffInert -> false
         }
-        return result
+        command.reservedSource = null
+        return try {
+            reservedSource.settleReservation(command.sourceMayHaveBeenConsumed)
+            result
+        } catch (failure: Exception) {
+            retireOrGetOutcome(command)
+            val readFailure = result as? CaptureReadResult.Failed
+            CaptureReadResult.Failed(
+                problem = readFailure?.problem ?: ScreenCaptureProblem.InternalFailure,
+                cause = readFailure?.cause ?: failure,
+                sourceMayHaveBeenConsumed = command.sourceMayHaveBeenConsumed,
+                scope = CaptureFailureScope.OwnerInvalidated,
+                sourceOpportunityAvailable = false,
+            )
+        }
     }
 
     private fun publishResult(result: CommandResult) {
@@ -767,7 +882,6 @@ internal class SessionCaptureOwner(
     }
 
     private fun retireAfterCommandFailure(command: Command, failure: Exception): CommandResult? {
-        val sourceOpportunityRestorable = renderer?.canRestoreSourceOpportunityAfterReadFailure != false
         retireOrGetOutcome(command) ?: return null
         return when (command) {
             is Command.Open -> CommandResult.Open(CaptureOpenResult.Failed(ScreenCaptureProblem.InternalFailure, failure))
@@ -781,14 +895,11 @@ internal class SessionCaptureOwner(
 
             is Command.Read -> CommandResult.Read(
                 returnPort = command.returnPort,
-                result = settleReadReservation(
-                    command,
-                    CaptureReadResult.Failed(
-                        problem = ScreenCaptureProblem.InternalFailure,
-                        cause = failure,
-                        sourceMayHaveBeenConsumed = !sourceOpportunityRestorable,
-                        scope = CaptureFailureScope.OwnerInvalidated,
-                    ),
+                result = CaptureReadResult.Failed(
+                    problem = ScreenCaptureProblem.InternalFailure,
+                    cause = failure,
+                    sourceMayHaveBeenConsumed = command.sourceMayHaveBeenConsumed,
+                    scope = CaptureFailureScope.OwnerInvalidated,
                 ),
             )
 
@@ -797,8 +908,8 @@ internal class SessionCaptureOwner(
     }
 
     /**
-     * Reports a transition from unavailable to available for the exact [currentTargetOwner]. An Apply that
-     * invalidates the installed graph or entry to physical retirement closes source admission.
+     * Reports a new source opportunity for the current Target while the installed graph is usable. An
+     * owner-invalidating Apply or Read, or entry to physical retirement, closes source admission.
      */
     override fun onFrameSignal(availability: SourceAvailability) {
         checkCaptureThread()
@@ -811,7 +922,7 @@ internal class SessionCaptureOwner(
     }
 
     override fun onProjectionStopped(token: ProjectionOwner.Token) {
-        val identity = projectionIdentity?.takeIf { it.names(this, token) } ?: return
+        val identity = adoptedProjectionIdentity?.takeIf { it.names(this, token) } ?: return
         projectionOwner?.fenceCallbacks()
         publishFact { factPort.onProjectionStopped(identity) }
         requestRetirement()
@@ -835,9 +946,17 @@ internal class SessionCaptureOwner(
         if (isCurrent) publishFact { factPort.onCaptureNotificationException(failure) }
     }
 
-    private fun requestCaptureThreadQuit() {
-        if (captureThreadQuitAttempted) return
+    private fun claimCaptureThreadQuitLocked(): Boolean {
+        if (!retirementRequested || captureThreadQuitAttempted || (retirement !is RetirementState.Returned) ||
+            (unresolvedWorkPost != null) || commandResultPublicationPending || (unresolvedRetirementPost?.state === PostState.Revoked)
+        ) {
+            return false
+        }
         captureThreadQuitAttempted = true
+        return true
+    }
+
+    private fun requestCaptureThreadQuit() {
         try {
             captureThread.quitSafely()
         } catch (_: Exception) {

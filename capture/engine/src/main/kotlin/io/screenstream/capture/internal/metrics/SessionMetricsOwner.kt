@@ -15,16 +15,15 @@ internal sealed interface SessionMetricsSourceSelection {
 internal enum class MetricsAttachmentLifecycle { Attaching, Live, Completed, Failed, Retired, }
 
 /**
- * Immutable attachment evidence. Lifecycle and cleanup changes can replace the snapshot while metrics stay equal.
- * [hasAdoptedHandle] stays true after close succeeds. [isCompletionCloseSuccessful] records a successful
- * completion-driven close. An adopted handle and positive frozen metrics remain ready while that close is pending.
+ * Immutable attachment evidence. Lifecycle changes can replace the snapshot while metrics stay equal.
+ * [hasAdoptedHandle] stays true after close succeeds. An adopted handle and positive frozen metrics remain ready
+ * while completion-driven close is pending.
  * A close failure can make the attachment unready.
  */
 internal class MetricsSnapshot(
     internal val metrics: CaptureMetrics?,
     internal val lifecycle: MetricsAttachmentLifecycle,
     internal val hasAdoptedHandle: Boolean,
-    internal val isCompletionCloseSuccessful: Boolean,
     internal val failure: Throwable?,
 ) {
     internal fun isReady(): Boolean =
@@ -33,7 +32,8 @@ internal class MetricsSnapshot(
 
 /**
  * Callbacks may arrive inline, reentrantly, concurrently, or on source-owned threads. The owner records changes
- * under its gate. A single worker slot coalesces work. Each turn selects at most one action, prioritizing Control
+ * under its gate. A single worker slot coalesces work. A non-[Exception] from submission clears only the submission
+ * bookkeeping and escapes unchanged. Each turn selects at most one action, prioritizing Control
  * notification, handle close, attachment, and refresh in that order. Calls to the source and Control run outside
  * the owner gate. Session can read [MetricsSnapshot] under its own gate.
  *
@@ -42,11 +42,12 @@ internal class MetricsSnapshot(
  * built-in source.
  *
  * Completion freezes availability. Completion, failure, and retirement fence callbacks and request close.
- * An observer failure retains the first exact [Throwable] as data, including an [Error].
+ * An observer failure retains the first exact [Throwable] as data, including an [Error], until retirement.
  *
  * The owner adopts the exact handle before later fallible work, even if completion or retirement beat its return.
- * It attempts close at most once. Success clears the handle. A thrown close [Exception] or one returned by the
- * owner-bound observation retains the handle and can fail the attachment before retirement.
+ * It attempts close at most once. Success clears the handle without replacing the snapshot or requesting Control.
+ * A thrown close [Exception] or one returned by the owner-bound observation retains the handle and can fail the
+ * attachment before retirement.
  */
 internal class SessionMetricsOwner(
     workerDispatcher: NonInlineDispatcher,
@@ -84,7 +85,6 @@ internal class SessionMetricsOwner(
         metrics = null,
         lifecycle = lifecycle,
         hasAdoptedHandle = handleAdopted,
-        isCompletionCloseSuccessful = false,
         failure = failure,
     )
 
@@ -187,25 +187,32 @@ internal class SessionMetricsOwner(
     }
 
     private fun requestOwnerTurn() {
-        synchronized(ownerGate) {
-            if (!hasPendingActionLocked() || submissionInFlight) return
-            submissionInFlight = true
-            releaseObservedDuringSubmission = false
-        }
+        while (true) {
+            synchronized(ownerGate) {
+                if (!hasPendingActionLocked() || submissionInFlight) return
+                submissionInFlight = true
+                releaseObservedDuringSubmission = false
+            }
 
-        val submission = try {
-            submitTurn(::runTurn, ::onOwnerTurnReleased)
-        } catch (failure: Exception) {
-            settleDispatchFailure(failure)
-            throw failure
-        }
-        when (submission) {
-            SerialTaskSlot.Submission.Accepted,
-            SerialTaskSlot.Submission.Occupied,
-                -> if (finishSubmission()) requestOwnerTurn()
+            val submission = try {
+                submitTurn(::runTurn, ::onOwnerTurnReleased)
+            } catch (failure: Exception) {
+                settleDispatchFailure(failure)
+                throw failure
+            } catch (failure: Throwable) {
+                finishSubmission()
+                throw failure
+            }
+            when (submission) {
+                SerialTaskSlot.Submission.Accepted,
+                SerialTaskSlot.Submission.Occupied,
+                    -> if (!finishSubmission()) return
 
-            is SerialTaskSlot.Submission.Rejected ->
-                settleDispatchFailure(submission.cause ?: IllegalStateException("Metrics worker dispatch was rejected"))
+                is SerialTaskSlot.Submission.Rejected -> {
+                    settleDispatchFailure(submission.cause ?: IllegalStateException("Metrics worker dispatch was rejected"))
+                    return
+                }
+            }
         }
     }
 
@@ -393,8 +400,6 @@ internal class SessionMetricsOwner(
                 closeState = CloseState.Succeeded
                 subscriptionHandle = null
                 if (defaultObservation === handle) defaultObservation = null
-                installSnapshotLocked()
-                if (!retired) controlNotificationPending = true
             } else {
                 closeState = CloseState.Failed
                 if (!retired) recordFailureLocked(closeFailure)
@@ -440,10 +445,9 @@ internal class SessionMetricsOwner(
     private fun installSnapshotLocked() {
         check(Thread.holdsLock(ownerGate))
         val current = snapshot
-        val completionCloseSucceeded = (lifecycle == MetricsAttachmentLifecycle.Completed) && (closeState == CloseState.Succeeded)
         val nextMetrics = latestMetrics
         if ((current.metrics == nextMetrics) && (current.lifecycle == lifecycle) && (current.hasAdoptedHandle == handleAdopted) &&
-            (current.isCompletionCloseSuccessful == completionCloseSucceeded) && (current.failure === failure)
+            (current.failure === failure)
         ) {
             return
         }
@@ -451,7 +455,6 @@ internal class SessionMetricsOwner(
             metrics = nextMetrics,
             lifecycle = lifecycle,
             hasAdoptedHandle = handleAdopted,
-            isCompletionCloseSuccessful = completionCloseSucceeded,
             failure = failure,
         )
     }

@@ -16,8 +16,9 @@ import kotlinx.coroutines.flow.asStateFlow
  * Terminal publication assigns final statistics, attempts any optional diagnostic, and assigns terminal state.
  * Observers see each Flow independently.
  *
- * Only sequence reservation holds the diagnostic gate. Emission can leave gaps or reorder IDs. The
- * publisher contains [Exception] from clock sampling, event construction, and emission.
+ * A private gate reserves diagnostic sequence numbers. Concurrent emission can deliver events out of sequence,
+ * and lost events can leave gaps. Diagnostic publication contains [Exception] from clock sampling, event
+ * construction, and emission; State and Stats assignment exceptions propagate to the caller.
  */
 internal class SessionObservationPublisher(private val currentEpochMillis: () -> Long) {
     internal class DiagnosticRequest(
@@ -76,9 +77,16 @@ internal class SessionObservationPublisher(private val currentEpochMillis: () ->
         }
     }
 
-    internal fun publishTerminal(finalStats: ScreenCaptureStats, diagnosticRequest: DiagnosticRequest?, terminalState: ScreenCaptureState) {
+    internal fun publishTerminal(
+        finalStats: ScreenCaptureStats,
+        terminalState: ScreenCaptureState,
+        buildDiagnosticRequest: () -> DiagnosticRequest?,
+    ) {
         publishStats(finalStats)
-        diagnosticRequest?.let(::tryPublishDiagnostic)
+        try {
+            buildDiagnosticRequest()?.let(::tryPublishDiagnostic)
+        } catch (_: Exception) {
+        }
         publishState(terminalState)
     }
 

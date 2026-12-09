@@ -37,7 +37,10 @@ import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.d
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.requestStopAndDrainSession
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.startActiveSession
 import io.screenstream.capture.testutil.SessionHarness
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -47,9 +50,11 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNotSame
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Exercises the Capture owner directly and through the Coordinator. Resource retirement is checked with exact
@@ -104,7 +109,6 @@ internal class ScreenCaptureSessionCaptureLifecycleIntegrationTest {
                     any(),
                     any(),
                     any(),
-                    any(),
                 )
             } returns null
             every {
@@ -140,14 +144,14 @@ internal class ScreenCaptureSessionCaptureLifecycleIntegrationTest {
             )
 
             owner.adoptProjection(platform.projection)
-            check(owner.postOpen(capturePlan()))
+            assertSame(SessionCaptureOwner.PostResult.Accepted, owner.postOpen(capturePlan()))
             check(poster.enterNext()) { "Capture Open did not enter" }
             val failed = assertIs<CaptureOpenResult.Failed>(facts.openResult, case.name)
 
             assertSame(case.expectedProblem, failed.problem, case.name)
             assertIs<CapturePhysicalException>(failed.cause, case.name)
             assertContains(failed.cause.message.orEmpty(), "returned null", message = case.name)
-            case.callbackUnregisterFailure?.let { assertNotSame(it, failed.cause) }
+            assertSame(case.callbackUnregisterFailure, failed.retirementFailure, case.name)
             val callback = slot<MediaProjection.Callback>()
             val display = slot<EGLDisplay>()
             val context = slot<EGLContext>()
@@ -163,22 +167,96 @@ internal class ScreenCaptureSessionCaptureLifecycleIntegrationTest {
             verify(exactly = 1) {
                 platform.projectionPlatform.unregisterCallback(refEq(platform.projection), refEq(callback.captured))
                 platform.projectionPlatform.stop(refEq(platform.projection))
+                platform.targetPlatform.clearFrameListener(refEq(platform.initialSurfaceTexture))
+                platform.targetPlatform.releaseSurface(refEq(platform.initialSurface))
+                platform.targetPlatform.releaseSurfaceTexture(refEq(platform.initialSurfaceTexture))
                 platform.eglPlatform.destroyContext(refEq(display.captured), refEq(context.captured))
                 platform.eglPlatform.destroySurface(refEq(display.captured), refEq(pbuffer.captured))
                 platform.eglPlatform.releaseThread()
             }
+            verifyOrder {
+                platform.targetPlatform.clearFrameListener(refEq(platform.initialSurfaceTexture))
+                platform.targetPlatform.releaseSurface(refEq(platform.initialSurface))
+            }
+            verifyOrder {
+                platform.targetPlatform.clearFrameListener(refEq(platform.initialSurfaceTexture))
+                platform.targetPlatform.releaseSurfaceTexture(refEq(platform.initialSurfaceTexture))
+            }
             verify(exactly = 0) {
                 platform.projectionPlatform.setSurface(any(), any())
                 platform.projectionPlatform.release(any())
+                captureThread.quitSafely()
             }
 
             owner.requestRetirement()
-            check(poster.enterNext()) { "Capture retirement did not enter" }
+            owner.requestRetirement()
+            assertFalse(poster.enterNext(), "Physical retirement already returned during Open")
             verify(exactly = 1) {
                 platform.projectionPlatform.unregisterCallback(refEq(platform.projection), refEq(callback.captured))
                 platform.projectionPlatform.stop(refEq(platform.projection))
                 platform.eglPlatform.destroyContext(refEq(display.captured), refEq(context.captured))
                 platform.eglPlatform.destroySurface(refEq(display.captured), refEq(pbuffer.captured))
+                captureThread.quitSafely()
+            }
+        }
+    }
+
+    // Verification: API-03
+    // Verification: CAP-01
+    // Verification: CAP-03
+    // Verification: SES-08
+    @Test
+    fun firstAttachFailurePreservesPrimaryAndReportsDisplayReleaseFailure() = runTest {
+        val platform = CapturePlatformFixture()
+        val attachFailure = IllegalStateException("Initial Surface attachment failed")
+        val releaseFailure = IllegalStateException("VirtualDisplay release failed")
+        every {
+            platform.projectionPlatform.setSurface(refEq(platform.virtualDisplay), refEq(platform.initialSurface))
+        } throws attachFailure
+        every { platform.projectionPlatform.release(refEq(platform.virtualDisplay)) } throws releaseFailure
+
+        SessionHarness(
+            bootstrapMode = SessionHarness.BootstrapMode.ImmediateMetrics,
+            metrics = CaptureMetrics(8, 6, 320),
+            platformSdkInt = Build.VERSION_CODES.TIRAMISU,
+            projection = platform.projection,
+            projectionPlatform = platform.projectionPlatform,
+            eglPlatform = platform.eglPlatform,
+            glesPlatform = platform.glesPlatform,
+            targetPlatform = platform.targetPlatform,
+        ).use { harness ->
+            val start = async(start = CoroutineStart.UNDISPATCHED) {
+                runCatching { harness.session.start(ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0))) }
+            }
+            harness.driveUntil { harness.session.state.value is ScreenCaptureState.Failed }
+            val terminal = assertIs<ScreenCaptureState.Failed>(harness.session.state.value)
+            val failure = assertIs<ScreenCaptureException>(start.await().exceptionOrNull())
+            assertSame(ScreenCaptureProblem.InternalFailure, terminal.problem)
+            assertSame(terminal.problem, failure.problem)
+            assertSame(attachFailure, failure.cause)
+            assertSame(releaseFailure, failure.suppressed.single())
+            assertTrue(attachFailure.suppressed.isEmpty())
+
+            drainAcceptedSessionWork(harness)
+            withTimeout(1.seconds) { harness.session.stop() }
+            assertEquals(terminal, harness.session.state.value)
+            verifyOrder {
+                platform.projectionPlatform.createVirtualDisplay(refEq(platform.projection), 8, 6, 320)
+                platform.projectionPlatform.setSurface(refEq(platform.virtualDisplay), refEq(platform.initialSurface))
+                platform.projectionPlatform.release(refEq(platform.virtualDisplay))
+                platform.projectionPlatform.stop(refEq(platform.projection))
+            }
+            verify(exactly = 1) {
+                platform.projectionPlatform.createVirtualDisplay(refEq(platform.projection), any(), any(), any())
+                platform.projectionPlatform.setSurface(refEq(platform.virtualDisplay), refEq(platform.initialSurface))
+                platform.projectionPlatform.release(refEq(platform.virtualDisplay))
+                platform.projectionPlatform.stop(refEq(platform.projection))
+                platform.targetPlatform.clearFrameListener(refEq(platform.initialSurfaceTexture))
+            }
+            verify(exactly = 0) {
+                platform.projectionPlatform.setSurface(refEq(platform.virtualDisplay), isNull())
+                platform.targetPlatform.releaseSurface(refEq(platform.initialSurface))
+                platform.targetPlatform.releaseSurfaceTexture(refEq(platform.initialSurfaceTexture))
             }
         }
     }
@@ -202,6 +280,7 @@ internal class ScreenCaptureSessionCaptureLifecycleIntegrationTest {
             startActiveSession(harness, parameters)
             val active = assertIs<ScreenCaptureState.Active>(harness.session.state.value)
             drainAcceptedSessionWork(harness)
+            verify(exactly = 2) { platform.glesPlatform.deleteShader(any()) }
 
             platform.deliverProjectionStopped()
             platform.deliverProjectionStopped()
@@ -248,8 +327,6 @@ internal class ScreenCaptureSessionCaptureLifecycleIntegrationTest {
         val platform = CapturePlatformFixture()
         val parameters = ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0))
         val updated = parameters.copy(outputSize = OutputSize.ScaleFactor(0.5))
-        val initialSurface = slot<Surface>()
-        val replacementSurface = slot<Surface>()
         SessionHarness(
             bootstrapMode = SessionHarness.BootstrapMode.ImmediateMetrics,
             metrics = CaptureMetrics(8, 6, 320),
@@ -268,18 +345,17 @@ internal class ScreenCaptureSessionCaptureLifecycleIntegrationTest {
                 }
                 drainAcceptedSessionWork(harness)
 
-                verify(exactly = 1) {
-                    platform.projectionPlatform.createVirtualDisplay(
-                        refEq(platform.projection), any(), any(), any(), capture(initialSurface),
-                    )
-                    platform.projectionPlatform.setSurface(any(), capture(replacementSurface))
+                platform.verifySingleSurfaceReplacement()
+                verifyOrder {
+                    platform.projectionPlatform.createVirtualDisplay(refEq(platform.projection), 8, 6, 320)
+                    platform.projectionPlatform.setSurface(refEq(platform.virtualDisplay), refEq(platform.initialSurface))
+                    platform.projectionPlatform.setSurface(refEq(platform.virtualDisplay), refEq(platform.replacementSurface))
+                    platform.targetPlatform.releaseSurface(refEq(platform.initialSurface))
                 }
-                assertNotSame(initialSurface.captured, replacementSurface.captured)
-                verify(exactly = 1) { platform.targetPlatform.releaseSurface(refEq(initialSurface.captured)) }
 
                 harness.session.requestStop()
                 verify(exactly = 0) {
-                    platform.targetPlatform.releaseSurface(refEq(replacementSurface.captured))
+                    platform.targetPlatform.releaseSurface(refEq(platform.replacementSurface))
                     platform.eglPlatform.destroyContext(any(), any())
                     platform.eglPlatform.releaseDisplayInitialization(any())
                     platform.projectionPlatform.release(any())
@@ -324,7 +400,7 @@ internal class ScreenCaptureSessionCaptureLifecycleIntegrationTest {
                 val pbuffer = slot<EGLSurface>()
                 verify(exactly = 1) {
                     platform.targetPlatform.setDefaultBufferSize(capture(texture), 8, 6)
-                    platform.eglPlatform.initialize(capture(display), any())
+                    platform.eglPlatform.initialize(capture(display))
                 }
                 verify(exactly = 1) {
                     platform.eglPlatform.makeCurrent(refEq(display.captured), capture(pbuffer), capture(context))
@@ -377,7 +453,6 @@ internal class ScreenCaptureSessionCaptureLifecycleIntegrationTest {
             platform.eglPlatform.releaseThread()
             platform.glesPlatform.deleteTextures(any())
             platform.glesPlatform.deleteFramebuffers(any())
-            platform.glesPlatform.deleteShader(any())
             platform.glesPlatform.deleteProgram(any())
         }
     }

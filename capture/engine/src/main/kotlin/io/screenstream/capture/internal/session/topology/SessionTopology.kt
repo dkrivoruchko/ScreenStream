@@ -7,7 +7,6 @@ import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureProblem
 import io.screenstream.capture.encoder.Rgba8888Layout
 import io.screenstream.capture.internal.capture.CapturePlan
-import io.screenstream.capture.internal.capture.CaptureProjectionIdentity
 import io.screenstream.capture.internal.capture.CaptureTargetMode
 import io.screenstream.capture.internal.metrics.MetricsSnapshot
 
@@ -22,9 +21,9 @@ import io.screenstream.capture.internal.metrics.MetricsSnapshot
  * installed plan. Result correlation still requires the exact plan or layout.
  *
  * Metrics supplies density and availability throughout the run. Before API 34 it also supplies authoritative
- * dimensions. On API 34+ the projection's accepted resize supplies them once bound, including a resize staged
- * before binding. Until then, a provisional plan can open a full-source target while Active and production
- * readiness wait. Visibility is independent of geometry.
+ * dimensions. On API 34+ each accepted captured-content resize supplies them; the Capture Link releases resize reports
+ * only after Control commits the matching Open success. Until the first accepted resize, a provisional plan can open a
+ * full-source target while Active and production readiness wait. Visibility is independent of geometry.
  */
 internal class SessionTopology {
     internal class ParameterUpdate(
@@ -71,7 +70,6 @@ internal class SessionTopology {
             private val generation: Long,
             internal val revision: Long,
             internal val plan: SessionPlanResolution.Resolved,
-            internal val closesActiveAdmission: Boolean,
         ) : PlanDecision {
             internal fun isCurrent(expectedOwner: SessionTopology): Boolean =
                 (owner === expectedOwner) && (generation == expectedOwner.generation)
@@ -150,7 +148,7 @@ internal class SessionTopology {
         internal fun isCurrent(expectedOwner: SessionTopology): Boolean = isPending(expectedOwner) &&
                 (expectedOwner.pendingRevision == dispatch.revision) &&
                 (expectedOwner.desiredRevision == dispatch.revision) &&
-                (expectedOwner.currentPlan()?.capturePlan === dispatch.plan)
+                (expectedOwner.currentDefinitivePlan()?.capturePlan === dispatch.plan)
 
         internal fun referencesPlan(expectedPlan: CapturePlan): Boolean = dispatch.plan === expectedPlan
 
@@ -166,7 +164,7 @@ internal class SessionTopology {
         internal fun isCurrent(expectedOwner: SessionTopology): Boolean = isPending(expectedOwner) &&
                 (expectedOwner.pendingRevision == dispatch.revision) &&
                 (expectedOwner.desiredRevision == dispatch.revision) &&
-                (expectedOwner.currentPlan()?.rgbaLayout === dispatch.rgbaLayout)
+                (expectedOwner.currentDefinitivePlan()?.rgbaLayout === dispatch.rgbaLayout)
 
     }
 
@@ -179,7 +177,7 @@ internal class SessionTopology {
         private val generation: Long,
         internal val revision: Long,
         internal val parameters: ScreenCaptureParameters,
-        internal val plan: SessionPlanResolution.Resolved,
+        internal val plan: SessionPlanResolution.Definitive,
     ) {
         internal fun isCurrent(expectedOwner: SessionTopology): Boolean =
             (owner === expectedOwner) && (generation == expectedOwner.generation) &&
@@ -196,14 +194,13 @@ internal class SessionTopology {
             private val owner: SessionTopology,
             private val generation: Long,
             internal val revision: Long,
-            internal val plan: SessionPlanResolution.Resolved,
+            internal val plan: SessionPlanResolution.Definitive,
             private val metricsSnapshot: MetricsSnapshot,
             internal val isCapturedContentVisible: Boolean?,
-            private val platformSdkInt: Int,
         ) : ActiveAssessment {
             internal fun isCurrent(expectedOwner: SessionTopology): Boolean =
                 (owner === expectedOwner) && (generation == expectedOwner.generation) &&
-                        expectedOwner.activeReady(plan, revision, platformSdkInt) &&
+                        expectedOwner.activeReady(plan, revision) &&
                         (expectedOwner.isCapturedContentVisible == isCapturedContentVisible) &&
                         (expectedOwner.adoptedMetricsSnapshot === metricsSnapshot) &&
                         metricsSnapshot.isReady()
@@ -218,7 +215,7 @@ internal class SessionTopology {
             internal fun acceptsSettlementSnapshot(expectedOwner: SessionTopology, snapshot: MetricsSnapshot): Boolean =
                 matchesReservationInputs(expectedOwner) && (expectedOwner.isCapturedContentVisible == isCapturedContentVisible) &&
                         (metricsSnapshot === snapshot) && snapshot.isReady() &&
-                        expectedOwner.activeReady(plan, revision, platformSdkInt)
+                        expectedOwner.activeReady(plan, revision)
 
         }
     }
@@ -244,7 +241,7 @@ internal class SessionTopology {
     internal class ActiveVisibilityPublication(
         private val owner: SessionTopology,
         private val generation: Long,
-        private val publicPlan: SessionPlanResolution.Resolved,
+        private val publicPlan: SessionPlanResolution.Definitive,
         internal val outputInfo: CaptureOutputInfo,
         internal val isCapturedContentVisible: Boolean?,
     ) {
@@ -295,21 +292,10 @@ internal class SessionTopology {
     )
 
     /**
-     * Stages the latest resize before Open binds the projection and tracks accepted dimensions afterward. Capture
-     * Link correlates resize facts to the exact projection before forwarding them. New dimensions request a
-     * topology revision. Its commit establishes the output cutoff.
+     * Tracks the last accepted captured-content dimensions. New dimensions request a topology revision; its
+     * commit establishes the output cutoff.
      */
     private class CapturedContentResizeState {
-        sealed interface Arrival {
-            data object Ignored : Arrival
-            data object StagedBeforeProjectionBinding : Arrival
-            data object Unchanged : Arrival
-            class Accept(val geometry: ResizeGeometry, val isInitial: Boolean) : Arrival
-        }
-
-        private var identity: CaptureProjectionIdentity? = null
-        private var projectionBound = false
-        private var pendingGeometry: ResizeGeometry? = null
         private var acceptedGeometry: ResizeGeometry? = null
         var needsRevision = false
 
@@ -317,39 +303,12 @@ internal class SessionTopology {
         val acceptedWidthPx: Int get() = acceptedGeometry?.widthPx ?: 0
         val acceptedHeightPx: Int get() = acceptedGeometry?.heightPx ?: 0
 
-        fun bindProjection(projectionIdentity: CaptureProjectionIdentity): Boolean {
-            check(!projectionBound)
-            val currentIdentity = identity
-            check((currentIdentity == null) || (currentIdentity === projectionIdentity))
-            val geometry = pendingGeometry
-            check((geometry == null) || (acceptedGeometry == null))
-            if (currentIdentity == null) identity = projectionIdentity
-            projectionBound = true
-            if (geometry == null) return false
-            pendingGeometry = null
-            acceptedGeometry = geometry
+        fun record(widthPx: Int, heightPx: Int): Boolean {
+            val accepted = acceptedGeometry
+            if ((accepted != null) && (accepted.widthPx == widthPx) && (accepted.heightPx == heightPx)) return false
+            acceptedGeometry = ResizeGeometry(widthPx, heightPx)
             needsRevision = true
             return true
-        }
-
-        fun stageOrClassify(projectionIdentity: CaptureProjectionIdentity, widthPx: Int, heightPx: Int): Arrival {
-            val geometry = ResizeGeometry(widthPx, heightPx)
-            val accepted = acceptedGeometry
-            if ((accepted != null) && (accepted.widthPx == widthPx) && (accepted.heightPx == heightPx)) return Arrival.Unchanged
-            if (accepted != null) return Arrival.Accept(geometry, isInitial = false)
-            val current = identity
-            if (current == null) identity = projectionIdentity else if (current !== projectionIdentity) return Arrival.Ignored
-            if (!projectionBound) {
-                pendingGeometry = geometry
-                return Arrival.StagedBeforeProjectionBinding
-            }
-            return Arrival.Accept(geometry, isInitial = true)
-        }
-
-        fun accept(geometry: ResizeGeometry, isInitial: Boolean) {
-            check((acceptedGeometry == null) == isInitial)
-            acceptedGeometry = geometry
-            needsRevision = true
         }
     }
 
@@ -376,7 +335,7 @@ internal class SessionTopology {
     private var readyEncoderLayout: Rgba8888Layout? = null
 
     private var activePublicationAllowsProduction = false
-    private var publicEffectivePlan: SessionPlanResolution.Resolved? = null
+    private var publicEffectivePlan: SessionPlanResolution.Definitive? = null
     private var isCapturedContentVisible: Boolean? = null
     private var lastPublishedCapturedContentVisibility: Boolean? = null
     private var lastPublishedPausedRevision = 0L
@@ -427,10 +386,8 @@ internal class SessionTopology {
 
     internal fun prepareDesiredTransition(): DesiredTransition? {
         if (pendingRevision == desiredRevision) return null
-        val publishedPlan = publicEffectivePlan
-        val historical = publishedPlan?.outputInfo ?: lastOutputInfo
         val unavailable = adoptedMetricsSnapshot?.let { it.metrics == null } == true
-        val problem = if (unavailable && (suspension?.problem == ScreenCaptureProblem.CaptureUnavailable)) {
+        val problem = if ((lastOutputInfo != null) && unavailable) {
             ScreenCaptureProblem.CaptureUnavailable
         } else {
             null
@@ -439,7 +396,7 @@ internal class SessionTopology {
             previousParameters = desiredParameters,
             parameters = pendingParameters,
             revision = pendingRevision,
-            historicalOutputInfo = historical,
+            historicalOutputInfo = lastOutputInfo,
             problem = problem,
         )
     }
@@ -506,9 +463,14 @@ internal class SessionTopology {
     /** Makes the accepted resize current for reconciliation and invalidates older revision output. */
     internal fun commitPendingResizeRevision(): Long {
         check(capturedContentResize.needsRevision)
+        val currentSuspension = suspension
+        val carryCaptureUnavailable = (currentSuspension != null) && (currentSuspension.revision == desiredRevision) &&
+                (currentSuspension.problem == ScreenCaptureProblem.CaptureUnavailable) &&
+                (adoptedMetricsSnapshot?.let { it.metrics == null } == true)
         val topologyRevision = allocateRevision()
         capturedContentResize.needsRevision = false
         commitAllocatedTopologyRevision(topologyRevision)
+        if (carryCaptureUnavailable) suspension = Suspension(topologyRevision, ScreenCaptureProblem.CaptureUnavailable)
         advanceGeneration()
         return topologyRevision
     }
@@ -527,17 +489,12 @@ internal class SessionTopology {
             sourceDimensionsAreAuthoritative = geometryInputs.sourceDimensionsAreAuthoritative,
         )) {
             is SessionPlanResolution.Rejected -> PlanDecision.Rejected(this, generation, desiredRevision, resolution.problem, resolution.cause)
-            is SessionPlanResolution.Resolved -> {
-                val previous = resolvedPlan
-                PlanDecision.Install(
-                    owner = this,
-                    generation = generation,
-                    revision = desiredRevision,
-                    plan = resolution,
-                    closesActiveAdmission = (activePublicationAllowsProduction) && (previous != null) &&
-                            (!previous.capturePlan.hasSameCaptureConfigurationAs(resolution.capturePlan)),
-                )
-            }
+            is SessionPlanResolution.Resolved -> PlanDecision.Install(
+                owner = this,
+                generation = generation,
+                revision = desiredRevision,
+                plan = resolution,
+            )
         }
     }
 
@@ -545,7 +502,6 @@ internal class SessionTopology {
         check((candidate.isCurrent(this)) && (candidate.revision == desiredRevision))
         resolvedPlan = candidate.plan
         resolvedPlanRevision = candidate.revision
-        if (candidate.closesActiveAdmission) activePublicationAllowsProduction = false
         advanceGeneration()
     }
 
@@ -565,7 +521,7 @@ internal class SessionTopology {
             return ConvergenceStep.Open(this, generation, desiredRevision, plan.capturePlan)
         }
         if (!captureOpened) return ConvergenceStep.Waiting
-        if (plan.isProvisional) return ConvergenceStep.Waiting
+        if (plan !is SessionPlanResolution.Definitive) return ConvergenceStep.Waiting
         if (captureApplyPending != null) return ConvergenceStep.Waiting
         if (lastInstalledCapturePlan?.hasSameCaptureConfigurationAs(plan.capturePlan) != true) {
             return ConvergenceStep.Apply(this, generation, desiredRevision, plan.capturePlan)
@@ -599,15 +555,12 @@ internal class SessionTopology {
     internal fun commitCaptureOpenResult(
         candidate: CaptureOpenResultCandidate,
         appliedPlan: CapturePlan,
-        projectionIdentity: CaptureProjectionIdentity,
-    ): Boolean {
+    ) {
         check(candidate.isPending(this) && candidate.referencesPlan(appliedPlan))
-        val isPendingResizeAccepted = capturedContentResize.bindProjection(projectionIdentity)
         captureOpenPending = null
         captureOpened = true
         lastInstalledCapturePlan = appliedPlan
         advanceGeneration()
-        return isPendingResizeAccepted
     }
 
     internal fun commitCaptureOpenFailure(candidate: CaptureOpenResultCandidate) {
@@ -632,7 +585,7 @@ internal class SessionTopology {
 
     internal fun isCurrentCaptureApplyDispatch(candidate: ConvergenceStep.Apply): Boolean =
         (captureApplyPending === candidate) && (pendingRevision == desiredRevision) &&
-                (desiredRevision == candidate.revision) && (currentPlan()?.capturePlan === candidate.plan)
+                (desiredRevision == candidate.revision) && (currentDefinitivePlan()?.capturePlan === candidate.plan)
 
     internal fun prepareCaptureApplyResultCandidate(revision: Long, plan: CapturePlan): CaptureApplyResultCandidate? {
         val pending = captureApplyPending ?: return null
@@ -663,7 +616,7 @@ internal class SessionTopology {
 
     internal fun isCurrentEncodingDispatch(candidate: ConvergenceStep.ReconcileEncoding): Boolean =
         (encodingReconcilePending === candidate) && (pendingRevision == desiredRevision) &&
-                (desiredRevision == candidate.revision) && (currentPlan()?.rgbaLayout === candidate.rgbaLayout)
+                (desiredRevision == candidate.revision) && (currentDefinitivePlan()?.rgbaLayout === candidate.rgbaLayout)
 
     internal fun prepareEncodingReconcileResultCandidate(revision: Long, rgbaLayout: Rgba8888Layout): EncodingReconcileResultCandidate? {
         val pending = encodingReconcilePending ?: return null
@@ -690,21 +643,18 @@ internal class SessionTopology {
 
     internal fun prepareProductionReadiness(): ProductionReadiness? {
         if (pendingRevision != desiredRevision) return null
-        val plan = currentPlan() ?: return null
+        val plan = currentDefinitivePlan() ?: return null
         if (!isProductionLayoutReady(plan)) return null
         return ProductionReadiness(this, generation, desiredRevision, desiredParameters, plan)
     }
 
-    internal fun assessActivePublication(
-        platformSdkInt: Int,
-        snapshot: MetricsSnapshot,
-    ): ActiveAssessment {
+    internal fun assessActivePublication(snapshot: MetricsSnapshot): ActiveAssessment {
         if (activePublicationAllowsProduction) return ActiveAssessment.AlreadyPublished
-        val plan = currentPlan() ?: return ActiveAssessment.NotReady
+        val plan = currentDefinitivePlan() ?: return ActiveAssessment.NotReady
         if ((adoptedMetricsSnapshot !== snapshot) || (!snapshot.isReady())) {
             return ActiveAssessment.NotReady
         }
-        if (!activeReady(plan, desiredRevision, platformSdkInt)) return ActiveAssessment.NotReady
+        if (!activeReady(plan, desiredRevision)) return ActiveAssessment.NotReady
         return ActiveAssessment.Candidate(
             owner = this,
             generation = generation,
@@ -712,7 +662,6 @@ internal class SessionTopology {
             plan = plan,
             metricsSnapshot = snapshot,
             isCapturedContentVisible = isCapturedContentVisible,
-            platformSdkInt = platformSdkInt,
         )
     }
 
@@ -861,33 +810,29 @@ internal class SessionTopology {
         advanceGeneration()
     }
 
-    internal fun recordCapturedResize(projectionIdentity: CaptureProjectionIdentity, widthPx: Int, heightPx: Int) {
-        when (val arrival = capturedContentResize.stageOrClassify(projectionIdentity, widthPx, heightPx)) {
-            CapturedContentResizeState.Arrival.Ignored, CapturedContentResizeState.Arrival.Unchanged -> Unit
-            CapturedContentResizeState.Arrival.StagedBeforeProjectionBinding -> advanceGeneration()
-            is CapturedContentResizeState.Arrival.Accept -> {
-                capturedContentResize.accept(arrival.geometry, arrival.isInitial)
-                advanceGeneration()
-            }
-        }
+    internal fun recordCapturedResize(widthPx: Int, heightPx: Int) {
+        check(captureOpened)
+        if (capturedContentResize.record(widthPx, heightPx)) advanceGeneration()
     }
 
     private fun currentPlan(): SessionPlanResolution.Resolved? =
         resolvedPlan?.takeIf { resolvedPlanRevision == desiredRevision }
 
-    private fun isProductionLayoutReady(plan: SessionPlanResolution.Resolved): Boolean =
-        (!plan.isProvisional) && (currentPlan() === plan) &&
+    private fun currentDefinitivePlan(): SessionPlanResolution.Definitive? =
+        currentPlan() as? SessionPlanResolution.Definitive
+
+    private fun isProductionLayoutReady(plan: SessionPlanResolution.Definitive): Boolean =
+        (currentPlan() === plan) &&
                 (readyEncoderLayout === plan.rgbaLayout) && (encodingReconcilePending == null)
 
     private fun supportsAuthoritativeCapturedContentResize(platformSdkInt: Int): Boolean =
         platformSdkInt >= VERSION_CODES.UPSIDE_DOWN_CAKE
 
-    private fun activeReady(plan: SessionPlanResolution.Resolved, revision: Long, platformSdkInt: Int): Boolean =
-        (!plan.isProvisional) && (currentPlan() === plan) && (isRevisionSettled(revision)) && (captureOpened) &&
+    private fun activeReady(plan: SessionPlanResolution.Definitive, revision: Long): Boolean =
+        (currentPlan() === plan) && (isRevisionSettled(revision)) && (captureOpened) &&
                 (captureApplyPending == null) &&
                 (lastInstalledCapturePlan?.hasSameCaptureConfigurationAs(plan.capturePlan) == true) &&
-                (readyEncoderLayout === plan.rgbaLayout) && (encodingReconcilePending == null) &&
-                (!supportsAuthoritativeCapturedContentResize(platformSdkInt) || capturedContentResize.hasAcceptedGeometry)
+                (readyEncoderLayout === plan.rgbaLayout) && (encodingReconcilePending == null)
 
     private fun resolvePlanGeometryInputs(platformSdkInt: Int): PlanGeometryInputs? {
         val snapshot = adoptedMetricsSnapshot?.takeIf { it.isReady() } ?: return null

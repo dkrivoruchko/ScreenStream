@@ -11,9 +11,7 @@ import kotlin.time.Duration.Companion.milliseconds
  *
  * Source selection, crop, rotation, mirror, and output sizing are applied in that order. Instances
  * use structural equality across the public capture properties, and all nested parameter values are immutable.
- * Output is opaque, top-down RGBA using a nominal SDR/sRGB interpretation. The engine rejects an explicitly
- * observed Display P3 source on API 33 and later. Other gamut and HDR detection or conversion fall outside
- * the output contract.
+ * Output is opaque, top-down RGBA; [ColorMode] states the color assumptions.
  *
  * @property sourceRegion source area selected before crop and transforms. Defaults to
  *     [SourceRegion.Full].
@@ -23,7 +21,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * @property rotation clockwise rotation applied after crop. Defaults to [Rotation.Degrees0].
  * @property mirror reflection in the already-rotated image. Defaults to [Mirror.None].
  * @property colorMode output color conversion. Defaults to [ColorMode.Color].
- * @property frameRate timing policy for admitting fresh source frames. Defaults to [FrameRate.Auto].
+ * @property frameRate timing policy for fresh-read grants. Defaults to [FrameRate.Auto].
  */
 public class ScreenCaptureParameters(
     public val sourceRegion: SourceRegion = SourceRegion.Full,
@@ -78,7 +76,7 @@ public class ScreenCaptureParameters(
      * @param rotation replacement clockwise rotation.
      * @param mirror replacement oriented-image mirror.
      * @param colorMode replacement color mode.
-     * @param frameRate replacement timing policy for admitting fresh source frames.
+     * @param frameRate replacement timing policy for fresh-read grants.
      * @return a new [ScreenCaptureParameters] containing the supplied and retained values.
      */
     @CheckResult
@@ -131,7 +129,8 @@ public enum class SourceRegion {
 }
 
 /**
- * Immutable structural nonnegative crop insets measured in pixels in the unrotated selected-region coordinate space.
+ * Immutable nonnegative crop insets in pixels, measured in the unrotated selected-region coordinate space.
+ * Instances use structural equality.
  *
  * Insets select content; they are not a privacy-redaction boundary. Whether the insets leave
  * nonempty content is validated later against authoritative capture geometry.
@@ -183,6 +182,8 @@ public class CropInsetsPx(
  *
  * Implementations are immutable structural values. Geometry-dependent arithmetic that cannot
  * produce valid dimensions is reported by the session as [ScreenCaptureProblem.InvalidRequest].
+ * Valid dimensions whose RGBA layout exceeds addressable size are reported as
+ * [ScreenCaptureProblem.ResourceExhausted].
  */
 public sealed interface OutputSize {
 
@@ -265,11 +266,10 @@ public sealed interface OutputSize {
         Stretch,
 
         /**
-         * Preserves the oriented aspect ratio within the target bounds and adds no padding, so one
-         * final dimension may be smaller than its bound.
+         * Fits the oriented image inside the requested bounds using one scale and no padding.
          *
-         * A dimension not fixed at its bound is rounded to the nearest pixel and clamped to at
-         * least one pixel.
+         * The non-limiting dimension rounds to the nearest pixel with half-pixel ties up and a minimum
+         * of one pixel. Pixel rounding can change the final aspect ratio.
          */
         AspectFit,
     }
@@ -328,18 +328,17 @@ public enum class ColorMode {
 }
 
 /**
- * Frame-production policy whose variants are immutable structural values.
+ * Timing policy for fresh-read grants, whose variants are immutable structural values.
  *
- * The engine applies this policy to fresh source-frame admission. Adopting a different policy resets capture pacing
- * history. Encoders own any separate pacing for their output.
+ * Adopting a different policy resets capture pacing history. Encoders own any separate pacing for their output.
  */
 public sealed interface FrameRate {
 
-    /** Admits fresh frames at the available source and processing-capacity pace. */
+    /** Grants fresh reads as source availability and processing capacity allow. */
     public data object Auto : FrameRate
 
     /**
-     * Caps fresh source-frame admission at [fps] frames per second.
+     * Caps the rate of fresh-read grants at [fps] per second, based on their elapsed-realtime timestamps.
      *
      * The cap does not guarantee that frames are produced at that rate.
      *
@@ -366,8 +365,8 @@ public sealed interface FrameRate {
     }
 
     /**
-     * Limits fresh-frame admission to at least [interval] between grants under the current pacing history. The first
-     * eligible source frame can be admitted immediately.
+     * Spaces fresh-read grant timestamps at least [interval] apart under the same pacing history. The first eligible
+     * grant can be immediate.
      *
      * @property interval sampling interval in [SAMPLING_INTERVAL_RANGE].
      * @throws IllegalArgumentException if [interval] is outside [SAMPLING_INTERVAL_RANGE].
@@ -395,7 +394,7 @@ public sealed interface FrameRate {
         /** Inclusive valid range for [MaxFps.fps]. */
         public val MAX_FPS_RANGE: kotlin.ranges.IntRange = 1..120
 
-        /** Inclusive valid range, `1,000` through `3,600,000` milliseconds, for fresh sampling. */
+        /** Inclusive valid range for [SamplingInterval.interval], `1,000` through `3,600,000` milliseconds. */
         public val SAMPLING_INTERVAL_RANGE: ClosedRange<Duration> = 1_000.milliseconds..3_600_000.milliseconds
     }
 }

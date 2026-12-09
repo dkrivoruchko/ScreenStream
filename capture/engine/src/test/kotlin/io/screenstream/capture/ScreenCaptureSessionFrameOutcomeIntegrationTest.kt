@@ -17,11 +17,15 @@ import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.d
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.requestStopAndDrainSession
 import io.screenstream.capture.testutil.ScreenCaptureSessionIntegrationFixture.startActiveSession
 import io.screenstream.capture.testutil.SessionHarness
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -120,6 +124,107 @@ internal class ScreenCaptureSessionFrameOutcomeIntegrationTest {
                 assertEquals(1L, finalStats.capturedFrameCount)
                 assertEquals(0L, finalStats.staleInputDropCount)
                 assertEquals(1L, finalStats.failedInputDropCount)
+            } finally {
+                requestStopAndDrainSession(harness)
+            }
+        }
+    }
+
+    // Verification: SES-03
+    // Verification: SES-06
+    // Verification: SES-07
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun callbackWithoutTransferFailsEvenWhenTheFrameBecomesObsoleteInSubmit() = runTest {
+        val updatedParameters = parameters.copy(frameRate = FrameRate.MaxFps(15))
+        for (throwAfterReport in listOf(false, true)) {
+            val platform = CapturePlatformFixture()
+            val submitFailure = IllegalStateException("Submit threw after reporting completion")
+            val closeRequests = AtomicInteger()
+            lateinit var session: ScreenCaptureSession
+            val recorder = RecordingRgbaEncoderSession(submitInput = { submission, complete ->
+                complete(TransferredInputResult.TargetReadinessInvalidated)
+                session.updateParameters(updatedParameters)
+                assertSame(CaptureRevision.Status.Obsolete, submission.revision.status)
+                if (throwAfterReport) {
+                    complete(EncodingInputSettlement.Settled)
+                    throw submitFailure
+                }
+                EncodingInputSettlement.Settled
+            })
+            val encoder = object : EncoderSession by recorder {
+                override fun requestClose() {
+                    closeRequests.incrementAndGet()
+                }
+            }
+            sessionHarness(platform, encoder).use { harness ->
+                session = harness.session
+                val diagnostics = CopyOnWriteArrayList<ScreenCaptureDiagnosticEvent>()
+                val observer = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    session.diagnosticEvents.collect { diagnostics += it }
+                }
+                try {
+                    startActiveSession(harness, parameters)
+                    drainAcceptedSessionWork(harness)
+                    platform.deliverSourceFrame(rgbaSeed = 29)
+                    harness.driveUntil { session.state.value is ScreenCaptureState.Failed }
+                    drainAcceptedSessionWork(harness)
+
+                    val failed = assertIs<ScreenCaptureState.Failed>(session.state.value)
+                    assertSame(ScreenCaptureProblem.InternalFailure, failed.problem)
+                    assertEquals(updatedParameters, failed.requestedParameters)
+                    if (throwAfterReport) assertTrue(diagnostics.any { it.cause === submitFailure })
+                    assertEquals(1L, session.stats.value.capturedFrameCount)
+                    assertEquals(1L, session.stats.value.failedInputDropCount)
+                    assertEquals(0L, session.stats.value.staleInputDropCount)
+                    val submitted = recorder.submissions.single()
+                    assertSame(recorder.borrowed.single(), submitted.loan)
+                    assertFixtureRgba(submitted.copyPixels(), widthPx = 8, heightPx = 6, seed = 29)
+                    assertTrue(recorder.discarded.isEmpty())
+                    assertTrue(recorder.inputChanges.none { it is CaptureInputChange.Paused })
+                    assertEquals(1, recorder.preparations.size)
+                    assertEquals(if (throwAfterReport) 0 else 1, closeRequests.get())
+                } finally {
+                    observer.cancel()
+                    requestStopAndDrainSession(harness)
+                }
+            }
+        }
+    }
+
+    // Verification: SES-06
+    // Verification: SES-07
+    @Test
+    fun callbackWithoutTransferAfterStopAndLateReportsLeaveTerminalValuesFrozen() = runTest {
+        val platform = CapturePlatformFixture()
+        lateinit var complete: (TransferredInputResult) -> Unit
+        lateinit var session: ScreenCaptureSession
+        val encoder = RecordingRgbaEncoderSession(submitInput = { _, onComplete ->
+            session.requestStop()
+            complete = onComplete
+            complete(TransferredInputResult.TargetReadinessInvalidated)
+            EncodingInputSettlement.Settled
+        })
+        sessionHarness(platform, encoder).use { harness ->
+            session = harness.session
+            try {
+                startActiveSession(harness, parameters)
+                drainAcceptedSessionWork(harness)
+                platform.deliverSourceFrame(rgbaSeed = 31)
+                harness.driveUntil { session.state.value is ScreenCaptureState.Stopped }
+                drainAcceptedSessionWork(harness)
+                val terminal = assertIs<ScreenCaptureState.Stopped>(session.state.value)
+                assertSame(ScreenCaptureStopReason.Requested, terminal.reason)
+                val stats = session.stats.value
+                assertEquals(1L, stats.capturedFrameCount)
+
+                complete(EncoderInputFailure(ScreenCaptureProblem.ResourceExhausted))
+                drainAcceptedSessionWork(harness)
+                assertSame(terminal, session.state.value)
+                assertSame(stats, session.stats.value)
+                assertSame(encoder.borrowed.single(), encoder.submissions.single().loan)
+                assertTrue(encoder.discarded.isEmpty())
+                assertTrue(encoder.inputChanges.none { it is CaptureInputChange.Paused })
             } finally {
                 requestStopAndDrainSession(harness)
             }
@@ -231,8 +336,7 @@ internal class ScreenCaptureSessionFrameOutcomeIntegrationTest {
                 platform.deliverSourceFrame(rgbaSeed = 17)
                 check(harness.enterNextControlTask())
                 harness.clock.setDefaultNanos(1_200_000_000L)
-                platform.runOnceDuringNextReadback { destination ->
-                    assertSame(encoder.borrowed.single().buffer, destination)
+                platform.runOnceDuringNextReadback {
                     // A new source cannot change bytes for the frame already latched by this read.
                     platform.deliverSourceFrame(rgbaSeed = 31)
                 }

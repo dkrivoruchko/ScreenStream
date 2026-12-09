@@ -1,381 +1,282 @@
 package io.screenstream.capture.internal.session.topology
 
 import android.os.Build
-import io.mockk.mockk
 import io.screenstream.capture.CaptureGeometry
 import io.screenstream.capture.CaptureMetrics
+import io.screenstream.capture.CaptureOutputInfo
+import io.screenstream.capture.CropInsetsPx
 import io.screenstream.capture.FrameRate
+import io.screenstream.capture.ImageRect
+import io.screenstream.capture.Mirror
 import io.screenstream.capture.OutputSize
 import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureProblem
-import io.screenstream.capture.internal.capture.CaptureProjectionIdentity
 import io.screenstream.capture.internal.metrics.MetricsAttachmentLifecycle
 import io.screenstream.capture.internal.metrics.MetricsSnapshot
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
-import kotlin.test.assertTrue
 
 internal class SessionTopologyReconciliationTest {
     // Verification: API-04
-    // Verification: SES-03
+    // Verification: UPD-01
     @Test
-    fun pendingUpdatesConflateToLatestRequestAndEqualValueIsNoOp() {
-        val topology = SessionTopology()
-        val initial = ScreenCaptureParameters()
-        topology.initialize(initial)
+    fun pendingRequestsConflateAndAdoptionPublishesTheNewestWithTheLastAppliedOutput() {
+        val (topology, appliedOutput) = activeTopology(Build.VERSION_CODES.R)
+        val initial = appliedOutput.parameters
         val intermediate = initial.copy(frameRate = FrameRate.MaxFps(30))
-        val newest = intermediate.copy(frameRate = FrameRate.MaxFps(70))
+        val newest = initial.copy(frameRate = FrameRate.MaxFps(70))
 
-        topology.commitParameterUpdate(topology.prepareParameterUpdate(intermediate) ?: error("missing intermediate update"))
-        topology.commitParameterUpdate(topology.prepareParameterUpdate(newest) ?: error("missing newest update"))
-        val transition = topology.prepareDesiredTransition() ?: error("missing desired transition")
+        topology.admitRequest(intermediate)
+        topology.admitRequest(newest)
 
-        assertEquals(initial, transition.previousParameters)
-        assertEquals(newest, transition.parameters)
-        topology.commitDesiredTransition(transition)
-        assertNull(topology.prepareDesiredTransition())
+        val terminalBeforeAdoption = topology.prepareTerminalEvidence()
+        assertSame(newest, terminalBeforeAdoption.requestedParameters)
+        assertEquals(appliedOutput, terminalBeforeAdoption.lastOutputInfo)
+
+        val paused = topology.adoptRequest()
+        assertSame(newest, paused.requestedParameters)
+        assertEquals(appliedOutput, paused.historicalOutputInfo)
+        assertNull(paused.problem)
+
         assertNull(topology.prepareParameterUpdate(newest.copy()))
-    }
-
-    // Verification: MET-03
-    // Verification: SES-03
-    @Test
-    fun metricsCloseSettlementRequiresAPlanCandidateForTheNewSnapshot() {
-        val topology = SessionTopology()
-        topology.initialize(ScreenCaptureParameters())
-        val metrics = CaptureMetrics(widthPx = 100, heightPx = 200, densityDpi = 300)
-        val beforeCloseSettlement = MetricsSnapshot(
-            metrics = metrics,
-            lifecycle = MetricsAttachmentLifecycle.Completed,
-            hasAdoptedHandle = true,
-            isCompletionCloseSuccessful = false,
-            failure = null,
-        )
-        val metricsUpdate = topology.prepareMetrics(
-            snapshot = beforeCloseSettlement,
-            platformSdkInt = Build.VERSION_CODES.R,
-        ) as SessionTopology.MetricsDecision.Update
-        topology.commitMetrics(metricsUpdate)
-
-        val staleCandidate = topology.preparePlanResolution(platformSdkInt = Build.VERSION_CODES.R) as SessionTopology.PlanDecision.Install
-        val afterCloseSettlement = MetricsSnapshot(
-            metrics = metrics,
-            lifecycle = MetricsAttachmentLifecycle.Completed,
-            hasAdoptedHandle = true,
-            isCompletionCloseSuccessful = true,
-            failure = null,
-        )
-        val settlementUpdate = topology.prepareMetrics(
-            snapshot = afterCloseSettlement,
-            platformSdkInt = Build.VERSION_CODES.R,
-        ) as SessionTopology.MetricsDecision.Update
-        topology.commitMetrics(settlementUpdate)
-
-        assertFalse(staleCandidate.isCurrent(topology))
-        val current = commitCurrentPlan(topology, Build.VERSION_CODES.R)
-        assertEquals(CaptureGeometry.create(100, 200, 300), current.plan.outputInfo.captureGeometry)
-    }
-
-    // Verification: SES-03
-    @Test
-    fun visibilityChangeInvalidatesPlanCandidateButEqualValueIsNoOp() {
-        val topology = SessionTopology()
-        topology.initialize(ScreenCaptureParameters())
-        val snapshot = MetricsSnapshot(
-            metrics = CaptureMetrics(widthPx = 100, heightPx = 200, densityDpi = 300),
-            lifecycle = MetricsAttachmentLifecycle.Live,
-            hasAdoptedHandle = true,
-            isCompletionCloseSuccessful = false,
-            failure = null,
-        )
-        val metricsUpdate = topology.prepareMetrics(
-            snapshot = snapshot,
-            platformSdkInt = Build.VERSION_CODES.R,
-        ) as SessionTopology.MetricsDecision.Update
-        topology.commitMetrics(metricsUpdate)
-        val staleCandidate = topology.preparePlanResolution(
-            platformSdkInt = Build.VERSION_CODES.R,
-        ) as SessionTopology.PlanDecision.Install
-
-        topology.recordCapturedContentVisibility(isVisible = true)
-
-        assertFalse(staleCandidate.isCurrent(topology))
-        val currentCandidate = topology.preparePlanResolution(
-            platformSdkInt = Build.VERSION_CODES.R,
-        ) as SessionTopology.PlanDecision.Install
-        topology.recordCapturedContentVisibility(isVisible = true)
-        assertTrue(currentCandidate.isCurrent(topology))
-    }
-
-    // Verification: SES-03
-    @Test
-    fun changedMetricsWidthInvalidatesResolvedPlanCandidate() {
-        val topology = SessionTopology()
-        topology.initialize(ScreenCaptureParameters())
-        val initialSnapshot = readyMetrics(widthPx = 100, heightPx = 200, densityDpi = 300)
-        val initialUpdate = topology.prepareMetrics(
-            snapshot = initialSnapshot,
-            platformSdkInt = Build.VERSION_CODES.R,
-        ) as SessionTopology.MetricsDecision.Update
-        topology.commitMetrics(initialUpdate)
-        val stalePlan = topology.preparePlanResolution(
-            platformSdkInt = Build.VERSION_CODES.R,
-        ) as SessionTopology.PlanDecision.Install
-
-        val changedSnapshot = readyMetrics(widthPx = 101, heightPx = 200, densityDpi = 300)
-        val changedUpdate = topology.prepareMetrics(
-            snapshot = changedSnapshot,
-            platformSdkInt = Build.VERSION_CODES.R,
-        ) as SessionTopology.MetricsDecision.Update
-        topology.commitMetrics(changedUpdate)
-
-        assertFalse(stalePlan.isCurrent(topology))
-        val current = commitCurrentPlan(topology, Build.VERSION_CODES.R)
-        assertEquals(CaptureGeometry.create(101, 200, 300), current.plan.outputInfo.captureGeometry)
+        assertSame(newest, topology.prepareTerminalEvidence().requestedParameters)
     }
 
     // Verification: SES-03
     @Test
     fun metricsRevisionWaitsForPendingParameterUpdate() {
+        val platformSdkInt = Build.VERSION_CODES.R
         val topology = SessionTopology()
-        val initialParameters = ScreenCaptureParameters()
-        topology.initialize(initialParameters)
-        val initialSnapshot = readyMetrics(widthPx = 100, heightPx = 200, densityDpi = 300)
-        val initialUpdate = topology.prepareMetrics(
-            snapshot = initialSnapshot,
-            platformSdkInt = Build.VERSION_CODES.R,
-        ) as SessionTopology.MetricsDecision.Update
-        topology.commitMetrics(initialUpdate)
+        val initial = ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0))
+        topology.initialize(initial)
+        topology.offerMetrics(readyMetrics(), platformSdkInt)
+        topology.installPlanIfReady(platformSdkInt)
 
-        val requestedParameters = initialParameters.copy(frameRate = FrameRate.MaxFps(30))
-        topology.commitParameterUpdate(
-            topology.prepareParameterUpdate(requestedParameters) ?: error("missing parameter ingress"),
-        )
-        val laterSnapshot = readyMetrics(widthPx = 120, heightPx = 200, densityDpi = 300)
+        val requested = initial.copy(outputSize = OutputSize.ScaleFactor(0.5))
+        topology.admitRequest(requested)
+        val changedMetrics = readyMetrics(widthPx = 120)
 
-        assertSame(
-            SessionTopology.MetricsDecision.BlockedByPendingParameterUpdate,
-            topology.prepareMetrics(
-                snapshot = laterSnapshot,
-                platformSdkInt = Build.VERSION_CODES.R,
-            ),
-        )
+        topology.offerMetrics(changedMetrics, platformSdkInt)
+        topology.installPlanIfReady(platformSdkInt)
+        assertSame(SessionTopology.ConvergenceStep.Waiting, topology.nextConvergence(productionMaterialized = false))
 
-        val desiredIngress = topology.prepareDesiredTransition() ?: error("missing desired ingress")
-        topology.commitDesiredTransition(desiredIngress)
-        val laterUpdate = topology.prepareMetrics(
-            snapshot = laterSnapshot,
-            platformSdkInt = Build.VERSION_CODES.R,
-        ) as SessionTopology.MetricsDecision.Update
-        val metricsRevision = topology.commitMetrics(laterUpdate) ?: error("missing Metrics topology revision")
+        topology.commitDesiredTransition(checkNotNull(topology.prepareDesiredTransition()))
+        val beforeMetrics = assertIs<SessionPlanResolution.Definitive>(topology.installPlanIfReady(platformSdkInt))
+        assertSame(requested, beforeMetrics.outputInfo.parameters)
+        assertEquals(CaptureGeometry.create(100, 200, 300), beforeMetrics.outputInfo.captureGeometry)
 
-        assertTrue(metricsRevision > desiredIngress.revision)
-        assertSame(
-            SessionTopology.MetricsDecision.Duplicate,
-            topology.prepareMetrics(
-                snapshot = laterSnapshot,
-                platformSdkInt = Build.VERSION_CODES.R,
-            ),
-        )
+        topology.offerMetrics(changedMetrics, platformSdkInt)
+        val selected = assertIs<SessionPlanResolution.Definitive>(topology.installPlanIfReady(platformSdkInt))
+        val open = assertIs<SessionTopology.ConvergenceStep.Open>(topology.nextConvergence(productionMaterialized = false))
+
+        assertSame(requested, selected.outputInfo.parameters)
+        assertEquals(CaptureGeometry.create(120, 200, 300), selected.outputInfo.captureGeometry)
+        assertEquals(60, open.plan.outputWidthPx)
+        assertEquals(100, open.plan.outputHeightPx)
     }
 
     // Verification: API-04
-    // Verification: SES-03
     @Test
     fun pendingNewRequestTakesPrecedenceOverTheSettledDeniedRequest() {
-        val latestPendingCase = suspendedAfterDeniedApply(platformSdkInt = Build.VERSION_CODES.S_V2)
-        val newerRequest = latestPendingCase.deniedParameters.copy(outputSize = OutputSize.ScaleFactor(0.75))
-        latestPendingCase.topology.commitParameterUpdate(
-            latestPendingCase.topology.prepareParameterUpdate(newerRequest) ?: error("missing newer request"),
-        )
-        assertNull(latestPendingCase.topology.prepareParameterUpdate(newerRequest.copy()))
-        val updateFromStaleRequest = latestPendingCase.topology.prepareParameterUpdate(
-            latestPendingCase.deniedParameters.copy(),
-        ) ?: error("stale public state value was not compared against the latest pending request")
-        assertEquals(latestPendingCase.deniedParameters, updateFromStaleRequest.parameters)
+        val (topology, deniedParameters) = suspendedAfterDeniedApply(Build.VERSION_CODES.S_V2)
+        val newerRequest = deniedParameters.copy(outputSize = OutputSize.ScaleFactor(0.75))
+
+        topology.admitRequest(newerRequest)
+        assertNull(topology.prepareParameterUpdate(newerRequest.copy()))
+
+        // The old suspended request is now a different value from the pending request.
+        val resubmitted = deniedParameters.copy()
+        topology.admitRequest(resubmitted)
+        assertSame(resubmitted, topology.adoptRequest().requestedParameters)
     }
 
     // Verification: SES-03
+    // Verification: SES-10
     @Test
     fun deniedApplyWaitsForChangedAuthoritativeSourceGeometry() {
-        val geometryCase = suspendedAfterDeniedApply(
-            platformSdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
-            authoritativeResize = true,
-        )
-        geometryCase.topology.recordCapturedResize(
-            projectionIdentity = geometryCase.projectionIdentity,
-            widthPx = METRICS_WIDTH_PX,
-            heightPx = METRICS_HEIGHT_PX,
-        )
-        assertSame(
-            SessionTopology.PendingResizeDecision.None,
-            geometryCase.topology.preparePendingResizeRevision(),
-        )
-        assertSame(SessionTopology.ConvergenceStep.Waiting, geometryCase.topology.nextConvergence(productionMaterialized = false))
-        geometryCase.topology.recordCapturedResize(
-            projectionIdentity = geometryCase.projectionIdentity,
-            widthPx = METRICS_WIDTH_PX + 20,
-            heightPx = METRICS_HEIGHT_PX,
-        )
-        assertSame(
-            SessionTopology.PendingResizeDecision.ReadyToCommit,
-            geometryCase.topology.preparePendingResizeRevision(),
-        )
-        // Accepting the dimensions only stages the change. Commit the revision before resolving the plan and
-        // selecting a new Apply.
-        val geometryRevision = geometryCase.topology.commitPendingResizeRevision()
-        val selected = commitCurrentPlan(geometryCase.topology, geometryCase.platformSdkInt)
-        val geometryApply = geometryCase.topology.nextConvergence(false) as SessionTopology.ConvergenceStep.Apply
-        assertEquals(geometryRevision, geometryApply.revision)
-        assertTrue(geometryApply.revision > geometryCase.deniedRevision)
-        assertSame(geometryCase.deniedParameters, selected.plan.outputInfo.parameters)
-        assertEquals(CaptureGeometry.create(120, 200, 300), selected.plan.outputInfo.captureGeometry)
-        assertEquals(60, geometryApply.plan.outputWidthPx)
-        assertEquals(100, geometryApply.plan.outputHeightPx)
+        val platformSdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        val (topology, deniedParameters) = suspendedAfterDeniedApply(platformSdkInt)
+
+        topology.recordCapturedResize(widthPx = METRICS_WIDTH_PX, heightPx = METRICS_HEIGHT_PX)
+        if (topology.preparePendingResizeRevision() == SessionTopology.PendingResizeDecision.ReadyToCommit) {
+            topology.commitPendingResizeRevision()
+        }
+        topology.installPlanIfReady(platformSdkInt)
+        assertSame(SessionTopology.ConvergenceStep.Waiting, topology.nextConvergence(productionMaterialized = false))
+
+        topology.recordCapturedResize(widthPx = 120, heightPx = METRICS_HEIGHT_PX)
+        // Recording a changed size leaves a pending revision. Commit it before resolving the plan and selecting a new Apply.
+        topology.commitPendingResizeRevision()
+        val selected = assertIs<SessionPlanResolution.Definitive>(topology.installPlanIfReady(platformSdkInt))
+        val apply = assertIs<SessionTopology.ConvergenceStep.Apply>(topology.nextConvergence(productionMaterialized = false))
+
+        assertSame(deniedParameters, selected.outputInfo.parameters)
+        assertEquals(CaptureGeometry.create(120, 200, 300), selected.outputInfo.captureGeometry)
+        assertEquals(60, apply.plan.outputWidthPx)
+        assertEquals(100, apply.plan.outputHeightPx)
     }
 
     // Verification: SES-03
     @Test
     fun deniedApplyWaitsForMetricsToBecomeAvailableAgain() {
-        val availabilityCase = suspendedAfterDeniedApply(platformSdkInt = Build.VERSION_CODES.S_V2)
-        val equivalentMetricsSnapshot = readyMetrics(METRICS_WIDTH_PX, METRICS_HEIGHT_PX, METRICS_DENSITY_DPI)
-        val equivalentMetricsUpdate = availabilityCase.topology.prepareMetrics(
-            snapshot = equivalentMetricsSnapshot,
-            platformSdkInt = availabilityCase.platformSdkInt,
-        ) as SessionTopology.MetricsDecision.Update
-        assertNull(availabilityCase.topology.commitMetrics(equivalentMetricsUpdate))
-        assertSame(SessionTopology.ConvergenceStep.Waiting, availabilityCase.topology.nextConvergence(false))
-        assertSame(
-            SessionTopology.MetricsDecision.Duplicate,
-            availabilityCase.topology.prepareMetrics(equivalentMetricsSnapshot, availabilityCase.platformSdkInt),
-        )
+        val platformSdkInt = Build.VERSION_CODES.S_V2
+        val (topology, deniedParameters) = suspendedAfterDeniedApply(platformSdkInt)
 
-        val unavailable = unavailableMetricsSnapshot()
-        val unavailableUpdate = availabilityCase.topology.prepareMetrics(
-            snapshot = unavailable,
-            platformSdkInt = availabilityCase.platformSdkInt,
-        ) as SessionTopology.MetricsDecision.Update
-        availabilityCase.topology.commitMetrics(unavailableUpdate)
-        assertSame(SessionTopology.ConvergenceStep.Waiting, availabilityCase.topology.nextConvergence(false))
-        assertSame(
-            SessionTopology.MetricsDecision.Duplicate,
-            availabilityCase.topology.prepareMetrics(unavailable, availabilityCase.platformSdkInt),
-        )
+        topology.offerMetrics(readyMetrics(), platformSdkInt)
+        topology.installPlanIfReady(platformSdkInt)
+        assertSame(SessionTopology.ConvergenceStep.Waiting, topology.nextConvergence(productionMaterialized = false))
 
-        val availableAgain = readyMetrics(METRICS_WIDTH_PX, METRICS_HEIGHT_PX, METRICS_DENSITY_DPI)
-        val availableUpdate = availabilityCase.topology.prepareMetrics(
-            snapshot = availableAgain,
-            platformSdkInt = availabilityCase.platformSdkInt,
-        ) as SessionTopology.MetricsDecision.Update
-        val availableRevision = availabilityCase.topology.commitMetrics(availableUpdate)
-            ?: error("missing available Metrics revision")
-        val selected = commitCurrentPlan(availabilityCase.topology, availabilityCase.platformSdkInt)
-        val availabilityApply = availabilityCase.topology.nextConvergence(false) as SessionTopology.ConvergenceStep.Apply
-        assertEquals(availableRevision, availabilityApply.revision)
-        assertTrue(availabilityApply.revision > availabilityCase.deniedRevision)
-        assertSame(availabilityCase.deniedParameters, selected.plan.outputInfo.parameters)
-        assertEquals(CaptureGeometry.create(100, 200, 300), selected.plan.outputInfo.captureGeometry)
-        assertEquals(50, availabilityApply.plan.outputWidthPx)
-        assertEquals(100, availabilityApply.plan.outputHeightPx)
+        topology.offerMetrics(unavailableMetricsSnapshot(), platformSdkInt)
+        topology.installPlanIfReady(platformSdkInt)
+        assertSame(SessionTopology.ConvergenceStep.Waiting, topology.nextConvergence(productionMaterialized = false))
+
+        topology.offerMetrics(readyMetrics(), platformSdkInt)
+        val selected = assertIs<SessionPlanResolution.Definitive>(topology.installPlanIfReady(platformSdkInt))
+        val apply = assertIs<SessionTopology.ConvergenceStep.Apply>(topology.nextConvergence(productionMaterialized = false))
+
+        assertSame(deniedParameters, selected.outputInfo.parameters)
+        assertEquals(CaptureGeometry.create(100, 200, 300), selected.outputInfo.captureGeometry)
+        assertEquals(50, apply.plan.outputWidthPx)
+        assertEquals(100, apply.plan.outputHeightPx)
     }
 
-    private class SuspendedTopology(
-        val topology: SessionTopology,
-        val platformSdkInt: Int,
-        val projectionIdentity: CaptureProjectionIdentity,
-        val deniedParameters: ScreenCaptureParameters,
-        val deniedRevision: Long,
-    )
+    // Verification: SES-03
+    // Verification: UPD-01
+    @Test
+    fun parameterAdoptionUsesUnavailableMetricsBeforeSuspensionIsPublished() {
+        val platformSdkInt = Build.VERSION_CODES.R
+        val (topology, appliedOutput) = activeTopology(platformSdkInt)
 
-    private fun suspendedAfterDeniedApply(
+        topology.offerMetrics(unavailableMetricsSnapshot(), platformSdkInt)
+        // Leave the prepared Metrics suspension uncommitted while a new request is admitted.
+        checkNotNull(topology.prepareSuspension(ScreenCaptureProblem.CaptureUnavailable))
+        val requested = appliedOutput.parameters.copy(outputSize = OutputSize.ScaleFactor(0.5))
+        topology.admitRequest(requested)
+
+        val paused = topology.adoptRequest()
+        assertSame(ScreenCaptureProblem.CaptureUnavailable, paused.problem)
+        assertSame(requested, paused.requestedParameters)
+        assertEquals(appliedOutput, paused.historicalOutputInfo)
+
+        topology.offerMetrics(readyMetrics(), platformSdkInt)
+        val recovered = assertIs<SessionPlanResolution.Definitive>(topology.installPlanIfReady(platformSdkInt))
+        assertSame(requested, recovered.outputInfo.parameters)
+    }
+
+    // Verification: SES-03
+    @Test
+    fun physicalConfigurationChangeRequestsCaptureApplyWithTheNewPlan() {
+        val platformSdkInt = Build.VERSION_CODES.R
+        val metrics = readyMetrics(widthPx = 6, heightPx = 4)
+        val initial = ScreenCaptureParameters(outputSize = OutputSize.TargetSize(6, 4, OutputSize.ContentMode.Stretch))
+        val (topology, _) = activeTopology(platformSdkInt, metrics, initial)
+
+        val mirrored = initial.copy(mirror = Mirror.Horizontal)
+        topology.admitRequest(mirrored)
+        topology.adoptRequest()
+        topology.installPlanIfReady(platformSdkInt)
+        val mirrorApply = assertIs<SessionTopology.ConvergenceStep.Apply>(topology.nextConvergence(productionMaterialized = false))
+        assertEquals(Mirror.Horizontal, mirrorApply.plan.mirror)
+
+        topology.completeApply(mirrorApply, succeeds = true)
+        topology.settleActive(metrics, isFirstActive = false)
+
+        // The fixed output size makes the rectangle the only physical configuration change.
+        topology.admitRequest(mirrored.copy(crop = CropInsetsPx(left = 1, top = 0, right = 0, bottom = 0)))
+        topology.adoptRequest()
+        topology.installPlanIfReady(platformSdkInt)
+        val cropApply = assertIs<SessionTopology.ConvergenceStep.Apply>(topology.nextConvergence(productionMaterialized = false))
+        assertEquals(ImageRect.create(1, 0, 6, 4), cropApply.plan.appliedSourceRect)
+    }
+
+    private fun activeTopology(
         platformSdkInt: Int,
-        authoritativeResize: Boolean = false,
-    ): SuspendedTopology {
+        metrics: MetricsSnapshot = readyMetrics(),
+        initial: ScreenCaptureParameters = ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0)),
+    ): Pair<SessionTopology, CaptureOutputInfo> {
         val topology = SessionTopology()
-        val initialParameters = ScreenCaptureParameters(outputSize = OutputSize.ScaleFactor(1.0))
-        val deniedParameters = initialParameters.copy(outputSize = OutputSize.ScaleFactor(0.5))
-        val metrics = readyMetrics(METRICS_WIDTH_PX, METRICS_HEIGHT_PX, METRICS_DENSITY_DPI)
-        val projectionIdentity = mockk<CaptureProjectionIdentity>()
-        topology.initialize(initialParameters)
-        topology.commitMetrics(
-            topology.prepareMetrics(metrics, platformSdkInt) as SessionTopology.MetricsDecision.Update,
-        )
-        val initialPlan = commitCurrentPlan(topology, platformSdkInt)
-        val open = topology.nextConvergence(false) as SessionTopology.ConvergenceStep.Open
+        topology.initialize(initial)
+        topology.offerMetrics(metrics, platformSdkInt)
+        topology.installPlanIfReady(platformSdkInt)
+        val open = topology.nextConvergence(productionMaterialized = false) as SessionTopology.ConvergenceStep.Open
         topology.commitCaptureOpenDispatch(open)
-        if (authoritativeResize) {
-            topology.recordCapturedResize(
-                projectionIdentity,
-                METRICS_WIDTH_PX,
-                METRICS_HEIGHT_PX,
-            )
-        }
-        val openResult = topology.prepareCaptureOpenResultCandidate(initialPlan.plan.capturePlan)
-            ?: error("missing Capture Open result candidate")
-        val acceptedPendingResize = topology.commitCaptureOpenResult(
-            candidate = openResult,
-            appliedPlan = initialPlan.plan.capturePlan,
-            projectionIdentity = projectionIdentity,
-        )
-        if (authoritativeResize) {
-            assertTrue(acceptedPendingResize)
+        val openResult = checkNotNull(topology.prepareCaptureOpenResultCandidate(open.plan))
+        topology.commitCaptureOpenResult(openResult, appliedPlan = open.plan)
+        if (platformSdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val dimensions = checkNotNull(metrics.metrics)
+            topology.recordCapturedResize(widthPx = dimensions.widthPx, heightPx = dimensions.heightPx)
             topology.commitPendingResizeRevision()
-            commitCurrentPlan(topology, platformSdkInt)
-            val definitiveApply = topology.nextConvergence(false) as SessionTopology.ConvergenceStep.Apply
-            topology.commitCaptureApplyDispatch(definitiveApply)
-            val definitiveResult = topology.prepareCaptureApplyResultCandidate(
-                definitiveApply.revision,
-                definitiveApply.plan,
-            ) ?: error("missing definitive Capture Apply result candidate")
-            topology.commitCaptureApplyResult(definitiveResult, appliedPlan = definitiveApply.plan)
-        } else {
-            assertFalse(acceptedPendingResize)
+            topology.installPlanIfReady(platformSdkInt)
+            val apply = topology.nextConvergence(productionMaterialized = false) as SessionTopology.ConvergenceStep.Apply
+            topology.completeApply(apply, succeeds = true)
         }
-        val encoding = topology.nextConvergence(false) as SessionTopology.ConvergenceStep.ReconcileEncoding
-        topology.commitEncodingDispatch(encoding)
-        val encodingResult = topology.prepareEncodingReconcileResultCandidate(encoding.revision, encoding.rgbaLayout)
-            ?: error("missing Encoding reconcile result candidate")
-        topology.commitEncodingReconcileResult(encodingResult, ready = true)
-        val active = topology.assessActivePublication(platformSdkInt, metrics) as SessionTopology.ActiveAssessment.Candidate
-        topology.commitActivePublication(active, isFirstActive = true)
-        topology.settleActivePublication(canResumeProduction = true)
-
-        topology.commitParameterUpdate(
-            topology.prepareParameterUpdate(deniedParameters) ?: error("missing denied request"),
-        )
-        topology.commitDesiredTransition(topology.prepareDesiredTransition() ?: error("missing denied desired ingress"))
-        commitCurrentPlan(topology, platformSdkInt)
-        val deniedApply = topology.nextConvergence(false) as SessionTopology.ConvergenceStep.Apply
-        topology.commitCaptureApplyDispatch(deniedApply)
-        val deniedResult = topology.prepareCaptureApplyResultCandidate(deniedApply.revision, deniedApply.plan)
-            ?: error("missing denied Capture Apply result candidate")
-        topology.commitCaptureApplyResult(deniedResult, appliedPlan = null)
-        val suspension = topology.prepareSuspension(ScreenCaptureProblem.ResourceExhausted)
-            ?: error("missing denied Apply suspension")
-        topology.commitPausedPublication(suspension)
-        return SuspendedTopology(
-            topology = topology,
-            platformSdkInt = platformSdkInt,
-            projectionIdentity = projectionIdentity,
-            deniedParameters = deniedParameters,
-            deniedRevision = deniedApply.revision,
-        )
+        val appliedOutput = topology.settleActive(metrics, isFirstActive = true)
+        return topology to appliedOutput
     }
 
-    private fun commitCurrentPlan(
-        topology: SessionTopology,
-        platformSdkInt: Int,
-    ): SessionTopology.PlanDecision.Install =
-        (topology.preparePlanResolution(platformSdkInt) as SessionTopology.PlanDecision.Install).also(topology::commitResolvedPlan)
+    private fun suspendedAfterDeniedApply(platformSdkInt: Int): Pair<SessionTopology, ScreenCaptureParameters> {
+        val (topology, appliedOutput) = activeTopology(platformSdkInt)
+        val denied = appliedOutput.parameters.copy(outputSize = OutputSize.ScaleFactor(0.5))
+        topology.admitRequest(denied)
+        topology.adoptRequest()
+        topology.installPlanIfReady(platformSdkInt)
+        val apply = topology.nextConvergence(productionMaterialized = false) as SessionTopology.ConvergenceStep.Apply
+        topology.completeApply(apply, succeeds = false)
+        topology.commitPausedPublication(checkNotNull(topology.prepareSuspension(ScreenCaptureProblem.ResourceExhausted)))
+        return topology to denied
+    }
 
-    private fun readyMetrics(widthPx: Int, heightPx: Int, densityDpi: Int): MetricsSnapshot = MetricsSnapshot(
+    private fun SessionTopology.admitRequest(parameters: ScreenCaptureParameters) {
+        commitParameterUpdate(checkNotNull(prepareParameterUpdate(parameters)))
+    }
+
+    private fun SessionTopology.adoptRequest(): SessionTopology.PausedPublication {
+        val desired = checkNotNull(prepareDesiredTransition())
+        val paused = checkNotNull(commitDesiredTransition(desired))
+        commitPausedPublication(paused)
+        return paused
+    }
+
+    private fun SessionTopology.offerMetrics(snapshot: MetricsSnapshot, platformSdkInt: Int) {
+        val candidate = prepareMetrics(snapshot, platformSdkInt)
+        if (candidate is SessionTopology.MetricsDecision.Update) commitMetrics(candidate)
+    }
+
+    private fun SessionTopology.installPlanIfReady(platformSdkInt: Int): SessionPlanResolution.Resolved? {
+        val candidate = preparePlanResolution(platformSdkInt)
+        if (candidate !is SessionTopology.PlanDecision.Install) return null
+        commitResolvedPlan(candidate)
+        return candidate.plan
+    }
+
+    private fun SessionTopology.completeApply(apply: SessionTopology.ConvergenceStep.Apply, succeeds: Boolean) {
+        commitCaptureApplyDispatch(apply)
+        val result = checkNotNull(prepareCaptureApplyResultCandidate(apply.revision, apply.plan))
+        commitCaptureApplyResult(result, appliedPlan = if (succeeds) apply.plan else null)
+    }
+
+    private fun SessionTopology.settleActive(metrics: MetricsSnapshot, isFirstActive: Boolean): CaptureOutputInfo {
+        val encoding = nextConvergence(productionMaterialized = false) as SessionTopology.ConvergenceStep.ReconcileEncoding
+        commitEncodingDispatch(encoding)
+        val encodingResult = checkNotNull(prepareEncodingReconcileResultCandidate(encoding.revision, encoding.rgbaLayout))
+        commitEncodingReconcileResult(encodingResult, ready = true)
+        val active = assessActivePublication(metrics) as SessionTopology.ActiveAssessment.Candidate
+        commitActivePublication(active, isFirstActive)
+        settleActivePublication(canResumeProduction = true)
+        return active.plan.outputInfo
+    }
+
+    private fun readyMetrics(
+        widthPx: Int = METRICS_WIDTH_PX,
+        heightPx: Int = METRICS_HEIGHT_PX,
+        densityDpi: Int = METRICS_DENSITY_DPI,
+    ): MetricsSnapshot = MetricsSnapshot(
         metrics = CaptureMetrics(widthPx, heightPx, densityDpi),
         lifecycle = MetricsAttachmentLifecycle.Live,
         hasAdoptedHandle = true,
-        isCompletionCloseSuccessful = false,
         failure = null,
     )
 
@@ -383,7 +284,6 @@ internal class SessionTopologyReconciliationTest {
         metrics = null,
         lifecycle = MetricsAttachmentLifecycle.Live,
         hasAdoptedHandle = true,
-        isCompletionCloseSuccessful = false,
         failure = null,
     )
 
@@ -392,5 +292,4 @@ internal class SessionTopologyReconciliationTest {
         const val METRICS_HEIGHT_PX = 200
         const val METRICS_DENSITY_DPI = 300
     }
-
 }

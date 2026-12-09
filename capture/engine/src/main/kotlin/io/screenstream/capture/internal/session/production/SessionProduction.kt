@@ -6,10 +6,13 @@ import io.screenstream.capture.encoder.CaptureRevision
 import io.screenstream.capture.internal.capture.CaptureReadResult
 import io.screenstream.capture.internal.capture.isExactWritableRgbaCarrier
 import io.screenstream.capture.internal.encoding.EncodingInput
-import io.screenstream.capture.internal.encoding.SessionStatsAccumulator
 import io.screenstream.capture.internal.runtime.AndroidCaptureRuntime.NANOS_PER_SECOND
 
-/** Owns the exact capture read, fresh capture cadence, and capture statistics. */
+/**
+ * Owns the exact capture read, fresh capture cadence, and capture statistics.
+ *
+ * Callers hold the session gate.
+ */
 internal class SessionProduction(creationElapsedRealtimeNanos: Long) {
     internal sealed interface FreshGrantDecision {
         data object InvalidEvidence : FreshGrantDecision
@@ -40,6 +43,12 @@ internal class SessionProduction(creationElapsedRealtimeNanos: Long) {
 
     internal class PacingWake(internal val targetNanos: Long, internal val configRevision: Long)
 
+    internal class QuarantinedRead(
+        internal val uninstalledRead: SessionReadBridge?,
+        internal val installedRead: SessionReadBridge?,
+        internal val record: SessionProductionRecord?,
+    )
+
     internal class TerminalSnapshot(
         private val owner: SessionProduction,
         private val generation: Long,
@@ -47,11 +56,12 @@ internal class SessionProduction(creationElapsedRealtimeNanos: Long) {
         internal val installedRead: SessionReadBridge?,
         internal val currentRecord: SessionProductionRecord?,
         internal val finalStats: ScreenCaptureStats,
+        internal val quarantine: QuarantinedRead?,
     ) {
         internal fun isCurrent(expectedOwner: SessionProduction): Boolean = (owner === expectedOwner) &&
                 (generation == expectedOwner.generation) && !expectedOwner.terminalCommitted &&
                 (expectedOwner.uninstalledRead === uninstalledRead) && (expectedOwner.installedRead === installedRead) &&
-                (expectedOwner.currentRecord === currentRecord)
+                (expectedOwner.currentRecord === currentRecord) && (expectedOwner.readQuarantine === quarantine)
     }
 
     private val statsAccumulator = SessionStatsAccumulator()
@@ -63,6 +73,7 @@ internal class SessionProduction(creationElapsedRealtimeNanos: Long) {
     private var installedRead: SessionReadBridge? = null
     private var uninstalledRead: SessionReadBridge? = null
     private var currentRecord: SessionProductionRecord? = null
+    private var readQuarantine: QuarantinedRead? = null
     private var pacingWake: PacingWake? = null
     private var terminalCommitted = false
 
@@ -160,7 +171,8 @@ internal class SessionProduction(creationElapsedRealtimeNanos: Long) {
 
     internal fun currentRecordMatches(expected: SessionProductionRecord): Boolean = currentRecord === expected
 
-    internal fun currentReadMatches(expected: SessionReadBridge): Boolean = installedRead === expected
+    internal fun matchesInstalledRead(expected: SessionReadBridge): Boolean =
+        !terminalCommitted && uninstalledRead == null && installedRead === expected && currentRecord === expected.record
 
     internal fun armPacingWake(targetNanos: Long, configRevision: Long): PacingWake? {
         require((targetNanos >= 0L) && (configRevision > 0L))
@@ -221,10 +233,18 @@ internal class SessionProduction(creationElapsedRealtimeNanos: Long) {
         changed()
     }
 
-    internal fun prepareTerminal(): TerminalSnapshot {
+    internal fun quarantineRead(): QuarantinedRead =
+        QuarantinedRead(uninstalledRead, installedRead, currentRecord).also { readQuarantine = it }
+
+    internal fun prepareTerminal(quarantine: QuarantinedRead? = null): TerminalSnapshot {
         check(!terminalCommitted)
-        check((uninstalledRead == null) || ((installedRead == null) && (currentRecord == null)))
-        check((installedRead == null) || (installedRead?.record === currentRecord))
+        check(readQuarantine === quarantine)
+        if (quarantine == null) {
+            check((uninstalledRead == null) || ((installedRead == null) && (currentRecord == null)))
+            check((installedRead == null) || (installedRead?.record === currentRecord))
+        } else {
+            check(uninstalledRead === quarantine.uninstalledRead && installedRead === quarantine.installedRead && currentRecord === quarantine.record)
+        }
         val finalStats = statsAccumulator.snapshot()
         return TerminalSnapshot(
             owner = this,
@@ -233,14 +253,16 @@ internal class SessionProduction(creationElapsedRealtimeNanos: Long) {
             installedRead = installedRead,
             currentRecord = currentRecord,
             finalStats = finalStats,
+            quarantine = quarantine,
         )
     }
 
     internal fun commitTerminal(candidate: TerminalSnapshot) {
-        check(candidate.isCurrent(this))
-        uninstalledRead = null
-        installedRead = null
-        currentRecord = null
+        if (candidate.quarantine == null) {
+            uninstalledRead = null
+            installedRead = null
+            currentRecord = null
+        }
         pacingWake = null
         terminalCommitted = true
         changed()

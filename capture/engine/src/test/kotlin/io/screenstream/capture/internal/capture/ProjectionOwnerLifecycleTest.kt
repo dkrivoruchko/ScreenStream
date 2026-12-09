@@ -14,6 +14,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import io.mockk.verifyOrder
+import io.screenstream.capture.ScreenCaptureException
 import io.screenstream.capture.ScreenCaptureProblem
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -38,7 +40,7 @@ import kotlin.test.assertTrue
 internal class ProjectionOwnerLifecycleTest {
     // Verification: CAP-01
     @Test
-    fun adapterRegistersExactCallbackBeforeCreatingTheOnlyDisplay() {
+    fun adapterRegistersExactCallbackThenCreatesDisplayBeforeAttachingSurface() {
         val projection = mockk<MediaProjection>()
         val surface = mockk<Surface>()
         val display = mockk<VirtualDisplay>()
@@ -47,9 +49,10 @@ internal class ProjectionOwnerLifecycleTest {
         every { projection.registerCallback(capture(callback), refEq(callbackHandler)) } just Runs
         every {
             projection.createVirtualDisplay(
-                any(), 1080, 1920, 420, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, refEq(surface), null, null,
+                any(), 1080, 1920, 420, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null,
             )
         } returns display
+        every { display.surface = refEq(surface) } just Runs
         every { display.resize(720, 1280, 320) } just Runs
         every { display.surface = null } just Runs
         every { display.release() } just Runs
@@ -64,9 +67,10 @@ internal class ProjectionOwnerLifecycleTest {
         )
 
         assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.registerCallback())
-        assertSame(ProjectionOwner.VirtualDisplayCreationResult.Created, owner.createVirtualDisplay(1080, 1920, 420, surface))
+        assertSame(ProjectionOwner.VirtualDisplayCreationResult.Created, owner.createVirtualDisplay(1080, 1920, 420))
+        assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.attachInitialSurface(surface))
         assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.configureDisplayIfChanged(720, 1280, 320))
-        assertFailsWith<IllegalStateException> { owner.createVirtualDisplay(1080, 1920, 420, surface) }
+        assertFailsWith<IllegalStateException> { owner.createVirtualDisplay(1080, 1920, 420) }
         owner.fenceCallbacks()
         val projectionRetirement = owner.stopProjectionAndUnregisterCallback()
         val displayRetirement = owner.retireDisplay(surface)
@@ -74,19 +78,22 @@ internal class ProjectionOwnerLifecycleTest {
         assertNull(projectionRetirement.cleanupFailure)
         assertNull(projectionRetirement.residue)
         assertTrue(checkNotNull(displayRetirement.detachProof).matches(surface))
-        assertNotNull(displayRetirement.releaseProof)
+        assertTrue(checkNotNull(displayRetirement.releaseProof).matches(owner.token))
         assertNull(displayRetirement.cleanupFailure)
         assertNull(displayRetirement.residue)
         verifyOrder {
             projection.registerCallback(refEq(callback.captured), refEq(callbackHandler))
             projection.createVirtualDisplay(
-                any(), 1080, 1920, 420, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, refEq(surface), null, null,
+                any(), 1080, 1920, 420, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null,
             )
+            display.surface = refEq(surface)
+            display.resize(720, 1280, 320)
         }
         verify(exactly = 1) {
             projection.createVirtualDisplay(any(), any(), any(), any(), any(), any(), any(), any())
             projection.stop()
             projection.unregisterCallback(refEq(callback.captured))
+            display.surface = refEq(surface)
             display.resize(720, 1280, 320)
             display.surface = null
             display.release()
@@ -102,7 +109,8 @@ internal class ProjectionOwnerLifecycleTest {
         val surface = mockk<Surface>()
         val owner = owner(mockk(), platform, callbackSink = callbacks)
         assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.registerCallback())
-        assertSame(ProjectionOwner.VirtualDisplayCreationResult.Created, owner.createVirtualDisplay(540, 1200, 420, surface))
+        assertSame(ProjectionOwner.VirtualDisplayCreationResult.Created, owner.createVirtualDisplay(540, 1200, 420))
+        assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.attachInitialSurface(surface))
 
         for ((width, height, density) in listOf(
             Triple(540, 1200, 420),
@@ -156,7 +164,7 @@ internal class ProjectionOwnerLifecycleTest {
             this.registrationFailure = registrationFailure
             this.unregisterFailure = unregisterFailure
             onUnregister = {
-                assertEquals(listOf(projection), stopReturns)
+                assertEquals(listOf(projection), stopAttempts)
                 assertTrue(stopped.isCompleted, "Projection stop must complete before unregister enters")
             }
         }
@@ -175,7 +183,7 @@ internal class ProjectionOwnerLifecycleTest {
         assertSame(unregisterFailure, first.residue)
         assertSame(unregisterFailure, repeated.cleanupFailure)
         assertSame(unregisterFailure, repeated.residue)
-        assertEquals(listOf(projection), platform.stopReturns)
+        assertEquals(listOf(projection), platform.stopAttempts)
         val (unregisteredProjection, unregisteredCallback) = platform.unregisterAttempts.single()
         assertSame(projection, unregisteredProjection)
         assertSame(platform.registeredCallbacks.single(), unregisteredCallback)
@@ -183,59 +191,256 @@ internal class ProjectionOwnerLifecycleTest {
 
     // Verification: CAP-01
     @Test
-    fun displayCreationDistinguishesDefiniteAbsenceFromAmbiguousEntry() {
+    fun sharedProjectionStopResultKeepsTheFirstCompletion() = runTest {
+        for (rejectionFirst in listOf(true, false)) {
+            val projection = mockk<MediaProjection>()
+            val rejection = IllegalStateException("Retire post rejected")
+            val completion = ProjectionStopCompletion()
+            val platform = RecordingProjectionPlatform()
+            val owner = owner(projection, platform, stopCompletion = completion)
+            assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.registerCallback())
+            owner.fenceCallbacks()
+
+            if (rejectionFirst) completion.completeExceptionally(rejection)
+            val retirement = owner.stopProjectionAndUnregisterCallback()
+            assertTrue(completion.isCompleted)
+            if (!rejectionFirst) completion.completeExceptionally(rejection)
+
+            if (rejectionFirst) {
+                val failure = assertFailsWith<ScreenCaptureException> { completion.await() }
+                assertSame(ScreenCaptureProblem.InternalFailure, failure.problem)
+                assertSame(rejection, failure.cause)
+            } else {
+                completion.await()
+            }
+            assertNull(retirement.cleanupFailure)
+            assertNull(retirement.residue)
+            assertEquals(listOf(projection), platform.stopAttempts)
+            assertEquals(listOf(projection to platform.registeredCallbacks.single()), platform.unregisterAttempts)
+        }
+    }
+
+    // Verification: CAP-01
+    @Test
+    fun stopExceptionFailsTheSharedResultAndStillUnregistersOnce() = runTest {
+        val projection = mockk<MediaProjection>()
+        val stopFailure = IllegalStateException("Projection stop failed")
+        val completion = ProjectionStopCompletion()
+        val platform = RecordingProjectionPlatform().apply { this.stopFailure = stopFailure }
+        val owner = owner(projection, platform, stopCompletion = completion)
+        assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.registerCallback())
+        owner.fenceCallbacks()
+
+        val retirement = owner.stopProjectionAndUnregisterCallback()
+        assertSame(stopFailure, retirement.cleanupFailure)
+        assertSame(stopFailure, retirement.residue)
+        assertTrue(completion.isCompleted)
+        val failedStop = assertFailsWith<ScreenCaptureException> { completion.await() }
+        assertSame(ScreenCaptureProblem.InternalFailure, failedStop.problem)
+        assertSame(stopFailure, failedStop.cause)
+
+        val repeatedRetirement = owner.stopProjectionAndUnregisterCallback()
+        assertSame(stopFailure, repeatedRetirement.cleanupFailure)
+        assertSame(stopFailure, repeatedRetirement.residue)
+        assertEquals(listOf(projection), platform.stopAttempts)
+        assertEquals(listOf(projection to platform.registeredCallbacks.single()), platform.unregisterAttempts)
+    }
+
+    // Verification: CAP-01
+    @Test
+    fun rawStopFailureEscapesAndRepeatCanUnregisterWithoutRetryingStop() {
+        val projection = mockk<MediaProjection>()
+        val stopFailure = OutOfMemoryError("Projection stop was interrupted")
+        val completion = ProjectionStopCompletion()
+        val platform = RecordingProjectionPlatform().apply { this.stopFailure = stopFailure }
+        val owner = owner(projection, platform, stopCompletion = completion)
+        assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.registerCallback())
+        owner.fenceCallbacks()
+
+        val escaped = assertFailsWith<OutOfMemoryError> { owner.stopProjectionAndUnregisterCallback() }
+        assertSame(stopFailure, escaped)
+        assertTrue(platform.unregisterAttempts.isEmpty())
+        assertFalse(completion.isCompleted)
+
+        val retirement = owner.stopProjectionAndUnregisterCallback()
+        assertNotNull(retirement.cleanupFailure)
+        assertEquals(listOf(projection), platform.stopAttempts)
+        assertEquals(listOf(projection to platform.registeredCallbacks.single()), platform.unregisterAttempts)
+        assertFalse(completion.isCompleted)
+    }
+
+    // Verification: CAP-01
+    @Test
+    fun completedCreationWithoutHandleSuppliesNoDisplayRetirementEvidence() {
         val surface = mockk<Surface>()
-        val unrelatedSurface = mockk<Surface>()
         val denied = SecurityException("projection denied")
         val ordinary = IllegalStateException("display creation threw")
-        val raw = OutOfMemoryError("display creation interrupted")
-        for (failure in listOf(null, denied, ordinary, raw)) {
+        for (failure in listOf(null, denied, ordinary)) {
             val platform = RecordingProjectionPlatform().apply { creationFailure = failure }
             val owner = owner(mockk(), platform)
             assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.registerCallback())
 
-            if (failure === raw) {
-                val escaped = assertFailsWith<OutOfMemoryError> {
-                    owner.createVirtualDisplay(1080, 1920, 420, surface)
-                }
-                assertSame(raw, escaped)
-                assertTrue(platform.stopReturns.isEmpty())
-                assertTrue(platform.unregisterAttempts.isEmpty())
+            val result = owner.createVirtualDisplay(1080, 1920, 420)
+            if (failure == null) {
+                assertSame(ProjectionOwner.VirtualDisplayCreationResult.ReturnedNull, result)
             } else {
-                val result = owner.createVirtualDisplay(1080, 1920, 420, surface)
-                if (failure == null) {
-                    assertSame(ProjectionOwner.VirtualDisplayCreationResult.ReturnedNull, result)
-                } else {
-                    val failed = result as ProjectionOwner.VirtualDisplayCreationResult.Failed
-                    assertSame(
-                        if (failure === denied) ScreenCaptureProblem.CaptureUnavailable else ScreenCaptureProblem.InternalFailure,
-                        failed.problem,
-                    )
-                    assertSame(failure, failed.cause)
-                }
+                val failed = result as ProjectionOwner.VirtualDisplayCreationResult.Failed
+                assertSame(
+                    if (failure === denied) ScreenCaptureProblem.CaptureUnavailable else ScreenCaptureProblem.InternalFailure,
+                    failed.problem,
+                )
+                assertSame(failure, failed.cause)
             }
-            assertFailsWith<IllegalStateException> { owner.createVirtualDisplay(1080, 1920, 420, surface) }
+            assertFailsWith<IllegalStateException> { owner.createVirtualDisplay(1080, 1920, 420) }
             val retirement = owner.retireDisplay(surface)
 
             assertEquals(listOf(Triple(1080, 1920, 420)), platform.creationConfigurations)
             assertTrue(platform.surfaceChanges.isEmpty())
             assertTrue(platform.releaseAttempts.isEmpty())
-            if ((failure == null) || (failure === denied)) {
-                val proof = checkNotNull(retirement.detachProof)
-                assertTrue(proof.matches(surface))
-                assertFalse(proof.matches(unrelatedSurface))
-                assertNotNull(retirement.releaseProof)
+            assertNull(retirement.detachProof)
+            assertNull(retirement.releaseProof)
+            assertNull(retirement.cleanupFailure)
+            assertNull(retirement.residue)
+            owner.fenceCallbacks()
+            assertNull(owner.stopProjectionAndUnregisterCallback().residue)
+        }
+    }
+
+    // Verification: CAP-01
+    @Test
+    fun interruptedCreationPropagatesRawFailureAndLeavesDisplayOwnershipUnproved() {
+        val raw = OutOfMemoryError("display creation interrupted")
+        val platform = RecordingProjectionPlatform().apply { creationFailure = raw }
+        val owner = owner(mockk(), platform)
+        assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.registerCallback())
+
+        val escaped = assertFailsWith<OutOfMemoryError> { owner.createVirtualDisplay(1080, 1920, 420) }
+        assertSame(raw, escaped)
+        assertTrue(platform.stopAttempts.isEmpty())
+        assertTrue(platform.unregisterAttempts.isEmpty())
+        assertFailsWith<IllegalStateException> { owner.createVirtualDisplay(1080, 1920, 420) }
+
+        val retirement = owner.retireDisplay(mockk())
+
+        assertEquals(listOf(Triple(1080, 1920, 420)), platform.creationConfigurations)
+        assertTrue(platform.surfaceChanges.isEmpty())
+        assertTrue(platform.releaseAttempts.isEmpty())
+        assertNull(retirement.detachProof)
+        assertNull(retirement.releaseProof)
+        assertNotNull(retirement.residue)
+        assertSame(retirement.cleanupFailure, retirement.residue)
+        owner.fenceCallbacks()
+        assertNull(owner.stopProjectionAndUnregisterCallback().residue)
+    }
+
+    // Verification: CAP-01
+    @Test
+    fun failedInitialAttachmentNeedsDisplayReleaseAndPreservesDistinctReleaseFailure() {
+        for (releaseFailure in listOf(null, IllegalStateException("display release failed"))) {
+            val display = mockk<VirtualDisplay>()
+            val surface = mockk<Surface>()
+            val attachFailure = IllegalStateException("initial attachment failed")
+            val platform = RecordingProjectionPlatform().apply {
+                creationResult = display
+                this.attachFailure = attachFailure
+                this.releaseFailure = releaseFailure
+            }
+            val owner = owner(mockk(), platform)
+            assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.registerCallback())
+            assertSame(ProjectionOwner.VirtualDisplayCreationResult.Created, owner.createVirtualDisplay(1080, 1920, 420))
+
+            val failed = owner.attachInitialSurface(surface) as ProjectionOwner.ProjectionOperationResult.Failure
+
+            assertSame(ScreenCaptureProblem.InternalFailure, failed.problem)
+            assertSame(attachFailure, failed.cause)
+            val retirement = owner.retireDisplay(surface)
+
+            if (releaseFailure == null) {
+                assertTrue(checkNotNull(retirement.detachProof).matches(surface))
+                assertTrue(checkNotNull(retirement.releaseProof).matches(owner.token))
                 assertNull(retirement.cleanupFailure)
                 assertNull(retirement.residue)
             } else {
                 assertNull(retirement.detachProof)
                 assertNull(retirement.releaseProof)
-                assertNotNull(retirement.cleanupFailure)
-                assertNotNull(retirement.residue)
+                assertSame(releaseFailure, retirement.cleanupFailure)
+                assertSame(releaseFailure, retirement.residue)
+            }
+            assertEquals(listOf<Pair<VirtualDisplay, Surface?>>(display to surface), platform.surfaceChanges)
+            assertEquals(listOf(display), platform.releaseAttempts)
+            owner.fenceCallbacks()
+            assertNull(owner.stopProjectionAndUnregisterCallback().residue)
+        }
+    }
+
+    // Verification: CAP-01
+    @Test
+    fun rawInitialAttachmentFailureEscapesAndRequiresReturnedDisplayRelease() {
+        for (releaseFailure in listOf(null, IllegalStateException("Display release failed"))) {
+            val display = mockk<VirtualDisplay>()
+            val surface = mockk<Surface>()
+            val attachFailure = OutOfMemoryError("Initial attachment was interrupted")
+            val platform = RecordingProjectionPlatform().apply {
+                creationResult = display
+                this.attachFailure = attachFailure
+                this.releaseFailure = releaseFailure
+            }
+            val owner = owner(mockk(), platform)
+            assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.registerCallback())
+            assertSame(ProjectionOwner.VirtualDisplayCreationResult.Created, owner.createVirtualDisplay(1080, 1920, 420))
+
+            val escaped = assertFailsWith<OutOfMemoryError> { owner.attachInitialSurface(surface) }
+            assertSame(attachFailure, escaped)
+            val initialRequest = listOf<Pair<VirtualDisplay, Surface?>>(display to surface)
+            assertEquals(initialRequest, platform.surfaceChanges)
+            assertTrue(platform.releaseAttempts.isEmpty())
+
+            val retirement = owner.retireDisplay(surface)
+            assertEquals(initialRequest, platform.surfaceChanges)
+            assertEquals(listOf(display), platform.releaseAttempts)
+            assertIs<CapturePhysicalException>(retirement.cleanupFailure)
+            if (releaseFailure == null) {
+                assertTrue(assertNotNull(retirement.detachProof).matches(surface))
+                assertTrue(assertNotNull(retirement.releaseProof).matches(owner.token))
+                assertNull(retirement.residue)
+            } else {
+                assertNull(retirement.detachProof)
+                assertNull(retirement.releaseProof)
+                assertSame(releaseFailure, retirement.residue)
             }
             owner.fenceCallbacks()
             assertNull(owner.stopProjectionAndUnregisterCallback().residue)
         }
+    }
+
+    // Verification: TGT-02
+    @Test
+    fun sameSurfaceReplacementIsRejectedAndDifferentSurfaceStillWorks() {
+        val display = mockk<VirtualDisplay>()
+        val initial = mockk<Surface>()
+        val replacement = mockk<Surface>()
+        val platform = RecordingProjectionPlatform().apply { creationResult = display }
+        val owner = owner(mockk(), platform)
+        assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.registerCallback())
+        assertSame(ProjectionOwner.VirtualDisplayCreationResult.Created, owner.createVirtualDisplay(1080, 1920, 420))
+        assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.attachInitialSurface(initial))
+
+        val rejected = owner.replaceSurface(initial, initial)
+        assertNotNull(rejected.failure)
+        assertNull(rejected.proof)
+        assertEquals(listOf<Pair<VirtualDisplay, Surface?>>(display to initial), platform.surfaceChanges)
+
+        // SessionCaptureOwnerTargetReplacementTest.fullReplacementSelectsTheNewSurfaceBeforeDisplayResize
+        // checks that a normal replacement receipt lets the old Target retire while the display stays live.
+        val accepted = owner.replaceSurface(initial, replacement)
+        assertNull(accepted.failure)
+        val proof = assertNotNull(accepted.proof)
+        assertTrue(proof.namesOld(initial))
+        assertTrue(proof.namesNew(replacement))
+        assertEquals(listOf<Pair<VirtualDisplay, Surface?>>(display to initial, display to replacement), platform.surfaceChanges)
+        owner.fenceCallbacks()
+        assertNull(owner.stopProjectionAndUnregisterCallback().residue)
+        assertNull(owner.retireDisplay(replacement).residue)
     }
 
     // Verification: CAP-01
@@ -254,8 +459,9 @@ internal class ProjectionOwnerLifecycleTest {
             assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.registerCallback())
             assertSame(
                 ProjectionOwner.VirtualDisplayCreationResult.Created,
-                owner.createVirtualDisplay(1080, 1920, 420, surface),
+                owner.createVirtualDisplay(1080, 1920, 420),
             )
+            assertSame(ProjectionOwner.ProjectionOperationResult.Success, owner.attachInitialSurface(surface))
 
             val retired = owner.retireDisplay(surface)
             val proof = checkNotNull(retired.detachProof)
@@ -278,7 +484,7 @@ internal class ProjectionOwnerLifecycleTest {
                 assertNull(repeated.releaseProof)
                 assertSame(failure, repeated.residue)
             }
-            assertEquals(listOf<Pair<VirtualDisplay, Surface?>>(display to null), platform.surfaceChanges)
+            assertEquals(listOf(display to surface, display to null), platform.surfaceChanges)
             assertEquals(listOf(display), platform.releaseAttempts)
             owner.fenceCallbacks()
             assertNull(owner.stopProjectionAndUnregisterCallback().residue)
@@ -368,15 +574,17 @@ internal class ProjectionOwnerLifecycleTest {
         val resizeConfigurations = mutableListOf<Triple<Int, Int, Int>>()
         val surfaceChanges = mutableListOf<Pair<VirtualDisplay, Surface?>>()
         val releaseAttempts = mutableListOf<VirtualDisplay>()
-        val stopReturns = mutableListOf<MediaProjection>()
+        val stopAttempts = mutableListOf<MediaProjection>()
         val unregisterAttempts = mutableListOf<Pair<MediaProjection, MediaProjection.Callback>>()
         var creationResult: VirtualDisplay? = null
         var creationFailure: Throwable? = null
         var registrationFailure: Exception? = null
         var resizeFailure: Exception? = null
+        var attachFailure: Throwable? = null
         var detachFailure: Exception? = null
         var releaseFailure: Exception? = null
         var unregisterFailure: Exception? = null
+        var stopFailure: Throwable? = null
         var onUnregister: (() -> Unit)? = null
 
         override fun registerCallback(projection: MediaProjection, callback: MediaProjection.Callback, handler: Handler) {
@@ -389,7 +597,6 @@ internal class ProjectionOwnerLifecycleTest {
             widthPx: Int,
             heightPx: Int,
             densityDpi: Int,
-            surface: Surface,
         ): VirtualDisplay? {
             creationConfigurations += Triple(widthPx, heightPx, densityDpi)
             creationFailure?.let { throw it }
@@ -404,7 +611,8 @@ internal class ProjectionOwnerLifecycleTest {
 
         override fun setSurface(display: VirtualDisplay, surface: Surface?) {
             surfaceChanges += display to surface
-            detachFailure?.let { throw it }
+            val failure = if (surface == null) detachFailure else attachFailure
+            failure?.let { throw it }
         }
 
         override fun release(display: VirtualDisplay) {
@@ -419,7 +627,8 @@ internal class ProjectionOwnerLifecycleTest {
         }
 
         override fun stop(projection: MediaProjection) {
-            stopReturns += projection
+            stopAttempts += projection
+            stopFailure?.let { throw it }
         }
     }
 }

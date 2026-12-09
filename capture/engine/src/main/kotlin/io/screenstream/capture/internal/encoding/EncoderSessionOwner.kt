@@ -1,6 +1,5 @@
 package io.screenstream.capture.internal.encoding
 
-import io.screenstream.capture.ScreenCaptureException
 import io.screenstream.capture.ScreenCaptureProblem
 import io.screenstream.capture.encoder.CaptureInputChange
 import io.screenstream.capture.encoder.CaptureRevision
@@ -40,10 +39,17 @@ internal class EncoderSessionOwner(
 ) {
     private class Preparation
 
+    private class InputReservation {
+        var loan: EncodingInput? = null
+        var handbackStarted = false
+    }
+
+    private enum class PrepareInvocation { Pending, Returned, Threw }
+
     private val gate = Any()
     private var currentPreparation: Preparation? = null
     private var pendingPreparation: Preparation? = null
-    private var inputSlotReserved = false
+    private var inputReservation: InputReservation? = null
     private var admissionClosed = false
     private var retirementRequested = false
     private var cutoffStarted = false
@@ -59,15 +65,16 @@ internal class EncoderSessionOwner(
         val preparation = Preparation()
         synchronized(gate) {
             if (admissionClosed) return EncodingReconcileSubmission.Rejected(null)
-            check((pendingPreparation == null) && !inputSlotReserved)
+            check((pendingPreparation == null) && (inputReservation == null))
             pendingPreparation = preparation
             currentPreparation = null
         }
-        // A successful result reported before prepare returns cannot authorize borrowing yet.
+        // An inline report or duplicate is provisional until prepare returns normally.
         val invocationGate = Any()
-        var prepareCallFinished = false
+        var invocation = PrepareInvocation.Pending
         var resultRecorded = false
         var recordedFailure: EncoderInputFailure? = null
+        var duplicateRecorded = false
         fun complete(failure: EncoderInputFailure?) {
             val shouldReportResult = synchronized(gate) {
                 check(pendingPreparation === preparation)
@@ -80,14 +87,20 @@ internal class EncoderSessionOwner(
 
         val events = object : EncoderInputEvents {
             override fun prepared(failure: EncoderInputFailure?) {
-                val report = synchronized(invocationGate) {
-                    check(!resultRecorded) { "Encoder reported preparation twice" }
+                val duplicate = synchronized(invocationGate) {
+                    if (invocation == PrepareInvocation.Threw) return
+                    val repeat = resultRecorded
                     resultRecorded = true
-                    recordedFailure = failure
-                    prepareCallFinished
+                    if (invocation == PrepareInvocation.Pending) {
+                        if (repeat) duplicateRecorded = true else recordedFailure = failure
+                        return
+                    }
+                    repeat
                 }
-                if (report) complete(failure)
+                if (duplicate) reportDuplicate() else complete(failure)
             }
+
+            fun reportDuplicate() = failed(IllegalStateException("Encoder reported preparation twice"))
 
             override fun inputAvailable() {
                 if (synchronized(gate) { !admissionClosed && currentPreparation === preparation }) requestControl()
@@ -102,42 +115,56 @@ internal class EncoderSessionOwner(
             }
         }
 
-        try {
+        var returnedNormally = false
+        val thrownFailure = try {
             encoderSession.prepare(layout, events)
+            returnedNormally = true
+            null
         } catch (failure: Exception) {
-            synchronized(invocationGate) {
-                resultRecorded = true
-                recordedFailure = EncoderInputFailure(
-                    (failure as? ScreenCaptureException)?.problem ?: ScreenCaptureProblem.InternalFailure,
-                    failure,
-                )
+            EncoderInputFailure(ScreenCaptureProblem.InternalFailure, failure)
+        } finally {
+            if (!returnedNormally) {
+                synchronized(invocationGate) {
+                    invocation = PrepareInvocation.Threw
+                    recordedFailure = null
+                }
             }
         }
-        val failure = synchronized(invocationGate) {
-            prepareCallFinished = true
-            if (!resultRecorded) return EncodingReconcileSubmission.Accepted
-            recordedFailure
+        if (thrownFailure != null) {
+            complete(thrownFailure)
+            return EncodingReconcileSubmission.Accepted
         }
+
+        val (failure, duplicate) = synchronized(invocationGate) {
+            invocation = PrepareInvocation.Returned
+            if (!resultRecorded) return EncodingReconcileSubmission.Accepted
+            recordedFailure to duplicateRecorded
+        }
+        if (duplicate) events.reportDuplicate()
         complete(failure)
         return EncodingReconcileSubmission.Accepted
     }
 
     internal fun acquireInput(): EncoderInputResult {
-        synchronized(gate) {
+        val reservation = synchronized(gate) {
             if (admissionClosed) return EncoderInputResult.Busy
-            check(!inputSlotReserved && currentPreparation != null)
-            inputSlotReserved = true
+            check(inputReservation == null && currentPreparation != null)
+            InputReservation().also { inputReservation = it }
         }
         val acquired = try {
             encoderSession.tryBorrow()
         } catch (failure: Exception) {
-            releaseInputSlot()
+            releaseInputSlot(reservation)
             throw failure
         }
         return when (acquired) {
-            is EncodingInput -> TrackedInput(acquired)
+            is EncodingInput -> {
+                synchronized(gate) { reservation.loan = acquired }
+                TrackedInput(reservation, acquired)
+            }
+
             else -> {
-                releaseInputSlot()
+                releaseInputSlot(reservation)
                 acquired
             }
         }
@@ -180,17 +207,18 @@ internal class EncoderSessionOwner(
         dispatchCloseRequestIfReady()
     }
 
-    private fun releaseInputSlot() {
+    private fun releaseInputSlot(reservation: InputReservation) {
         synchronized(gate) {
-            check(inputSlotReserved)
-            inputSlotReserved = false
+            check(inputReservation === reservation)
+            reservation.loan = null
+            inputReservation = null
         }
         dispatchCloseRequestIfReady()
     }
 
     private fun dispatchCloseRequestIfReady() {
         synchronized(gate) {
-            if (!retirementRequested || !cutoffReturnedNormally || terminalCloseClaimed || pendingPreparation != null || inputSlotReserved) return
+            if (!retirementRequested || !cutoffReturnedNormally || terminalCloseClaimed || pendingPreparation != null || inputReservation != null) return
             terminalCloseClaimed = true
         }
         try {
@@ -209,13 +237,24 @@ internal class EncoderSessionOwner(
     /**
      * Preserves the exact borrowed buffer reference. A throwing submission or discard leaves the slot reserved.
      */
-    private inner class TrackedInput(private val delegate: EncodingInput) : EncodingInput(delegate.buffer) {
-        override fun discard(): EncodingInputSettlement.Immediate = delegate.discard().also { releaseInputSlot() }
+    private inner class TrackedInput(
+        private val reservation: InputReservation,
+        private val delegate: EncodingInput,
+    ) : EncodingInput(delegate.buffer) {
+        override fun discard(): EncodingInputSettlement.Immediate = handBack { delegate.discard() }
 
         override fun submit(
             revision: CaptureRevision,
             presentationTimeNs: Long,
             onComplete: (TransferredInputResult) -> Unit,
-        ): EncodingInputSettlement = delegate.submit(revision, presentationTimeNs, onComplete).also { releaseInputSlot() }
+        ): EncodingInputSettlement = handBack { delegate.submit(revision, presentationTimeNs, onComplete) }
+
+        private inline fun <T : EncodingInputSettlement> handBack(invoke: () -> T): T {
+            synchronized(gate) {
+                check(inputReservation === reservation && reservation.loan === delegate && !reservation.handbackStarted)
+                reservation.handbackStarted = true
+            }
+            return invoke().also { releaseInputSlot(reservation) }
+        }
     }
 }

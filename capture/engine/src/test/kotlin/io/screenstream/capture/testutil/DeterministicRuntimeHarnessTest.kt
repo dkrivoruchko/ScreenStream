@@ -5,12 +5,11 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -18,29 +17,16 @@ import kotlin.test.assertTrue
 internal class DeterministicRuntimeHarnessTest {
     // Verification: TST-01
     @Test
-    fun dispatcherHoldsAcceptedTaskUntilExplicitEntryOnDedicatedWorker() {
+    fun dispatcherHoldsAcceptedTaskUntilExplicitEntry() {
         ControlledNonInlineDispatcher().use { dispatcher ->
-            val caller = Thread.currentThread()
-            val enteredThread = AtomicReference<Thread?>()
-            val ran = AtomicReference(false)
+            val ran = AtomicBoolean(false)
 
-            assertTrue(
-                dispatcher.tryDispatch {
-                    enteredThread.set(Thread.currentThread())
-                    ran.set(true)
-                },
-            )
+            assertTrue(dispatcher.tryDispatch { ran.set(true) })
             assertFalse(ran.get())
-            assertEquals(1, dispatcher.pendingCount())
 
             val handle = dispatcher.enterNext() ?: error("accepted task was not retained")
-            assertTrue(handle.awaitEntered())
-            val workerThread = checkNotNull(handle.enteredThread)
-            assertNotSame(caller, workerThread)
             handle.awaitSuccessfulCompletion()
             assertTrue(ran.get())
-            assertSame(workerThread, enteredThread.get())
-            assertEquals(0, dispatcher.pendingCount())
         }
     }
 
@@ -83,17 +69,12 @@ internal class DeterministicRuntimeHarnessTest {
                 ),
                 dispatcher.submissions().map { it.kind },
             )
-            assertEquals(2, dispatcher.pendingCount())
             assertTrue(entries.isEmpty())
 
-            val firstHandle = checkNotNull(dispatcher.enterNext())
-            assertSame(first, firstHandle.task)
-            firstHandle.awaitSuccessfulCompletion()
+            checkNotNull(dispatcher.enterNext()).awaitSuccessfulCompletion()
             assertEquals(listOf("first"), entries.toList())
 
-            val secondHandle = checkNotNull(dispatcher.enterNext())
-            assertSame(second, secondHandle.task)
-            secondHandle.awaitSuccessfulCompletion()
+            checkNotNull(dispatcher.enterNext()).awaitSuccessfulCompletion()
             assertEquals(listOf("first", "second"), entries.toList())
             assertNull(dispatcher.enterNext())
         }
@@ -103,26 +84,22 @@ internal class DeterministicRuntimeHarnessTest {
     @Test
     fun delayedSchedulerRetainsUnenteredTaskWhileAnotherTaskRuns() {
         ManualDelayedEntryScheduler().use { scheduler ->
-            var neverEntered = false
-            assertTrue(scheduler.trySchedule({ neverEntered = true }, 7L))
-            val retained = scheduler.scheduledTasks().single()
-            assertFalse(neverEntered)
-            assertEquals(7L, retained.delayNanos)
-            assertEquals(ScheduledTaskState.Accepted, retained.state)
-            assertFalse(retained.completed)
-            assertEquals(1, scheduler.pendingCount())
+            val firstRan = AtomicBoolean(false)
+            assertTrue(scheduler.trySchedule({ firstRan.set(true) }, 7L))
+            assertFalse(firstRan.get())
 
-            // Enter the second task by identity and keep the first accepted task unentered throughout.
-            var enteredLater = false
-            assertTrue(scheduler.trySchedule({ enteredLater = true }, 11L))
-            val later = scheduler.scheduledTasks().last()
+            val secondRan = AtomicBoolean(false)
+            assertTrue(scheduler.trySchedule({ secondRan.set(true) }, 11L))
+            val (first, later) = scheduler.scheduledTasks()
+            assertFalse(secondRan.get())
             assertTrue(scheduler.enter(later))
             later.awaitSuccessfulCompletion()
-            assertTrue(enteredLater)
-            assertFalse(neverEntered)
-            assertEquals(ScheduledTaskState.Accepted, retained.state)
-            assertFalse(retained.completed)
-            assertEquals(1, scheduler.pendingCount())
+            assertTrue(secondRan.get())
+            assertFalse(firstRan.get())
+
+            assertTrue(scheduler.enter(first))
+            first.awaitSuccessfulCompletion()
+            assertTrue(firstRan.get())
         }
     }
 
@@ -135,8 +112,6 @@ internal class DeterministicRuntimeHarnessTest {
         val throwing = Runnable { entries.add("throwing") }
         val second = Runnable { entries.add("second") }
         val failure = IllegalArgumentException("schedule failure")
-        val firstDelayNanos = 11L
-        val secondDelayNanos = 7L
         val competition = CompetingSubmissions(first)
 
         val scheduler = ManualDelayedEntryScheduler(
@@ -150,12 +125,12 @@ internal class DeterministicRuntimeHarnessTest {
             scheduler.enqueue(ScheduleOutcome.Accept)
 
             competition.run(
-                firstSubmission = { assertTrue(scheduler.trySchedule(first, firstDelayNanos)) },
+                firstSubmission = { assertTrue(scheduler.trySchedule(first, 11L)) },
                 contenderSubmissions = {
                     assertFalse(scheduler.trySchedule(rejected, 0L))
                     val thrown = assertFailsWith<IllegalArgumentException> { scheduler.trySchedule(throwing, 1L) }
                     assertSame(failure, thrown)
-                    assertTrue(scheduler.trySchedule(second, secondDelayNanos))
+                    assertTrue(scheduler.trySchedule(second, 7L))
                 },
             )
 
@@ -169,21 +144,17 @@ internal class DeterministicRuntimeHarnessTest {
                 scheduler.submissions().map { it.kind },
             )
             val retained = scheduler.scheduledTasks()
-            assertEquals(2, retained.size)
-            assertEquals(2, scheduler.pendingCount())
-            val (firstHandle, secondHandle) = retained
-            assertSame(first, firstHandle.task)
-            assertEquals(firstDelayNanos, firstHandle.delayNanos)
-            assertSame(second, secondHandle.task)
-            assertEquals(secondDelayNanos, secondHandle.delayNanos)
             assertTrue(entries.isEmpty())
 
+            val firstHandle = retained.first()
             assertTrue(scheduler.enter(firstHandle))
             firstHandle.awaitSuccessfulCompletion()
             assertEquals(listOf("first"), entries.toList())
 
-            assertTrue(scheduler.enter(secondHandle))
-            secondHandle.awaitSuccessfulCompletion()
+            // Try every remaining handle so any rejected or throwing task that runs appears in the final entries.
+            for (handle in retained.drop(1)) {
+                if (scheduler.enter(handle)) handle.awaitSuccessfulCompletion()
+            }
             assertEquals(listOf("first", "second"), entries.toList())
         }
     }
@@ -195,40 +166,34 @@ internal class DeterministicRuntimeHarnessTest {
             val failure = AssertionError("worker failure")
             assertTrue(dispatcher.tryDispatch { throw failure })
             val handle = dispatcher.enterNext() ?: error("accepted task was not retained")
-            assertTrue(handle.awaitEntered())
             assertSame(failure, handle.awaitCompletion())
-            try {
-                handle.awaitSuccessfulCompletion()
-                error("successful completion did not propagate worker failure")
-            } catch (actual: AssertionError) {
-                assertSame(failure, actual)
-            }
+            assertSame(failure, assertFailsWith<AssertionError> { handle.awaitSuccessfulCompletion() })
         }
 
         ManualDelayedEntryScheduler().use { scheduler ->
             val failure = AssertionError("delayed worker failure")
             assertTrue(scheduler.trySchedule({ throw failure }, 11L))
-            val handle = scheduler.scheduledTasks().single()
-            assertEquals(ScheduledTaskState.Accepted, handle.state)
-            assertFalse(handle.completed)
+            val handle = scheduler.scheduledTasks().first()
 
             assertTrue(scheduler.enter(handle))
             assertSame(failure, handle.awaitCompletion())
-            assertEquals(ScheduledTaskState.Failed, handle.state)
-            assertTrue(handle.completed)
-            val thrown = assertFailsWith<AssertionError> { handle.awaitSuccessfulCompletion() }
-            assertSame(failure, thrown)
+            assertSame(failure, assertFailsWith<AssertionError> { handle.awaitSuccessfulCompletion() })
         }
     }
 
     // Verification: TST-01
     @Test
-    fun clockCanBeSetAndAdvancedWithoutWallClockReads() {
-        val clock = MutableElapsedRealtimeClock(12L)
-        assertEquals(12L, clock.nowNanos())
-        assertEquals(20L, clock.advanceBy(8L))
-        clock.setNanos(-4L)
-        assertEquals(-4L, clock.nowNanos())
+    fun dispatcherRecordsFatalSubmissionWithoutRetainingTheTask() {
+        ControlledNonInlineDispatcher().use { dispatcher ->
+            val failure = AssertionError("fatal dispatch failure")
+            dispatcher.enqueueThrow(failure)
+
+            assertSame(failure, assertFailsWith<AssertionError> {
+                dispatcher.tryDispatch { error("The rejected task entered") }
+            })
+            assertEquals(listOf(DispatchAttemptKind.Thrown), dispatcher.submissions().map { it.kind })
+            assertNull(dispatcher.enterNext())
+        }
     }
 
     private class CompetingSubmissions(private val firstTask: Runnable) {

@@ -16,6 +16,8 @@ import kotlinx.coroutines.CompletableDeferred
 internal class ProjectionStopCompletion {
     private val completion = CompletableDeferred<Unit>()
 
+    internal val isCompleted: Boolean get() = completion.isCompleted
+
     internal suspend fun await(): Unit = completion.await()
 
     internal fun complete() {

@@ -7,6 +7,8 @@ import java.nio.Buffer
 internal interface GlesPlatform {
     fun getError(): Int
 
+    fun getExtensions(): String?
+
     fun getInteger(name: Int, values: IntArray)
 
     fun getFragmentHighFloatPrecisionFormat(range: IntArray, precision: IntArray)
@@ -81,12 +83,17 @@ internal interface GlesPlatform {
 
     fun drawTriangleStrip()
 
-    /** Reads the current framebuffer as unsigned-byte RGBA into the caller-supplied carrier. */
+    /**
+     * Call [setPackAlignmentToOne] before reading. A successful read writes `4 * width * height` bytes of
+     * unsigned-byte RGBA starting at the carrier's position. The platform binding leaves size validation to the
+     * caller, who must provide writable storage for that range.
+     */
     fun readPixels(width: Int, height: Int, carrier: Buffer)
 }
 
 internal object AndroidGlesPlatform : GlesPlatform {
     override fun getError(): Int = GLES20.glGetError()
+    override fun getExtensions(): String? = GLES20.glGetString(GLES20.GL_EXTENSIONS)
     override fun getInteger(name: Int, values: IntArray) = GLES20.glGetIntegerv(name, values, 0)
     override fun getFragmentHighFloatPrecisionFormat(range: IntArray, precision: IntArray) =
         GLES20.glGetShaderPrecisionFormat(GLES20.GL_FRAGMENT_SHADER, GLES20.GL_HIGH_FLOAT, range, 0, precision, 0)
