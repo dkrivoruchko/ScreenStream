@@ -31,7 +31,7 @@ internal class CaptureMetricsSourceFromDisplayTest {
     // Verification: MET-02
     @Test
     @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.N])
-    fun fixedDisplayUsesNormalizedContextAndOtherObserverSurvivesFirstClose() {
+    fun fixedDisplayPublishesInitialAndChangedMetricsUsingNormalizedContext() {
         val application: Application = RuntimeEnvironment.getApplication()
         ShadowDisplayManager.changeDisplay(Display.DEFAULT_DISPLAY, DEFAULT_DISPLAY_QUALIFIERS)
         val displayManager = checkNotNull(application.getSystemService(DisplayManager::class.java))
@@ -46,25 +46,16 @@ internal class CaptureMetricsSourceFromDisplayTest {
         val callerContext = RejectingAfterNormalizationContext(application)
         val source = CaptureMetricsSource.fromDisplay(callerContext, fixedDisplay)
         callerContext.rejectFurtherInteraction()
-        val firstObserver = BoundedObserver()
-        val survivingObserver = BoundedObserver()
-        source.subscribe(firstObserver).use { firstHandle ->
-            source.subscribe(survivingObserver).use {
-                val expectedInitial = CaptureMetrics(widthPx = 960, heightPx = 720, densityDpi = FIXED_DENSITY_DPI)
-                assertEquals(expectedInitial, firstObserver.awaitPositive())
-                assertEquals(expectedInitial, survivingObserver.awaitPositive())
+        val observer = BoundedObserver()
+        source.subscribe(observer).use {
+            val expectedInitial = CaptureMetrics(widthPx = 960, heightPx = 720, densityDpi = FIXED_DENSITY_DPI)
+            assertEquals(expectedInitial, observer.awaitPositive())
 
-                firstHandle.close()
-                ShadowDisplayManager.changeDisplay(fixedDisplayId, CHANGED_FIXED_DISPLAY_QUALIFIERS)
-                shadowOf(Looper.getMainLooper()).idle()
+            ShadowDisplayManager.changeDisplay(fixedDisplayId, CHANGED_FIXED_DISPLAY_QUALIFIERS)
+            shadowOf(Looper.getMainLooper()).idle()
 
-                val expectedChanged = CaptureMetrics(widthPx = 1280, heightPx = 960, densityDpi = CHANGED_DENSITY_DPI)
-                assertEquals(expectedChanged, survivingObserver.awaitPositive())
-                assertEquals(listOf(expectedInitial), firstObserver.changes())
-                assertEquals(listOf(expectedInitial, expectedChanged), survivingObserver.changes())
-                assertTrue(firstObserver.failures().isEmpty())
-                assertTrue(survivingObserver.failures().isEmpty())
-            }
+            val expectedChanged = CaptureMetrics(widthPx = 1280, heightPx = 960, densityDpi = CHANGED_DENSITY_DPI)
+            assertEquals(expectedChanged, observer.awaitPositive())
         }
     }
 
@@ -150,15 +141,9 @@ internal class CaptureMetricsSourceFromDisplayTest {
     }
 
     private class BoundedObserver : CaptureMetricsSource.Observer {
-        private val gate = Any()
-        private val recordedChanges = ArrayList<CaptureMetrics?>()
-        private val recordedFailures = ArrayList<Throwable>()
         private val callbacks = LinkedBlockingQueue<Callback>()
 
         override fun onMetricsChanged(metrics: CaptureMetrics?) {
-            synchronized(gate) {
-                recordedChanges += metrics
-            }
             if (metrics == null) {
                 callbacks.add(Callback.Unavailable)
             } else {
@@ -171,9 +156,6 @@ internal class CaptureMetricsSourceFromDisplayTest {
         }
 
         override fun onFailure(cause: Throwable) {
-            synchronized(gate) {
-                recordedFailures += cause
-            }
             callbacks.add(Callback.Failure(cause))
         }
 
@@ -188,10 +170,6 @@ internal class CaptureMetricsSourceFromDisplayTest {
                 Callback.Unavailable -> error("Metrics observation published unavailable")
             }
         }
-
-        fun changes(): List<CaptureMetrics?> = synchronized(gate) { recordedChanges.toList() }
-
-        fun failures(): List<Throwable> = synchronized(gate) { recordedFailures.toList() }
     }
 
     private sealed interface Callback {

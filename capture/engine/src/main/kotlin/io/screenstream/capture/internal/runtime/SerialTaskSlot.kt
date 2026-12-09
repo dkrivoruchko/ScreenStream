@@ -6,12 +6,15 @@ import java.util.concurrent.atomic.AtomicReference
  * A queue-less single-occupancy submission slot over a [NonInlineDispatcher].
  *
  * The exact attempt is installed before dispatch can expose it. The outer Runnable may enter on another
- * thread while dispatch is still returning. It waits for acceptance before running the task body. Reentrant
- * entry on the dispatching thread violates the dispatcher contract.
+ * thread while dispatch is still returning. It waits for the dispatch outcome and runs the task body only on
+ * acceptance. Reentrant entry on the dispatching thread violates the dispatcher contract.
  *
  * A normal task-body return clears the slot before invoking `afterSlotReleased`. A throwing or nonreturning
  * body retains the slot. Once acceptance is published, entry and release may occur before [trySubmit] returns.
- * Rejection clears only the exact unaccepted attempt.
+ * Unless reentrant entry already violated the dispatcher contract, a `false` return or a thrown [Exception] from
+ * dispatch is rejection: it clears only the exact unaccepted attempt, and the body never enters even if the
+ * dispatcher later runs the outer Runnable. Any other throwable from dispatch also clears that attempt without
+ * body entry and escapes unchanged, even after reentrant entry.
  */
 internal class SerialTaskSlot(
     private val dispatcher: NonInlineDispatcher,
@@ -30,76 +33,25 @@ internal class SerialTaskSlot(
 
     private class ContractViolation : IllegalStateException("NonInlineDispatcher invoked a task reentrantly on the calling thread")
 
-    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
-    private class DispatchAttempt(
-        private val task: () -> Unit,
-        private val afterSlotReleased: () -> Unit,
-        private val currentAttempt: AtomicReference<DispatchAttempt?>,
-    ) : Runnable {
-        private enum class Outcome { Pending, Accepted, Rejected, ContractViolation, }
-
-        private val dispatchingThread: Thread = Thread.currentThread()
-        private var outcome: Outcome = Outcome.Pending
-
-        fun publishDispatchResult(accepted: Boolean): Boolean = publish(if (accepted) Outcome.Accepted else Outcome.Rejected)
-
-        fun publishRejected(): Boolean = publish(Outcome.Rejected)
-
-        private fun publish(resolved: Outcome): Boolean = synchronized(this) {
-            check((resolved != Outcome.Pending) && (resolved != Outcome.ContractViolation))
-            if (outcome == Outcome.ContractViolation) return@synchronized false
-            check(outcome == Outcome.Pending)
-            outcome = resolved
-            (this as Object).notifyAll()
-            true
-        }
-
-        override fun run() {
-            var interrupted = false
-            val resolved = synchronized(this) {
-                if ((outcome == Outcome.Pending) && (Thread.currentThread() === dispatchingThread)) {
-                    outcome = Outcome.ContractViolation
-                    (this as Object).notifyAll()
-                    return@synchronized outcome
-                }
-                while (outcome == Outcome.Pending) {
-                    try {
-                        (this as Object).wait()
-                    } catch (_: InterruptedException) {
-                        interrupted = true
-                    }
-                }
-                outcome
-            }
-            if (interrupted) Thread.currentThread().interrupt()
-            when (resolved) {
-                Outcome.Accepted -> enterAndRelease()
-                Outcome.Rejected, Outcome.ContractViolation -> return
-                Outcome.Pending -> error("Dispatch outcome remained pending after wait")
-            }
-        }
-
-        private fun enterAndRelease() {
-            task()
-            if (currentAttempt.compareAndSet(this, null)) afterSlotReleased()
-        }
-    }
-
     private val currentAttempt = AtomicReference<DispatchAttempt?>(null)
 
     internal fun trySubmit(task: () -> Unit, afterSlotReleased: () -> Unit = {}): Submission {
-        val attempt = DispatchAttempt(task = task, afterSlotReleased = afterSlotReleased, currentAttempt = currentAttempt)
+        val attempt = DispatchAttempt { enteredAttempt ->
+            task()
+            if (currentAttempt.compareAndSet(enteredAttempt, null)) afterSlotReleased()
+        }
         if (!currentAttempt.compareAndSet(null, attempt)) return Submission.Occupied
 
         val accepted = try {
             dispatcher.tryDispatch(attempt)
-        } catch (failure: Exception) {
-            val published = attempt.publishRejected()
+        } catch (failure: Throwable) {
+            val published = attempt.resolve(accepted = false)
             currentAttempt.compareAndSet(attempt, null)
+            if (failure !is Exception) throw failure
             if (!published) throw ContractViolation()
             return Submission.Rejected(failure)
         }
-        if (!attempt.publishDispatchResult(accepted)) {
+        if (!attempt.resolve(accepted)) {
             currentAttempt.compareAndSet(attempt, null)
             throw ContractViolation()
         }

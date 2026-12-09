@@ -12,7 +12,6 @@ import io.screenstream.capture.encoder.TransferredInputResult
 import io.screenstream.capture.internal.encoding.EncoderSessionOwner
 import io.screenstream.capture.internal.encoding.EncodingReconcileSubmission
 import io.screenstream.capture.internal.metrics.SessionMetricsSourceSelection
-import io.screenstream.capture.internal.runtime.ElapsedRealtimeClock
 import io.screenstream.capture.internal.runtime.HandlerTaskPoster
 import io.screenstream.capture.internal.runtime.HandlerThreadPlatform
 import io.screenstream.capture.internal.runtime.NonInlineDispatcher
@@ -24,11 +23,9 @@ import io.screenstream.capture.testutil.TestInput
 import io.screenstream.capture.testutil.testRevision
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
-import kotlin.test.assertTrue
 
 /**
  * Checks exact records and input loans with both callback-first and synchronous-return-first evidence. A foreign
@@ -38,67 +35,53 @@ internal class SessionEncodingLinkCorrelationTest {
     // Verification: SES-03
     @Test
     fun reconcileCorrelatesCallbackBeforeSubmissionReturnAndReturnBeforeCallback() {
-        val fixture = LinkFixture()
-        val link = fixture.link
-        val firstLayout = Rgba8888Layout.create(2, 2)
-        val callbackFirst = link.prepareReconcileLocked(configRevision = 7L, layout = firstLayout)
+        val link = LinkFixture().link
+        val callbackFirst = link.prepareReconcileLocked(configRevision = 7L, layout = Rgba8888Layout.create(2, 2))
 
-        assertSame(
-            SessionEncodingLink.FactAdmission.Recorded,
-            link.recordReconcileCallbackLocked(callbackFirst, failure = null),
-        )
-        val earlyFact = assertNotNull(link.takeReconcileFactLocked(), "early reconcile callback was not retained")
-        assertSame(callbackFirst, earlyFact.request)
-        assertNull(earlyFact.failure)
-        assertTrue(link.recordReconcileSubmissionLocked(callbackFirst, EncodingReconcileSubmission.Accepted))
+        link.recordReconcileCallbackLocked(callbackFirst, failure = null)
+        link.recordReconcileSubmissionLocked(callbackFirst, EncodingReconcileSubmission.Accepted)
+
+        val readyFact = assertNotNull(link.takeReconcileFactLocked())
+        assertSame(callbackFirst, readyFact.request)
+        assertNull(readyFact.failure)
+        assertNull(link.takeReconcileFactLocked())
 
         val returnFirst = link.prepareReconcileLocked(configRevision = 8L, layout = Rgba8888Layout.create(3, 2))
-        val failed = EncoderInputFailure(ScreenCaptureProblem.InternalFailure, null)
-        assertTrue(link.recordReconcileSubmissionLocked(returnFirst, EncodingReconcileSubmission.Accepted))
-        assertNull(link.takeReconcileFactLocked())
-        assertSame(
-            SessionEncodingLink.FactAdmission.Recorded,
-            link.recordReconcileCallbackLocked(returnFirst, failed),
-        )
-        val lateFact = assertNotNull(link.takeReconcileFactLocked(), "late reconcile callback was not retained")
-        assertSame(returnFirst, lateFact.request)
-        assertSame(failed, lateFact.failure)
+        val failure = EncoderInputFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("Preparation failed"))
+        link.recordReconcileSubmissionLocked(returnFirst, EncodingReconcileSubmission.Accepted)
+        link.recordReconcileCallbackLocked(returnFirst, failure)
 
-        val successor = link.prepareReconcileLocked(configRevision = 9L, layout = firstLayout)
-        assertEquals(9L, successor.configRevision)
+        val failedFact = assertNotNull(link.takeReconcileFactLocked())
+        assertSame(returnFirst, failedFact.request)
+        val actual = assertNotNull(failedFact.failure)
+        assertEquals(failure.problem, actual.problem)
+        assertEquals(failure.cause, actual.cause)
+        assertNull(link.takeReconcileFactLocked())
     }
 
     // Verification: SES-03
     @Test
-    fun reconcileRequiresExactRequestAndRejectsDuplicateFactsAndReturns() {
+    fun foreignAndDuplicateReportsCannotReplaceTheExactPreparationResult() {
         val fixture = LinkFixture()
         val link = fixture.link
         val exact = link.prepareReconcileLocked(configRevision = 11L, layout = Rgba8888Layout.create(2, 2))
-        val foreign = fixture.foreignLink.prepareReconcileLocked(
-            configRevision = exact.configRevision,
-            layout = exact.layout,
-        )
+        val foreign = fixture.foreignLink.prepareReconcileLocked(configRevision = exact.configRevision, layout = exact.layout)
+        val failure = EncoderInputFailure(ScreenCaptureProblem.ResourceExhausted, IllegalStateException("Layout unavailable"))
+        val foreignFailure = EncoderInputFailure(ScreenCaptureProblem.InvalidRequest)
 
-        assertFalse(link.recordReconcileSubmissionLocked(foreign, EncodingReconcileSubmission.Accepted))
-        assertSame(
-            SessionEncodingLink.FactAdmission.MismatchOrDuplicate,
-            link.recordReconcileCallbackLocked(foreign, failure = null),
-        )
-        assertSame(
-            SessionEncodingLink.FactAdmission.Recorded,
-            link.recordReconcileCallbackLocked(exact, failure = null),
-        )
-        val duplicate = EncoderInputFailure(ScreenCaptureProblem.InternalFailure, null)
-        assertSame(
-            SessionEncodingLink.FactAdmission.MismatchOrDuplicate,
-            link.recordReconcileCallbackLocked(exact, duplicate),
-        )
-        assertTrue(link.recordReconcileSubmissionLocked(exact, EncodingReconcileSubmission.Accepted))
-        assertFalse(link.recordReconcileSubmissionLocked(exact, EncodingReconcileSubmission.Accepted))
+        link.recordReconcileSubmissionLocked(foreign, EncodingReconcileSubmission.Accepted)
+        link.recordReconcileCallbackLocked(foreign, foreignFailure)
+        link.recordReconcileCallbackLocked(exact, failure)
+        link.recordReconcileCallbackLocked(foreign, foreignFailure)
+        link.recordReconcileCallbackLocked(exact, failure = null)
+        link.recordReconcileSubmissionLocked(exact, EncodingReconcileSubmission.Accepted)
 
-        val fact = assertNotNull(link.takeReconcileFactLocked(), "exact reconcile fact was not retained")
+        val fact = assertNotNull(link.takeReconcileFactLocked())
         assertSame(exact, fact.request)
-        assertNull(fact.failure)
+        val actual = assertNotNull(fact.failure)
+        assertEquals(failure.problem, actual.problem)
+        assertEquals(failure.cause, actual.cause)
+        assertNull(link.takeReconcileFactLocked())
     }
 
     // Verification: SES-06
@@ -107,98 +90,91 @@ internal class SessionEncodingLinkCorrelationTest {
         val fixture = LinkFixture()
         val link = fixture.link
         val firstRecord = fixture.record(configRevision = 21L)
-        val callbackFirst = link.prepareProductionLocked(firstRecord)
         val firstInput = TestInput()
+        val callbackFirst = link.beginSubmission(firstRecord, firstInput)
 
-        assertSame(
-            SessionEncodingLink.FactAdmission.MismatchOrDuplicate,
-            link.recordProductionCallbackLocked(callbackFirst, EncodingInputSettlement.Settled),
-        )
-        assertTrue(link.recordAcquireReturnedLocked(callbackFirst, firstInput))
-        assertNull(link.beginSettlementLocked(fixture.record(configRevision = 22L), firstInput, isEncodeSettlement = true))
-        assertSame(callbackFirst, link.beginSettlementLocked(firstRecord, firstInput, isEncodeSettlement = true))
-        assertSame(
-            SessionEncodingLink.FactAdmission.Recorded,
-            link.recordProductionCallbackLocked(callbackFirst, EncodingInputSettlement.Settled),
-        )
-        assertSame(
-            SessionEncodingLink.FactAdmission.MismatchOrDuplicate,
-            link.recordProductionCallbackLocked(callbackFirst, TransferredInputResult.TargetReadinessInvalidated),
-        )
-        assertTrue(
-            link.recordSettlementReturnedLocked(
-                firstRecord,
-                firstInput,
-                EncodingInputSettlement.Transferred,
-            ),
-        )
-        assertFalse(link.isProductionSlotFree)
-        val firstFact = assertNotNull(link.takeProductionFactLocked(), "callback-first production fact was not retained")
+        link.recordProductionCallbackLocked(callbackFirst, EncodingInputSettlement.Settled)
+        assertNull(link.takeProductionFactLocked())
+
+        link.recordSettlementOutcomeLocked(firstRecord, firstInput, EncodingInputSettlement.Transferred)
+        val firstFact = assertNotNull(link.takeProductionFactLocked())
         assertSame(callbackFirst, firstFact.request)
         assertSame(EncodingInputSettlement.Settled, firstFact.result)
-        assertTrue(link.isProductionSlotFree)
+        assertNull(link.takeProductionFactLocked())
 
-        val secondRecord = fixture.record(configRevision = 23L)
-        val returnFirst = link.prepareProductionLocked(secondRecord)
+        val secondRecord = fixture.record(configRevision = 22L)
         val secondInput = TestInput()
-        assertTrue(link.recordAcquireReturnedLocked(returnFirst, secondInput))
-        assertSame(returnFirst, link.beginSettlementLocked(secondRecord, secondInput, isEncodeSettlement = true))
-        assertTrue(
-            link.recordSettlementReturnedLocked(
-                secondRecord,
-                secondInput,
-                EncodingInputSettlement.Transferred,
-            ),
-        )
-        assertSame(
-            SessionEncodingLink.FactAdmission.Recorded,
-            link.recordProductionCallbackLocked(returnFirst, TransferredInputResult.TargetReadinessInvalidated),
-        )
-        assertSame(returnFirst, link.takeProductionFactLocked()?.request)
-        assertTrue(link.isProductionSlotFree)
+        val returnFirst = link.beginSubmission(secondRecord, secondInput)
+
+        link.recordSettlementOutcomeLocked(secondRecord, secondInput, EncodingInputSettlement.Transferred)
+        assertNull(link.takeProductionFactLocked())
+
+        link.recordProductionCallbackLocked(returnFirst, TransferredInputResult.TargetReadinessInvalidated)
+        val secondFact = assertNotNull(link.takeProductionFactLocked())
+        assertSame(returnFirst, secondFact.request)
+        assertSame(TransferredInputResult.TargetReadinessInvalidated, secondFact.result)
+        assertNull(link.takeProductionFactLocked())
     }
 
     // Verification: SES-06
     @Test
-    fun terminalFreezeRequiresExactProductionLoan() {
+    fun immediateOutcomeDropsTheProvisionalReportAndFencesLaterReportsFromThatRequest() {
         val fixture = LinkFixture()
         val link = fixture.link
-        val record = fixture.record(configRevision = 31L)
-        val exact = link.prepareProductionLocked(record)
-        val exactInput = TestInput()
-        val foreignRecord = fixture.record(configRevision = 31L)
-        val foreignRequest = fixture.foreignLink.prepareProductionLocked(foreignRecord)
+        val record = fixture.record(configRevision = 24L)
+        val input = TestInput()
+        val request = link.beginSubmission(record, input)
 
-        assertFalse(link.recordAcquireReturnedLocked(foreignRequest, exactInput))
-        assertTrue(link.recordAcquireReturnedLocked(exact, exactInput))
-        assertFalse(link.canFreezeTerminalLocked(preservedRecord = null, preservedInput = null))
-        assertFalse(link.canFreezeTerminalLocked(record, preservedInput = null))
-        assertFalse(link.canFreezeTerminalLocked(record, TestInput()))
-        assertFalse(link.canFreezeTerminalLocked(foreignRecord, exactInput))
-        assertTrue(link.canFreezeTerminalLocked(record, exactInput))
+        link.recordProductionCallbackLocked(request, TransferredInputResult.TargetReadinessInvalidated)
+        link.recordSettlementOutcomeLocked(record, input, EncodingInputSettlement.Settled)
+        assertNull(link.takeProductionFactLocked())
 
-        link.freezeTerminalLocked(record, exactInput)
+        val successorRecord = fixture.record(configRevision = record.configRevision)
+        val successorInput = TestInput()
+        val successor = link.beginSubmission(successorRecord, successorInput)
+        link.recordProductionCallbackLocked(request, TransferredInputResult.TargetReadinessInvalidated)
+        link.recordProductionCallbackLocked(successor, EncodingInputSettlement.Settled)
+        link.recordSettlementOutcomeLocked(successorRecord, successorInput, EncodingInputSettlement.Transferred)
 
-        assertFalse(link.isProductionSlotFree)
-        assertSame(exact, link.beginSettlementLocked(record, exactInput, isEncodeSettlement = false))
-        assertTrue(
-            link.recordSettlementReturnedLocked(
-                record,
-                exactInput,
-                EncodingInputSettlement.Settled,
-            ),
-        )
-        assertTrue(link.isProductionSlotFree)
-        assertSame(
-            SessionEncodingLink.FactAdmission.MismatchOrDuplicate,
-            link.recordProductionCallbackLocked(exact, EncodingInputSettlement.Settled),
-        )
+        val fact = assertNotNull(link.takeProductionFactLocked())
+        assertSame(successor, fact.request)
+        assertSame(EncodingInputSettlement.Settled, fact.result)
+        assertNull(link.takeProductionFactLocked())
+    }
+
+    // Verification: SES-06
+    @Test
+    fun onlyTheFirstProvisionalCompletionBecomesConsumableAfterTransfer() {
+        val fixture = LinkFixture()
+        val link = fixture.link
+        val record = fixture.record(configRevision = 25L)
+        val input = TestInput()
+        val request = link.beginSubmission(record, input)
+
+        link.recordProductionCallbackLocked(request, EncodingInputSettlement.Settled)
+        link.recordProductionCallbackLocked(request, TransferredInputResult.TargetReadinessInvalidated)
+        assertNull(link.takeProductionFactLocked())
+
+        link.recordSettlementOutcomeLocked(record, input, EncodingInputSettlement.Transferred)
+        val fact = assertNotNull(link.takeProductionFactLocked())
+        assertSame(request, fact.request)
+        assertSame(EncodingInputSettlement.Settled, fact.result)
+        assertNull(link.takeProductionFactLocked())
+    }
+
+    private fun SessionEncodingLink.beginSubmission(
+        record: SessionProductionRecord,
+        input: TestInput,
+    ): SessionEncodingLink.ProductionRequest {
+        val request = prepareProductionLocked(record)
+        recordAcquireReturnedLocked(request, input)
+        return checkNotNull(beginSettlementLocked(record, input, isEncodeSettlement = true))
     }
 
     private class LinkFixture {
         private val coordinator = SessionCoordinator(
             metricsSourceSelection = SessionMetricsSourceSelection.Explicit { AutoCloseable { } },
-            encoderSession = ControlledEncoderSession(SerialTaskSlot(FailFastNonInlineDispatcher), ZeroClock),
+            encoderSession = ControlledEncoderSession(SerialTaskSlot(FailFastNonInlineDispatcher)),
             workerDispatcher = FailFastNonInlineDispatcher,
             handlerThreadPlatform = FailFastHandlerThreadPlatform,
             handlerTaskPoster = FailFastHandlerTaskPoster,
@@ -209,7 +185,7 @@ internal class SessionEncodingLinkCorrelationTest {
         )
 
         private fun owner() = EncoderSessionOwner(
-            ControlledEncoderSession(SerialTaskSlot(FailFastNonInlineDispatcher), ZeroClock),
+            ControlledEncoderSession(SerialTaskSlot(FailFastNonInlineDispatcher)),
             FailFastNonInlineDispatcher,
             {},
         ) { _, _ -> }
@@ -223,10 +199,6 @@ internal class SessionEncodingLinkCorrelationTest {
 
     private object FailFastNonInlineDispatcher : NonInlineDispatcher {
         override fun tryDispatch(task: Runnable): Boolean = throw AssertionError("worker dispatch was not expected")
-    }
-
-    private object ZeroClock : ElapsedRealtimeClock {
-        override fun nowNanos(): Long = 0L
     }
 
     private object FailFastHandlerThreadPlatform : HandlerThreadPlatform {

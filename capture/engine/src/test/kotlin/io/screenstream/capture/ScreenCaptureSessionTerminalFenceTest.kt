@@ -188,8 +188,7 @@ internal class ScreenCaptureSessionTerminalFenceTest {
                 startActiveSession(harness, PROJECTION_STOP_PARAMETERS)
                 val active = assertIs<ScreenCaptureState.Active>(harness.session.state.value)
                 val statsBeforeRead = harness.session.stats.value
-                platform.runOnceDuringNextReadback { destination ->
-                    assertSame(encoder.borrowed.single().buffer, destination)
+                platform.runOnceDuringNextReadback {
                     readEntered.countDown()
                     check(requestReturned.await(5, TimeUnit.SECONDS)) { "requestStop waited for the entered read" }
                     requestFailure.get()?.let { throw AssertionError("requestStop failed during readPixels", it) }

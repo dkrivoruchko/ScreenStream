@@ -1,6 +1,5 @@
 package io.screenstream.capture.internal.encoding
 
-import io.screenstream.capture.ScreenCaptureException
 import io.screenstream.capture.ScreenCaptureProblem
 import io.screenstream.capture.encoder.CaptureInputChange
 import io.screenstream.capture.encoder.CaptureRevision
@@ -40,6 +39,8 @@ internal class EncoderSessionOwner(
 ) {
     private class Preparation
 
+    private enum class PrepareInvocation { Pending, Returned, Threw }
+
     private val gate = Any()
     private var currentPreparation: Preparation? = null
     private var pendingPreparation: Preparation? = null
@@ -63,11 +64,12 @@ internal class EncoderSessionOwner(
             pendingPreparation = preparation
             currentPreparation = null
         }
-        // A successful result reported before prepare returns cannot authorize borrowing yet.
+        // An inline report or duplicate is provisional until prepare returns normally.
         val invocationGate = Any()
-        var prepareCallFinished = false
+        var invocation = PrepareInvocation.Pending
         var resultRecorded = false
         var recordedFailure: EncoderInputFailure? = null
+        var duplicateRecorded = false
         fun complete(failure: EncoderInputFailure?) {
             val shouldReportResult = synchronized(gate) {
                 check(pendingPreparation === preparation)
@@ -80,14 +82,20 @@ internal class EncoderSessionOwner(
 
         val events = object : EncoderInputEvents {
             override fun prepared(failure: EncoderInputFailure?) {
-                val report = synchronized(invocationGate) {
-                    check(!resultRecorded) { "Encoder reported preparation twice" }
+                val duplicate = synchronized(invocationGate) {
+                    if (invocation == PrepareInvocation.Threw) return
+                    val repeat = resultRecorded
                     resultRecorded = true
-                    recordedFailure = failure
-                    prepareCallFinished
+                    if (invocation == PrepareInvocation.Pending) {
+                        if (repeat) duplicateRecorded = true else recordedFailure = failure
+                        return
+                    }
+                    repeat
                 }
-                if (report) complete(failure)
+                if (duplicate) reportDuplicate() else complete(failure)
             }
+
+            fun reportDuplicate() = failed(IllegalStateException("Encoder reported preparation twice"))
 
             override fun inputAvailable() {
                 if (synchronized(gate) { !admissionClosed && currentPreparation === preparation }) requestControl()
@@ -102,22 +110,32 @@ internal class EncoderSessionOwner(
             }
         }
 
-        try {
+        var returnedNormally = false
+        val thrownFailure = try {
             encoderSession.prepare(layout, events)
+            returnedNormally = true
+            null
         } catch (failure: Exception) {
-            synchronized(invocationGate) {
-                resultRecorded = true
-                recordedFailure = EncoderInputFailure(
-                    (failure as? ScreenCaptureException)?.problem ?: ScreenCaptureProblem.InternalFailure,
-                    failure,
-                )
+            EncoderInputFailure(ScreenCaptureProblem.InternalFailure, failure)
+        } finally {
+            if (!returnedNormally) {
+                synchronized(invocationGate) {
+                    invocation = PrepareInvocation.Threw
+                    recordedFailure = null
+                }
             }
         }
-        val failure = synchronized(invocationGate) {
-            prepareCallFinished = true
-            if (!resultRecorded) return EncodingReconcileSubmission.Accepted
-            recordedFailure
+        if (thrownFailure != null) {
+            complete(thrownFailure)
+            return EncodingReconcileSubmission.Accepted
         }
+
+        val (failure, duplicate) = synchronized(invocationGate) {
+            invocation = PrepareInvocation.Returned
+            if (!resultRecorded) return EncodingReconcileSubmission.Accepted
+            recordedFailure to duplicateRecorded
+        }
+        if (duplicate) events.reportDuplicate()
         complete(failure)
         return EncodingReconcileSubmission.Accepted
     }

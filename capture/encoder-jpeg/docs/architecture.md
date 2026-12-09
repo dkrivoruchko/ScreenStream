@@ -51,7 +51,8 @@ consumer API.
 The engine combines source selection, crop, rotation, mirror, sizing and color processing in one final-size
 GPU draw. It writes tight, opaque, top-down RGBA into the exact carrier lent by the JPEG encoder session. Logical
 source geometry still defines the frame's capture coordinates and metadata. The [engine processing path](../../engine/docs/architecture.md#one-final-size-processing-path)
-defines retained-edge sampling, source resizing, EGL validity and rollback.
+defines retained-edge sampling and source resizing. [Graphics validity and cleanup](../../engine/docs/architecture.md#graphics-validity-and-cleanup)
+defines EGL validity and resource release.
 
 ### From read return to output
 

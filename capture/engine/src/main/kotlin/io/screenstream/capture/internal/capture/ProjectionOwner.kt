@@ -57,7 +57,9 @@ internal class ProjectionOwner(
     private class VirtualDisplayDetachOutcome(val proof: VirtualDisplayDetachProof?, val failure: Throwable?)
 
     /** Evidence that this owner has no outstanding display because release returned normally or absence was established. */
-    internal class VirtualDisplayReleaseProof
+    internal class VirtualDisplayReleaseProof(private val projectionToken: Token) {
+        internal fun matches(expectedProjectionToken: Token): Boolean = projectionToken === expectedProjectionToken
+    }
 
     /**
      * Names the two exact surfaces after a normally returned replacement. The new surface can be promoted.
@@ -311,7 +313,7 @@ internal class ProjectionOwner(
             }
             return VirtualDisplayRetirementOutcome(
                 detachProof = detach.proof,
-                releaseProof = if (definiteAbsence) VirtualDisplayReleaseProof() else null,
+                releaseProof = if (definiteAbsence) VirtualDisplayReleaseProof(token) else null,
                 cleanupFailure = cleanupFailure,
                 residue = residue,
             )
@@ -341,7 +343,7 @@ internal class ProjectionOwner(
         val proof = if (released) VirtualDisplayDetachProof(expectedSurface) else detach.proof
         return VirtualDisplayRetirementOutcome(
             detachProof = proof,
-            releaseProof = if (released) VirtualDisplayReleaseProof() else null,
+            releaseProof = if (released) VirtualDisplayReleaseProof(token) else null,
             cleanupFailure = cleanupFailure,
             residue = if (released) null else releaseFailure,
         )

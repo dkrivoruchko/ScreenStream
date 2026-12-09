@@ -325,7 +325,10 @@ public enum class ScreenCaptureProblem {
     /** The current geometry and parameters cannot produce the requested result. */
     InvalidRequest,
 
-    /** The projection, capture source, or required capture metrics are unavailable. */
+    /**
+     * The projection, capture source, or required capture metrics are unavailable, or the graphics backend lacks a
+     * capability required for capture.
+     */
     CaptureUnavailable,
 
     /** A deterministic capacity or required creation or allocation boundary denied the request. */

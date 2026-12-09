@@ -19,7 +19,7 @@ JPEG keeps stable IDs for its evidence. For shared obligations, see the Engine c
 - [Metrics](../../../engine/internal/03-testing/02-verification-contracts.md#metrics), [capture and raw images](../../../engine/internal/03-testing/02-verification-contracts.md#capture-and-raw-images), and [Target replacement and reuse](../../../engine/internal/03-testing/02-verification-contracts.md#target-replacement-and-reuse)
 - [Observation, runtime, and test infrastructure](../../../engine/internal/03-testing/02-verification-contracts.md#observation-runtime-and-test-infrastructure)
 
-[JPEG IMG-02](#img-02) covers real-projection JPEG outcomes. [Engine IMG-02](../../../engine/internal/03-testing/02-verification-contracts.md#img-02) covers inspection of the renderer clamp refresh at a fixed output size. [Engine IMG-01](../../../engine/internal/03-testing/02-verification-contracts.md#img-01) covers the independent raw RGBA fixture.
+[JPEG IMG-02](#img-02) covers real-projection JPEG outcomes. [Engine IMG-02](../../../engine/internal/03-testing/02-verification-contracts.md#img-02) covers same-Target sampling after renderer Apply at fixed output dimensions. [Engine IMG-01](../../../engine/internal/03-testing/02-verification-contracts.md#img-01) covers the independent raw RGBA fixture.
 
 ## Public values and session decisions
 

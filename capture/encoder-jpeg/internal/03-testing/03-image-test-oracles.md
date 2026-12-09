@@ -40,7 +40,7 @@ JVM/Robolectric can check exact visible Bitmap pixels after padded-row transfer.
 
 ## Additional physical and inspection evidence
 
-Use the Engine's [additional physical and inspection procedures](../../../engine/internal/03-testing/03-image-test-oracles.md#additional-physical-and-inspection-evidence) for unknown or non-sRGB color, large-image and graphics-precision qualification, real projection scaling and Target reuse, and the fixed-size renderer clamp inspection. The Engine's Canvas fixture exercises raw pixels when the producer already matches the Target.
+Use the Engine's [additional physical and inspection procedures](../../../engine/internal/03-testing/03-image-test-oracles.md#additional-physical-and-inspection-evidence) for unknown or non-sRGB color, large-image and graphics-precision qualification, real projection scaling and Target reuse, and same-Target sampling after renderer Apply. The Engine's Canvas fixture exercises raw pixels when the producer already matches the Target.
 
 ## Real projection procedures
 

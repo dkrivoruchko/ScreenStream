@@ -5,11 +5,13 @@ import android.os.HandlerThread
 import android.os.Looper
 
 /**
- * Posts to an existing [Handler] owned by the caller. A successful post reports placement. The caller
- * correlates entry and interprets failures for its own boundary.
+ * Posts to an existing [Handler] owned by the caller. Each post invokes its task at most once, never
+ * reentrantly, and never waits for it. A successful post reports placement, and `false` rules out entry.
+ * A thrown exception establishes neither. The caller correlates entry and interprets failures for its own boundary.
  *
- * Delayed posts use relative milliseconds. Removal matches the exact queued Runnable. A Runnable that
- * already entered may still be running.
+ * Delayed posts use relative milliseconds on the uptime clock, which excludes deep sleep; callers recheck
+ * elapsed realtime when handling the wake. Removal matches queued posts of the exact Runnable. A Runnable already
+ * dequeued can still start or finish after removal.
  */
 internal interface HandlerTaskPoster {
     fun post(handler: Handler, task: Runnable): Boolean

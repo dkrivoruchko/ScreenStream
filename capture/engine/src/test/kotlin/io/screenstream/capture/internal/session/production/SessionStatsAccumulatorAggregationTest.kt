@@ -1,4 +1,4 @@
-package io.screenstream.capture.internal.encoding
+package io.screenstream.capture.internal.session.production
 
 import io.screenstream.capture.ScreenCaptureStats
 import kotlin.test.Test

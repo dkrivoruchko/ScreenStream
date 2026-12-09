@@ -15,11 +15,13 @@ import kotlin.time.Duration
  *
  * @property capturedFrameCount successful RGBA fills selected before freeze, including stale fills and fills whose
  *     handback fails.
- * @property averageReadbackDuration finite, nonnegative mean of selected successful RGBA readbacks, including stale fills.
- *     A measured zero is valid. `null` means no readback sample.
- * @property staleInputDropCount successful fills selected for discard because their capture work became obsolete.
- * @property failedInputDropCount selected failed reads and immediate input settlement failures for selected reads.
- *     A failed read followed by a failed discard contributes one failure.
+ * @property averageReadbackDuration mean elapsed time spent in successful pixel readback calls selected for accounting,
+ *     including stale fills. The interval can include waiting for earlier GPU work. `null` means no sample. A measured
+ *     zero is valid.
+ * @property staleInputDropCount successful fills selected for discard because their capture work was already obsolete
+ *     at the handback decision.
+ * @property failedInputDropCount selected failed reads and immediate handback failures for selected reads, including
+ *     contained handback exceptions. A failed read followed by a failed discard adds one failure.
  */
 public class ScreenCaptureStats private constructor(
     public val capturedFrameCount: Long,

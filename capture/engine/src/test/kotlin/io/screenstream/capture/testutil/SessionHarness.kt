@@ -52,6 +52,7 @@ internal class SessionHarness(
     encoderSessionOverride: EncoderSession? = null,
     projection: MediaProjection? = null,
     internal val delayedEntryScheduler: ManualDelayedEntryScheduler = ManualDelayedEntryScheduler(),
+    afterWorkerDispatch: (Boolean) -> Unit = {},
 ) : AutoCloseable {
     internal enum class BootstrapMode {
         FailFast,
@@ -449,7 +450,7 @@ internal class SessionHarness(
             synchronized(workerSubmissionGate) {
                 workerSubmissionStates += checkNotNull(constructedSession).state.value
             }
-            workerDispatcher.tryDispatch(task)
+            workerDispatcher.tryDispatch(task).also(afterWorkerDispatch)
         }
         val metricsSource = CaptureMetricsSource { observer ->
             metricsSubscriptions.incrementAndGet()
@@ -467,7 +468,7 @@ internal class SessionHarness(
             metricsCloseHandle
         }
         controlledEncoder = ControlledEncoderSession(
-            SerialTaskSlot(observedWorkerDispatcher), clock, encodeResult, discardInput, encoderTargetPreparationCount::incrementAndGet,
+            SerialTaskSlot(observedWorkerDispatcher), encodeResult, discardInput, encoderTargetPreparationCount::incrementAndGet,
         )
         coordinator = SessionCoordinator(
             metricsSourceSelection = SessionMetricsSourceSelection.Explicit(metricsSource),
@@ -492,7 +493,7 @@ internal class SessionHarness(
         clock.resetReadCount()
     }
 
-    internal fun observeSubmittedRgba(consumer: (TestFrame) -> Unit): RgbaObservation = controlledEncoder.observeSubmittedRgba(consumer)
+    internal fun observeDeliveredFrame(consumer: (DeliveredFrame) -> Unit): RgbaObservation = controlledEncoder.observeDeliveredFrame(consumer)
 
     internal fun signalControl(): Unit = coordinator.signalControl()
 

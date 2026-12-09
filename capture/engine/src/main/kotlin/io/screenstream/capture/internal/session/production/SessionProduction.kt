@@ -6,10 +6,13 @@ import io.screenstream.capture.encoder.CaptureRevision
 import io.screenstream.capture.internal.capture.CaptureReadResult
 import io.screenstream.capture.internal.capture.isExactWritableRgbaCarrier
 import io.screenstream.capture.internal.encoding.EncodingInput
-import io.screenstream.capture.internal.encoding.SessionStatsAccumulator
 import io.screenstream.capture.internal.runtime.AndroidCaptureRuntime.NANOS_PER_SECOND
 
-/** Owns the exact capture read, fresh capture cadence, and capture statistics. */
+/**
+ * Owns the exact capture read, fresh capture cadence, and capture statistics.
+ *
+ * Callers hold the session gate.
+ */
 internal class SessionProduction(creationElapsedRealtimeNanos: Long) {
     internal sealed interface FreshGrantDecision {
         data object InvalidEvidence : FreshGrantDecision

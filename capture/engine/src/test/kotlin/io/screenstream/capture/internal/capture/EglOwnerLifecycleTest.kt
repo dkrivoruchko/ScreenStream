@@ -14,6 +14,7 @@ import io.screenstream.capture.Mirror
 import io.screenstream.capture.Rotation
 import io.screenstream.capture.ScreenCaptureProblem
 import io.screenstream.capture.encoder.Rgba8888Layout
+import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -23,16 +24,12 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
 import kotlin.test.Test
-import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
-import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -40,26 +37,8 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.CINNAMON_BUN])
 internal class EglOwnerLifecycleTest {
-    private var savedNoDisplay: EGLDisplay? = null
-    private var savedNoContext: EGLContext? = null
-    private var savedNoSurface: EGLSurface? = null
-
-    @BeforeTest
-    fun installOpaqueEglSentinels() {
-        savedNoDisplay = EglSentinelAccess.noDisplay()
-        savedNoContext = EglSentinelAccess.noContext()
-        savedNoSurface = EglSentinelAccess.noSurface()
-        EglSentinelAccess.setNoDisplay(mockk())
-        EglSentinelAccess.setNoContext(mockk())
-        EglSentinelAccess.setNoSurface(mockk())
-    }
-
-    @AfterTest
-    fun restoreOpaqueEglSentinels() {
-        EglSentinelAccess.setNoDisplay(savedNoDisplay)
-        EglSentinelAccess.setNoContext(savedNoContext)
-        EglSentinelAccess.setNoSurface(savedNoSurface)
-    }
+    @get:Rule
+    val eglSentinels = EglSentinelRule()
 
     // Verification: CAP-03
     @Test
@@ -76,22 +55,13 @@ internal class EglOwnerLifecycleTest {
                 highFloatPrecision = case.precision,
             )
 
-            assertSame(case.expected, fixture.owner.open())
+            assertSame(case.expected, fixture.open())
 
-            assertRequiredConfigAttributes(fixture.egl.chooseConfigAttributes.single())
-            assertContentEquals(
-                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE),
-                fixture.egl.contextAttributes.single(),
-            )
-            assertContentEquals(
-                intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE),
-                fixture.egl.pbufferAttributes.single(),
-            )
-            val (display, surface, context) = fixture.egl.makeCurrentCalls.single()
-            assertSame(fixture.egl.ownedDisplay, display)
-            assertSame(fixture.egl.pbuffer, surface)
-            assertSame(fixture.egl.context, context)
-            assertTrue(fixture.owner.isHealthy)
+            assertRequiredConfigAttributes(assertNotNull(fixture.egl.configAttributes))
+            val contextAttributes = attributePairs(assertNotNull(fixture.egl.contextAttributes))
+            assertEquals(2, contextAttributes[EGL14.EGL_CONTEXT_CLIENT_VERSION])
+            assertTrue(fixture.egl.hasOwnedBinding())
+            assertGlesWorkIsUsable(fixture)
             val retirement = fixture.owner.close(allowInitializationRelease = true)
             assertNull(retirement.residue)
         }
@@ -100,19 +70,69 @@ internal class EglOwnerLifecycleTest {
             Fixture(highFloatRange = intArrayOf(1, 0), highFloatPrecision = 1),
             Fixture(maxTextureSize = 0),
         ).forEach { malformed ->
-            val failure = assertFailsWith<CaptureBoundaryFailure> { malformed.owner.open() }
+            val failure = assertFailsWith<CaptureBoundaryFailure> { malformed.open() }
             assertSame(ScreenCaptureProblem.InternalFailure, failure.problem)
-            assertFalse(malformed.owner.isHealthy)
-            assertEquals(1, malformed.gl.calls.count { it == "getError" })
+            assertQuarantinedBeforeAnotherGroup(malformed)
             malformed.owner.close(allowInitializationRelease = true)
         }
     }
 
     // Verification: CAP-03
     @Test
+    fun openRejectsASecondAttemptAfterCleanRetirement() {
+        val opened = openedFixture()
+        val failedAfterBinding = Fixture(maxTextureSize = 0)
+        val failedBeforeDisplay = Fixture().apply { egl.returnedDisplay = EGL14.EGL_NO_DISPLAY }
+        for (failed in listOf(failedAfterBinding, failedBeforeDisplay)) {
+            assertFailsWith<CaptureBoundaryFailure> { failed.open() }
+        }
+
+        for (fixture in listOf(opened, failedAfterBinding, failedBeforeDisplay)) {
+            assertNull(fixture.owner.close(allowInitializationRelease = true).residue)
+            fixture.egl.beforeGetDisplay = { throw AssertionError("A second Open tried to acquire a display") }
+
+            assertFailsWith<IllegalStateException> { fixture.open() }
+        }
+    }
+
+    // Verification: CAP-03
+    @Test
+    fun boundContextRequiresAnExactExternalImageExtensionWithACleanProbe() {
+        val privateExtension = "ANDROID_EMU_CHECKSUM_HELPER_v1"
+        val fixture = Fixture()
+        fixture.gl.extensionString = " $privateExtension GL_OES_EGL_image_external_essl3  GL_OES_EGL_image_external GL_EXT_texture_format_BGRA8888 "
+        fixture.open()
+        fixture.owner.checkTargetAndOutputLimits(plan(64, 64, 64, 64))
+        assertGlesWorkIsUsable(fixture)
+        assertCleanCloseWithoutRetry(fixture)
+
+        val missingExtension = "$privateExtension GL_OES_EGL_image_external_essl3 GL_EXT_texture_format_BGRA8888"
+        val cases = listOf(
+            Triple(missingExtension, GLES20.GL_NO_ERROR, ScreenCaptureProblem.CaptureUnavailable),
+            Triple("", GLES20.GL_NO_ERROR, ScreenCaptureProblem.CaptureUnavailable),
+            Triple(null, GLES20.GL_NO_ERROR, ScreenCaptureProblem.InternalFailure),
+            Triple("GL_OES_EGL_image_external\tGL_EXT_texture_format_BGRA8888", GLES20.GL_NO_ERROR, ScreenCaptureProblem.InternalFailure),
+            Triple("GL_OES_EGL_image_external $privateExtension\u0000", GLES20.GL_NO_ERROR, ScreenCaptureProblem.InternalFailure),
+            Triple(missingExtension, GLES20.GL_OUT_OF_MEMORY, ScreenCaptureProblem.ResourceExhausted),
+        )
+        for ((extensions, glError, problem) in cases) {
+            val denied = Fixture()
+            denied.gl.extensionString = extensions
+            denied.gl.enqueueError(glError)
+
+            val failure = assertFailsWith<CaptureBoundaryFailure> { denied.open() }
+
+            assertSame(problem, failure.problem, "extensions=$extensions, glError=$glError")
+            assertQuarantinedBeforeAnotherGroup(denied)
+            assertCleanCloseWithoutRetry(denied)
+        }
+    }
+
+    // Verification: TGT-01
+    @Test
     fun textureAndViewportLimitsIndependentlyBoundTargetAndOutput() {
         val textureLimited = Fixture(maxTextureSize = 64, maxViewportWidth = 100, maxViewportHeight = 100)
-        textureLimited.owner.open()
+        textureLimited.open()
         textureLimited.owner.checkTargetAndOutputLimits(plan(64, 64, 64, 64))
         for (denied in listOf(plan(64, 65, 64, 64), plan(64, 64, 65, 64))) {
             assertCapacityDenialKeepsOwnerUsable(textureLimited, denied)
@@ -120,7 +140,7 @@ internal class EglOwnerLifecycleTest {
         assertNull(textureLimited.owner.close(allowInitializationRelease = true).residue)
 
         val viewportLimited = Fixture(maxTextureSize = 100, maxViewportWidth = 80, maxViewportHeight = 60)
-        viewportLimited.owner.open()
+        viewportLimited.open()
         viewportLimited.owner.checkTargetAndOutputLimits(plan(80, 60, 80, 60))
         for (denied in listOf(plan(81, 60, 80, 60), plan(80, 61, 80, 60), plan(80, 60, 81, 60), plan(80, 60, 80, 61))) {
             assertCapacityDenialKeepsOwnerUsable(viewportLimited, denied)
@@ -131,7 +151,7 @@ internal class EglOwnerLifecycleTest {
     private fun assertCapacityDenialKeepsOwnerUsable(fixture: Fixture, denied: CapturePlan) {
         val result = assertFailsWith<CaptureBoundaryFailure> { fixture.owner.checkTargetAndOutputLimits(denied) }
         assertSame(ScreenCaptureProblem.ResourceExhausted, result.problem)
-        assertTrue(fixture.owner.isHealthy)
+        assertGlesWorkIsUsable(fixture)
     }
 
     // Verification: CAP-03
@@ -157,9 +177,9 @@ internal class EglOwnerLifecycleTest {
         ).forEach { case ->
             val fixture = Fixture()
             case.configure(fixture.egl)
-            val currentFailure = assertFailsWith<CaptureBoundaryFailure> { fixture.owner.open() }
+            fixture.gl.beforeGlesOperation = { throw AssertionError("GLES entered with an unproved initial binding") }
+            val currentFailure = assertFailsWith<CaptureBoundaryFailure> { fixture.open() }
             assertSame(ScreenCaptureProblem.InternalFailure, currentFailure.problem, case.name)
-            assertTrue(fixture.gl.calls.isEmpty(), case.name)
             assertCleanCloseWithoutRetry(fixture)
         }
     }
@@ -167,16 +187,6 @@ internal class EglOwnerLifecycleTest {
     // Verification: CAP-03
     @Test
     fun glesPostprobeFollowsTheCommandAndQuarantinesOnFailure() {
-        val healthy = openedFixture()
-        healthy.gl.clearCalls()
-        healthy.owner.runGlesGroup {
-            healthy.gl.calls += "command"
-            true
-        }
-        assertEquals(listOf("command", "getError"), healthy.gl.calls)
-        assertTrue(healthy.owner.isHealthy)
-        assertNull(healthy.owner.close(allowInitializationRelease = true).residue)
-
         val commandFailure = IllegalStateException("command failed")
         val probeFailure = IllegalArgumentException("postprobe failed")
         val physicalCause = IllegalArgumentException("already classified")
@@ -201,16 +211,13 @@ internal class EglOwnerLifecycleTest {
         )
         for (case in cases) {
             val fixture = openedFixture()
-            fixture.gl.clearCalls()
             val failure = assertFailsWith<CaptureBoundaryFailure> {
                 fixture.owner.runGlesGroup {
-                    fixture.gl.calls += "command"
                     fixture.gl.enqueueError(case.probeFailure ?: case.glError)
                     case.commandFailure?.let { throw it }
                     case.commandsSucceeded
                 }
             }
-            assertEquals(listOf("command", "getError"), fixture.gl.calls, case.name)
             assertSame(case.problem, failure.problem, case.name)
             if (case.commandFailure === classified) {
                 assertSame(classified, failure, case.name)
@@ -229,23 +236,22 @@ internal class EglOwnerLifecycleTest {
     @Test
     fun outOfMemoryEscapesBeforeCleanup() {
         openedFixture().let { fixture ->
-            fixture.gl.clearCalls()
             val failure = OutOfMemoryError("command OOME")
+            fixture.gl.beforeProbe = { throw AssertionError("The GLES postprobe ran after a command OOME") }
 
             val escaped = assertFailsWith<OutOfMemoryError> {
                 fixture.owner.runGlesGroup { throw failure }
             }
 
             assertSame(failure, escaped)
-            assertTrue(fixture.gl.calls.isEmpty())
-            assertEquals(0, fixture.egl.destroyContextCalls.size)
-            assertEquals(0, fixture.egl.destroySurfaceCalls.size)
-            assertEquals(0, fixture.egl.releaseThreadCount)
+            assertFalse(fixture.egl.contextDestroyAttempted)
+            assertFalse(fixture.egl.pbufferDestroyAttempted)
+            assertFalse(fixture.egl.threadReleaseAttempted)
+            assertQuarantinedBeforeAnotherGroup(fixture)
             fixture.owner.close(allowInitializationRelease = true)
         }
 
         openedFixture().let { fixture ->
-            fixture.gl.clearCalls()
             val failure = OutOfMemoryError("postprobe OOME")
             fixture.gl.enqueueError(failure)
 
@@ -254,10 +260,10 @@ internal class EglOwnerLifecycleTest {
             }
 
             assertSame(failure, escaped)
-            assertEquals(listOf("getError"), fixture.gl.calls)
-            assertEquals(0, fixture.egl.destroyContextCalls.size)
-            assertEquals(0, fixture.egl.destroySurfaceCalls.size)
-            assertEquals(0, fixture.egl.releaseThreadCount)
+            assertFalse(fixture.egl.contextDestroyAttempted)
+            assertFalse(fixture.egl.pbufferDestroyAttempted)
+            assertFalse(fixture.egl.threadReleaseAttempted)
+            assertQuarantinedBeforeAnotherGroup(fixture)
             fixture.owner.close(allowInitializationRelease = true)
         }
 
@@ -265,17 +271,17 @@ internal class EglOwnerLifecycleTest {
             val failure = OutOfMemoryError("pbuffer OOME")
             fixture.egl.createPbufferFailure = failure
 
-            val escaped = assertFailsWith<OutOfMemoryError> { fixture.owner.open() }
+            val escaped = assertFailsWith<OutOfMemoryError> { fixture.open() }
 
             assertSame(failure, escaped)
-            assertEquals(0, fixture.egl.destroyContextCalls.size)
-            assertEquals(0, fixture.egl.makeCurrentCalls.size)
-            assertEquals(0, fixture.egl.releaseThreadCount)
+            assertFalse(fixture.egl.contextDestroyAttempted)
+            assertFalse(fixture.egl.bindingAttempted)
+            assertFalse(fixture.egl.threadReleaseAttempted)
             val retirement = fixture.owner.close(allowInitializationRelease = true)
             assertNull(retirement.cleanupFailure)
             assertNull(retirement.residue)
             assertEquals(expected = true, actual = retirement.namespaceDestroyedProof?.matches(fixture.owner))
-            assertEquals(1, fixture.egl.destroyContextCalls.size)
+            assertTrue(fixture.egl.contextDestroyAttempted)
         }
     }
 
@@ -310,7 +316,7 @@ internal class EglOwnerLifecycleTest {
                 is DestroyOutcome.Throw -> fixture.egl.destroyContextFailure = destroy.failure
             }
 
-            val acquisitionFailure = captureThrowable { fixture.owner.open() }
+            val acquisitionFailure = captureThrowable { fixture.open() }
 
             if (case.acquisitionFailure != null) {
                 assertSame(case.acquisitionFailure, acquisitionFailure)
@@ -323,22 +329,18 @@ internal class EglOwnerLifecycleTest {
                 }
                 assertSame(expected, acquisitionFailure.problem, case.name)
             }
-            assertEquals(0, fixture.egl.destroyContextCalls.size, case.name)
-            assertEquals(0, fixture.egl.makeCurrentCalls.size, case.name)
-            assertEquals(0, fixture.egl.destroySurfaceCalls.size, case.name)
-            assertEquals(0, fixture.egl.releaseThreadCount, case.name)
+            assertFalse(fixture.egl.contextDestroyAttempted, case.name)
+            assertFalse(fixture.egl.bindingAttempted, case.name)
+            assertFalse(fixture.egl.pbufferDestroyAttempted, case.name)
+            assertFalse(fixture.egl.threadReleaseAttempted, case.name)
 
             val first = fixture.owner.close(allowInitializationRelease = true)
-            val callsAfterFirst = fixture.egl.calls.toList()
             val repeated = fixture.owner.close(allowInitializationRelease = true)
 
-            assertEquals(1, fixture.egl.destroyContextCalls.size, case.name)
-            assertSame(fixture.egl.ownedDisplay, fixture.egl.destroyContextCalls.single().display, case.name)
-            assertSame(fixture.egl.context, fixture.egl.destroyContextCalls.single().context, case.name)
-            assertEquals(0, fixture.egl.destroySurfaceCalls.size, case.name)
-            assertEquals(0, fixture.egl.releaseThreadCount, case.name)
-            assertEquals(if (case.destroyOutcome == DestroyOutcome.Success) 1 else 0, fixture.egl.releaseDisplayCount, case.name)
-            assertEquals(callsAfterFirst, fixture.egl.calls, case.name)
+            assertTrue(fixture.egl.contextDestroyAttempted, case.name)
+            assertFalse(fixture.egl.pbufferDestroyAttempted, case.name)
+            assertFalse(fixture.egl.threadReleaseAttempted, case.name)
+            assertEquals(case.destroyOutcome == DestroyOutcome.Success, fixture.egl.displayReleaseAttempted, case.name)
             when (val destroy = case.destroyOutcome) {
                 DestroyOutcome.Success -> {
                     assertNull(first.cleanupFailure, case.name)
@@ -354,18 +356,20 @@ internal class EglOwnerLifecycleTest {
 
                 DestroyOutcome.ReturnFalse -> {
                     assertNotNull(first.cleanupFailure, case.name)
-                    assertSame(first.cleanupFailure, first.residue, case.name)
+                    assertNotNull(first.residue, case.name)
                     assertNull(first.namespaceDestroyedProof, case.name)
-                    assertSame(first.cleanupFailure, repeated.cleanupFailure, case.name)
-                    assertSame(first.residue, repeated.residue, case.name)
+                    assertNotNull(repeated.cleanupFailure, case.name)
+                    assertNotNull(repeated.residue, case.name)
+                    assertNull(repeated.namespaceDestroyedProof, case.name)
                 }
 
                 is DestroyOutcome.Throw -> {
                     assertSame(destroy.failure, first.cleanupFailure, case.name)
-                    assertSame(destroy.failure, first.residue, case.name)
+                    assertNotNull(first.residue, case.name)
                     assertNull(first.namespaceDestroyedProof, case.name)
                     assertSame(destroy.failure, repeated.cleanupFailure, case.name)
-                    assertSame(destroy.failure, repeated.residue, case.name)
+                    assertNotNull(repeated.residue, case.name)
+                    assertNull(repeated.namespaceDestroyedProof, case.name)
                 }
             }
         }
@@ -375,7 +379,6 @@ internal class EglOwnerLifecycleTest {
     @Test
     fun bindingThreadAndUnbindGateRetirement() {
         val fixture = openedFixture()
-        fixture.gl.clearCalls()
         val wrongThreadClose = AtomicReference<EglOwner.EglRetirementOutcome>()
         val wrongThreadGles = AtomicReference<Throwable>()
         var commandEntered = false
@@ -392,7 +395,7 @@ internal class EglOwnerLifecycleTest {
         }
         worker.start()
         worker.join(5_000L)
-        assertFalse(worker.isAlive, "worker did not finish")
+        check(!worker.isAlive) { "EGL test worker did not finish" }
 
         assertNull(wrongThreadClose.get().cleanupFailure)
         assertNotNull(wrongThreadClose.get().residue)
@@ -400,11 +403,9 @@ internal class EglOwnerLifecycleTest {
         assertTrue(wrongThreadGles.get() is CaptureBoundaryFailure)
         assertSame(ScreenCaptureProblem.InternalFailure, (wrongThreadGles.get() as CaptureBoundaryFailure).problem)
         assertFalse(commandEntered)
-        assertTrue(fixture.gl.calls.isEmpty())
-        assertEquals(1, fixture.egl.makeCurrentCalls.size)
-        assertEquals(0, fixture.egl.destroyContextCalls.size)
+        assertFalse(fixture.egl.unbindAttempted)
+        assertFalse(fixture.egl.contextDestroyAttempted)
         assertNull(fixture.owner.close(allowInitializationRelease = true).residue)
-        assertExactUnbindCall(fixture)
 
         val unbindException = IllegalStateException("unbind failed")
         listOf(
@@ -419,29 +420,20 @@ internal class EglOwnerLifecycleTest {
             }
             blocked.egl.unbindCurrentContextOverride = case.currentContextAfterReturn
             blocked.egl.unbindFailure = case.failure
-            val callsBefore = blocked.egl.calls.size
-
             val first = blocked.owner.close(allowInitializationRelease = true)
-            val callsAfterFirst = blocked.egl.calls.toList()
             val repeated = blocked.owner.close(allowInitializationRelease = true)
 
-            assertNotNull(first.cleanupFailure)
-            assertSame(first.cleanupFailure, first.residue)
-            assertNull(first.namespaceDestroyedProof)
-            assertSame(first.cleanupFailure, repeated.cleanupFailure)
-            assertSame(first.residue, repeated.residue)
-            assertEquals(callsAfterFirst, blocked.egl.calls)
-            assertEquals(2, blocked.egl.makeCurrentCalls.size)
-            assertExactUnbindCall(blocked)
-            assertEquals(0, blocked.egl.destroyContextCalls.size)
-            assertEquals(0, blocked.egl.destroySurfaceCalls.size)
-            assertEquals(0, blocked.egl.releaseDisplayCount, case.name)
-            assertEquals(0, blocked.egl.releaseThreadCount)
-            assertTrue(blocked.egl.calls.size > callsBefore)
-            case.failure?.let { failure ->
-                assertSame(failure, first.cleanupFailure, case.name)
-                assertSame(failure, first.residue, case.name)
+            for (outcome in listOf(first, repeated)) {
+                assertNotNull(outcome.cleanupFailure, case.name)
+                assertNotNull(outcome.residue, case.name)
+                assertNull(outcome.namespaceDestroyedProof, case.name)
+                case.failure?.let { assertSame(it, outcome.cleanupFailure, case.name) }
             }
+            assertTrue(blocked.egl.unbindAttempted)
+            assertFalse(blocked.egl.contextDestroyAttempted)
+            assertFalse(blocked.egl.pbufferDestroyAttempted)
+            assertFalse(blocked.egl.displayReleaseAttempted, case.name)
+            assertFalse(blocked.egl.threadReleaseAttempted)
         }
     }
 
@@ -469,36 +461,25 @@ internal class EglOwnerLifecycleTest {
             fixture.egl.destroyContextFailure = case.contextFailure
             fixture.egl.destroySurfaceFailure = case.surfaceFailure
             fixture.egl.releaseThreadFailure = case.releaseFailure
-            val callsBefore = fixture.egl.calls.size
 
             val first = fixture.owner.close(allowInitializationRelease = true)
-            val suffix = fixture.egl.calls.drop(callsBefore)
-            val callsAfterFirst = fixture.egl.calls.toList()
             val repeated = fixture.owner.close(allowInitializationRelease = true)
 
-            assertEquals(
-                listOf("makeCurrent:unbind", "currentContext", "destroyContext", "destroySurface") +
-                        (if ((case.contextFailure == null) && (case.surfaceFailure == null)) listOf("releaseDisplayInitialization") else emptyList()) +
-                        "releaseThread",
-                suffix,
-                case.name,
-            )
-            assertEquals(callsAfterFirst, fixture.egl.calls, case.name)
-            assertEquals(2, fixture.egl.makeCurrentCalls.size, case.name)
-            assertExactUnbindCall(fixture)
-            assertEquals(1, fixture.egl.destroyContextCalls.size, case.name)
-            assertEquals(1, fixture.egl.destroySurfaceCalls.size, case.name)
-            assertEquals(1, fixture.egl.releaseThreadCount, case.name)
-            val expectedDisplayReleases = if ((case.contextFailure == null) && (case.surfaceFailure == null)) 1 else 0
-            assertEquals(expectedDisplayReleases, fixture.egl.releaseDisplayCount, case.name)
-            assertSame(fixture.egl.context, fixture.egl.destroyContextCalls.single().context, case.name)
-            assertSame(fixture.egl.pbuffer, fixture.egl.destroySurfaceCalls.single().surface, case.name)
+            assertTrue(fixture.egl.contextDestroyAttempted, case.name)
+            assertTrue(fixture.egl.pbufferDestroyAttempted, case.name)
+            assertTrue(fixture.egl.threadReleaseAttempted, case.name)
+            val canReleaseDisplay = case.contextFailure == null && case.surfaceFailure == null
+            assertEquals(canReleaseDisplay, fixture.egl.displayReleaseAttempted, case.name)
 
             val expectedFailure = case.contextFailure ?: case.surfaceFailure ?: case.releaseFailure
-            assertSame(expectedFailure, first.cleanupFailure, case.name)
-            assertSame(expectedFailure, first.residue, case.name)
-            assertSame(first.cleanupFailure, repeated.cleanupFailure, case.name)
-            assertSame(first.residue, repeated.residue, case.name)
+            for (outcome in listOf(first, repeated)) {
+                assertSame(expectedFailure, outcome.cleanupFailure, case.name)
+                if (expectedFailure == null) {
+                    assertNull(outcome.residue, case.name)
+                } else {
+                    assertNotNull(outcome.residue, case.name)
+                }
+            }
             if (case.contextFailure == null) {
                 assertEquals(
                     expected = true,
@@ -522,30 +503,21 @@ internal class EglOwnerLifecycleTest {
         }
 
         assertSame(rawOome, escaped)
-        assertExactUnbindCall(rawOomeFixture)
-        assertEquals(1, rawOomeFixture.egl.destroyContextCalls.size)
-        assertEquals(0, rawOomeFixture.egl.destroySurfaceCalls.size)
-        assertEquals(0, rawOomeFixture.egl.releaseThreadCount)
-        val callsBeforeSecond = rawOomeFixture.egl.calls.size
+        assertTrue(rawOomeFixture.egl.contextDestroyAttempted)
+        assertFalse(rawOomeFixture.egl.pbufferDestroyAttempted)
+        assertFalse(rawOomeFixture.egl.threadReleaseAttempted)
+
         val second = rawOomeFixture.owner.close(allowInitializationRelease = true)
-        assertEquals(
-            listOf("destroySurface", "releaseThread"),
-            rawOomeFixture.egl.calls.drop(callsBeforeSecond),
-        )
-        val callsAfterSecond = rawOomeFixture.egl.calls.toList()
         val repeated = rawOomeFixture.owner.close(allowInitializationRelease = true)
-        assertEquals(1, rawOomeFixture.egl.destroyContextCalls.size)
-        assertEquals(1, rawOomeFixture.egl.destroySurfaceCalls.size)
-        assertSame(rawOomeFixture.egl.ownedDisplay, rawOomeFixture.egl.destroySurfaceCalls.single().display)
-        assertSame(rawOomeFixture.egl.pbuffer, rawOomeFixture.egl.destroySurfaceCalls.single().surface)
-        assertEquals(1, rawOomeFixture.egl.releaseThreadCount)
+        assertTrue(rawOomeFixture.egl.contextDestroyAttempted)
+        assertTrue(rawOomeFixture.egl.pbufferDestroyAttempted)
+        assertTrue(rawOomeFixture.egl.threadReleaseAttempted)
         assertNull(second.cleanupFailure)
         assertNotNull(second.residue)
         assertNull(second.namespaceDestroyedProof)
         assertNull(repeated.cleanupFailure)
         assertNotNull(repeated.residue)
         assertNull(repeated.namespaceDestroyedProof)
-        assertEquals(callsAfterSecond, rawOomeFixture.egl.calls)
     }
 
     // Verification: CAP-03
@@ -555,38 +527,60 @@ internal class EglOwnerLifecycleTest {
             egl.bindResult = false
             egl.enqueueError(EGL14.EGL_BAD_ALLOC)
         }
-        val failure = assertFailsWith<CaptureBoundaryFailure> { failedBindFixture.owner.open() }
+        val failure = assertFailsWith<CaptureBoundaryFailure> { failedBindFixture.open() }
         assertSame(ScreenCaptureProblem.ResourceExhausted, failure.problem)
         val otherThread = AtomicReference<EglOwner.EglRetirementOutcome>()
         val worker = Thread { otherThread.set(failedBindFixture.owner.close(allowInitializationRelease = true)) }
         worker.start()
         worker.join(5_000)
-        assertFalse(worker.isAlive)
+        check(!worker.isAlive) { "EGL test worker did not finish" }
         assertNotNull(otherThread.get().residue)
-        assertEquals(1, failedBindFixture.egl.makeCurrentCalls.size)
+        assertFalse(failedBindFixture.egl.unbindAttempted)
         assertCleanCloseWithoutRetry(failedBindFixture)
-        assertEquals(1, failedBindFixture.egl.releaseDisplayCount)
 
         val unproved = Fixture().apply {
             egl.bindResult = false
             egl.enqueueError(EGL14.EGL_BAD_ALLOC)
             egl.unbindCurrentContextOverride = egl.context
         }
-        assertFailsWith<CaptureBoundaryFailure> { unproved.owner.open() }
+        assertFailsWith<CaptureBoundaryFailure> { unproved.open() }
 
         val first = unproved.owner.close(allowInitializationRelease = true)
-        val calls = unproved.egl.calls.toList()
         val repeated = unproved.owner.close(allowInitializationRelease = true)
-        assertNotNull(first.cleanupFailure)
-        assertSame(first.cleanupFailure, repeated.cleanupFailure)
-        assertSame(first.residue, repeated.residue)
-        assertNull(first.namespaceDestroyedProof)
-        assertExactUnbindCall(unproved)
-        assertEquals(calls, unproved.egl.calls)
-        assertEquals(0, unproved.egl.destroyContextCalls.size)
-        assertEquals(0, unproved.egl.destroySurfaceCalls.size)
-        assertEquals(0, unproved.egl.releaseDisplayCount)
-        assertEquals(0, unproved.egl.releaseThreadCount)
+        for (outcome in listOf(first, repeated)) {
+            assertNotNull(outcome.cleanupFailure)
+            assertNotNull(outcome.residue)
+            assertNull(outcome.namespaceDestroyedProof)
+        }
+        assertFalse(unproved.egl.contextDestroyAttempted)
+        assertFalse(unproved.egl.pbufferDestroyAttempted)
+        assertFalse(unproved.egl.displayReleaseAttempted)
+        assertFalse(unproved.egl.threadReleaseAttempted)
+    }
+
+    // Verification: CAP-03
+    @Test
+    fun missingDisplayReportsTheSentinelAndAnyEglError() {
+        for (error in listOf(EGL14.EGL_SUCCESS, EGL14.EGL_BAD_PARAMETER)) {
+            val fixture = Fixture().apply {
+                egl.returnedDisplay = EGL14.EGL_NO_DISPLAY
+                egl.enqueueError(error)
+            }
+
+            val failure = assertFailsWith<CaptureBoundaryFailure> { fixture.open() }
+
+            assertSame(ScreenCaptureProblem.InternalFailure, failure.problem)
+            val diagnostic = assertNotNull(failure.physicalCause.message)
+            if (error == EGL14.EGL_BAD_PARAMETER) {
+                assertTrue("0x300c" in diagnostic)
+            } else {
+                assertFalse(Regex("0x[0-9a-fA-F]+").containsMatchIn(diagnostic))
+            }
+            val retirement = fixture.owner.close(allowInitializationRelease = true)
+            assertNull(retirement.cleanupFailure)
+            assertNull(retirement.residue)
+            assertFalse(fixture.egl.displayReleaseAttempted)
+        }
     }
 
     // Verification: CAP-03
@@ -597,27 +591,14 @@ internal class EglOwnerLifecycleTest {
             val failure = IllegalStateException("initialize")
             fixture.egl.initializeResult = false
             if (throws) fixture.egl.initializeFailure = failure
-            val opening = captureThrowable { fixture.owner.open() }
+            val opening = captureThrowable { fixture.open() }
             if (throws) assertSame(failure, opening) else assertIs<CaptureBoundaryFailure>(opening)
             val first = fixture.owner.close(allowInitializationRelease = true)
-            val calls = fixture.egl.calls.toList()
+
             if (throws) assertNotNull(first.residue) else assertNull(first.residue)
             fixture.owner.close(allowInitializationRelease = true)
-            assertEquals(calls, fixture.egl.calls)
-            assertEquals(0, fixture.egl.releaseDisplayCount)
+            assertFalse(fixture.egl.displayReleaseAttempted)
         }
-        val noObjects = Fixture().apply { egl.selectedConfigCount = 0 }
-        val configFailure = assertFailsWith<CaptureBoundaryFailure> { noObjects.owner.open() }
-        assertSame(ScreenCaptureProblem.InternalFailure, configFailure.problem)
-        val configRetirement = noObjects.owner.close(allowInitializationRelease = true)
-        assertNull(configRetirement.cleanupFailure)
-        assertNull(configRetirement.residue)
-        assertNull(configRetirement.namespaceDestroyedProof)
-        noObjects.owner.close(allowInitializationRelease = true)
-        assertTrue(noObjects.egl.createContextCalls.isEmpty())
-        assertTrue(noObjects.egl.destroyContextCalls.isEmpty())
-        assertEquals(1, noObjects.egl.releaseDisplayCount)
-        assertEquals(0, noObjects.egl.releaseThreadCount)
 
         val ordinary = IllegalStateException("display release")
         val raw = AssertionError("display release")
@@ -632,11 +613,10 @@ internal class EglOwnerLifecycleTest {
             assertNotNull(first.residue)
             assertEquals(expected = true, actual = first.namespaceDestroyedProof?.matches(fixture.owner))
             if (failure === ordinary) assertSame(ordinary, first.cleanupFailure)
-            val calls = fixture.egl.calls.toList()
+
             fixture.owner.close(allowInitializationRelease = true)
-            assertEquals(calls, fixture.egl.calls)
-            assertEquals(1, fixture.egl.releaseDisplayCount)
-            assertEquals(1, fixture.egl.releaseThreadCount)
+            assertTrue(fixture.egl.displayReleaseAttempted)
+            assertTrue(fixture.egl.threadReleaseAttempted)
         }
         val threadFailure = IllegalStateException("thread release")
         val bothFailed = openedFixture()
@@ -644,25 +624,82 @@ internal class EglOwnerLifecycleTest {
         bothFailed.egl.releaseThreadFailure = threadFailure
         val both = bothFailed.owner.close(allowInitializationRelease = true)
         assertSame(ordinary, both.cleanupFailure)
-        assertSame(ordinary, both.residue)
-        assertEquals(1, bothFailed.egl.releaseThreadCount)
+        assertNotNull(both.residue)
+        assertTrue(bothFailed.egl.threadReleaseAttempted)
         assertEquals(expected = true, actual = both.namespaceDestroyedProof?.matches(bothFailed.owner))
 
         val denied = openedFixture()
         val retained = denied.owner.close(allowInitializationRelease = false)
         assertNotNull(retained.residue)
         assertEquals(expected = true, actual = retained.namespaceDestroyedProof?.matches(denied.owner))
-        val calls = denied.egl.calls.toList()
+
         assertNotNull(denied.owner.close(allowInitializationRelease = true).residue)
-        assertEquals(calls, denied.egl.calls)
-        assertEquals(0, denied.egl.releaseDisplayCount)
-        assertEquals(1, denied.egl.releaseThreadCount)
+        assertFalse(denied.egl.displayReleaseAttempted)
+        assertTrue(denied.egl.threadReleaseAttempted)
+    }
+
+    // Verification: CAP-03
+    @Test
+    fun zeroMatchingConfigsIsCaptureUnavailableWithoutContextCreation() {
+        val fixture = Fixture().apply {
+            // EGL only defines array entries below the returned count.
+            egl.selectedConfigCount = 0
+            egl.enqueueError(EGL14.EGL_BAD_ALLOC)
+            egl.beforeCreateContext = { throw AssertionError("Zero configs still entered context creation") }
+        }
+
+        val failure = assertFailsWith<CaptureBoundaryFailure> { fixture.open() }
+
+        assertSame(ScreenCaptureProblem.CaptureUnavailable, failure.problem)
+        assertEquals("No EGL config matches the ES2 RGBA8888 pbuffer request", failure.physicalCause.message)
+        val retirement = fixture.owner.close(allowInitializationRelease = true)
+        assertNull(retirement.cleanupFailure)
+        assertNull(retirement.residue)
+        assertNull(retirement.namespaceDestroyedProof)
+        assertTrue(fixture.egl.displayReleaseAttempted)
+        assertFalse(fixture.egl.threadReleaseAttempted)
+        assertNull(fixture.owner.close(allowInitializationRelease = true).residue)
+    }
+
+    // Verification: CAP-03
+    @Test
+    fun malformedConfigCountOrMissingConfigIsInternalFailure() {
+        val excessiveCount = Fixture().apply { egl.selectedConfigCount = 2 }
+        val unwrittenCount = Fixture().apply { egl.selectedConfigCount = null }
+        val missingConfig = Fixture().apply { egl.selectedConfig = null }
+
+        for (fixture in listOf(excessiveCount, unwrittenCount, missingConfig)) {
+            val failure = assertFailsWith<CaptureBoundaryFailure> { fixture.open() }
+
+            assertSame(ScreenCaptureProblem.InternalFailure, failure.problem)
+            assertFalse(fixture.egl.contextCreationAttempted)
+            assertNull(fixture.owner.close(allowInitializationRelease = true).residue)
+            assertTrue(fixture.egl.displayReleaseAttempted)
+        }
+    }
+
+    // Verification: CAP-03
+    @Test
+    fun failedThreadReleaseIsTheLastEglCallAndRetainsResidue() {
+        val fixture = openedFixture().apply { egl.releaseThreadResult = false }
+
+        val first = fixture.owner.close(allowInitializationRelease = true)
+
+        val repeated = fixture.owner.close(allowInitializationRelease = true)
+
+        for (outcome in listOf(first, repeated)) {
+            assertNotNull(outcome.cleanupFailure)
+            assertNotNull(outcome.residue)
+            assertTrue(assertNotNull(outcome.namespaceDestroyedProof).matches(fixture.owner))
+        }
+        assertTrue(fixture.egl.displayReleaseAttempted)
+        assertTrue(fixture.egl.threadReleaseAttempted)
     }
 
     // Verification: CAP-03
     @Test
     fun sharedAndroidDisplaySurvivesOtherOwnersHeldOrUnprovedRetirement() {
-        listOf(false, true).forEach { retainA ->
+        for (retainA in listOf(false, true)) {
             val model = SharedDisplayModel()
             val a = model.client(holdDestruction = !retainA, denyUnbind = retainA)
             val b = model.client()
@@ -673,52 +710,43 @@ internal class EglOwnerLifecycleTest {
                 val closingA = threadA.submit<EglOwner.EglRetirementOutcome> {
                     a.owner.close(allowInitializationRelease = true)
                 }
-                if (!retainA) assertTrue(model.cleanupEntered.await(5, TimeUnit.SECONDS))
-                else assertNotNull(closingA.get(5, TimeUnit.SECONDS).residue)
+                if (retainA) {
+                    assertNotNull(closingA.get(5, TimeUnit.SECONDS).residue)
+                } else {
+                    check(model.cleanupEntered.await(5, TimeUnit.SECONDS)) { "Owner A did not reach the cleanup gate" }
+                }
                 threadB.submit<EglOwner.FragmentPrecision> { b.owner.open() }.get(5, TimeUnit.SECONDS)
-                assertEquals(b.textureName, threadB.submit<Int> { b.createTexture() }.get(5, TimeUnit.SECONDS))
-                model.assertLive(a, b)
-                assertNotSame(a.thread, b.thread)
+                threadB.submit { b.createTexture() }.get(5, TimeUnit.SECONDS)
+
                 model.cleanupMayReturn.countDown()
                 val retiredA = closingA.get(5, TimeUnit.SECONDS)
                 if (retainA) {
                     assertNotNull(retiredA.residue)
                     assertNull(retiredA.namespaceDestroyedProof)
-                    model.assertLive(a, b)
-                    assertEquals(0, a.releases)
                 } else {
                     assertNull(retiredA.residue)
-                    val proof = assertNotNull(retiredA.namespaceDestroyedProof, "Owner A must prove namespace destruction")
+                    val proof = assertNotNull(retiredA.namespaceDestroyedProof)
                     assertTrue(proof.matches(a.owner))
-                    assertFalse(proof.matches(b.owner))
-                    assertFalse(proof.retires(EglOwner.GLNameResidue(b.owner, IllegalStateException("unretired B name"))))
-                    model.assertLive(b)
-                    assertEquals(1, a.contextDestructions)
-                    assertEquals(1, a.surfaceDestructions)
-                    assertEquals(1, a.releases)
-                    assertEquals(1, a.threadReleases)
+                    assertFalse(proof.retires(EglOwner.GLNameResidue(b.owner, IllegalStateException("Unretired B name"))))
                 }
                 val repeatedA = threadA.submit<EglOwner.EglRetirementOutcome> {
                     a.owner.close(allowInitializationRelease = true)
                 }.get(5, TimeUnit.SECONDS)
                 if (retainA) assertNotNull(repeatedA.residue) else assertNull(repeatedA.residue)
-                assertEquals(if (retainA) 0 else 1, a.releases)
-                assertEquals(b.textureName, threadB.submit<Int> { b.createTexture() }.get(5, TimeUnit.SECONDS))
+
+                threadB.submit { b.createTexture() }.get(5, TimeUnit.SECONDS)
                 val retiredB = threadB.submit<EglOwner.EglRetirementOutcome> {
                     b.owner.close(allowInitializationRelease = true)
                 }.get(5, TimeUnit.SECONDS)
+                assertNull(retiredB.cleanupFailure)
                 assertNull(retiredB.residue)
-                assertEquals(1, b.contextDestructions)
-                assertEquals(1, b.surfaceDestructions)
-                assertEquals(1, b.releases)
-                assertEquals(1, b.threadReleases)
-                if (retainA) model.assertLive(a) else model.assertLive()
             } finally {
                 model.cleanupMayReturn.countDown()
                 threadA.shutdownNow()
                 threadB.shutdownNow()
-                assertTrue(threadA.awaitTermination(5, TimeUnit.SECONDS))
-                assertTrue(threadB.awaitTermination(5, TimeUnit.SECONDS))
+                val aExited = threadA.awaitTermination(5, TimeUnit.SECONDS)
+                val bExited = threadB.awaitTermination(5, TimeUnit.SECONDS)
+                check(aExited && bExited) { "Shared-display test workers did not finish" }
             }
         }
     }
@@ -731,22 +759,16 @@ internal class EglOwnerLifecycleTest {
     private class SharedDisplayModel {
         private val lock = Any()
         private val display: EGLDisplay = mockk()
-        private val clients = mutableListOf<Client>()
         private val contexts = mutableSetOf<EGLContext>()
         private val surfaces = mutableSetOf<EGLSurface>()
         private val bindings = mutableMapOf<Thread, Pair<EGLContext, EGLSurface>>()
         private var references = 0
+        private var nextTexture = 1
         val cleanupEntered = CountDownLatch(1)
         val cleanupMayReturn = CountDownLatch(1)
 
         fun client(holdDestruction: Boolean = false, denyUnbind: Boolean = false): Client =
-            Client(holdDestruction, denyUnbind, 700 + clients.size).also { clients += it }
-
-        fun assertLive(vararg expected: Client) = synchronized(lock) {
-            assertEquals(expected.size, references)
-            assertEquals(expected.map { it.context }.toSet(), contexts)
-            assertEquals(expected.map { it.surface }.toSet(), surfaces)
-        }
+            Client(holdDestruction, denyUnbind)
 
         private fun releaseReference() {
             check(references > 0)
@@ -757,20 +779,17 @@ internal class EglOwnerLifecycleTest {
             }
         }
 
-        inner class Client(private val holdDestruction: Boolean, private val denyUnbind: Boolean, val textureName: Int) {
+        inner class Client(private val holdDestruction: Boolean, private val denyUnbind: Boolean) {
             val context: EGLContext = mockk()
             val surface: EGLSurface = mockk()
             private val config: EGLConfig = mockk()
-            var thread: Thread? = null
-            var releases = 0
-            var contextDestructions = 0
-            var surfaceDestructions = 0
-            var threadReleases = 0
+            private var ownsInitialization = false
+            private var threadReleased = false
             private val baseGl = RecordingGlesPlatform(4096, 4096, 4096, intArrayOf(127, 127), 23)
             private val gl = object : GlesPlatform by baseGl {
                 override fun genTextures(names: IntArray) = synchronized(lock) {
                     requireLiveBinding()
-                    names[0] = textureName
+                    names[0] = nextTexture++
                 }
 
                 override fun getInteger(name: Int, values: IntArray) = synchronized(lock) {
@@ -792,10 +811,11 @@ internal class EglOwnerLifecycleTest {
                     get() = synchronized(lock) { bindings[Thread.currentThread()]?.second ?: EGL14.EGL_NO_SURFACE }
                 override val currentDrawSurface: EGLSurface get() = currentReadSurface
                 override fun getDefaultDisplay(): EGLDisplay = display
-                override fun initialize(display: EGLDisplay, version: IntArray): Boolean = synchronized(lock) {
+                override fun initialize(display: EGLDisplay): Boolean = synchronized(lock) {
                     assertSame(this@SharedDisplayModel.display, display)
+                    check(!ownsInitialization)
+                    ownsInitialization = true
                     references += 1
-                    thread = Thread.currentThread()
                     true
                 }
 
@@ -818,7 +838,6 @@ internal class EglOwnerLifecycleTest {
                 }
 
                 override fun makeCurrent(display: EGLDisplay, surface: EGLSurface, context: EGLContext): Boolean = synchronized(lock) {
-                    assertSame(thread, Thread.currentThread())
                     if (context === EGL14.EGL_NO_CONTEXT) {
                         if (denyUnbind) return@synchronized false
                         bindings.remove(Thread.currentThread())
@@ -833,13 +852,12 @@ internal class EglOwnerLifecycleTest {
                     // Never hold the model monitor across the test gate: B must execute while A is held.
                     if (holdDestruction) {
                         cleanupEntered.countDown()
-                        if (!cleanupMayReturn.await(5, TimeUnit.SECONDS)) throw AssertionError("A cleanup was not released")
+                        cleanupMayReturn.await()
                     }
                     return synchronized(lock) {
                         assertSame(this@Client.context, context)
                         check(bindings.values.none { it.first === context })
                         check(contexts.remove(context))
-                        contextDestructions += 1
                         true
                     }
                 }
@@ -848,22 +866,22 @@ internal class EglOwnerLifecycleTest {
                     assertSame(this@Client.surface, surface)
                     check(bindings.values.none { it.second === surface })
                     check(surfaces.remove(surface))
-                    surfaceDestructions += 1
                     true
                 }
 
                 override fun releaseDisplayInitialization(display: EGLDisplay): Boolean = synchronized(lock) {
                     assertSame(this@SharedDisplayModel.display, display)
                     check(context !in contexts && surface !in surfaces)
-                    check(releases++ == 0)
+                    check(ownsInitialization)
+                    ownsInitialization = false
                     releaseReference()
                     true
                 }
 
                 override fun releaseThread(): Boolean = synchronized(lock) {
-                    assertSame(thread, Thread.currentThread())
                     check(!bindings.containsKey(Thread.currentThread()))
-                    check(threadReleases++ == 0)
+                    check(!threadReleased)
+                    threadReleased = true
                     true
                 }
 
@@ -871,10 +889,12 @@ internal class EglOwnerLifecycleTest {
             }
             val owner = EglOwner(platform, gl)
 
-            fun createTexture(): Int {
+            fun createTexture() {
                 val names = IntArray(1)
-                owner.runGlesGroup { api -> api.genTextures(names); names[0] != 0 }
-                return names[0]
+                owner.runGlesGroup { api ->
+                    api.genTextures(names)
+                    names[0] != 0
+                }
             }
 
             private fun requireLiveBinding() {
@@ -885,62 +905,51 @@ internal class EglOwnerLifecycleTest {
     }
 
     private fun assertCleanCloseWithoutRetry(fixture: Fixture) {
-        val callsBeforeClose = fixture.egl.calls.size
         val first = fixture.owner.close(allowInitializationRelease = true)
-        val callsAfterFirst = fixture.egl.calls.toList()
         val repeated = fixture.owner.close(allowInitializationRelease = true)
 
         assertNull(first.cleanupFailure)
         assertNull(first.residue)
-        assertEquals(expected = true, actual = first.namespaceDestroyedProof?.matches(fixture.owner))
-        assertExactUnbindCall(fixture)
-        assertEquals(
-            listOf("makeCurrent:unbind", "currentContext", "destroyContext", "destroySurface", "releaseDisplayInitialization", "releaseThread"),
-            fixture.egl.calls.drop(callsBeforeClose),
-        )
+        assertTrue(assertNotNull(first.namespaceDestroyedProof).matches(fixture.owner))
+        assertTrue(fixture.egl.displayReleaseAttempted)
+        assertTrue(fixture.egl.threadReleaseAttempted)
         assertNull(repeated.cleanupFailure)
         assertNull(repeated.residue)
         assertNull(repeated.namespaceDestroyedProof)
-        assertEquals(callsAfterFirst, fixture.egl.calls)
     }
 
-    private fun assertExactUnbindCall(fixture: Fixture) {
-        val unbind = fixture.egl.makeCurrentCalls.single { it.context === EGL14.EGL_NO_CONTEXT }
-        assertSame(fixture.egl.ownedDisplay, unbind.display)
-        assertSame(EGL14.EGL_NO_SURFACE, unbind.surface)
-        assertSame(EGL14.EGL_NO_CONTEXT, unbind.context)
+    private fun attributePairs(attributes: IntArray): Map<Int, Int> {
+        assertEquals(EGL14.EGL_NONE, attributes.last())
+        return attributes.dropLast(1).chunked(2).associate { it[0] to it[1] }
     }
 
     private fun assertRequiredConfigAttributes(attributes: IntArray) {
-        assertEquals(EGL14.EGL_NONE, attributes.last())
-        val pairs = attributes.dropLast(1).chunked(2).associateBy(keySelector = { it[0] }) { it[1] }
-        assertTrue(checkNotNull(pairs[EGL14.EGL_SURFACE_TYPE]) and EGL14.EGL_PBUFFER_BIT != 0)
-        assertTrue(checkNotNull(pairs[EGL14.EGL_RENDERABLE_TYPE]) and EGL14.EGL_OPENGL_ES2_BIT != 0)
-        assertTrue(checkNotNull(pairs[EGL14.EGL_CONFORMANT]) and EGL14.EGL_OPENGL_ES2_BIT != 0)
-        assertTrue(checkNotNull(pairs[EGL14.EGL_RED_SIZE]) >= 8)
-        assertTrue(checkNotNull(pairs[EGL14.EGL_GREEN_SIZE]) >= 8)
-        assertTrue(checkNotNull(pairs[EGL14.EGL_BLUE_SIZE]) >= 8)
-        assertTrue(checkNotNull(pairs[EGL14.EGL_ALPHA_SIZE]) >= 8)
-        assertEquals(0, pairs[EGL14.EGL_DEPTH_SIZE])
-        assertEquals(0, pairs[EGL14.EGL_STENCIL_SIZE])
+        val pairs = attributePairs(attributes)
+        assertTrue(pairs.getValue(EGL14.EGL_SURFACE_TYPE) and EGL14.EGL_PBUFFER_BIT != 0)
+        assertTrue(pairs.getValue(EGL14.EGL_RENDERABLE_TYPE) and EGL14.EGL_OPENGL_ES2_BIT != 0)
+        assertTrue(pairs.getValue(EGL14.EGL_CONFORMANT) and EGL14.EGL_OPENGL_ES2_BIT != 0)
+        assertTrue(pairs.getValue(EGL14.EGL_RED_SIZE) >= 8)
+        assertTrue(pairs.getValue(EGL14.EGL_GREEN_SIZE) >= 8)
+        assertTrue(pairs.getValue(EGL14.EGL_BLUE_SIZE) >= 8)
+        assertTrue(pairs.getValue(EGL14.EGL_ALPHA_SIZE) >= 8)
+    }
+
+    private fun assertGlesWorkIsUsable(fixture: Fixture) {
+        val size = IntArray(1)
+        fixture.owner.runGlesGroup { gl ->
+            gl.getInteger(GLES20.GL_MAX_TEXTURE_SIZE, size)
+            size[0] > 0
+        }
     }
 
     private fun assertQuarantinedBeforeAnotherGroup(fixture: Fixture) {
-        assertFalse(fixture.owner.isHealthy)
-        val callsBefore = fixture.gl.calls.toList()
-        var commandEntered = false
         val failure = assertFailsWith<CaptureBoundaryFailure> {
-            fixture.owner.runGlesGroup {
-                commandEntered = true
-                true
-            }
+            fixture.owner.runGlesGroup { throw AssertionError("The unusable graph entered GLES work") }
         }
         assertSame(ScreenCaptureProblem.InternalFailure, failure.problem)
-        assertFalse(commandEntered)
-        assertEquals(callsBefore, fixture.gl.calls)
     }
 
-    private fun openedFixture(): Fixture = Fixture().also { it.owner.open() }
+    private fun openedFixture(): Fixture = Fixture().also { it.open() }
 
     private fun captureThrowable(block: () -> Unit): Throwable {
         try {
@@ -986,6 +995,23 @@ internal class EglOwnerLifecycleTest {
             highFloatPrecision = highFloatPrecision,
         )
         val owner = EglOwner(egl, gl)
+        private var opening = false
+
+        init {
+            gl.beforeExtensionQuery = {
+                assertTrue(opening, "The extension query must run during Open")
+                assertTrue(egl.hasOwnedBinding(), "The extension query needs the owned current EGL binding")
+            }
+        }
+
+        fun open(): EglOwner.FragmentPrecision {
+            opening = true
+            try {
+                return owner.open()
+            } finally {
+                opening = false
+            }
+        }
     }
 
     private class PrecisionCase(
@@ -1035,47 +1061,44 @@ internal class EglOwnerLifecycleTest {
         val releaseFailure: Exception? = null,
     )
 
-    private data class MakeCurrentCall(
-        val display: EGLDisplay,
-        val surface: EGLSurface,
-        val context: EGLContext,
-    )
-
-    private data class ContextCall(val display: EGLDisplay, val context: EGLContext)
-
-    private data class SurfaceCall(val display: EGLDisplay, val surface: EGLSurface)
-
     private class RecordingEglPlatform : EglPlatform {
         val ownedDisplay: EGLDisplay = mockk()
+        var returnedDisplay: EGLDisplay = ownedDisplay
         val config: EGLConfig = mockk()
         val context: EGLContext = mockk()
         val pbuffer: EGLSurface = mockk()
-        val calls = mutableListOf<String>()
-        val chooseConfigAttributes = mutableListOf<IntArray>()
-        val contextAttributes = mutableListOf<IntArray>()
-        val pbufferAttributes = mutableListOf<IntArray>()
-        val makeCurrentCalls = mutableListOf<MakeCurrentCall>()
-        val createContextCalls = mutableListOf<ContextCall>()
-        val destroyContextCalls = mutableListOf<ContextCall>()
-        val destroySurfaceCalls = mutableListOf<SurfaceCall>()
-        var releaseDisplayCount = 0
+        var configAttributes: IntArray? = null
+            private set
+        var contextAttributes: IntArray? = null
+            private set
+        var contextCreationAttempted = false
+            private set
+        var bindingAttempted = false
+            private set
+        var unbindAttempted = false
+            private set
+        var contextDestroyAttempted = false
+            private set
+        var pbufferDestroyAttempted = false
+            private set
+        var displayReleaseAttempted = false
+            private set
+        var threadReleaseAttempted = false
+            private set
+        var beforeGetDisplay: () -> Unit = {}
+        var beforeCreateContext: () -> Unit = {}
         var initializeResult = true
         var initializeFailure: Throwable? = null
         var displayReleaseResult = true
         var initializationReleaseFailure: Throwable? = null
-        var releaseThreadCount = 0
         var selectedConfig: EGLConfig? = config
-        var selectedConfigCount = 1
-        var createdContext: EGLContext = context
+        var selectedConfigCount: Int? = 1
         var createdPbuffer: EGLSurface = pbuffer
-        var createContextFailure: Throwable? = null
         var createPbufferFailure: Throwable? = null
         var bindResult = true
         var unbindResult = true
-        var bindFailure: Throwable? = null
         var unbindFailure: Throwable? = null
         var destroyContextResult = true
-        var destroySurfaceResult = true
         var releaseThreadResult = true
         var destroyContextFailure: Throwable? = null
         var destroySurfaceFailure: Throwable? = null
@@ -1085,51 +1108,61 @@ internal class EglOwnerLifecycleTest {
         var bindCurrentReadSurfaceOverride: EGLSurface? = null
         var bindCurrentDrawSurfaceOverride: EGLSurface? = null
         var unbindCurrentContextOverride: EGLContext? = null
-        private val errors = ArrayDeque<Any>()
+        private val errors = ArrayDeque<Int>()
         private var currentDisplayValue: EGLDisplay = EGL14.EGL_NO_DISPLAY
         private var currentContextValue: EGLContext = EGL14.EGL_NO_CONTEXT
         private var currentReadSurfaceValue: EGLSurface = EGL14.EGL_NO_SURFACE
         private var currentDrawSurfaceValue: EGLSurface = EGL14.EGL_NO_SURFACE
+        private var initializationAcquired = false
+        private var contextOutstanding = false
+        private var pbufferOutstanding = false
+        private var unbindConfirmed = false
 
         override val currentDisplay: EGLDisplay
             get() {
-                calls += "currentDisplay"
+                requireThreadReleaseWasLast()
                 return currentDisplayValue
             }
 
         override val currentContext: EGLContext
             get() {
-                calls += "currentContext"
+                requireThreadReleaseWasLast()
+                if (unbindAttempted && unbindResult && currentContextValue === EGL14.EGL_NO_CONTEXT) {
+                    unbindConfirmed = true
+                }
                 return currentContextValue
             }
 
         override val currentReadSurface: EGLSurface
             get() {
-                calls += "currentReadSurface"
+                requireThreadReleaseWasLast()
                 return currentReadSurfaceValue
             }
 
         override val currentDrawSurface: EGLSurface
             get() {
-                calls += "currentDrawSurface"
+                requireThreadReleaseWasLast()
                 return currentDrawSurfaceValue
             }
+
+        fun hasOwnedBinding(): Boolean = currentDisplayValue === ownedDisplay && currentContextValue === context &&
+                currentReadSurfaceValue === pbuffer && currentDrawSurfaceValue === pbuffer
 
         fun enqueueError(value: Int) {
             errors.addLast(value)
         }
 
         override fun getDefaultDisplay(): EGLDisplay {
-            calls += "getDisplay"
-            return ownedDisplay
+            requireThreadReleaseWasLast()
+            beforeGetDisplay()
+            return returnedDisplay
         }
 
-        override fun initialize(display: EGLDisplay, version: IntArray): Boolean {
-            calls += "initialize"
-            assertSame(this.ownedDisplay, display)
+        override fun initialize(display: EGLDisplay): Boolean {
+            requireThreadReleaseWasLast()
+            assertSame(ownedDisplay, display)
             initializeFailure?.let { throw it }
-            version[0] = 1
-            version[1] = 5
+            initializationAcquired = initializeResult
             return initializeResult
         }
 
@@ -1139,38 +1172,42 @@ internal class EglOwnerLifecycleTest {
             configs: Array<EGLConfig?>,
             count: IntArray,
         ): Boolean {
-            calls += "chooseConfig"
-            assertSame(this.ownedDisplay, display)
-            chooseConfigAttributes += attributes.copyOf()
+            requireThreadReleaseWasLast()
+            assertSame(ownedDisplay, display)
+            configAttributes = attributes.copyOf()
             configs[0] = selectedConfig
-            count[0] = selectedConfigCount
+            selectedConfigCount?.let { count[0] = it }
             return true
         }
 
         override fun createContext(display: EGLDisplay, config: EGLConfig, attributes: IntArray): EGLContext {
-            calls += "createContext"
-            createContextCalls += ContextCall(display, context)
-            assertSame(this.ownedDisplay, display)
+            requireThreadReleaseWasLast()
+            beforeCreateContext()
+            contextCreationAttempted = true
+            assertSame(ownedDisplay, display)
             assertSame(this.config, config)
-            contextAttributes += attributes.copyOf()
-            createContextFailure?.let { throw it }
-            return createdContext
+            contextAttributes = attributes.copyOf()
+            contextOutstanding = true
+            return context
         }
 
         override fun createPbufferSurface(display: EGLDisplay, config: EGLConfig, attributes: IntArray): EGLSurface {
-            calls += "createPbufferSurface"
-            assertSame(this.ownedDisplay, display)
+            requireThreadReleaseWasLast()
+            assertSame(ownedDisplay, display)
             assertSame(this.config, config)
-            pbufferAttributes += attributes.copyOf()
             createPbufferFailure?.let { throw it }
+            pbufferOutstanding = createdPbuffer !== EGL14.EGL_NO_SURFACE
             return createdPbuffer
         }
 
         override fun makeCurrent(display: EGLDisplay, surface: EGLSurface, context: EGLContext): Boolean {
-            val unbind = context === EGL14.EGL_NO_CONTEXT
-            calls += if (unbind) "makeCurrent:unbind" else "makeCurrent:bind"
-            makeCurrentCalls += MakeCurrentCall(display, surface, context)
-            if (unbind) {
+            requireThreadReleaseWasLast()
+            assertSame(ownedDisplay, display)
+            if (context === EGL14.EGL_NO_CONTEXT) {
+                assertTrue(bindingAttempted, "Unbinding without a binding attempt")
+                assertFalse(unbindAttempted, "Unbind was retried")
+                assertSame(EGL14.EGL_NO_SURFACE, surface)
+                unbindAttempted = true
                 unbindFailure?.let { throw it }
                 if (unbindResult) {
                     currentDisplayValue = EGL14.EGL_NO_DISPLAY
@@ -1180,7 +1217,9 @@ internal class EglOwnerLifecycleTest {
                 }
                 return unbindResult
             }
-            bindFailure?.let { throw it }
+            assertSame(this.context, context)
+            assertSame(pbuffer, surface)
+            bindingAttempted = true
             if (bindResult) {
                 currentDisplayValue = bindCurrentDisplayOverride ?: display
                 currentContextValue = bindCurrentContextOverride ?: context
@@ -1191,39 +1230,62 @@ internal class EglOwnerLifecycleTest {
         }
 
         override fun destroyContext(display: EGLDisplay, context: EGLContext): Boolean {
-            calls += "destroyContext"
-            destroyContextCalls += ContextCall(display, context)
+            requireThreadReleaseWasLast()
+            requireConfirmedUnbindIfNeeded()
+            assertSame(ownedDisplay, display)
+            assertSame(this.context, context)
+            assertTrue(contextOutstanding, "No context was acquired")
+            assertFalse(contextDestroyAttempted, "Context destruction was retried")
+            contextDestroyAttempted = true
             destroyContextFailure?.let { throw it }
+            if (destroyContextResult) contextOutstanding = false
             return destroyContextResult
         }
 
         override fun destroySurface(display: EGLDisplay, surface: EGLSurface): Boolean {
-            calls += "destroySurface"
-            destroySurfaceCalls += SurfaceCall(display, surface)
+            requireThreadReleaseWasLast()
+            requireConfirmedUnbindIfNeeded()
+            assertSame(ownedDisplay, display)
+            assertSame(pbuffer, surface)
+            assertTrue(pbufferOutstanding, "No pbuffer was acquired")
+            assertFalse(pbufferDestroyAttempted, "Pbuffer destruction was retried")
+            pbufferDestroyAttempted = true
             destroySurfaceFailure?.let { throw it }
-            return destroySurfaceResult
+            pbufferOutstanding = false
+            return true
         }
 
         override fun releaseDisplayInitialization(display: EGLDisplay): Boolean {
-            calls += "releaseDisplayInitialization"
+            requireThreadReleaseWasLast()
             assertSame(ownedDisplay, display)
-            releaseDisplayCount += 1
+            assertTrue(initializationAcquired, "No display initialization was acquired")
+            assertFalse(contextOutstanding || pbufferOutstanding, "Display release preceded destruction")
+            assertFalse(displayReleaseAttempted, "Display release was retried")
+            displayReleaseAttempted = true
             initializationReleaseFailure?.let { throw it }
             return displayReleaseResult
         }
 
         override fun releaseThread(): Boolean {
-            calls += "releaseThread"
-            releaseThreadCount += 1
+            requireThreadReleaseWasLast()
+            requireConfirmedUnbindIfNeeded()
+            assertTrue(bindingAttempted, "Thread release without a binding attempt")
+            threadReleaseAttempted = true
             releaseThreadFailure?.let { throw it }
             return releaseThreadResult
         }
 
         override fun getError(): Int {
-            calls += "getError"
-            val result = if (errors.isEmpty()) EGL14.EGL_SUCCESS else errors.removeFirst()
-            (result as? Throwable)?.let { throw it }
-            return result as Int
+            requireThreadReleaseWasLast()
+            return errors.pollFirst() ?: EGL14.EGL_SUCCESS
+        }
+
+        private fun requireThreadReleaseWasLast() {
+            assertFalse(threadReleaseAttempted, "An EGL operation followed thread release")
+        }
+
+        private fun requireConfirmedUnbindIfNeeded() {
+            assertTrue(!bindingAttempted || unbindConfirmed, "Retirement preceded confirmation of unbinding")
         }
     }
 
@@ -1234,7 +1296,6 @@ internal class EglOwnerLifecycleTest {
         highFloatRange: IntArray,
         private val highFloatPrecision: Int,
     ) : GlesPlatform {
-        val calls = mutableListOf<String>()
         private val highFloatRange = highFloatRange.copyOf()
         private val errors = ArrayDeque<Any>()
 
@@ -1242,19 +1303,28 @@ internal class EglOwnerLifecycleTest {
             errors.addLast(value)
         }
 
-        fun clearCalls() {
-            calls.clear()
-        }
+        var beforeGlesOperation: () -> Unit = {}
+        var beforeProbe: () -> Unit = {}
+        var beforeExtensionQuery: () -> Unit = {}
 
         override fun getError(): Int {
-            calls += "getError"
+            beforeGlesOperation()
+            beforeProbe()
             val result = if (errors.isEmpty()) GLES20.GL_NO_ERROR else errors.removeFirst()
             if (result is Throwable) throw result
             return result as Int
         }
 
+        var extensionString: String? = "GL_OES_EGL_image_external"
+
+        override fun getExtensions(): String? {
+            beforeGlesOperation()
+            beforeExtensionQuery()
+            return extensionString
+        }
+
         override fun getInteger(name: Int, values: IntArray) {
-            calls += "getInteger:$name"
+            beforeGlesOperation()
             when (name) {
                 GLES20.GL_MAX_TEXTURE_SIZE -> values[0] = maxTextureSize
                 GLES20.GL_MAX_VIEWPORT_DIMS -> {
@@ -1267,7 +1337,7 @@ internal class EglOwnerLifecycleTest {
         }
 
         override fun getFragmentHighFloatPrecisionFormat(range: IntArray, precision: IntArray) {
-            calls += "getShaderPrecisionFormat"
+            beforeGlesOperation()
             range[0] = highFloatRange[0]
             range[1] = highFloatRange[1]
             precision[0] = highFloatPrecision

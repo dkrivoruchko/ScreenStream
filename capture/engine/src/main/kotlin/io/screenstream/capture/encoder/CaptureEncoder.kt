@@ -39,8 +39,9 @@ public interface EncoderSession {
     public fun prepare(layout: Rgba8888Layout, events: EncoderInputEvents)
 
     /**
-     * Borrows input from the prepared layout and returns promptly. The engine invokes this only while admission is open,
-     * after [prepare] returns normally and [EncoderInputEvents.prepared] reports success.
+     * Borrows input from the prepared layout and returns promptly. The engine decides to call this while admission is
+     * open, after [prepare] returns normally and [EncoderInputEvents.prepared] reports success; admission can close
+     * before the call enters.
      *
      * @return an exclusive loan, temporary unavailability, or a borrowing failure.
      */
@@ -95,7 +96,7 @@ public interface EncoderInputEvents {
     /** Signals that the prepared layout can accept input again. The engine can coalesce multiple signals. */
     public fun inputAvailable()
 
-    /** Reports failure of this preparation or layout. The engine checks its current scope before acting. */
+    /** Offers `InternalFailure` for this preparation or layout. The engine checks its current scope before acting. */
     public fun failed(cause: Exception)
 }
 
@@ -108,7 +109,10 @@ public class CaptureRevision internal constructor(
 ) {
     public enum class Status { Active, Obsolete, Closed }
 
-    /** Samples exact admission. An Active sample can authorize work already being reserved by its owner. */
+    /**
+     * Samples whether this revision is current. Only an `Active` sample authorizes reserving new work for it; the
+     * status can change immediately afterward.
+     */
     public val status: Status get() = readStatus()
 
     /**

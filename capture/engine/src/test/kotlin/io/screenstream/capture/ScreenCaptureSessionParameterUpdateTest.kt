@@ -220,7 +220,7 @@ internal class ScreenCaptureSessionParameterUpdateTest {
                             (state.outputInfo.parameters === updatedParameters)
                 }
                 val appliedParameters = AtomicReference<ScreenCaptureParameters>()
-                harness.observeSubmittedRgba { frame ->
+                harness.observeDeliveredFrame { frame ->
                     appliedParameters.set(frame.outputInfo.parameters)
                 }
                 platform.deliverSourceFrame(rgbaSeed = 35)

@@ -17,7 +17,7 @@ internal interface EglPlatform {
 
     fun getDefaultDisplay(): EGLDisplay
 
-    fun initialize(display: EGLDisplay, version: IntArray): Boolean
+    fun initialize(display: EGLDisplay): Boolean
 
     fun chooseConfig(display: EGLDisplay, attributes: IntArray, configs: Array<EGLConfig?>, count: IntArray): Boolean
 
@@ -45,6 +45,9 @@ internal interface EglPlatform {
 }
 
 internal object AndroidEglPlatform : EglPlatform {
+    // Android's loader can report an initialization as successful while final termination is still in progress.
+    private val defaultDisplayLifecycleLock = Any()
+
     override val currentDisplay: EGLDisplay
         get() = EGL14.eglGetCurrentDisplay()
     override val currentContext: EGLContext
@@ -56,8 +59,9 @@ internal object AndroidEglPlatform : EglPlatform {
 
     override fun getDefaultDisplay(): EGLDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
 
-    override fun initialize(display: EGLDisplay, version: IntArray): Boolean =
-        EGL14.eglInitialize(display, version, 0, version, 1)
+    override fun initialize(display: EGLDisplay): Boolean = synchronized(defaultDisplayLifecycleLock) {
+        EGL14.eglInitialize(display, null, 0, null, 0)
+    }
 
     override fun chooseConfig(display: EGLDisplay, attributes: IntArray, configs: Array<EGLConfig?>, count: IntArray): Boolean =
         EGL14.eglChooseConfig(display, attributes, 0, configs, 0, 1, count, 0)
@@ -77,7 +81,9 @@ internal object AndroidEglPlatform : EglPlatform {
     override fun destroySurface(display: EGLDisplay, surface: EGLSurface): Boolean =
         EGL14.eglDestroySurface(display, surface)
 
-    override fun releaseDisplayInitialization(display: EGLDisplay): Boolean = EGL14.eglTerminate(display)
+    override fun releaseDisplayInitialization(display: EGLDisplay): Boolean = synchronized(defaultDisplayLifecycleLock) {
+        EGL14.eglTerminate(display)
+    }
 
     override fun releaseThread(): Boolean = EGL14.eglReleaseThread()
     override fun getError(): Int = EGL14.eglGetError()

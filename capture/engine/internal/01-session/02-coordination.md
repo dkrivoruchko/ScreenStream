@@ -67,7 +67,7 @@ Stale evidence still settles its exact resources. It can contribute [capture acc
 - The Capture `Handler` serializes projection, Target, EGL/GLES, readback, and Capture retirement.
 - Metrics coalesces its attachment, refresh, close, and notification work into turns on an owner-local `SerialTaskSlot` over Engine's shared non-inline worker.
 - Control calls the plugin's input notification, preparation, borrowing, and ordinary handback outside the session gates. A detached Read can return its loan on the lane reporting the read result. Normal `requestClose()` dispatch runs off Control. The [plugin contract](../../docs/encoder-plugin.md) covers its scheduling and retirement obligations.
-- The startup deadline task runs on a shared single-thread scheduler outside Control. Other startup checks run at first Control entry and during startup Control turns. Pacing uses a delayed Control `Handler` callback. Lifecycle and Production own the respective scheduling identities.
+- A shared single-thread timer outside Control only hands each delayed startup deadline check to the shared non-inline worker. Other startup checks run at first Control entry and during startup Control turns. Pacing uses a delayed Control `Handler` callback. Lifecycle and Production own the respective scheduling identities.
 
 ## Session gates
 
@@ -83,7 +83,7 @@ publicationGate → sessionGate
 
 `publicationGate` orders admission and publication reservations. `sessionGate` protects shared admission, currentness, terminal contenders, coalesced Control requests, and Link correlation. No path holding `sessionGate` may acquire `publicationGate`.
 
-Production's capture accounting calls made outside the gates rely on Control confinement instead: after Control transfer only the Control lane makes them, and terminal claim reads Production under both gates from that lane or, before transfer, while no Control turn can enter.
+Every `SessionProduction` call, including capture accounting, holds `sessionGate`. Terminal claim reads Production under both gates.
 
 The nested private-gate exceptions are narrow:
 
@@ -117,7 +117,7 @@ Distinguish submission acceptance, task entry, an operation's returned result, a
 
 Install the exact runnable and retained resources before submission can expose entry. Definite rejection releases only the exact never-entered request. [Capture command posts](../02-capture/01-capture.md#commands-plans-and-identity) treat a thrown `Exception` as non-entry. A throwing [first Control post](01-session.md#bootstrap-and-first-control-entry) retains its roots until entry or cutoff settlement. Accepted work remains retained until real entry and the owner's release condition. A queued task fenced by retirement may later enter an inert path without calling the platform.
 
-The Metrics `SerialTaskSlot` has one attempt and no queue. Its task body waits for the underlying dispatch call to resolve as accepted. Same-thread reentrant dispatch is a contract violation. Once acceptance is published, another thread may enter and release the task before `trySubmit()` returns. A normal task-body return clears the exact slot before invoking its release callback. A throwing or nonreturning body does not release the slot or authorize a successor; a throwing release callback is a later, distinct boundary.
+The Metrics `SerialTaskSlot` has one attempt and no queue. Its task body waits for the underlying dispatch call to resolve as accepted. Same-thread reentrant dispatch is a contract violation. A non-`Exception` from dispatch clears that attempt without body entry and escapes unchanged, even after reentrant entry. The built-in public Metrics dispatcher shares this acceptance guard and keeps its own release and failure policy. Once acceptance is published, another thread may enter and release the task before `trySubmit()` returns. A normal task-body return clears the exact slot before invoking its release callback. A throwing or nonreturning body does not release the slot or authorize a successor; a throwing release callback is a later, distinct boundary.
 
 Accepted input preparation and transferred input retain the exact request until both the call return and matching callback fact are recorded. These facts can arrive in either order. Preparation receipt is recorded independently of its nullable failure. Inline readiness followed by a thrown `prepare()` never authorizes borrowing. A rejected preparation or an immediate handback closes its matching request without a deferred report. A normal handback releases the Engine-held slot, including on a returned failure. A thrown handback leaves the slot reserved. The plugin determines physical reuse from its own settlement evidence. Terminal freeze drops ordinary callback correlation and preserves the exact loan required by an unresolved detached Capture Read.
 
@@ -169,7 +169,7 @@ Notification runs outside ownership gates and the platform-call exception bounda
 
 ## Progress limits
 
-Accepted dispatch or Handler work may enter later or never enter. An entered platform, plugin, callback, or cleanup call may return later or never return. Startup expiry requires an entered, current deadline check. Delayed-scheduling failure and exceptional completion supply no entry evidence. `HandlerThread.quitSafely()` requests quit without joining the thread or proving cleanup.
+Accepted dispatch or Handler work may enter later or never enter. An entered platform, plugin, callback, or cleanup call may return later or never return. Startup expiry requires an entered, current deadline check. Delayed-scheduling or worker-handoff failure supplies no entry evidence, and a throwable retained by a deadline Future does not settle startup. `HandlerThread.quitSafely()` requests quit without joining the thread or proving cleanup.
 
 There is no watchdog, polling loop, inline Control fallback, replacement lane, emergency publisher, callback interruption, or timeout-generated settlement. If Control or its accepted wake never enters, startup or terminal publication can remain pending. Plugin work keeps its own entry, return, and settlement obligations through session termination. See the [run-outcome model](../../docs/architecture.md#run-outcome-and-resource-release).
 

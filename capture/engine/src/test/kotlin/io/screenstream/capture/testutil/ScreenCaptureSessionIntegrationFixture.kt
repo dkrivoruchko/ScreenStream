@@ -19,7 +19,6 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifyOrder
-import io.screenstream.capture.CaptureOutputInfo
 import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureState
 import io.screenstream.capture.internal.capture.EglPlatform
@@ -87,26 +86,6 @@ internal object ScreenCaptureSessionIntegrationFixture {
             if (!progressed) return
         }
         error("Controlled Session work did not quiesce within the bounded drain")
-    }
-
-    /** Holds copied payload bytes and their immutable metadata for inspection after callback return. */
-    internal class FrameSnapshot(
-        val bytes: ByteArray,
-        val outputInfo: CaptureOutputInfo,
-        val sequence: Long,
-    )
-
-    internal fun copyFrame(frame: TestFrame): FrameSnapshot = FrameSnapshot(
-        bytes = frame.toByteArray(),
-        outputInfo = frame.outputInfo,
-        sequence = frame.sequence,
-    )
-
-    /** Checks the two integer dimensions in the synthetic payload header. */
-    internal fun assertTestPayloadDimensions(bytes: ByteArray, widthPx: Int, heightPx: Int) {
-        val descriptor = ByteBuffer.wrap(bytes)
-        assertEquals(widthPx, descriptor.int)
-        assertEquals(heightPx, descriptor.int)
     }
 
     /** Checks the modeled RGBA payload at both ends of the carrier. */
@@ -373,11 +352,7 @@ internal object ScreenCaptureSessionIntegrationFixture {
             every { eglPlatform.currentReadSurface } answers { currentSurface }
             every { eglPlatform.currentDrawSurface } answers { currentSurface }
             every { eglPlatform.getDefaultDisplay() } returns eglDisplay
-            every { eglPlatform.initialize(refEq(eglDisplay), any()) } answers {
-                secondArg<IntArray>()[0] = 1
-                secondArg<IntArray>()[1] = 5
-                true
-            }
+            every { eglPlatform.initialize(refEq(eglDisplay)) } returns true
             every { eglPlatform.chooseConfig(refEq(eglDisplay), any(), any(), any()) } answers {
                 arg<Array<EGLConfig?>>(2)[0] = eglConfig
                 arg<IntArray>(3)[0] = 1
@@ -405,6 +380,7 @@ internal object ScreenCaptureSessionIntegrationFixture {
 
         private fun configureGles() {
             every { glesPlatform.getError() } returns GLES20.GL_NO_ERROR
+            every { glesPlatform.getExtensions() } returns "GL_OES_EGL_image_external"
             every { glesPlatform.getInteger(any(), any()) } answers {
                 val values = secondArg<IntArray>()
                 when (firstArg<Int>()) {

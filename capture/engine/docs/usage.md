@@ -83,7 +83,7 @@ A preparation failure before admission throws `ScreenCaptureException`. If a sto
 
 The engine observes Android's projection-stop callback only after it registers that callback while opening capture. If Android has already revoked the projection by then, opening capture can fail startup instead.
 
-First-`Active` eligibility lasts ten seconds from an elapsed-realtime sample taken inside `start()` before admission, including deep sleep. A readiness or expiry check must run to enforce it: a check at or after expiry, made before the first `Active` publication is reserved, can fail startup with `CaptureUnavailable`, and rejection of required startup scheduling can fail it with `InternalFailure`. Publication of `Active` and resumption of the caller can occur later. Reserving the first `Active` publication ends the window: if that `Active` is invalidated before startup success is settled, no new window starts, and `start()` stays pending without a deadline until a later usable `Active` or a terminal outcome.
+First-`Active` eligibility lasts ten seconds from an elapsed-realtime sample taken inside `start()` before admission, including deep sleep. A readiness or expiry check must run to enforce it: a check at or after expiry, made before the first `Active` publication is reserved, can fail startup with `CaptureUnavailable`, and rejection of required startup scheduling can fail it with `InternalFailure`. If dispatch of the scheduled expiry check fails, a later startup check can report `InternalFailure`. Without another startup check or a terminal outcome, `start()` can remain pending. Publication of `Active` and resumption of the caller can occur later. Reserving the first `Active` publication ends the window: if that `Active` is invalidated before startup success is settled, no new window starts, and `start()` stays pending without a deadline until a later usable `Active` or a terminal outcome.
 
 Caller cancellation requests stop after admission, or before admission if the invocation enters and the session is still fresh. Cancellation of a repeated or race-losing call leaves the admitted run alone. A pre-admission failure can leave `NotStarted`. The session still owns the projection.
 
@@ -139,10 +139,11 @@ encoder session while physical work from the previous run settles.
 
 ## RGBA input
 
-Supply a `CaptureEncoder` when you create the session. Its `EncoderSession` lends direct buffers for transformed
-RGBA8888 pixels. The engine returns each loan to the plugin through `submit` or `discard`. Use the submitted
-frame's own [applied output information](#applied-output-information) and timestamp when you keep or process it.
-See [Implement a capture encoder](encoder-plugin.md) for preparation, buffer ownership, and cleanup.
+Supply a `CaptureEncoder` when creating the session. Its `EncoderSession` lends direct buffers for transformed
+RGBA8888 pixels. The engine uses `submit()` for qualifying fills and `discard()` for unused loans. An unresolved
+read can keep its loan after the session ends. Use each submitted frame's own
+[applied output information](#applied-output-information) and timestamp. See
+[Implement a capture encoder](encoder-plugin.md) for the loan and cleanup contract.
 
 ## Change capture parameters
 
@@ -213,7 +214,7 @@ The engine selects, crops, rotates, mirrors, resizes, applies color mode. Cut ed
 
 ### Frame timing
 
-`frameRate: FrameRate = FrameRate.Auto`. `Auto` follows source availability and processing capacity. `MaxFps(fps: Int)` accepts `FrameRate.MAX_FPS_RANGE` (`1..120`) and caps fresh-image admission. `SamplingInterval(interval: Duration)` gates fresh-image admission only. The first eligible image can be admitted immediately. Later fresh-image admissions are spaced by at least `interval`. `FrameRate.SAMPLING_INTERVAL_RANGE` is the inclusive range of valid intervals from 1,000 to 3,600,000 ms. For example, `FrameRate.SamplingInterval(2.seconds)` (with `import kotlin.time.Duration.Companion.seconds`) can admit the first fresh image immediately and later fresh images at most once every two seconds, while `FrameRate.MaxFps(10)` caps the rate of fresh-image admission. Neither policy promises that rate.
+`frameRate: FrameRate = FrameRate.Auto`. `Auto` follows source availability and processing capacity. `MaxFps(fps: Int)` accepts `FrameRate.MAX_FPS_RANGE` (`1..120`) and caps the rate of fresh-read grants based on their elapsed-realtime timestamps. `SamplingInterval(interval: Duration)` gates fresh-image admission only. The first eligible grant can be immediate. Later grant timestamps under the same pacing history are at least `interval` apart. `FrameRate.SAMPLING_INTERVAL_RANGE` is the inclusive range of valid intervals from 1,000 to 3,600,000 ms. For example, `FrameRate.SamplingInterval(2.seconds)` requires at least two seconds between grant timestamps. Read execution and encoder callbacks can occur closer together.
 
 Timing is best effort. Design for delayed or skipped images without a catch-up burst. Adopting a changed
 `frameRate` resets the capture timing history, so the next fresh image can become eligible immediately once
@@ -233,9 +234,9 @@ The plugin controls the timing of any downstream work.
 
 ### Color assumptions and limits
 
-RGBA frames are opaque and top-down. The engine assumes SDR and sRGB, with no guarantee of color fidelity or HDR conversion. Grayscale uses the gamma-coded RGB8 reference `(77 * R + 150 * G + 29 * B + 128) shr 8`. Shader precision can affect the resulting channel values. See [color and readback](../internal/02-capture/03-image-pipeline.md#color-and-readback).
+RGBA frames are opaque and top-down. The engine assumes SDR and sRGB, with no guarantee of color fidelity or HDR conversion. Grayscale uses the gamma-coded RGB8 reference `(77 * R + 150 * G + 29 * B + 128) shr 8`. GPU shader precision can shift sampled positions and channel values, more so on devices without high-precision fragment shaders. See [color and readback](../internal/02-capture/03-image-pipeline.md#color-and-readback).
 
-On API 33 and later, the engine rejects the exact `DATASPACE_DISPLAY_P3` value from [`SurfaceTexture.getDataSpace()`](https://developer.android.com/reference/android/graphics/SurfaceTexture#getDataSpace()). A current rejection reports `UnsupportedColorSpace`. Other metadata gives no color-fidelity assurance. Earlier APIs lack this dataspace observation.
+On API 33 and later, the engine rejects images whose [`SurfaceTexture.getDataSpace()`](https://developer.android.com/reference/android/graphics/SurfaceTexture#getDataSpace()) is exactly `DATASPACE_DISPLAY_P3`. If the session still accepts that read for its active capture configuration, it fails with `UnsupportedColorSpace`. See [Handle errors and recovery](#handle-errors-and-recovery). Other dataspace values give no color-fidelity assurance. Earlier APIs lack this observation.
 
 ## Configure a session
 
@@ -252,18 +253,20 @@ The engine needs dimensions and density to configure capture. A `CaptureMetricsS
 
 With `captureMetricsSource = null`, `createSession()` uses the supplied context's application context to follow `Display.DEFAULT_DISPLAY` through its `DisplayManager`.
 
-`CaptureMetricsSource.fromDisplay(context: Context, display: Display): CaptureMetricsSource` returns a reusable source that reads the exact supplied `Display`. It requires an application context, a display service, a valid supplied display, and a valid same-ID association. Missing requirements throw `IllegalArgumentException`. Losing that association reports unavailable metrics. A valid association can restore them.
+`CaptureMetricsSource.fromDisplay(context: Context, display: Display): CaptureMetricsSource` returns a reusable source fixed to the exact supplied `Display`. It requires an application context, a display service, a valid supplied display, and a valid same-ID association. Missing requirements throw `IllegalArgumentException`. Losing that association reports unavailable metrics. A valid association can restore them.
 
-Each subscription observes independently. If you call `subscribe()` on a `fromDisplay` source directly, handle both a thrown setup exception and `Observer.onFailure()`, which can run before `subscribe()` returns, and close the returned handle when done. `close()` fences new observations and performs or waits for the single display-listener unregister attempt. It can throw a recorded failure from display-listener or window-context cleanup. Repeated or concurrent closes do not retry that work. An entered observer or in-flight window-context cleanup can outlive `close()`.
+Both built-in sources read density from the selected display. On API 24–30, width and height are the display's real size. On API 31 and later, they are the maximum window bounds of a window context for that display: the display area available to an application window, including insets. This area can be smaller than the logical display and does not depend on the host Activity window. On API 31–33, if the built-in capture size has a different aspect ratio from the mirrored display, Android can scale the whole display to fit and add bars.
+
+Each subscription observes independently. If you call `subscribe()` on a `fromDisplay` source directly, handle both a thrown setup exception and `Observer.onFailure()`, which can run before `subscribe()` returns, and close the returned handle when done. `close()` stops admitting observer calls and performs or waits for the single cleanup attempt, which includes the display-listener unregister. It can throw a recorded failure from display-listener or window-context cleanup. Repeated or concurrent closes do not retry that cleanup and report the same recorded outcome. `close()` does not wait for other in-flight work: an observer call admitted before `close()` can start or continue after it returns. On API 31 and later, a window-context unregister left to in-flight work can finish after `close()` returns. A failure that arrives after that return is not reported.
 
 If you configure any explicit source, including one from `fromDisplay`, `createSession()` retains that exact source and does not access, forward, or retain its own `context` argument. The source must keep its display, window, Activity, and lifecycle choices consistent with the content authorized by consent.
 
-Android version affects which dimensions the engine uses:
+The device API level determines which dimensions the engine uses:
 
 - On API 24–33, the metrics source’s width, height, and density determine capture geometry.
-- On API 34 and later, source width and height are provisional until Android reports the first valid [`MediaProjection.Callback.onCapturedContentResize()`](https://developer.android.com/reference/android/media/projection/MediaProjection.Callback#onCapturedContentResize(int,%20int)). Projection resize callbacks then determine dimensions, including later resizes; source dimensions do not override them. The source’s density and availability are still required.
+- On API 34 and later, source width and height are provisional until the engine adopts the first valid [`MediaProjection.Callback.onCapturedContentResize()`](https://developer.android.com/reference/android/media/projection/MediaProjection.Callback#onCapturedContentResize(int,%20int)) dimensions. Adopted resize dimensions then determine capture dimensions; source dimensions do not override them. The source must still report a complete positive `CaptureMetrics` value for density and availability, though its width and height are not used.
 
-A later resize takes effect when the engine adopts it. A frame submitted after Android reports the resize but before adoption can still carry the previous geometry. Use the dimensions in each submitted frame’s descriptor.
+A resize takes effect when the engine adopts it. A frame submitted after Android reports the resize but before adoption can still carry the previous geometry. Use the dimensions in each submitted frame’s descriptor.
 
 On API 34 and later, `Active` and geometry-dependent request validation wait for that authoritative resize. The requested crop and output need not fit the provisional dimensions, though resources needed for initial setup can still be unavailable. These rules apply to default, fixed-display, and custom sources alike.
 
@@ -271,11 +274,11 @@ On API 34 and later, `Active` and geometry-dependent request validation wait for
 
 Implement `CaptureMetricsSource.subscribe(observer: CaptureMetricsSource.Observer): AutoCloseable`. Each subscription is independent. Report `onMetricsChanged(metrics: CaptureMetrics?)` with the latest value or `null` for unavailable geometry. `CaptureMetrics(widthPx: Int, heightPx: Int, densityDpi: Int)` is immutable, uses structural equality, and rejects nonpositive values with `IllegalArgumentException`.
 
-`onComplete()` freezes availability at the last value. Positive metrics remain usable while close is pending. Unavailable metrics stay unavailable. Once the handle is adopted, completion while unavailable can fail startup with `CaptureUnavailable` before the first `Active`. `onFailure(cause: Throwable)` can report `InternalFailure` while the session can still accept failure. The cause is opaque diagnostic data, even when its type would ordinarily propagate if thrown. Later notifications after completion, failure, or retirement are ignored.
+`onComplete()` freezes availability at the last value. Positive metrics remain usable while close is pending. Unavailable metrics stay unavailable. Once the handle is adopted, completion while unavailable can fail startup with `CaptureUnavailable` until the session reserves its first `Active` state. `onFailure(cause: Throwable)` can report `InternalFailure` while the session can still accept failure. The cause is opaque diagnostic data, even when its type would ordinarily propagate if thrown. Later notifications after completion, failure, or retirement are ignored.
 
-Return the exact non-null close handle promptly. Publish the current value and report later changes asynchronously. Notifications may be inline, reentrant, concurrent, or on source-owned threads. Subscribe and close may run on engine workers. The source owns how its close handles in-flight notifications. There is no callback deadline.
+Return the exact non-null close handle promptly. Publish the current value and report later changes asynchronously. Notifications may be inline, reentrant, concurrent, or on source-owned threads. The session applies them in the order it admits them and can coalesce intermediate values; serialize the calls if their order matters. Subscribe and close may run on engine workers. The source owns how its close handles in-flight notifications. There is no callback deadline.
 
-The session subscribes at most once and needs the returned handle before it can become ready. It attempts close at most once after completion, failure, or retirement, including for a late handle. A thrown `Exception` from subscribe or live close can report `InternalFailure` while failure is still admissible. Other throwables propagate normally. If subscribe throws before returning its handle, the source owns cleanup. An attempted close does not prove that resources were released.
+The session subscribes at most once and needs the returned handle before it can become ready. It attempts close at most once after completion, failure, or retirement, including for a late handle. A thrown `Exception` from subscribe, or from close before the session retires, can fail the session with `InternalFailure` while failure is still admissible. If unavailable completion could still fail startup, a close failure that the session observes first can surface as `InternalFailure` while failure is still admissible. A non-`Exception` throwable from `subscribe()` or `close()` on an engine worker stops the session's metrics processing, and the failure reaches that thread's uncaught-exception handler. If subscribe throws before returning its handle, the source owns cleanup. An attempted close does not prove that resources were released.
 
 ## Monitor capture
 
@@ -349,9 +352,9 @@ If stop and failure compete before the terminal outcome is fixed, `ProjectionSto
 | Field | Meaning |
 | --- | --- |
 | `capturedFrameCount` | Exact successful RGBA fills selected before final freeze, including stale fills or fills whose handback later fails. |
-| `averageReadbackDuration` | Finite, nonnegative mean of selected successful readbacks, including stale fills. `null` means no RGBA sample; a measured zero is valid. |
-| `staleInputDropCount` | Successful filled inputs discarded because their capture revision became obsolete. |
-| `failedInputDropCount` | Selected failed reads and immediate handback failures for selected reads. A failed read followed by failed discard adds one failure. |
+| `averageReadbackDuration` | Mean elapsed time spent in successful pixel readback calls selected for accounting, including stale fills. The interval can include waiting for earlier GPU work. `null` means no sample. A measured zero is valid. |
+| `staleInputDropCount` | Successful fills selected for discard because their capture work was already obsolete at the handback decision. |
+| `failedInputDropCount` | Selected failed reads and immediate handback failures for selected reads, including contained handback exceptions. A failed read followed by a failed discard adds one failure. |
 | `inputDropReasonCount` | Saturating sum of the reasons. A stale fill and failed discard can add both. |
 
 Counts saturate at `Long.MAX_VALUE`. Source coalescing, busy input, and pacing deferral add zero drops. Input
@@ -360,7 +363,7 @@ rejection contribute zero samples or drops. Pending handback alone and deferred 
 A deferred result can still affect [capture readiness or the run outcome](encoder-plugin.md#report-failures-and-diagnostics).
 
 Activity while `Active` can publish a changed snapshot when its elapsed-realtime sample is at least 1,000 ms
-after the previous regular sample, initially the creation sample. Assignment and collection can occur later or
+after the previous committed sample, initially the session-creation sample. Assignment and collection can occur later or
 close together. There is no timer or catch-up. Changes remain pending while suspended. Work processed outside
 `Active` can still contribute before final freeze.
 
@@ -381,7 +384,7 @@ Temporary metrics unavailability or a pending initial API 34+ resize can leave `
 | Problem | Meaning and response |
 | --- | --- |
 | `InvalidRequest` | Correct the request or wait for geometry that can satisfy it. |
-| `CaptureUnavailable` | Check projection authority, metrics availability, and the host lifecycle. |
+| `CaptureUnavailable` | Check projection authority, metrics availability, and the host lifecycle. A missing required graphics capability fails the run. See [Graphics validity and cleanup](architecture.md#graphics-validity-and-cleanup). |
 | `ResourceExhausted` | Reduce output demand, or let an explicit app action retry the settled desired settings under app policy. The category does not name the denied resource or signal when resources are available. |
 | `InternalFailure` | When selected as the run problem, it is terminal. Preserve optional diagnostics. |
 | `UnsupportedColorSpace` | Terminal when reported as the session problem. Grayscale does not remove the restriction. |

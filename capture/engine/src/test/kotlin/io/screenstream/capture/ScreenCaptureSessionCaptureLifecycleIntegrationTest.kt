@@ -202,6 +202,7 @@ internal class ScreenCaptureSessionCaptureLifecycleIntegrationTest {
             startActiveSession(harness, parameters)
             val active = assertIs<ScreenCaptureState.Active>(harness.session.state.value)
             drainAcceptedSessionWork(harness)
+            verify(exactly = 2) { platform.glesPlatform.deleteShader(any()) }
 
             platform.deliverProjectionStopped()
             platform.deliverProjectionStopped()
@@ -324,7 +325,7 @@ internal class ScreenCaptureSessionCaptureLifecycleIntegrationTest {
                 val pbuffer = slot<EGLSurface>()
                 verify(exactly = 1) {
                     platform.targetPlatform.setDefaultBufferSize(capture(texture), 8, 6)
-                    platform.eglPlatform.initialize(capture(display), any())
+                    platform.eglPlatform.initialize(capture(display))
                 }
                 verify(exactly = 1) {
                     platform.eglPlatform.makeCurrent(refEq(display.captured), capture(pbuffer), capture(context))
@@ -377,7 +378,6 @@ internal class ScreenCaptureSessionCaptureLifecycleIntegrationTest {
             platform.eglPlatform.releaseThread()
             platform.glesPlatform.deleteTextures(any())
             platform.glesPlatform.deleteFramebuffers(any())
-            platform.glesPlatform.deleteShader(any())
             platform.glesPlatform.deleteProgram(any())
         }
     }

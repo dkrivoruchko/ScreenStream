@@ -10,14 +10,16 @@ import io.screenstream.capture.ScreenCaptureProblem
 
 /**
  * Verifies the exact display, context, and read and draw surfaces at initial bind. Later GLES groups check the
- * recorded binding, graphics health, and binding thread. [runGlesGroup] checks each ordinary outcome with one GL
- * error probe. Group failure makes the context unusable. A contained command [Exception] takes precedence over
- * the probe, and [CaptureBoundaryFailure] keeps its problem. Command throwables outside [Exception] escape
- * before the probe.
+ * recorded binding, graphics health, and binding thread. A Read also validates the owned tuple before latching and
+ * before accepting its filled result. [runGlesGroup] checks each ordinary outcome with one GL error probe. Group
+ * failure makes the context unusable. A contained command [Exception] takes precedence over the probe, and
+ * [CaptureBoundaryFailure] keeps its problem. A throwable that escapes the commands or postprobe before group
+ * settlement makes the graph unusable and propagates unchanged.
  *
- * Once binding is attempted, context and pbuffer destruction require unbind proof from the binding thread.
- * [close] reports cleanup failure and retained resources separately. Each eligible release is attempted at most
- * once, and denying display initialization release is permanent.
+ * Each instance owns at most one EGL context lifetime. Once binding is attempted, context and pbuffer destruction
+ * require unbind proof from the binding thread. [close] reports cleanup failure and retained resources
+ * separately. Each eligible release is attempted at most once, and denying display initialization release is
+ * permanent.
  */
 internal class EglOwner(
     private val egl: EglPlatform = AndroidEglPlatform,
@@ -51,8 +53,8 @@ internal class EglOwner(
         val fragmentPrecision: FragmentPrecision,
     )
 
-    private class EglErrorException(operation: String, errorCode: Int) :
-        Exception("$operation failed with EGL error 0x${errorCode.toString(16)}")
+    private class EglErrorException(failure: String, errorCode: Int?) :
+        Exception(if (errorCode == null) failure else "$failure with EGL error 0x${errorCode.toString(16)}")
 
     private class GLErrorException(phase: String, errorCode: Int) :
         Exception("$phase observed GL error 0x${errorCode.toString(16)}")
@@ -67,7 +69,6 @@ internal class EglOwner(
 
     private enum class ThreadLocalReleaseState { Blocked, Eligible, Attempted, Released, }
 
-    private val eglVersion = IntArray(2)
     private val chosenConfigs = arrayOfNulls<EGLConfig>(1)
     private val chosenConfigCount = IntArray(1)
     private val maxTextureSize = IntArray(1)
@@ -75,6 +76,7 @@ internal class EglOwner(
     private val highFloatRange = IntArray(2)
     private val highFloatPrecision = IntArray(1)
     private val namespaceDestroyedProof = GLNamespaceDestroyedProof(this)
+    private var openAttempted = false
     private var initialization = DisplayInitializationState.Absent
     private var initializationReleaseFailure: Throwable? = null
     private var capabilities: GLCapabilities? = null
@@ -96,14 +98,18 @@ internal class EglOwner(
         get() = integrity == Integrity.Healthy
 
     internal fun open(): FragmentPrecision {
-        check((display == null) && (context == null) && (pbuffer == null))
+        check(!openAttempted) { "EGL open was already attempted" }
+        openAttempted = true
         val eglDisplay = egl.getDefaultDisplay()
-        if (eglDisplay === EGL14.EGL_NO_DISPLAY) failEgl("eglGetDisplay")
+        if (eglDisplay === EGL14.EGL_NO_DISPLAY) {
+            val error = egl.getError().takeUnless { it == EGL14.EGL_SUCCESS }
+            failEgl("eglGetDisplay returned EGL_NO_DISPLAY", error)
+        }
         display = eglDisplay
         initialization = DisplayInitializationState.AcquisitionEntered
-        if (!egl.initialize(eglDisplay, eglVersion)) {
+        if (!egl.initialize(eglDisplay)) {
             initialization = DisplayInitializationState.Absent
-            failEgl("eglInitialize")
+            failEgl("eglInitialize failed")
         }
         initialization = DisplayInitializationState.Acquired
         val attributes = intArrayOf(
@@ -118,12 +124,18 @@ internal class EglOwner(
             EGL14.EGL_STENCIL_SIZE, 0,
             EGL14.EGL_NONE,
         )
+        chosenConfigCount[0] = -1
         if (!egl.chooseConfig(eglDisplay, attributes, chosenConfigs, chosenConfigCount)) {
-            failEgl("eglChooseConfig")
+            failEgl("eglChooseConfig failed")
         }
-        val selectedConfig = chosenConfigs[0]
-        if ((chosenConfigCount[0] != 1) || (selectedConfig == null)) {
-            failInternal("eglChooseConfig returned malformed success")
+        val selectedConfig = when (val count = chosenConfigCount[0]) {
+            0 -> throw CaptureBoundaryFailure(
+                problem = ScreenCaptureProblem.CaptureUnavailable,
+                physicalCause = CapturePhysicalException("No EGL config matches the ES2 RGBA8888 pbuffer request"),
+            )
+
+            1 -> chosenConfigs[0] ?: failInternal("eglChooseConfig reported one config without returning it")
+            else -> failInternal("eglChooseConfig returned an invalid config count ($count)")
         }
 
         val createdContext = egl.createContext(
@@ -131,7 +143,7 @@ internal class EglOwner(
             selectedConfig,
             intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE),
         ).also { returnedContext ->
-            if (returnedContext === EGL14.EGL_NO_CONTEXT) failEgl("eglCreateContext")
+            if (returnedContext === EGL14.EGL_NO_CONTEXT) failEgl("eglCreateContext failed")
             context = returnedContext
             contextRetirement = OwnedRetirement.Owned
         }
@@ -141,19 +153,20 @@ internal class EglOwner(
             selectedConfig,
             intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE),
         ).also { returnedPbuffer ->
-            if (returnedPbuffer === EGL14.EGL_NO_SURFACE) failEgl("eglCreatePbufferSurface")
+            if (returnedPbuffer === EGL14.EGL_NO_SURFACE) failEgl("eglCreatePbufferSurface failed")
             pbuffer = returnedPbuffer
             pbufferRetirement = OwnedRetirement.Owned
         }
 
         bindingThread = Thread.currentThread()
         bindingState = BindingState.InitialBindEntered
-        if (!egl.makeCurrent(eglDisplay, createdPbuffer, createdContext)) failEgl("eglMakeCurrent")
-        if ((egl.currentDisplay != eglDisplay) || (egl.currentContext != createdContext) ||
-            (egl.currentReadSurface != createdPbuffer) || (egl.currentDrawSurface != createdPbuffer)
-        ) {
-            failInternal("eglMakeCurrent did not install the exact owned display/context/pbuffer tuple")
-        }
+        if (!egl.makeCurrent(eglDisplay, createdPbuffer, createdContext)) failEgl("eglMakeCurrent failed")
+        requireCurrentTuple(
+            eglDisplay,
+            createdContext,
+            createdPbuffer,
+            "eglMakeCurrent did not install the exact owned display/context/pbuffer tuple",
+        )
         bindingState = BindingState.Current
         integrity = Integrity.Healthy
         return queryCapabilities().fragmentPrecision
@@ -166,17 +179,52 @@ internal class EglOwner(
         }
     }
 
+    internal fun requireReadBinding(probeContextLoss: Boolean) {
+        requireUsableBinding()
+        try {
+            val ownedDisplay = checkNotNull(display)
+            val ownedContext = checkNotNull(context)
+            val ownedPbuffer = checkNotNull(pbuffer)
+            val failureMessage = "Read EGL binding does not match the owned display, context and pbuffer"
+            requireCurrentTuple(ownedDisplay, ownedContext, ownedPbuffer, failureMessage)
+            if (!probeContextLoss) return
+            if (!egl.makeCurrent(ownedDisplay, ownedPbuffer, ownedContext)) {
+                markUnusable()
+                throw CaptureBoundaryFailure(
+                    problem = ScreenCaptureProblem.InternalFailure,
+                    physicalCause = EglErrorException("eglMakeCurrent readback check failed", egl.getError()),
+                )
+            }
+            requireCurrentTuple(ownedDisplay, ownedContext, ownedPbuffer, failureMessage)
+        } catch (failure: Throwable) {
+            markUnusable()
+            throw failure
+        }
+    }
+
+    private fun requireCurrentTuple(ownedDisplay: EGLDisplay, ownedContext: EGLContext, ownedPbuffer: EGLSurface, failureMessage: String) {
+        if ((egl.currentDisplay != ownedDisplay) || (egl.currentContext != ownedContext) ||
+            (egl.currentReadSurface != ownedPbuffer) || (egl.currentDrawSurface != ownedPbuffer)
+        ) {
+            failInternal(failureMessage)
+        }
+    }
+
     internal inline fun runGlesGroup(crossinline commands: (GlesPlatform) -> Boolean) {
         requireUsableBinding()
-        val api = gl
-        var commandFailure: Exception? = null
-        val commandsSucceeded = try {
-            commands(api)
-        } catch (failure: Exception) {
-            commandFailure = failure
-            false
+        try {
+            var commandFailure: Exception? = null
+            val commandsSucceeded = try {
+                commands(gl)
+            } catch (failure: Exception) {
+                commandFailure = failure
+                false
+            }
+            checkGlesGroupOutcome(commandsSucceeded, commandFailure)
+        } catch (failure: Throwable) {
+            markUnusable()
+            throw failure
         }
-        checkGlesGroupOutcome(commandsSucceeded, commandFailure)
     }
 
     internal fun checkGlesGroupOutcome(commandsSucceeded: Boolean, commandFailure: Exception? = null) {
@@ -231,16 +279,29 @@ internal class EglOwner(
 
     private fun queryCapabilities(): GLCapabilities {
         var selectedPrecision: FragmentPrecision? = null
+        var supportsExternalImage = false
         runGlesGroup { api ->
             api.getInteger(GLES20.GL_MAX_TEXTURE_SIZE, maxTextureSize)
             api.getInteger(GLES20.GL_MAX_VIEWPORT_DIMS, maxViewportDimensions)
             api.getFragmentHighFloatPrecisionFormat(highFloatRange, highFloatPrecision)
+            val extensions = api.getExtensions() ?: return@runGlesGroup false
+            if (extensions.any { it != ' ' && (it.isWhitespace() || it.isISOControl()) }) {
+                return@runGlesGroup false
+            }
+            supportsExternalImage = EXTERNAL_IMAGE_EXTENSION in extensions.split(' ')
             selectedPrecision = when {
                 (highFloatRange[0] > 0) && (highFloatRange[1] > 0) && (highFloatPrecision[0] > 0) -> FragmentPrecision.High
                 (highFloatRange[0] == 0) && (highFloatRange[1] == 0) && (highFloatPrecision[0] == 0) -> FragmentPrecision.Medium
                 else -> null
             }
             (maxTextureSize[0] > 0) && (maxViewportDimensions[0] > 0) && (maxViewportDimensions[1] > 0) && (selectedPrecision != null)
+        }
+        if (!supportsExternalImage) {
+            markUnusable()
+            throw CaptureBoundaryFailure(
+                problem = ScreenCaptureProblem.CaptureUnavailable,
+                physicalCause = CapturePhysicalException("Current GLES context lacks $EXTERNAL_IMAGE_EXTENSION"),
+            )
         }
         return GLCapabilities(
             maxTextureSize = maxTextureSize[0],
@@ -268,7 +329,7 @@ internal class EglOwner(
                 bindingThread = null
                 integrity = Integrity.Unusable
                 if (!egl.makeCurrent(ownedDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)) {
-                    throw EglErrorException("eglMakeCurrent teardown", egl.getError())
+                    throw EglErrorException("eglMakeCurrent teardown failed", egl.getError())
                 }
                 if (egl.currentContext !== EGL14.EGL_NO_CONTEXT) {
                     throw CapturePhysicalException("eglMakeCurrent teardown returned true without clearing the current context")
@@ -288,11 +349,11 @@ internal class EglOwner(
         }
 
         val ownedContext = context
-        if ((ownedContext != null) && (ownedContext !== EGL14.EGL_NO_CONTEXT) && (contextRetirement == OwnedRetirement.Owned)) {
+        if ((ownedContext != null) && (contextRetirement == OwnedRetirement.Owned)) {
             contextDestroyFailure = try {
                 contextRetirement = OwnedRetirement.Attempted
                 if (!egl.destroyContext(ownedDisplay, ownedContext)) {
-                    throw EglErrorException("eglDestroyContext", egl.getError())
+                    throw EglErrorException("eglDestroyContext failed", egl.getError())
                 }
                 context = null
                 contextRetirement = OwnedRetirement.Retired
@@ -305,12 +366,11 @@ internal class EglOwner(
         firstFailure = firstFailure ?: contextDestroyFailure
 
         val ownedPbuffer = pbuffer
-        val canDestroyPbuffer = (ownedPbuffer != null) && (ownedPbuffer !== EGL14.EGL_NO_SURFACE) && (pbufferRetirement == OwnedRetirement.Owned)
-        if (canDestroyPbuffer) {
+        if ((ownedPbuffer != null) && (pbufferRetirement == OwnedRetirement.Owned)) {
             pbufferDestroyFailure = try {
                 pbufferRetirement = OwnedRetirement.Attempted
                 if (!egl.destroySurface(ownedDisplay, ownedPbuffer)) {
-                    throw EglErrorException("eglDestroySurface", egl.getError())
+                    throw EglErrorException("eglDestroySurface failed", egl.getError())
                 }
                 pbuffer = null
                 pbufferRetirement = OwnedRetirement.Retired
@@ -331,7 +391,7 @@ internal class EglOwner(
                 initializationReleaseFailure = try {
                     initialization = DisplayInitializationState.ReleaseAttempted
                     if (!egl.releaseDisplayInitialization(ownedDisplay)) {
-                        throw EglErrorException("eglTerminate", egl.getError())
+                        throw EglErrorException("eglTerminate failed", egl.getError())
                     }
                     initialization = DisplayInitializationState.Released
                     null
@@ -346,7 +406,7 @@ internal class EglOwner(
             releaseThreadFailure = try {
                 eglThreadReleaseState = ThreadLocalReleaseState.Attempted
                 if (!egl.releaseThread()) {
-                    throw EglErrorException("eglReleaseThread", egl.getError())
+                    throw CapturePhysicalException("eglReleaseThread returned false")
                 }
                 eglThreadReleaseState = ThreadLocalReleaseState.Released
                 null
@@ -381,23 +441,21 @@ internal class EglOwner(
         )
     }
 
-    private fun failEgl(operation: String): Nothing {
-        val error = egl.getError()
-        val problem = if (
-            (error == EGL14.EGL_BAD_ALLOC) &&
-            ((display == null) || (display !== EGL14.EGL_NO_DISPLAY)) &&
-            ((context == null) || (context !== EGL14.EGL_NO_CONTEXT)) &&
-            ((pbuffer == null) || (pbuffer !== EGL14.EGL_NO_SURFACE))
-        ) {
+    private fun failEgl(failure: String, error: Int? = egl.getError()): Nothing {
+        val problem = if (error == EGL14.EGL_BAD_ALLOC) {
             ScreenCaptureProblem.ResourceExhausted
         } else {
             ScreenCaptureProblem.InternalFailure
         }
-        throw CaptureBoundaryFailure(problem = problem, physicalCause = EglErrorException(operation, error))
+        throw CaptureBoundaryFailure(problem = problem, physicalCause = EglErrorException(failure, error))
     }
 
     private fun failInternal(message: String): Nothing {
         if (integrity == Integrity.Healthy) integrity = Integrity.Unusable
         throw CaptureBoundaryFailure(problem = ScreenCaptureProblem.InternalFailure, physicalCause = CapturePhysicalException(message))
+    }
+
+    private companion object {
+        private const val EXTERNAL_IMAGE_EXTENSION = "GL_OES_EGL_image_external"
     }
 }

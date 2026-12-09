@@ -1,16 +1,23 @@
 package io.screenstream.capture.internal.metrics
 
 import android.content.Context
-import android.graphics.Point
+import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
 import android.os.Build
+import android.util.DisplayMetrics
 import android.view.Display
 import android.view.WindowManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.screenstream.capture.CaptureMetrics
 import io.screenstream.capture.CaptureMetricsSource
-import io.screenstream.capture.testutil.QueuedNonInlineDispatcher
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import org.junit.runner.RunWith
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,97 +25,133 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/**
- * Uses the device's real default Display as the fixed read target. The queued dispatcher gives the test explicit
- * control of refresh entry, including when close fences the initial refresh before entry.
- */
 @RunWith(AndroidJUnit4::class)
 internal class BuiltInCaptureMetricsRealDisplayTest {
+    /** Uses the documented framework reads as the oracle for a stable real Display. */
     // Verification: MET-02
     @Test
     fun realDefaultDisplayPublishesFrameworkGeometryAndDensity() {
-        val applicationContext = checkNotNull(
-            InstrumentationRegistry.getInstrumentation().targetContext.applicationContext,
-        )
-        val displayManager = checkNotNull(applicationContext.getSystemService(DisplayManager::class.java))
+        val context = applicationContext()
+        val displayManager = checkNotNull(context.getSystemService(DisplayManager::class.java))
         val display = checkNotNull(displayManager.getDisplay(Display.DEFAULT_DISPLAY))
-        assertTrue(display.isValid)
-
-        val windowManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val windowContext = applicationContext.createWindowContext(
-                display,
-                WindowManager.LayoutParams.TYPE_APPLICATION,
-                null,
-            )
-            checkNotNull(windowContext.getSystemService(WindowManager::class.java))
-        } else {
-            null
-        }
-        val expectedBeforeRefresh = readFrameworkMetrics(applicationContext, display, windowManager)
-        val dispatcher = QueuedNonInlineDispatcher()
+        val windowManager = referenceWindowManager(context, display)
+        val expectedBeforeRefresh = readFrameworkMetrics(context, display, windowManager)
         val observer = RecordingObserver()
-        val handle = BuiltInCaptureMetricsSource
-            .forFixedDisplay(applicationContext, display, dispatcher)
-            .subscribe(observer)
-        try {
-            var completedTaskCount = 0
-            while ((observer.publications.none { it != null }) && observer.failures.isEmpty()) {
-                check(completedTaskCount < MAX_COMPLETED_TASKS) {
-                    "Real-display Metrics did not produce a positive tuple or failure within the accepted-work bound"
-                }
-                check(dispatcher.hasPendingWork()) {
-                    "Real-display Metrics had no accepted work before producing a positive tuple or failure"
-                }
-                dispatcher.runNext()
-                completedTaskCount += 1
-            }
-            observer.failures.singleOrNull()?.let { failure ->
-                throw AssertionError("Real-display Metrics failed before producing a positive tuple", failure)
-            }
-            val published = assertNotNull(
-                observer.publications.lastOrNull { it != null },
-                "Expected a positive tuple from real-display Metrics",
-            )
-            val expectedAfterRefresh = readFrameworkMetrics(applicationContext, display, windowManager)
-            assertEquals(expectedBeforeRefresh, expectedAfterRefresh, "Display changed during the reference readings")
+        CaptureMetricsSource.fromDisplay(context, display).subscribe(observer).use {
+            val published = assertNotNull(observer.awaitMetrics("initial default-display metrics") { it != null })
+            val expectedAfterRefresh = readFrameworkMetrics(context, display, windowManager)
+            check(expectedBeforeRefresh == expectedAfterRefresh) { "Display changed during the reference readings" }
             assertEquals(expectedAfterRefresh, published)
-            assertEquals(emptyList(), observer.failures)
-            assertEquals(0, observer.completionCount)
-        } finally {
-            handle.close()
-            dispatcher.drain()
         }
     }
 
     // Verification: MET-02
     @Test
-    fun closeBeforeInitialRefreshSuppressesMetricsPublication() {
-        val applicationContext = checkNotNull(
-            InstrumentationRegistry.getInstrumentation().targetContext.applicationContext,
-        )
-        val displayManager = checkNotNull(applicationContext.getSystemService(DisplayManager::class.java))
-        val display = checkNotNull(displayManager.getDisplay(Display.DEFAULT_DISPLAY))
-        assertTrue(display.isValid)
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.S)
+    fun ownedDisplayResizeAndRemovalReachObserver() {
+        val context = applicationContext()
+        withPrivateDisplay(context) { virtualDisplay, releaseDisplay ->
+            val display = checkNotNull(virtualDisplay.display)
+            val windowManager = referenceWindowManager(context, display)
+            val observer = RecordingObserver()
+            CaptureMetricsSource.fromDisplay(context, display).subscribe(observer).use {
+                val initial = assertNotNull(observer.awaitMetrics("initial virtual-display metrics") { it != null })
+                assertEquals(INITIAL_DENSITY_DPI, initial.densityDpi)
 
-        val dispatcher = QueuedNonInlineDispatcher()
-        val observer = RecordingObserver()
-        val handle = BuiltInCaptureMetricsSource
-            .forFixedDisplay(applicationContext, display, dispatcher)
-            .subscribe(observer)
-        try {
-            assertTrue(dispatcher.hasPendingWork())
-            assertEquals(emptyList(), observer.publications)
-            handle.close()
-            handle.close()
-            dispatcher.runNext()
-            assertEquals(emptyList(), observer.publications)
-            assertEquals(emptyList(), observer.failures)
-            assertEquals(0, observer.completionCount)
-            assertFalse(dispatcher.hasPendingWork())
-        } finally {
-            handle.close()
-            dispatcher.drain()
+                virtualDisplay.resize(DISPLAY_WIDTH_PX, DISPLAY_HEIGHT_PX, RESIZED_DENSITY_DPI)
+                val resized = assertNotNull(observer.awaitMetrics("virtual-display metrics at the requested density") {
+                    it?.densityDpi == RESIZED_DENSITY_DPI
+                })
+                assertEquals(readFrameworkMetrics(context, display, windowManager), resized)
+
+                releaseDisplay()
+                observer.awaitMetrics("unavailable metrics after display removal") { it == null }
+            }
         }
+    }
+
+    // Verification: MET-02
+    @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.S)
+    fun closingOneRealObservationDoesNotBlockOrStopAnother() {
+        val context = applicationContext()
+        withPrivateDisplay(context) { virtualDisplay, _ ->
+            val source = CaptureMetricsSource.fromDisplay(context, checkNotNull(virtualDisplay.display))
+            val survivor = RecordingObserver()
+            source.subscribe(survivor).use {
+                survivor.awaitMetrics("initial metrics for the surviving subscription") {
+                    it?.densityDpi == INITIAL_DENSITY_DPI
+                }
+                val observerEntered = CountDownLatch(1)
+                val allowObserverReturn = CountDownLatch(1)
+                val observerReturned = CountDownLatch(1)
+                val heldObserver = RecordingObserver { metrics ->
+                    if (metrics != null) {
+                        observerEntered.countDown()
+                        try {
+                            check(allowObserverReturn.await(TIMEOUT_SECONDS * 2, TimeUnit.SECONDS)) {
+                                "The held observer was not released"
+                            }
+                        } finally {
+                            observerReturned.countDown()
+                        }
+                    }
+                }
+                source.subscribe(heldObserver).use { handle ->
+                    try {
+                        assertTrue(observerEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                        val close = FutureTask<Unit> { handle.close() }
+                        Thread(close, "Metrics-Device-Close").apply { isDaemon = true }.start()
+                        close.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                        assertFalse(observerReturned.await(0, TimeUnit.NANOSECONDS))
+                    } finally {
+                        allowObserverReturn.countDown()
+                    }
+                }
+
+                virtualDisplay.resize(DISPLAY_WIDTH_PX, DISPLAY_HEIGHT_PX, RESIZED_DENSITY_DPI)
+                survivor.awaitMetrics("updated metrics for the surviving subscription") {
+                    it?.densityDpi == RESIZED_DENSITY_DPI
+                }
+            }
+        }
+    }
+
+    private fun applicationContext(): Context =
+        checkNotNull(InstrumentationRegistry.getInstrumentation().targetContext.applicationContext)
+
+    private fun withPrivateDisplay(context: Context, exercise: (VirtualDisplay, () -> Unit) -> Unit) {
+        val manager = checkNotNull(context.getSystemService(DisplayManager::class.java))
+        ImageReader.newInstance(DISPLAY_WIDTH_PX, DISPLAY_HEIGHT_PX, PixelFormat.RGBA_8888, 2).use { reader ->
+            val display = checkNotNull(
+                manager.createVirtualDisplay(
+                    "ScreenStream Metrics test",
+                    DISPLAY_WIDTH_PX,
+                    DISPLAY_HEIGHT_PX,
+                    INITIAL_DENSITY_DPI,
+                    reader.surface,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY,
+                ),
+            ) { "Could not create the private virtual display" }
+            var released = false
+            val releaseDisplay = {
+                if (!released) {
+                    display.release()
+                    released = true
+                }
+            }
+            try {
+                exercise(display, releaseDisplay)
+            } finally {
+                releaseDisplay()
+            }
+        }
+    }
+
+    private fun referenceWindowManager(context: Context, display: Display): WindowManager? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+        val windowContext = context.createWindowContext(display, WindowManager.LayoutParams.TYPE_APPLICATION, null)
+        return checkNotNull(windowContext.getSystemService(WindowManager::class.java))
     }
 
     @Suppress("DEPRECATION")
@@ -117,35 +160,62 @@ internal class BuiltInCaptureMetricsRealDisplayTest {
         display: Display,
         windowManager: WindowManager?,
     ): CaptureMetrics {
-        val size = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val bounds = checkNotNull(windowManager).maximumWindowMetrics.bounds
-            Point(bounds.width(), bounds.height())
-        } else {
-            Point().also(display::getRealSize)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            val metrics = DisplayMetrics()
+            display.getRealMetrics(metrics)
+            return CaptureMetrics(metrics.widthPixels, metrics.heightPixels, metrics.densityDpi)
         }
+        val bounds = checkNotNull(windowManager).maximumWindowMetrics.bounds
         val densityDpi = applicationContext.createDisplayContext(display).resources.configuration.densityDpi
-        return CaptureMetrics(size.x, size.y, densityDpi)
+        return CaptureMetrics(bounds.width(), bounds.height(), densityDpi)
     }
 
-    private class RecordingObserver : CaptureMetricsSource.Observer {
-        val publications: MutableList<CaptureMetrics?> = ArrayList()
-        val failures: MutableList<Throwable> = ArrayList()
-        var completionCount: Int = 0
+    private class RecordingObserver(
+        private val onPublication: (CaptureMetrics?) -> Unit = {},
+    ) : CaptureMetricsSource.Observer {
+        private sealed interface Event {
+            class Metrics(val value: CaptureMetrics?) : Event
+            class Failure(val cause: Throwable) : Event
+            data object Complete : Event
+        }
+
+        private val events = LinkedBlockingQueue<Event>()
 
         override fun onMetricsChanged(metrics: CaptureMetrics?) {
-            publications.add(metrics)
+            onPublication(metrics)
+            events.add(Event.Metrics(metrics))
         }
 
         override fun onComplete() {
-            completionCount += 1
+            events.add(Event.Complete)
         }
 
         override fun onFailure(cause: Throwable) {
-            failures.add(cause)
+            events.add(Event.Failure(cause))
+        }
+
+        fun awaitMetrics(description: String, matches: (CaptureMetrics?) -> Boolean): CaptureMetrics? {
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS)
+            while (true) {
+                val remainingNanos = deadline - System.nanoTime()
+                check(remainingNanos > 0L) { "Timed out waiting for $description" }
+                val event = checkNotNull(events.poll(remainingNanos, TimeUnit.NANOSECONDS)) {
+                    "Timed out waiting for $description"
+                }
+                when (event) {
+                    is Event.Metrics -> if (matches(event.value)) return event.value
+                    is Event.Failure -> throw AssertionError("Metrics failed while waiting for $description", event.cause)
+                    Event.Complete -> error("Metrics completed while waiting for $description")
+                }
+            }
         }
     }
 
     private companion object {
-        const val MAX_COMPLETED_TASKS = 16
+        const val DISPLAY_WIDTH_PX = 640
+        const val DISPLAY_HEIGHT_PX = 480
+        const val INITIAL_DENSITY_DPI = 160
+        const val RESIZED_DENSITY_DPI = 240
+        const val TIMEOUT_SECONDS = 5L
     }
 }

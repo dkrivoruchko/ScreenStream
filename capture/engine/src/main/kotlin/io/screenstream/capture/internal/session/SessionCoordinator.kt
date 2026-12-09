@@ -58,6 +58,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.CancellationException
+import java.util.concurrent.FutureTask
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Coordinates semantic decisions and owner operations for one screen-capture session.
@@ -90,6 +92,38 @@ internal class SessionCoordinator(
 ) {
     private class ImmediateControlWake(coordinator: SessionCoordinator, val executor: SessionControlExecutor) {
         val task = Runnable { coordinator.enterImmediateWake(this) }
+    }
+
+    /**
+     * Runs on the shared scheduler. While it holds its Coordinator reference, it only hands its check to a worker.
+     * A rejected handoff or a handoff [Exception] is recorded only while this exact task is current. Startup checks at
+     * first Control entry, during startup Control turns, and before first-Active reservation can offer that record as
+     * [ScreenCaptureProblem.InternalFailure] before classifying a returned clock sample. Without another check or
+     * terminal outcome, startup can stay pending. [detach] drops the Coordinator reference of an obsolete task that
+     * stays queued.
+     */
+    private class StartupDeadlineTask(
+        coordinator: SessionCoordinator,
+        val deadline: SessionLifecycle.StartupDeadline,
+    ) : Runnable {
+        private val coordinator = AtomicReference<SessionCoordinator?>(coordinator)
+
+        override fun run() {
+            val owner = coordinator.get() ?: return
+            // The FutureTask contains any throwable that escapes the check.
+            val check = FutureTask(Runnable { coordinator.get()?.runStartupDeadlineCheck(this) }, Unit)
+            val failure = try {
+                if (owner.workerDispatcher.tryDispatch(check)) return
+                IllegalStateException("Startup deadline worker dispatch was rejected")
+            } catch (failure: Exception) {
+                failure
+            }
+            owner.recordStartupDeadlineHandoffFailure(this, failure)
+        }
+
+        fun detach() {
+            coordinator.set(null)
+        }
     }
 
     private val pacingWakeTask = Runnable { enterPacingWake() }
@@ -162,6 +196,8 @@ internal class SessionCoordinator(
     private var terminalControlWakeFailure: ScreenCaptureException? = null
     private var ordinaryPublicationReservation: OrdinaryPublication? = null
     private var pacingWakePostReservation: SessionProduction.PacingWake? = null
+    private var startupDeadlineTask: StartupDeadlineTask? = null
+    private var startupDeadlineHandoffFailure: Exception? = null
     private lateinit var captureLink: SessionCaptureLink
     private lateinit var metricsOwner: SessionMetricsOwner
     private lateinit var encodingLink: SessionEncodingLink
@@ -323,20 +359,8 @@ internal class SessionCoordinator(
         val entry = synchronized(sessionGate) {
             check((ownership === bootstrapOwnership) && (prepared.executor === executor))
             lifecycle.startupDeadlineCandidate?.let { deadline ->
-                when (lifecycle.checkStartupDeadline(deadline, entryNanos)) {
-                    SessionLifecycle.StartupCheck.ClockRegressed -> offerTerminalLocked(
-                        SessionLifecycle.TerminalDecision.Failed(
-                            problem = ScreenCaptureProblem.InternalFailure,
-                            cause = IllegalStateException("Elapsed realtime regressed before Control entry"),
-                        ),
-                    )
-
-                    SessionLifecycle.StartupCheck.DeadlineExpired -> offerTerminalLocked(
-                        SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.CaptureUnavailable, null),
-                    )
-
-                    SessionLifecycle.StartupCheck.WithinWindow, SessionLifecycle.StartupCheck.Stale -> Unit
-                }
+                checkStartupDeadlineOnControlLocked(deadline, entryNanos, "Elapsed realtime regressed before Control entry")
+                    ?.let(::offerTerminalLocked)
             }
             if (!lifecycle.isOrdinaryAdmissionOpen) ownership.fenceFirstControlTransfer()
             when (val entry = ownership.enterFirstControlTask(executor, task)) {
@@ -980,14 +1004,18 @@ internal class SessionCoordinator(
             null
         }
         var publication: OrdinaryPublication.Active? = null
+        var handoffFailure: SessionLifecycle.TerminalDecision.Failed? = null
         serializePublication {
             synchronized(sessionGate) {
                 val snapshot = metricsOwner.readSnapshot()
                 if (!candidate.acceptsSnapshot(topology, snapshot) ||
                     !lifecycle.activePublicationMayProceed(isFirstActive)
                 ) return@synchronized
+                handoffFailure = deadline?.let(::startupDeadlineHandoffFailureLocked)
+                if (handoffFailure != null) return@synchronized
                 when (val reservation = lifecycle.reserveActive(isFirstActive, deadline, sampledNanos)) {
                     is SessionLifecycle.ActiveReservation.Reserved -> {
+                        if (reservation.token.isFirstActive) detachStartupDeadlineTaskLocked()
                         val commit = topology.commitActivePublication(candidate, reservation.token.isFirstActive)
                         publication = reserveActiveLocked(activeState, reservation, commit)
                     }
@@ -996,6 +1024,10 @@ internal class SessionCoordinator(
                     SessionLifecycle.ActiveReservation.Stale -> Unit
                 }
             }
+        }
+        handoffFailure?.let {
+            offerTerminal(it)
+            return
         }
         if (deadlineFailure === SessionLifecycle.ActiveReservation.ClockRegressed) {
             offerFailure(
@@ -1105,17 +1137,27 @@ internal class SessionCoordinator(
             offerFailure(ScreenCaptureProblem.InternalFailure, failure)
             return
         }
-        val request = synchronized(sessionGate) {
+        val pacing: SessionProduction.FreshGrantDecision
+        val reservation = synchronized(sessionGate) {
             val mayRun = lifecycle.canRunProduction(
                 sessionReady = topology.allowsProductionFor(readiness.revision),
                 revisionCurrent = topology.isRevisionSettled(readiness.revision),
             ) && readiness.isCurrent(topology) && captureLink.sourceOpportunityAvailableLocked() &&
                     !production.hasMaterializedProduction && encodingLink.isProductionSlotFree
-            if (!mayRun) return@synchronized null
+            if (!mayRun) return
+            pacing = production.prepareFreshGrant(readiness.parameters.frameRate, nowNanos)
+            if (pacing !is SessionProduction.FreshGrantDecision.Grant) return@synchronized null
             val record = production.allocateRecord(readiness.revision, checkNotNull(encoderRevision))
             encodingLink.prepareProductionLocked(record)
         }
-        if (request == null) return
+        when (pacing) {
+            SessionProduction.FreshGrantDecision.InvalidEvidence ->
+                return offerFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("Invalid fresh cadence evidence"))
+
+            is SessionProduction.FreshGrantDecision.Deferred -> return armPacingWake(pacing.targetNanos, readiness.revision)
+            is SessionProduction.FreshGrantDecision.Grant -> Unit
+        }
+        val request = checkNotNull(reservation)
         val record = request.record
         val acquireResult = try {
             encodingLink.executeAcquire()
@@ -1169,7 +1211,9 @@ internal class SessionCoordinator(
             }
             return
         }
-        when (val grant = production.prepareFreshGrant(readiness.parameters.frameRate, nowNanos)) {
+        // Record allocation and bridge construction changed the production generation.
+        val grant = synchronized(sessionGate) { production.prepareFreshGrant(readiness.parameters.frameRate, nowNanos) }
+        when (grant) {
             SessionProduction.FreshGrantDecision.InvalidEvidence -> {
                 discardReadConstruction(record, input, read)
                 offerFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("Invalid fresh cadence evidence"))
@@ -1248,7 +1292,7 @@ internal class SessionCoordinator(
     private fun discardReadConstruction(record: SessionProductionRecord, input: EncodingInput, read: SessionReadBridge?): Boolean {
         val result = discardInput(record, input)
         if (read != null && result === EncodingInputSettlement.Settled) {
-            production.clearUninstalledRead(read)
+            synchronized(sessionGate) { production.clearUninstalledRead(read) }
         }
         return result === EncodingInputSettlement.Settled
     }
@@ -1324,7 +1368,7 @@ internal class SessionCoordinator(
             }
         }
 
-        val settlement = settlementRequest?.let { settleBegunInput(read, it) } ?: checkNotNull(settlementBeginFailure)
+        val settlement = settlementRequest?.let { executeBegunInputSettlement(read, it) } ?: checkNotNull(settlementBeginFailure)
         var progress: TerminalProgress? = null
         serializePublication {
             synchronized(sessionGate) {
@@ -1332,14 +1376,38 @@ internal class SessionCoordinator(
                     sessionReady = topology.allowsProductionFor(read.record.configRevision),
                     revisionCurrent = topology.isRevisionSettled(read.record.configRevision),
                 )
-                val failure = settlement as? EncoderInputFailure
+                val admission = settlementRequest?.let {
+                    encodingLink.recordSettlementOutcomeLocked(read.record, read.input, settlement)
+                }
+                val failure = when (admission) {
+                    SessionEncodingLink.SettlementAdmission.CallbackWithoutTransfer -> EncoderInputFailure(
+                        ScreenCaptureProblem.InternalFailure,
+                        (settlement as? EncoderInputFailure)?.cause ?: IllegalStateException("Encoding callback without transferred input"),
+                    )
+
+                    SessionEncodingLink.SettlementAdmission.Mismatch -> EncoderInputFailure(
+                        ScreenCaptureProblem.InternalFailure,
+                        IllegalStateException("Encoding settlement return identity mismatch"),
+                    )
+
+                    else -> settlement as? EncoderInputFailure
+                }
                 if (failure != null && result !is CaptureReadResult.Failed) production.recordFailedProductionDrop()
-                if (settlement !== EncodingInputSettlement.Transferred) production.clearProduction(null, read.record)
+                if (settlement !== EncodingInputSettlement.Transferred || admission == SessionEncodingLink.SettlementAdmission.Mismatch) {
+                    production.clearProduction(null, read.record)
+                }
+                val admissionOpen = lifecycle.isOrdinaryAdmissionOpen
                 val semanticFailure = when {
                     result is CaptureReadResult.Failed &&
                             (exactCurrent || (result.scope == CaptureFailureScope.OwnerInvalidated)) -> result.problem to result.cause
 
-                    failure != null && exactCurrent -> failure.problem to failure.cause
+                    failure != null &&
+                            (exactCurrent || (admissionOpen && admission == SessionEncodingLink.SettlementAdmission.CallbackWithoutTransfer)) ->
+                        failure.problem to failure.cause
+
+                    admissionOpen && admission == SessionEncodingLink.SettlementAdmission.DuplicateCallback ->
+                        ScreenCaptureProblem.InternalFailure to IllegalStateException("Encoding production return correlation mismatch")
+
                     else -> null
                 }
                 semanticFailure?.let { (problem, cause) ->
@@ -1353,22 +1421,17 @@ internal class SessionCoordinator(
     }
 
     /** Presentation time comes from the capture grant, even when loan submission occurs later. */
-    private fun settleBegunInput(
+    private fun executeBegunInputSettlement(
         read: SessionReadBridge,
         request: SessionEncodingLink.ProductionRequest,
-    ): EncodingInputSettlement {
-        val record = read.record
-        val input = read.input
-        val result = try {
-            if (request.isEncodeSettlement == true) {
-                input.submit(record.captureRevision, read.captureGrantNanos, request)
-            } else {
-                input.discard()
-            }
-        } catch (failure: Exception) {
-            EncoderInputFailure(ScreenCaptureProblem.InternalFailure, failure)
+    ): EncodingInputSettlement = try {
+        if (request.isEncodeSettlement == true) {
+            read.input.submit(read.record.captureRevision, read.captureGrantNanos, request)
+        } else {
+            read.input.discard()
         }
-        return recordInputSettlement(record, input, result)
+    } catch (failure: Exception) {
+        EncoderInputFailure(ScreenCaptureProblem.InternalFailure, failure)
     }
 
     private fun discardInput(record: SessionProductionRecord, input: EncodingInput): EncodingInputSettlement {
@@ -1386,14 +1449,10 @@ internal class SessionCoordinator(
         } catch (failure: Exception) {
             EncoderInputFailure(ScreenCaptureProblem.InternalFailure, failure)
         }
-        return recordInputSettlement(record, input, result)
-    }
-
-    private fun recordInputSettlement(record: SessionProductionRecord, input: EncodingInput, result: EncodingInputSettlement): EncodingInputSettlement {
-        val recorded = synchronized(sessionGate) {
-            encodingLink.recordSettlementReturnedLocked(record, input, result)
+        val admission = synchronized(sessionGate) {
+            encodingLink.recordSettlementOutcomeLocked(record, input, result)
         }
-        return if (recorded) result else EncoderInputFailure(
+        return if (admission == SessionEncodingLink.SettlementAdmission.Recorded) result else EncoderInputFailure(
             problem = ScreenCaptureProblem.InternalFailure,
             cause = IllegalStateException("Encoding settlement return identity mismatch"),
         )
@@ -1402,7 +1461,7 @@ internal class SessionCoordinator(
     private fun consumeTransferredInputResult(fact: SessionEncodingLink.ProductionFact) {
         val record = fact.request.record
         when (val result = fact.result) {
-            EncodingInputSettlement.Settled -> production.clearProduction(null, record)
+            EncodingInputSettlement.Settled -> synchronized(sessionGate) { production.clearProduction(null, record) }
 
             TransferredInputResult.TargetReadinessInvalidated -> {
                 // Layout invalidation applies even when the completed frame is obsolete.
@@ -1761,6 +1820,8 @@ internal class SessionCoordinator(
     private fun offerTerminalLocked(decision: SessionLifecycle.TerminalDecision): Boolean {
         val offer = (lifecycle.offerTerminal(decision) as? SessionLifecycle.TerminalOffer.Accepted) ?: return false
         if (offer.closesOrdinaryAdmission) {
+            detachStartupDeadlineTaskLocked()
+            startupDeadlineHandoffFailure = null
             encoderSessionOwner.closeAdmission()
             if (controlExecutor == null) bootstrapOwnership.fenceFirstControlTransfer()
         }
@@ -1789,17 +1850,34 @@ internal class SessionCoordinator(
             offerFailure(ScreenCaptureProblem.InternalFailure, failure)
             return
         }
-        when (synchronized(sessionGate) { lifecycle.checkStartupDeadline(deadline, nowNanos) }) {
-            SessionLifecycle.StartupCheck.ClockRegressed ->
-                offerFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("Elapsed realtime regressed on Control"))
-
-            SessionLifecycle.StartupCheck.DeadlineExpired -> offerFailure(ScreenCaptureProblem.CaptureUnavailable, null)
-            SessionLifecycle.StartupCheck.WithinWindow, SessionLifecycle.StartupCheck.Stale -> Unit
+        val failure = synchronized(sessionGate) {
+            checkStartupDeadlineOnControlLocked(deadline, nowNanos, "Elapsed realtime regressed on Control")
         }
+        failure?.let(::offerTerminal)
     }
 
+    private fun checkStartupDeadlineOnControlLocked(
+        deadline: SessionLifecycle.StartupDeadline,
+        nowNanos: Long,
+        regressionMessage: String,
+    ): SessionLifecycle.TerminalDecision.Failed? =
+        startupDeadlineHandoffFailureLocked(deadline) ?: when (lifecycle.checkStartupDeadline(deadline, nowNanos)) {
+            SessionLifecycle.StartupCheck.ClockRegressed ->
+                SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, IllegalStateException(regressionMessage))
+
+            SessionLifecycle.StartupCheck.DeadlineExpired ->
+                SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.CaptureUnavailable, null)
+
+            SessionLifecycle.StartupCheck.WithinWindow, SessionLifecycle.StartupCheck.Stale -> null
+        }
+
+    private fun startupDeadlineHandoffFailureLocked(deadline: SessionLifecycle.StartupDeadline): SessionLifecycle.TerminalDecision.Failed? =
+        startupDeadlineHandoffFailure
+            ?.takeIf { lifecycle.isStartupDeadlineCurrent(deadline) }
+            ?.let { SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, it) }
+
     /**
-     * Uses a relative scheduler delay derived from the exact elapsed-realtime deadline. The delayed task
+     * Uses a relative scheduler delay derived from the exact elapsed-realtime deadline. The worker check
      * samples again on entry and may rearm if early. Startup checks on Control can independently report expiry.
      */
     private fun scheduleStartupDeadlineCheck(deadline: SessionLifecycle.StartupDeadline) {
@@ -1814,8 +1892,11 @@ internal class SessionCoordinator(
             offerStartupDeadlineFailure(deadline, IllegalStateException("Elapsed realtime regressed while arming"))
             return
         }
-        if (!synchronized(sessionGate) { lifecycle.isStartupDeadlineCurrent(deadline) }) return
-        val task = Runnable { runStartupDeadlineCheck(deadline) }
+        val task = synchronized(sessionGate) {
+            if (!lifecycle.isStartupDeadlineCurrent(deadline)) return
+            check(startupDeadlineTask == null)
+            StartupDeadlineTask(this, deadline).also { startupDeadlineTask = it }
+        }
         val accepted = try {
             delayedEntryScheduler.trySchedule(task, maxOf(0L, deadline.deadlineNanos - nowNanos))
         } catch (failure: Exception) {
@@ -1827,8 +1908,27 @@ internal class SessionCoordinator(
         }
     }
 
-    private fun runStartupDeadlineCheck(deadline: SessionLifecycle.StartupDeadline) {
-        if (!synchronized(sessionGate) { lifecycle.isStartupDeadlineCurrent(deadline) }) return
+    private fun detachStartupDeadlineTaskLocked() {
+        startupDeadlineTask?.detach()
+        startupDeadlineTask = null
+    }
+
+    private fun claimStartupDeadlineTaskLocked(task: StartupDeadlineTask): Boolean {
+        if (startupDeadlineTask !== task) return false
+        detachStartupDeadlineTaskLocked()
+        return lifecycle.isStartupDeadlineCurrent(task.deadline)
+    }
+
+    private fun recordStartupDeadlineHandoffFailure(task: StartupDeadlineTask, cause: Exception) {
+        synchronized(sessionGate) {
+            if (!claimStartupDeadlineTaskLocked(task)) return
+            startupDeadlineHandoffFailure = cause
+        }
+    }
+
+    private fun runStartupDeadlineCheck(task: StartupDeadlineTask) {
+        if (!synchronized(sessionGate) { claimStartupDeadlineTaskLocked(task) }) return
+        val deadline = task.deadline
         val nowNanos = try {
             elapsedRealtimeClock.nowNanos()
         } catch (failure: Exception) {

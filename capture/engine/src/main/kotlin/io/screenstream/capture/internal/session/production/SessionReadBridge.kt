@@ -21,8 +21,7 @@ internal class SessionReadBridge(
 
     /**
      * Elapsed-realtime nanoseconds sampled for the fresh-read grant. Read installation records this sample. The
-     * encoder receives it as `presentationTimeNs` when the loan is submitted for encoding. Encoded output commit
-     * uses a separate sample.
+     * encoder receives it as `presentationTimeNs` when the loan is submitted for encoding.
      */
     internal var captureGrantNanos: Long = 0L
 

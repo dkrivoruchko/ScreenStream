@@ -65,7 +65,7 @@ internal class CoordinatorMetricsHarness(
     internal val delayedEntryScheduler = ManualDelayedEntryScheduler()
 
     private val inputAcquisitions = AtomicInteger()
-    private val encoder = ControlledEncoderSession(SerialTaskSlot(workerDispatcher), executionClock)
+    private val encoder = ControlledEncoderSession(SerialTaskSlot(workerDispatcher))
     private val coordinator = SessionCoordinator(
         metricsSourceSelection = SessionMetricsSourceSelection.Explicit(source),
         encoderSession = object : EncoderSession by encoder {
@@ -95,8 +95,8 @@ internal class CoordinatorMetricsHarness(
 
     internal fun inputAcquisitionCount(): Int = inputAcquisitions.get()
 
-    internal fun observeSubmittedRgba(consumer: (TestFrame) -> Unit): RgbaObservation =
-        encoder.observeSubmittedRgba(consumer)
+    internal fun observeDeliveredFrame(consumer: (DeliveredFrame) -> Unit): RgbaObservation =
+        encoder.observeDeliveredFrame(consumer)
 
     internal fun driveUntil(condition: () -> Boolean) {
         repeat(DRIVE_LIMIT) {

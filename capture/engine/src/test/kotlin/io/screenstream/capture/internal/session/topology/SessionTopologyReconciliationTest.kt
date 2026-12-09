@@ -43,36 +43,34 @@ internal class SessionTopologyReconciliationTest {
     // Verification: MET-03
     // Verification: SES-03
     @Test
-    fun metricsCloseSettlementRequiresAPlanCandidateForTheNewSnapshot() {
+    fun metricsCompletionRequiresAPlanCandidateForTheNewSnapshot() {
         val topology = SessionTopology()
         topology.initialize(ScreenCaptureParameters())
         val metrics = CaptureMetrics(widthPx = 100, heightPx = 200, densityDpi = 300)
-        val beforeCloseSettlement = MetricsSnapshot(
+        val liveSnapshot = MetricsSnapshot(
             metrics = metrics,
-            lifecycle = MetricsAttachmentLifecycle.Completed,
+            lifecycle = MetricsAttachmentLifecycle.Live,
             hasAdoptedHandle = true,
-            isCompletionCloseSuccessful = false,
             failure = null,
         )
         val metricsUpdate = topology.prepareMetrics(
-            snapshot = beforeCloseSettlement,
+            snapshot = liveSnapshot,
             platformSdkInt = Build.VERSION_CODES.R,
         ) as SessionTopology.MetricsDecision.Update
         topology.commitMetrics(metricsUpdate)
 
         val staleCandidate = topology.preparePlanResolution(platformSdkInt = Build.VERSION_CODES.R) as SessionTopology.PlanDecision.Install
-        val afterCloseSettlement = MetricsSnapshot(
+        val completedSnapshot = MetricsSnapshot(
             metrics = metrics,
             lifecycle = MetricsAttachmentLifecycle.Completed,
             hasAdoptedHandle = true,
-            isCompletionCloseSuccessful = true,
             failure = null,
         )
-        val settlementUpdate = topology.prepareMetrics(
-            snapshot = afterCloseSettlement,
+        val completionUpdate = topology.prepareMetrics(
+            snapshot = completedSnapshot,
             platformSdkInt = Build.VERSION_CODES.R,
         ) as SessionTopology.MetricsDecision.Update
-        topology.commitMetrics(settlementUpdate)
+        topology.commitMetrics(completionUpdate)
 
         assertFalse(staleCandidate.isCurrent(topology))
         val current = commitCurrentPlan(topology, Build.VERSION_CODES.R)
@@ -88,7 +86,6 @@ internal class SessionTopologyReconciliationTest {
             metrics = CaptureMetrics(widthPx = 100, heightPx = 200, densityDpi = 300),
             lifecycle = MetricsAttachmentLifecycle.Live,
             hasAdoptedHandle = true,
-            isCompletionCloseSuccessful = false,
             failure = null,
         )
         val metricsUpdate = topology.prepareMetrics(
@@ -375,7 +372,6 @@ internal class SessionTopologyReconciliationTest {
         metrics = CaptureMetrics(widthPx, heightPx, densityDpi),
         lifecycle = MetricsAttachmentLifecycle.Live,
         hasAdoptedHandle = true,
-        isCompletionCloseSuccessful = false,
         failure = null,
     )
 
@@ -383,7 +379,6 @@ internal class SessionTopologyReconciliationTest {
         metrics = null,
         lifecycle = MetricsAttachmentLifecycle.Live,
         hasAdoptedHandle = true,
-        isCompletionCloseSuccessful = false,
         failure = null,
     )
 

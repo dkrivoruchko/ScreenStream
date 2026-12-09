@@ -10,7 +10,7 @@ import java.lang.AutoCloseable
 
 /**
  * Reusable display selection backed by an application context. Each public subscription owns its own listeners,
- * refresh state, and close outcome. A fixed selection reads the exact supplied Display object for every sample.
+ * refresh state, and close outcome. A fixed selection samples through the exact supplied Display object.
  * A default selection resolves the current object for the default display ID.
  */
 internal class BuiltInCaptureMetricsSource private constructor(
@@ -51,7 +51,7 @@ internal class BuiltInCaptureMetricsSource private constructor(
             ?: isDefaultSelectionValid(display)
 
     private fun isFixedSelectionValid(display: Display): Boolean {
-        // The manager's same-ID result establishes association. Reads stay on the supplied Display object.
+        // The manager's same-ID result establishes association. The supplied Display remains selected.
         if ((platform.displayId(display) != selectedDisplayId) || !platform.isValid(display)) return false
         val associatedDisplay = platform.getDisplay(displayManager, selectedDisplayId) ?: return false
         return (platform.displayId(associatedDisplay) == selectedDisplayId) && platform.isValid(associatedDisplay)

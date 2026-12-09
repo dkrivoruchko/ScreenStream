@@ -13,7 +13,7 @@ internal sealed class DispatchOutcome {
 
     internal object Reject : DispatchOutcome()
 
-    internal class Throw(internal val failure: Exception) : DispatchOutcome()
+    internal class Throw(internal val failure: Throwable) : DispatchOutcome()
 }
 
 internal enum class DispatchAttemptKind {
@@ -153,7 +153,7 @@ internal class ControlledNonInlineDispatcher(
 
     internal fun enqueueReject() = enqueue(DispatchOutcome.Reject)
 
-    internal fun enqueueThrow(failure: Exception) = enqueue(DispatchOutcome.Throw(failure))
+    internal fun enqueueThrow(failure: Throwable) = enqueue(DispatchOutcome.Throw(failure))
 
     internal fun submissions(): List<Submission> = synchronized(monitor) { submissions.toList() }
 

@@ -15,18 +15,16 @@ import io.screenstream.capture.encoder.EncodingInputSettlement
 import io.screenstream.capture.encoder.Rgba8888Layout
 import io.screenstream.capture.encoder.TransferredInputResult
 import io.screenstream.capture.internal.encoding.EncodingInput
-import io.screenstream.capture.internal.runtime.ElapsedRealtimeClock
 import io.screenstream.capture.internal.runtime.SerialTaskSlot
 import java.nio.ByteBuffer
-import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Scripted encoder session for ordering tests. It lends a real writable RGBA buffer and returns synthetic results
- * through the worker, including readiness changes and fixture payloads.
+ * Scripted encoder session for ordering tests. It lends a writable RGBA buffer, reports readiness and accepted-work
+ * settlement through the worker, settles submissions for a closed or obsolete revision immediately, and exposes a
+ * sample of delivered pixels.
  */
 internal class ControlledEncoderSession(
     private val worker: SerialTaskSlot,
-    private val clock: ElapsedRealtimeClock,
     private val encodeResult: (CaptureOutputInfo) -> TransferredInputResult? = { null },
     private val onDiscard: () -> Unit = {},
     private val onPrepare: () -> Unit = {},
@@ -35,11 +33,10 @@ internal class ControlledEncoderSession(
     private var closed = false
 
     @Volatile
-    private var observer: ((TestFrame) -> Unit)? = null
-    private val sequence = AtomicLong(0L)
+    private var observer: ((DeliveredFrame) -> Unit)? = null
     private var preparedBuffer: ByteBuffer? = null
 
-    internal fun observeSubmittedRgba(consumer: (TestFrame) -> Unit): RgbaObservation {
+    internal fun observeDeliveredFrame(consumer: (DeliveredFrame) -> Unit): RgbaObservation {
         check(observer == null)
         observer = consumer
         return RgbaObservation { if (observer === consumer) observer = null }
@@ -80,20 +77,24 @@ internal class ControlledEncoderSession(
                 presentationTimeNs: Long,
                 onComplete: (TransferredInputResult) -> Unit,
             ): EncodingInputSettlement {
+                if (closed || revision.status != CaptureRevision.Status.Active) return EncodingInputSettlement.Settled
+
                 var result: TransferredInputResult? = null
-                var frame: TestFrame? = null
+                var frame: DeliveredFrame? = null
                 val attempt = worker.trySubmit(
                     task = {
-                        result = if (closed) EncodingInputSettlement.Settled else {
+                        result = if (closed || revision.status != CaptureRevision.Status.Active) {
+                            EncodingInputSettlement.Settled
+                        } else {
                             encodeResult(revision.outputInfo) ?: EncodingInputSettlement.Settled.also {
-                                frame = TestFrame(revision.outputInfo, sequence.incrementAndGet(), clock.nowNanos(), buffer[0])
+                                frame = DeliveredFrame(revision.outputInfo, firstRgbaByte = buffer[0])
                             }
                         }
                     },
                     afterSlotReleased = {
-                        val submitted = frame
-                        if ((submitted != null) && !closed && (revision.status == CaptureRevision.Status.Active)) {
-                            observer?.invoke(submitted)
+                        val delivered = frame
+                        if ((delivered != null) && !closed && (revision.status == CaptureRevision.Status.Active)) {
+                            observer?.invoke(delivered)
                         }
                         onComplete(checkNotNull(result))
                     },
@@ -120,17 +121,11 @@ internal fun interface RgbaObservation {
     fun unregister()
 }
 
-/** Legacy worker observation containing fixture dimensions and one raw sample byte. */
-internal class TestFrame(
+/** Applied output information and one RGBA sample copied before the worker released the loan. */
+internal class DeliveredFrame(
     val outputInfo: CaptureOutputInfo,
-    val sequence: Long,
-    val outputTimestampElapsedRealtimeNanos: Long,
-    sample: Byte,
-) {
-    private val bytes = ByteBuffer.allocate(9).putInt(outputInfo.finalImageSize.widthPx).putInt(outputInfo.finalImageSize.heightPx).put(sample).array()
-    val byteCount: Int get() = bytes.size
-    fun toByteArray(): ByteArray = bytes.copyOf()
-}
+    val firstRgbaByte: Byte,
+)
 
 internal fun testOutput(): CaptureOutputInfo = CaptureOutputInfo.create(
     parameters = ScreenCaptureParameters.DEFAULT,

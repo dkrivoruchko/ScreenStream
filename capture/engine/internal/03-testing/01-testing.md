@@ -50,13 +50,16 @@ The module configures `androidx.test.runner.AndroidJUnitRunner`. Instrumentation
 
 ### Android suite boundaries and selection
 
-The Engine Android suite has two classes and six methods.
+The Engine Android suite has two classes and nine methods.
 
 | Evidence | Class under `io.screenstream.capture` | Methods |
 | --- | --- | --- |
-| Real Canvas, OES, GLES, and raw readback | `internal.capture.GLRendererRawPixelTest` | Two methods check 29 pixel cases under [IMG-01](02-verification-contracts.md#img-01). |
+| Real Canvas, OES, GLES, and raw readback | `internal.capture.GLRendererRawPixelTest` | Three methods under [IMG-01](02-verification-contracts.md#img-01). Two check 29 opaque-input pixel cases; one case reads into a guarded carrier slice. One posts translucent black and requires exact opaque black output. |
+| Same-Target sampling after Apply | `internal.capture.GLRendererRawPixelTest` | One method checks whole-source, restricted, and restored whole-source reads under [IMG-02](02-verification-contracts.md#img-02). |
 | Interrupted setup and disposal in the Canvas fixture | `internal.capture.GLRendererRawPixelTest` | Two methods exercise fixture retirement under [TST-02](02-verification-contracts.md#tst-02). |
-| Real default Display Metrics | `internal.metrics.BuiltInCaptureMetricsRealDisplayTest` | Two methods check the stable framework tuple and close before initial refresh under [MET-02](02-verification-contracts.md#met-02). |
+| Real Display Metrics | `internal.metrics.BuiltInCaptureMetricsRealDisplayTest` | Three methods under [MET-02](02-verification-contracts.md#met-02). One checks the stable default-Display framework tuple. On API 31+, two use an owned private VirtualDisplay to check a density change and removal, and that closing one observation neither waits for its held observer nor stops another. |
+
+Under [TST-02](02-verification-contracts.md#tst-02), the serial Canvas fixture posts shutdown behind any accepted listener fence, so the fence can enqueue its disposal turn before the looper quits. The render caller posts shutdown after leaving the render attempt and before reporting its result, so shutdown can proceed even if the test coordinator cannot finish its wait. The lifecycle methods interrupt the caller while the capture lane is paused after the initial EGL bind or inside the listener fence. The disposal case also injects a cleanup failure, which shutdown must report. [TST-02](02-verification-contracts.md#tst-02) states the required outcomes.
 
 The [raw image oracle](03-image-test-oracles.md) defines precision qualification, pixel assertions, and remaining physical evidence. Instrumentation evidence covers only the branches reached.
 
@@ -79,9 +82,9 @@ Assembly does not establish graphics runtime behavior or a passing image oracle.
 
 ## Arrange deterministic execution
 
-Reuse the existing [test harnesses](../../src/test/kotlin/io/screenstream/capture/testutil/) where they expose the boundary being changed. `ControlledNonInlineDispatcher` separates dispatch acceptance from explicit outer-task entry. Its handle records the outer Runnable's completion and exact failure. Nested entry and Engine slot release require their own observations. `ManualDelayedEntryScheduler` records delayed work and lets the test enter it independently of the clock. `MutableElapsedRealtimeClock` supplies separate set and advance controls.
+Reuse the existing [test harnesses](../../src/test/kotlin/io/screenstream/capture/testutil/) where they expose the boundary being changed. `ControlledNonInlineDispatcher` scripts whether each submission is accepted, rejected, or throws, and separates acceptance from explicit outer-task entry. Its handle records the outer Runnable's completion and exact failure. Nested entry and Engine slot release require their own observations. `ManualDelayedEntryScheduler` does the same for delayed work and lets the test enter it independently of the clock.
 
-Use these controls to arrange a chosen history. Derive the verdict from the resulting typed outcome, immutable bytes and metadata, ownership, or settlement evidence. [TST-01](02-verification-contracts.md#tst-01) checks the controls.
+Use queue state, latches and thread or lock ownership to arrange execution. Derive the verdict from observed outcomes. Use timeouts to bound failed tests. When inspecting a thread to arrange a wait, use its state or lock owner. Never match stack frames or private names. [TST-01](02-verification-contracts.md#tst-01) checks the harness controls.
 
 `ProjectionOwnerLifecycleTest` checks configured width, height, density, and deduplication while preserving callback source dimensions. `SessionCaptureOwnerTargetReplacementTest` checks the attached Surface at resize, retained capacity, replacement ownership, and retirement proofs under the [Target contracts](02-verification-contracts.md#target-replacement-and-reuse). `ScreenCaptureSessionTopologyTest` checks source and output dimensions and resize authority. Injected or Robolectric API branches, including API 32 and 33, establish decisions and outcomes in the host model. Device composition, producer allocation, and performance require direct evidence.
 

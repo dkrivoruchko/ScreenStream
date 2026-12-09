@@ -84,13 +84,13 @@ until their own evidence establishes that those resources can be released.
 
 ### Lanes and queue-less work
 
-The Control `Handler` lane drives Coordinator reconciliation and frame production. Public calls and owner callbacks enter through the session gates (locks protecting shared session decisions), so coordinated state can also change on their calling threads. The scheduled startup-expiry task runs on a separate scheduler, so startup can expire while Bootstrap is still building the lanes on shared worker execution.
+The Control `Handler` lane drives Coordinator reconciliation and frame production. Public calls and owner callbacks enter through the session gates (locks protecting shared session decisions), so coordinated state can also change on their calling threads. A separate timer hands the startup-expiry check to its own shared-worker task, so startup can expire while Bootstrap is still building the lanes.
 
 The Capture `Handler` lane serializes projection operations, capture-side graphics target management, EGL, GLES, readback, and physical retirement, providing the thread-affine access required by graphics resources. Android projection notifications arrive through an explicit Handler on the application's [main Looper](https://developer.android.com/reference/android/os/Looper#getMainLooper()), which the session neither creates nor retires. Those short callbacks only forward identity-checked Capture facts and request owner work; graphics work and Capture cleanup execute on Capture.
 
-Metrics uses a [`SerialTaskSlot`](../src/main/kotlin/io/screenstream/capture/internal/runtime/SerialTaskSlot.kt) over shared non-inline worker execution. The slot permits one accepted or entered operation. A slot is neither a dedicated thread nor a queue of work waiting behind a busy owner.
+Metrics uses a [`SerialTaskSlot`](../src/main/kotlin/io/screenstream/capture/internal/runtime/SerialTaskSlot.kt) over shared non-inline worker execution. The slot permits one attempt from reservation through release. A slot is neither a dedicated thread nor a queue of work waiting behind a busy owner. Built-in metrics receive display notifications through a Handler on the main Looper. On API 31+, Android's WindowContext implementation also delivers configuration notifications there. Notifications request refreshes, and workers read geometry.
 
-Acceptance, entry, a recorded result, and slot release are separate boundaries. Definite rejection proves non-entry and clears only that attempt. Acceptance promises neither entry nor return. After the dispatcher returns acceptance, entry and release can occur before the slot’s `trySubmit()` returns. A result can be recorded while the task body is still running. Only a normal return of an accepted task body releases the slot, so a throwing or nonreturning task keeps it occupied, and neither a recorded result nor shutdown can authorize a successor. [Dispatch and completion evidence](../internal/01-session/02-coordination.md#dispatch-and-completion-evidence) defines each boundary.
+Acceptance, entry, a recorded result, and slot release are separate boundaries. Rejection clears only the exact unaccepted attempt. An accepted attempt releases the slot only when its body returns normally; a recorded result or session retirement supplies no release evidence. [Dispatch and completion evidence](../internal/01-session/02-coordination.md#dispatch-and-completion-evidence) defines each boundary.
 
 ### Gates, currentness, and typed links
 
@@ -168,7 +168,7 @@ A late return permits handback of that read's loan, even after terminal state is
 
 ### One final-size processing path
 
-[`GLRenderer`](../src/main/kotlin/io/screenstream/capture/internal/capture/GLRenderer.kt) combines selection, crop, rotation, mirroring, sizing, and color processing in one final-size draw. At cut edges it clamps sampling to the retained edge-pixel centers, while uncut edges keep whole-image bounds; it then applies the `SurfaceTexture` transform and reads back tight, top-down, opaque RGBA. Color processing assumes SDR and nominal sRGB. See [image processing rules](../internal/02-capture/03-image-pipeline.md) and [color assumptions and limits](usage.md#color-assumptions-and-limits).
+[`GLRenderer`](../src/main/kotlin/io/screenstream/capture/internal/capture/GLRenderer.kt) combines selection, crop, rotation, mirroring, sizing, and color processing in one final-size draw. At cut edges the renderer clamps logical sample coordinates toward the retained edge-pixel centers, subject to shader precision and the acquired image transform. It reads back tightly packed, top-down, opaque RGBA. Color processing assumes SDR and nominal sRGB. See [image processing rules](../internal/02-capture/03-image-pipeline.md) and [color assumptions and limits](usage.md#color-assumptions-and-limits).
 
 Eligible full-source downscales on API 32+ can request a smaller, aspect-matched target. The virtual display uses the selected target's extent, including a larger compatible target retained on reuse. Logical source geometry still defines image coordinates and metadata. Android controls actual producer-buffer allocation and may resample content upstream; the renderer cannot undo that resampling. See [target selection and reuse](../internal/02-capture/03-image-pipeline.md#target-selection-and-reuse).
 
@@ -176,26 +176,22 @@ Eligible full-source downscales on API 32+ can request a smaller, aspect-matched
 
 GLES work requires the binding thread and the exact current EGL display, context, and read and draw surfaces. [`EglOwner`](../src/main/kotlin/io/screenstream/capture/internal/capture/EglOwner.kt) verifies that tuple when it binds. Each later GLES group checks the recorded binding and graphics health on the owning thread. After a normal command return or a contained `Exception`, each group checks for GL errors; a failure established at that boundary makes the whole GL graph unusable: its names are neither reused nor individually deleted, and only retirement of that exact EGL namespace can settle them. Capture retains uncertain resources until it has evidence to release them. See [GLES validity and failure scope](../internal/02-capture/01-capture.md#gles-validity-and-failure-scope) and [EGL retirement proofs](../internal/02-capture/01-capture.md#egl-retirement-proofs).
 
+Capture requires a conformant OpenGL ES 2.0 pbuffer configuration with at least eight bits per RGBA channel, external OES texture sampling, and a renderable output framebuffer with at least eight bits per RGB channel. If the graphics backend lacks a required capability, capture setup fails.
+
 ### Source pacing and bounded work
 
-Source availability is latest-value. A newer source image can replace one not yet selected without adding a
-production drop. Control applies the source cadence before authorizing an exact read. There is one materialized
-fresh production and at most one outstanding read. A busy sink can trigger reconsideration of retained work
-with its scoped availability event. Configuration changes and source opportunities are coalesced, and missed
-cadence grants do not cause a catch-up burst. [Production](../internal/01-session/03-production.md) defines the
-rational cadence, wake and accounting rules.
+Source availability is latest-value: a newer source image can replace one not yet read without adding a drop.
+Control applies the fresh-capture cadence before authorizing a read. At most one fresh production exists at a
+time, with at most one outstanding read. A busy encoder session signals availability so the retained source
+opportunity can be reconsidered. Missed cadence grants cause no catch-up burst.
+[Production](../internal/01-session/03-production.md) defines the cadence, wake and accounting rules.
 
 ## Engine and encoder integration
 
-The engine checks readiness for the exact definitive plan's layout. Matching dimensions can let the plugin
-reuse its resources during preparation. The engine hands the exact filled loan back to the fixed
-`EncoderSession` with applied capture metadata, capture-grant time, and live revision status. The plugin
-owns what happens to the pixels after handback.
-
-When `submit` returns `Transferred`, the engine's loan ends and the plugin takes responsibility for deferred work.
-Ordinary capture production still waits until the engine consumes the exact result. Terminal freeze can discard
-that result's session effects while the plugin continues to own unsettled work. See
-[Implement a capture encoder](encoder-plugin.md) for the public contract.
+One `EncoderSession` owns the prepared layout and processing resources for the run. A transferred loan ends
+Engine access while ordinary production and physical reconfiguration wait for the engine to consume its completion
+report. Terminal freeze can end that wait while the plugin continues settling the work. See
+[Implement a capture encoder](encoder-plugin.md) for preparation, handback, and retirement.
 
 ## Session lifecycle
 

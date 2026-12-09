@@ -45,6 +45,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -120,6 +121,7 @@ internal class SessionCaptureOwnerReadbackTest {
             assertEquals(carrier.capacity(), carrier.limit())
             assertEquals(0, clockReads.get())
             assertEquals(0, fixture.readPixelsCount)
+            assertEquals(0, fixture.readbackBindingProbeCount)
             assertNull(fixture.factPort.captureFailure.get())
             assertEquals(1, fixture.factPort.sourceIdentityEvents.size)
             assertSame(opened.sourceIdentity, fixture.factPort.sourceIdentityEvents.single())
@@ -151,6 +153,7 @@ internal class SessionCaptureOwnerReadbackTest {
             assertEquals(9L, filled.readbackDurationNanos)
             assertEquals(2, clockReads.get())
             assertContentEquals(ByteArray(carrier.capacity()) { it.toByte() }, carrierBytes(carrier))
+            assertEquals(1, fixture.readbackBindingProbeCount)
             assertNull(fixture.factPort.captureFailure.get())
             assertEquals(2, fixture.factPort.sourceIdentityEvents.size)
             assertSame(opened.sourceIdentity, fixture.factPort.sourceIdentityEvents[0])
@@ -202,6 +205,7 @@ internal class SessionCaptureOwnerReadbackTest {
             assertTrue(readFailureResult.sourceMayHaveBeenConsumed)
             assertSame(CaptureFailureScope.OwnerInvalidated, readFailureResult.scope)
             assertEquals(1, fixture.readPixelsCount)
+            assertEquals(0, fixture.readbackBindingProbeCount)
             assertContentEquals(bytesBefore, carrierBytes(carrier))
 
             fixture.deliverSourceFrame()
@@ -254,6 +258,57 @@ internal class SessionCaptureOwnerReadbackTest {
             fixture.owner.requestRetirement()
             fixture.enterPostedCommands()
         }
+    }
+
+    // Verification: CAP-03
+    // Verification: CAP-04
+    @Test
+    fun contextLossAfterPixelReadReturnsFailureAndAllowsDiscardOfTheExactInput() {
+        val fixture = OwnerFixture(
+            dataSpace = DataSpace.DATASPACE_SRGB,
+            readbackClock = { FIXED_CLOCK_SAMPLE_NANOS },
+        )
+        val encoder = RecordingRgbaEncoderSession()
+        encoder.prepare(
+            fixture.plan.rgbaLayout,
+            object : EncoderInputEvents {
+                override fun prepared(failure: EncoderInputFailure?) = Unit
+                override fun inputAvailable() = Unit
+                override fun failed(cause: Exception) = error("Unexpected encoder failure")
+            },
+        )
+        val input = encoder.tryBorrow()
+        val carrier = input.buffer
+        val returns = mutableListOf<CaptureReadResult>()
+
+        try {
+            fixture.owner.adoptProjection(fixture.projection)
+            assertTrue(fixture.owner.postOpen(fixture.plan))
+            fixture.enterPostedCommands()
+            val opened = assertIs<CaptureOpenResult.Opened>(fixture.factPort.openResult.get())
+
+            fixture.deliverSourceFrame()
+            fixture.readbackBindingError = EGL14.EGL_CONTEXT_LOST
+            assertTrue(fixture.owner.postRead(fixture.plan, opened.sourceIdentity, carrier) { returns += it })
+            fixture.enterPostedCommands()
+
+            val failure = assertIs<CaptureReadResult.Failed>(returns.single())
+            assertSame(ScreenCaptureProblem.InternalFailure, failure.problem)
+            assertSame(CaptureFailureScope.OwnerInvalidated, failure.scope)
+            assertEquals("eglMakeCurrent readback check failed with EGL error 0x300e", failure.cause.message)
+            assertTrue(failure.sourceMayHaveBeenConsumed)
+            assertEquals(1, fixture.readPixelsCount)
+            assertEquals(1, fixture.readbackBindingProbeCount)
+            assertNotSame(carrier, checkNotNull(fixture.readbackDestination))
+            assertContentEquals(ByteArray(carrier.capacity()) { it.toByte() }, carrierBytes(carrier))
+            assertSame(EncodingInputSettlement.Settled, input.discard())
+            assertSame(input, encoder.discarded.single())
+            assertNull(fixture.factPort.captureFailure.get())
+        } finally {
+            fixture.owner.requestRetirement()
+            fixture.enterPostedCommands()
+        }
+        assertEquals(1, returns.size)
     }
 
     // Verification: CAP-05
@@ -327,6 +382,11 @@ internal class SessionCaptureOwnerReadbackTest {
         val factPort = RecordingFactPort()
         val retirementEvents = mutableListOf<String>()
         var readPixelsCount = 0
+            private set
+        var readbackBindingProbeCount = 0
+            private set
+        var readbackBindingError = EGL14.EGL_SUCCESS
+        var readbackDestination: ByteBuffer? = null
             private set
         var glNameDeletionCount = 0
             private set
@@ -412,11 +472,7 @@ internal class SessionCaptureOwnerReadbackTest {
             every { eglPlatform.currentReadSurface } answers { currentSurface }
             every { eglPlatform.currentDrawSurface } answers { currentSurface }
             every { eglPlatform.getDefaultDisplay() } returns eglDisplay
-            every { eglPlatform.initialize(eglDisplay, any()) } answers {
-                secondArg<IntArray>()[0] = 1
-                secondArg<IntArray>()[1] = 5
-                true
-            }
+            every { eglPlatform.initialize(eglDisplay) } returns true
             every { eglPlatform.chooseConfig(eglDisplay, any(), any(), any()) } answers {
                 arg<Array<EGLConfig?>>(2)[0] = eglConfig
                 arg<IntArray>(3)[0] = 1
@@ -432,6 +488,10 @@ internal class SessionCaptureOwnerReadbackTest {
                     currentContext = EGL14.EGL_NO_CONTEXT
                     currentSurface = EGL14.EGL_NO_SURFACE
                 } else {
+                    if (currentContext === eglContext) {
+                        readbackBindingProbeCount += 1
+                        if (readbackBindingError != EGL14.EGL_SUCCESS) return@answers false
+                    }
                     currentDisplay = eglDisplay
                     currentContext = eglContext
                     currentSurface = eglSurface
@@ -454,11 +514,12 @@ internal class SessionCaptureOwnerReadbackTest {
                 retirementEvents += "egl-thread-release"
                 true
             }
-            every { eglPlatform.getError() } returns EGL14.EGL_SUCCESS
+            every { eglPlatform.getError() } answers { readbackBindingError }
         }
 
         private fun configureGles() {
             every { glesPlatform.getError() } returns GLES20.GL_NO_ERROR
+            every { glesPlatform.getExtensions() } returns "GL_OES_EGL_image_external"
             every { glesPlatform.getInteger(any(), any()) } answers {
                 when (firstArg<Int>()) {
                     GLES20.GL_MAX_TEXTURE_SIZE -> secondArg<IntArray>()[0] = 4_096
@@ -486,6 +547,7 @@ internal class SessionCaptureOwnerReadbackTest {
                 readPixelsCount += 1
                 readPixelsFailure?.let { throw it }
                 val destination = thirdArg<ByteBuffer>()
+                readbackDestination = destination
                 repeat(destination.capacity()) { index -> destination.put(index, index.toByte()) }
             }
             every { glesPlatform.deleteTextures(any()) } answers {

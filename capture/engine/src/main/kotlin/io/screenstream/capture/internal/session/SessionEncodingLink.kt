@@ -43,7 +43,8 @@ internal class SessionEncodingLink(
         internal var phase: ProductionPhase = ProductionPhase.Acquiring
         internal var input: EncodingInput? = null
         internal var isEncodeSettlement: Boolean? = null
-        internal var callbackRecorded = false
+        internal var provisionalResult: TransferredInputResult? = null
+        internal var provisionalDuplicate = false
 
         override fun invoke(result: TransferredInputResult) =
             link.coordinator.onTransferredInputResult(link, this, result)
@@ -51,7 +52,9 @@ internal class SessionEncodingLink(
 
     internal class ProductionFact(internal val request: ProductionRequest, internal val result: TransferredInputResult)
 
-    internal enum class FactAdmission { Recorded, MismatchOrDuplicate, }
+    internal enum class FactAdmission { Recorded, Provisional, MismatchOrDuplicate, }
+
+    internal enum class SettlementAdmission { Recorded, CallbackWithoutTransfer, DuplicateCallback, Mismatch, }
 
     internal enum class ProductionPhase { Acquiring, Loaned, Settling, Transferred, }
 
@@ -101,7 +104,7 @@ internal class SessionEncodingLink(
     internal fun executeAcquire(): EncoderInputResult = owner.acquireInput()
 
     internal fun recordAcquireReturnedLocked(request: ProductionRequest, result: EncoderInputResult): Boolean {
-        if (pendingProduction !== request || request.phase != ProductionPhase.Acquiring || request.callbackRecorded) {
+        if (pendingProduction !== request || request.phase != ProductionPhase.Acquiring) {
             return false
         }
         when (result) {
@@ -129,38 +132,62 @@ internal class SessionEncodingLink(
         return request
     }
 
-    /**
-     * Only submit can transfer the loan. An immediate outcome can clear the request only before any
-     * transferred-input callback was recorded.
-     */
-    internal fun recordSettlementReturnedLocked(record: SessionProductionRecord, input: EncodingInput, result: EncodingInputSettlement): Boolean {
-        val request = pendingProduction ?: return false
-        return !(request.record !== record || request.input !== input || request.phase != ProductionPhase.Settling) && when (result) {
+    /** Joins a submit report only with its exact normal transfer. A contained throw is a logical failure outcome. */
+    internal fun recordSettlementOutcomeLocked(
+        record: SessionProductionRecord,
+        input: EncodingInput,
+        result: EncodingInputSettlement,
+    ): SettlementAdmission {
+        val request = pendingProduction ?: return SettlementAdmission.Mismatch
+        if (request.record !== record || request.input !== input || request.phase != ProductionPhase.Settling) {
+            return SettlementAdmission.Mismatch
+        }
+        if (result === EncodingInputSettlement.Transferred && request.isEncodeSettlement != true) {
+            return SettlementAdmission.Mismatch
+        }
+
+        val provisionalResult = request.provisionalResult
+        request.provisionalResult = null
+        return when (result) {
             EncodingInputSettlement.Transferred -> {
-                if (request.isEncodeSettlement != true) return false
                 request.phase = ProductionPhase.Transferred
-                if (request.callbackRecorded) pendingProduction = null
-                true
+                if (provisionalResult != null) publishProductionFactLocked(request, provisionalResult)
+                if (request.provisionalDuplicate) SettlementAdmission.DuplicateCallback else SettlementAdmission.Recorded
             }
 
             is EncodingInputSettlement.Immediate -> {
-                if (request.callbackRecorded) return false
                 pendingProduction = null
-                true
+                if (provisionalResult != null) SettlementAdmission.CallbackWithoutTransfer else SettlementAdmission.Recorded
             }
         }
     }
 
     internal fun recordProductionCallbackLocked(request: ProductionRequest, result: TransferredInputResult): FactAdmission {
-        if (pendingProduction !== request || request.isEncodeSettlement != true || request.callbackRecorded || productionFact != null ||
-            request.phase != ProductionPhase.Settling && request.phase != ProductionPhase.Transferred
-        ) {
+        if (pendingProduction !== request || request.isEncodeSettlement != true || productionFact != null) {
             return FactAdmission.MismatchOrDuplicate
         }
-        request.callbackRecorded = true
+        return when (request.phase) {
+            ProductionPhase.Settling -> {
+                if (request.provisionalResult == null) {
+                    request.provisionalResult = result
+                } else {
+                    request.provisionalDuplicate = true
+                }
+                FactAdmission.Provisional
+            }
+
+            ProductionPhase.Transferred -> {
+                publishProductionFactLocked(request, result)
+                FactAdmission.Recorded
+            }
+
+            ProductionPhase.Acquiring, ProductionPhase.Loaned -> FactAdmission.MismatchOrDuplicate
+        }
+    }
+
+    private fun publishProductionFactLocked(request: ProductionRequest, result: TransferredInputResult) {
         productionFact = ProductionFact(request, result)
-        if (request.phase == ProductionPhase.Transferred) pendingProduction = null
-        return FactAdmission.Recorded
+        pendingProduction = null
     }
 
     internal fun takeProductionFactLocked(): ProductionFact? = productionFact.also { productionFact = null }
@@ -180,7 +207,10 @@ internal class SessionEncodingLink(
         pendingReconcile = null
         reconcileFact = null
         productionFact = null
-        if (pendingProduction?.phase != ProductionPhase.Loaned) pendingProduction = null
+        if (pendingProduction?.phase != ProductionPhase.Loaned) {
+            pendingProduction?.provisionalResult = null
+            pendingProduction = null
+        }
     }
 
 }

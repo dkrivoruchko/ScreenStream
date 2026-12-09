@@ -286,6 +286,7 @@ internal class SessionCaptureOwner(
                 eglOwner = egl,
                 frameSignalSink = this,
                 callbackBoundary = this,
+                expectedProjectionToken = projection.token,
                 platformSdkInt = platformSdkInt,
                 platform = targetPlatform,
             )
@@ -386,6 +387,7 @@ internal class SessionCaptureOwner(
                 eglOwner = egl,
                 frameSignalSink = this,
                 callbackBoundary = this,
+                expectedProjectionToken = projection.token,
                 platformSdkInt = platformSdkInt,
                 platform = targetPlatform,
             )

@@ -42,7 +42,7 @@ internal class Rgba8888LayoutValidationTest {
     // Verification: SES-04
     // Verification: CAP-02
     @Test
-    fun layoutRequiresPositiveDimensionsAndDistinguishesSwappedDimensions() {
+    fun layoutRequiresPositiveDimensionsAndComparesBothAxes() {
         listOf(0, -1).forEach { invalid ->
             assertFailsWith<IllegalArgumentException> {
                 Rgba8888Layout.create(widthPx = invalid, heightPx = 1)
@@ -55,6 +55,8 @@ internal class Rgba8888LayoutValidationTest {
         val layout = Rgba8888Layout.create(widthPx = 3, heightPx = 2)
         assertTrue(layout.hasSameDimensionsAs(Rgba8888Layout.create(widthPx = 3, heightPx = 2)))
         assertFalse(layout.hasSameDimensionsAs(Rgba8888Layout.create(widthPx = 2, heightPx = 3)))
+        assertFalse(layout.hasSameDimensionsAs(Rgba8888Layout.create(widthPx = 3, heightPx = 3)))
+        assertFalse(layout.hasSameDimensionsAs(Rgba8888Layout.create(widthPx = 4, heightPx = 2)))
     }
 
     // Verification: CAP-04

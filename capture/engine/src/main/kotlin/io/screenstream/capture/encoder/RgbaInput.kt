@@ -17,9 +17,9 @@ public class Rgba8888Layout private constructor(
     public val rowByteCount: Int,
     public val byteCount: Int,
 ) {
-    /** Compares width and height as well as byte count. Equal capacities alone are insufficient for reuse. */
+    /** Compares width and height. Different shapes can have the same byte count. */
     public fun hasSameDimensionsAs(other: Rgba8888Layout): Boolean =
-        (widthPx == other.widthPx) && (heightPx == other.heightPx) && (byteCount == other.byteCount)
+        (widthPx == other.widthPx) && (heightPx == other.heightPx)
 
     public companion object {
         public const val BYTES_PER_PIXEL: Int = 4
@@ -81,8 +81,8 @@ public sealed interface EncoderInputResult {
          * [EncodingInputSettlement.Transferred] to take responsibility for deferred work and its exact result.
          *
          * @param revision immutable applied capture information with currentness evidence for these pixels.
-         * @param presentationTimeNs Android elapsed realtime in nanoseconds at the capture grant. This monotonic
-         * time includes deep sleep.
+         * @param presentationTimeNs the elapsed-realtime nanosecond sample used to grant the installed read. The
+         * engine samples it before borrowing and latches the source image later. Elapsed realtime includes deep sleep.
          * @param onComplete report the exact outcome once when transferred work settles or its failure is known.
          * The callback can run before this call returns [EncodingInputSettlement.Transferred]. A failed settlement
          * can leave resources retained. Transfer alone gives no progress or callback-delivery guarantee. A synchronous
@@ -102,7 +102,8 @@ public sealed interface EncoderInputResult {
  * [Transferred] completes the engine's loan return. The encoder session retains the resources and responsibility
  * for settlement. Cutoff can overlap deferred work, and transfer alone gives no callback-delivery guarantee.
  *
- * [Settled] proves the carrier returned synchronously and no asynchronous production remains for this input.
+ * [Settled] returned from `submit` or `discard` proves the carrier returned synchronously and no deferred work
+ * remains for this input.
  */
 public sealed interface EncodingInputSettlement {
     /** The encoder session owns deferred settlement and reports its result through the exact loan's callback. */
@@ -115,9 +116,12 @@ public sealed interface EncodingInputSettlement {
     public data object Settled : Immediate, TransferredInputResult
 }
 
-/** Physical completion and capture-relevant effects of a transferred input. */
+/** Outcome of a transferred input, reported once through `onComplete`. */
 public sealed interface TransferredInputResult {
-    /** Invalidates encoder input readiness. The engine reconciles the layout before borrowing again. */
+    /**
+     * The transferred work finished and invalidated encoder input readiness. The engine reconciles the layout before
+     * borrowing again.
+     */
     public data object TargetReadinessInvalidated : TransferredInputResult
 }
 

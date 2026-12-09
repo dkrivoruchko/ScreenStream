@@ -2,12 +2,12 @@ package io.screenstream.capture.internal.metrics
 
 import android.content.ComponentCallbacks
 import android.content.Context
-import android.graphics.Point
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.DisplayMetrics
 import android.view.Display
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
@@ -47,8 +47,8 @@ internal interface BuiltInCaptureMetricsPlatform {
 
     fun maximumWindowBounds(windowManager: WindowManager): Rect
 
-    /** Writes the selected display's dimensions in pixels to [point]. */
-    fun getRealSize(display: Display, point: Point)
+    /** Writes the selected display's pixel dimensions and density to [outMetrics]. */
+    fun getRealMetrics(display: Display, outMetrics: DisplayMetrics)
 }
 
 internal object AndroidBuiltInCaptureMetricsPlatform : BuiltInCaptureMetricsPlatform {
@@ -100,7 +100,7 @@ internal object AndroidBuiltInCaptureMetricsPlatform : BuiltInCaptureMetricsPlat
         windowManager.maximumWindowMetrics.bounds
 
     @Suppress("DEPRECATION")
-    override fun getRealSize(display: Display, point: Point) {
-        display.getRealSize(point)
+    override fun getRealMetrics(display: Display, outMetrics: DisplayMetrics) {
+        display.getRealMetrics(outMetrics)
     }
 }

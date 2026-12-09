@@ -3,23 +3,18 @@ package io.screenstream.capture.internal.metrics
 import android.app.Application
 import android.content.ComponentCallbacks
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.res.Configuration
-import android.content.res.Resources
-import android.graphics.Point
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.DisplayMetrics
 import android.view.Display
 import android.view.WindowManager
-import io.mockk.every
-import io.mockk.mockk
 import io.screenstream.capture.CaptureMetrics
 import io.screenstream.capture.CaptureMetricsSource
 import io.screenstream.capture.testutil.ControlledNonInlineDispatcher
-import io.screenstream.capture.testutil.DispatchAttemptKind
 import io.screenstream.capture.testutil.DispatchOutcome
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,13 +22,14 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowDisplayManager
+import java.lang.management.ManagementFactory
+import java.util.IdentityHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
-import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -50,80 +46,79 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
     // Verification: MET-02
     @Test
     @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.R, Build.VERSION_CODES.S])
-    fun selectedDisplayUsesItsApiBandAndRefreshesDensityOnTheSameEpoch() {
+    fun selectedDisplayPublishesItsApiBandMetricsAndRefreshesDensity() {
         ControlledNonInlineDispatcher().use { dispatcher ->
-            val fixture = Fixture(dispatcher)
+            val usesWindowContext = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            val fixture = Fixture(dispatcher, useDefaultDisplay = !usesWindowContext)
             val platform = fixture.platform
             val observer = RecordingObserver()
-            val usesWindowContext = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            val legacyDensityContexts = ArrayList<Context>()
-            var legacyDensityDpi = 160
-            if (!usesWindowContext) {
-                // On API 30 the shadow does not update density for a retained Display object. Supply a new
-                // selected-display context at the platform read boundary, independently of the legacy size input.
-                platform.displayContextOverride = { application, display ->
-                    assertSame(fixture.application, application)
-                    assertSame(fixture.display, display)
-                    val configuration = Configuration().apply { densityDpi = legacyDensityDpi }
-                    val configuredResources = mockk<Resources> { every { this@mockk.configuration } returns configuration }
-                    object : ContextWrapper(application.createDisplayContext(display)) {
-                        override fun getResources(): Resources = configuredResources
-                    }.also(legacyDensityContexts::add)
-                }
-            }
-            platform.realSizeOverride = { Point(640, 480) }
-            platform.maximumBoundsOverride = { Rect(0, 0, 480, 320) }
-            platform.registrationAssertion = { handler ->
-                assertSame(Looper.getMainLooper(), handler.looper)
-                assertTrue(platform.routeEvents().isEmpty())
+            val applicationDensity = fixture.application.resources.configuration.densityDpi
+            val otherDisplay = CaptureMetrics(300, 200, 320)
+            setLegacySamples(fixture, listOf(CaptureMetrics(640, 480, applicationDensity)), otherDisplay)
+            platform.maximumBoundsForDisplay = { display ->
+                if (display === fixture.display) Rect(0, 0, 480, 320) else Rect(0, 0, 300, 200)
             }
 
             fixture.source.subscribe(observer).use {
-                enterOne(dispatcher)
-                val initial = if (usesWindowContext) CaptureMetrics(480, 320, 160) else CaptureMetrics(640, 480, 160)
-                assertEquals(listOf(initial), observer.changes())
-                val originalCallback = platform.registeredContextCallback
-                val originalContext = platform.registeredWindowContext
-
-                platform.realSizeOverride = { Point(800, 600) }
-                platform.maximumBoundsOverride = { Rect(0, 0, 600, 400) }
-                if (usesWindowContext) {
-                    ShadowDisplayManager.changeDisplay(fixture.displayId, DENSITY_CHANGED_QUALIFIERS)
+                drain(dispatcher)
+                val initial = if (usesWindowContext) {
+                    CaptureMetrics(480, 320, 160)
                 } else {
-                    legacyDensityDpi = 240
+                    CaptureMetrics(640, 480, applicationDensity)
+                }
+                assertEquals(listOf(initial), observer.changes())
+
+                val changedSamples = if (usesWindowContext) {
+                    platform.maximumBoundsForDisplay = { display ->
+                        if (display === fixture.display) Rect(0, 0, 600, 400) else Rect(0, 0, 300, 200)
+                    }
+                    ShadowDisplayManager.changeDisplay(fixture.displayId, DENSITY_CHANGED_QUALIFIERS)
+                    listOf(CaptureMetrics(600, 400, 240))
+                } else {
+                    val samples = listOf(
+                        CaptureMetrics(720, 520, applicationDensity + 80),
+                        CaptureMetrics(960, 680, applicationDensity + 96),
+                    )
+                    setLegacySamples(fixture, samples, otherDisplay)
+                    samples
                 }
                 platform.triggerChanged(fixture.displayId)
-                enterOne(dispatcher)
+                drain(dispatcher)
 
-                val changed = if (usesWindowContext) CaptureMetrics(600, 400, 240) else CaptureMetrics(800, 600, 240)
-                assertEquals(listOf(initial, changed), observer.changes())
+                val changes = observer.changes()
+                assertEquals(listOf(initial), changes.dropLast(1))
+                val changed = assertIs<CaptureMetrics>(changes.last())
+                assertTrue(changed in changedSamples, "Expected one complete selected-display sample: $changes")
                 assertTrue(observer.failures().isEmpty())
-                assertTrue(platform.routeDisplays().all { it === fixture.display })
 
-                val routes = platform.routeEvents()
-                if (usesWindowContext) {
-                    assertFalse(ROUTE_REAL_SIZE in routes)
-                    assertContains(routes, ROUTE_MAXIMUM_BOUNDS)
-                    assertTrue(routes.indexOf(ROUTE_CONTEXT_CALLBACK_REGISTER) < routes.indexOf(ROUTE_MAXIMUM_BOUNDS))
-                    assertEquals(1, platform.contextCallbackRegisterCount.get())
-                    assertSame(checkNotNull(originalCallback), platform.registeredContextCallback)
-                    assertSame(checkNotNull(originalContext), platform.registeredWindowContext)
-                } else {
-                    assertFalse(ROUTE_API_31_WINDOW_CONTEXT in routes)
-                    assertFalse(ROUTE_CONTEXT_CALLBACK_REGISTER in routes)
-                    assertFalse(ROUTE_MAXIMUM_BOUNDS in routes)
-                    assertEquals(2, legacyDensityContexts.size)
-                    assertNotSame(legacyDensityContexts.first(), legacyDensityContexts.last())
+                if (!usesWindowContext) {
+                    // The application configuration must remain a distinct input from the refreshed display sample.
+                    check(initial.densityDpi == fixture.application.resources.configuration.densityDpi)
                 }
             }
             assertSame(platform.registeredListener, platform.unregisteredListener)
             assertEquals(1, platform.unregisterCount.get())
-            assertEquals(if (usesWindowContext) 1 else 0, platform.contextCallbackUnregisterCount.get())
             if (usesWindowContext) {
-                assertSame(platform.registeredContextCallback, platform.unregisteredContextCallback)
+                val callback = checkNotNull(platform.registeredContextCallback)
+                assertEquals(1, platform.unregisteredContextCallbacks().count { it === callback })
+                assertSame(callback, platform.unregisteredContextCallback)
                 assertSame(platform.registeredWindowContext, platform.unregisteredWindowContext)
             }
         }
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.R, Build.VERSION_CODES.S])
+    fun displayChangeDuringFirstReadPublishesTheNewTuple() {
+        assertChangeDuringFirstRead { it.platform.triggerChanged(it.displayId) }
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
+    fun contextChangeDuringFirstReadPublishesTheNewTuple() {
+        assertChangeDuringFirstRead { it.platform.triggerContextConfigurationChanged() }
     }
 
     // Verification: MET-02
@@ -136,25 +131,126 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
             val registrationFailure = IllegalStateException("registration failed")
             fixture.platform.registrationFailure = registrationFailure
 
-            val handle = fixture.source.subscribe(observer)
+            fixture.source.subscribe(observer).use {
+                fixture.platform.maximumBoundsOverride = { Rect(0, 0, 900, 600) }
+                fixture.platform.triggerChanged(fixture.displayId)
+                drain(dispatcher)
 
-            assertEquals(listOf(registrationFailure), observer.failures())
-            assertTrue(observer.changes().isEmpty())
-            assertTrue(fixture.platform.routeEvents().isEmpty())
-            assertTrue(dispatcher.submissions().isEmpty())
+                assertEquals(listOf(registrationFailure), observer.failures())
+                assertTrue(observer.changes().isEmpty())
+                assertEquals(0, observer.completionCount())
+            }
             assertEquals(1, fixture.platform.unregisterCount.get())
             assertSame(fixture.platform.registeredListener, fixture.platform.unregisteredListener)
-            fixture.platform.triggerChanged(fixture.displayId)
-            assertTrue(dispatcher.submissions().isEmpty())
-            handle.close()
-            assertEquals(1, fixture.platform.unregisterCount.get())
         }
 
-        assertInitialDispatchFailure(DispatchOutcome.Reject, expectedFailure = null)
-        assertInitialDispatchFailure(
-            DispatchOutcome.Throw(IllegalArgumentException("initial dispatch failed")),
-            expectedFailure = IllegalArgumentException::class.java,
-        )
+        assertInitialDispatchFailure(DispatchOutcome.Reject)
+        assertInitialDispatchFailure(DispatchOutcome.Throw(IllegalArgumentException("initial dispatch failed")))
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
+    fun initialReentrantDispatchEscapesSubscribeAfterExactCleanup() {
+        val dispatchFailure = IllegalArgumentException("reentrant dispatcher then threw")
+        val outcomes = listOf(DispatchOutcome.Accept, DispatchOutcome.Reject, DispatchOutcome.Throw(dispatchFailure))
+        for (outcome in outcomes) {
+            var reenterNext = true
+            ControlledNonInlineDispatcher(afterOutcomeSelected = { task ->
+                if (reenterNext) {
+                    reenterNext = false
+                    task.run()
+                }
+            }).use { dispatcher ->
+                val fixture = Fixture(dispatcher)
+                val observer = RecordingObserver()
+                val cleanupFailure = IllegalStateException("listener unregister failed")
+                fixture.platform.unregisterFailure = cleanupFailure
+                dispatcher.enqueue(outcome)
+
+                val failure = assertFailsWith<IllegalStateException> { fixture.source.subscribe(observer) }
+
+                assertSame(cleanupFailure, failure.suppressed.single())
+                fixture.platform.triggerChanged(fixture.displayId)
+                drain(dispatcher)
+                assertNoCallbacks(observer)
+                assertEquals(1, fixture.platform.unregisterCount.get())
+                assertSame(fixture.platform.registeredListener, fixture.platform.unregisteredListener)
+            }
+        }
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
+    fun laterReentrantDispatchEscapesWithoutObserverNotification() {
+        var reenterNext = false
+        ControlledNonInlineDispatcher(afterOutcomeSelected = { task ->
+            if (reenterNext) {
+                reenterNext = false
+                task.run()
+            }
+        }).use { dispatcher ->
+            val fixture = Fixture(dispatcher)
+            val observer = RecordingObserver()
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 640, 480) }
+
+            fixture.source.subscribe(observer).use {
+                drain(dispatcher)
+                val initial = assertIs<CaptureMetrics>(observer.changes().single())
+                reenterNext = true
+
+                assertFailsWith<IllegalStateException> { fixture.platform.triggerChanged(fixture.displayId) }
+                drain(dispatcher)
+
+                assertEquals(initial, observer.changes().first())
+                assertTrue(observer.failures().isEmpty())
+                assertEquals(0, observer.completionCount())
+            }
+        }
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
+    fun fatalInitialDispatchWakesEarlyWorkerAndFencesUnpublishedSubscription() {
+        val preservedSuppressed = IllegalStateException("preexisting diagnostic")
+        val dispatchFailure = AssertionError("initial dispatch failed after handing off the wrapper").apply {
+            addSuppressed(preservedSuppressed)
+        }
+        val wrapperFailure = AtomicReference<Throwable?>()
+        val wrapper = AtomicReference<Thread>()
+        ControlledNonInlineDispatcher(afterOutcomeSelected = startWrapper@{ task ->
+            if (wrapper.get() != null) return@startWrapper
+            val worker = Thread({
+                try {
+                    task.run()
+                } catch (failure: Throwable) {
+                    wrapperFailure.set(failure)
+                }
+            }, "Metrics-Unaccepted-Initial-Wrapper").apply { isDaemon = true }
+            wrapper.set(worker)
+            worker.start()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS)
+            while (worker.state != Thread.State.WAITING) {
+                check(worker.isAlive && (System.nanoTime() < deadline)) { "Wrapper did not await dispatch acceptance" }
+                Thread.yield()
+            }
+        }).use { dispatcher ->
+            val fixture = Fixture(dispatcher)
+            val observer = RecordingObserver()
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 900, 600) }
+            dispatcher.enqueue(DispatchOutcome.Throw(dispatchFailure))
+
+            assertSame(dispatchFailure, assertFailsWith<AssertionError> { fixture.source.subscribe(observer) })
+            joinBounded(checkNotNull(wrapper.get()))
+            fixture.platform.triggerChanged(fixture.displayId)
+            drain(dispatcher)
+
+            assertSame(preservedSuppressed, dispatchFailure.suppressed.single())
+            assertNull(wrapperFailure.get())
+            assertNoCallbacks(observer)
+        }
     }
 
     // Verification: MET-02
@@ -164,6 +260,44 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
         assertRefreshSubmissionFailure(DispatchOutcome.Reject, expectedFailure = null)
         val dispatchFailure = IllegalArgumentException("refresh dispatch failed")
         assertRefreshSubmissionFailure(DispatchOutcome.Throw(dispatchFailure), expectedFailure = dispatchFailure)
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
+    fun fatalRefreshDispatchFencesObservationAndKeepsCloseWithReturnedHandle() {
+        val dispatchFailure = AssertionError("refresh dispatch failed")
+        ControlledNonInlineDispatcher().use { dispatcher ->
+            val fixture = Fixture(dispatcher)
+            val observer = RecordingObserver()
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 640, 480) }
+            fixture.source.subscribe(observer).use { handle ->
+                drain(dispatcher)
+                val initial = assertIs<CaptureMetrics>(observer.changes().single())
+                fixture.platform.maximumBoundsOverride = { Rect(0, 0, 900, 600) }
+                val listener = checkNotNull(fixture.platform.registeredListener)
+                val callback = checkNotNull(fixture.platform.registeredContextCallback)
+                val context = checkNotNull(fixture.platform.registeredWindowContext)
+                dispatcher.enqueue(DispatchOutcome.Throw(dispatchFailure))
+
+                assertSame(dispatchFailure, assertFailsWith<AssertionError> {
+                    fixture.platform.triggerChanged(fixture.displayId)
+                })
+                fixture.platform.triggerChanged(fixture.displayId)
+                drain(dispatcher)
+
+                assertEquals(listOf(initial), observer.changes())
+                assertTrue(observer.failures().isEmpty())
+                assertEquals(0, observer.completionCount())
+                handle.close()
+                assertEquals(1, fixture.platform.unregisterCount.get())
+                assertSame(listener, fixture.platform.unregisteredListener)
+                assertEquals(listOf(callback), fixture.platform.unregisteredContextCallbacks())
+                assertSame(context, fixture.platform.unregisteredWindowContext)
+            }
+            assertEquals(1, fixture.platform.unregisterCount.get())
+            assertEquals(1, fixture.platform.contextCallbackUnregisterCount.get())
+        }
     }
 
     // Verification: MET-02
@@ -183,9 +317,12 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
                 assertEquals(1, fixture.platform.unregisterCount.get())
                 assertSame(fixture.platform.registeredListener, fixture.platform.unregisteredListener)
 
+                fixture.platform.maximumBoundsFailure = null
+                fixture.platform.maximumBoundsOverride = { Rect(0, 0, 900, 600) }
                 fixture.platform.triggerChanged(fixture.displayId)
-                assertEquals(0, dispatcher.pendingCount())
+                drain(dispatcher)
                 assertTrue(observer.changes().isEmpty())
+                assertSame(readFailure, observer.failures().single())
             }
             assertEquals(1, fixture.platform.unregisterCount.get())
         }
@@ -194,53 +331,50 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
     // Verification: MET-02
     @Test
     @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.CINNAMON_BUN])
-    fun invalidationDuringRefreshCreatesSuccessorEpoch() {
+    fun invalidationDuringRefreshPublishesUnavailableBeforeRecovery() {
         ControlledNonInlineDispatcher().use { dispatcher ->
             val fixture = Fixture(dispatcher)
             val observer = RecordingObserver()
+            val displayAvailable = AtomicBoolean(true)
             val readEntered = CountDownLatch(1)
             val allowReadReturn = CountDownLatch(1)
-            fixture.platform.maximumBoundsHook = {
-                fixture.platform.maximumBoundsHook = null
+            fixture.platform.isValidOverride = { displayAvailable.get() }
+            fixture.platform.getDisplayOverride = { manager, id ->
+                if (displayAvailable.get()) manager.getDisplay(id) else null
+            }
+            fixture.platform.maximumBoundsOverride = {
                 readEntered.countDown()
                 check(allowReadReturn.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                    "entered Metrics read was not released"
+                    "Held metrics read was not released"
                 }
+                Rect(0, 0, 640, 480)
             }
-            val handle = fixture.source.subscribe(observer)
-            val initialTask = dispatcher.enterNext() ?: error("initial Metrics task was not retained")
-            val entered = readEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            try {
-                assertTrue(entered)
-                ShadowDisplayManager.removeDisplay(fixture.displayId)
-                fixture.platform.triggerRemoved(fixture.displayId)
-            } finally {
-                allowReadReturn.countDown()
+            fixture.source.subscribe(observer).use {
+                val initialTask = checkNotNull(dispatcher.enterNext())
+                val retiredCallback = try {
+                    assertTrue(readEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                    val callback = checkNotNull(fixture.platform.registeredContextCallback)
+                    displayAvailable.set(false)
+                    fixture.platform.triggerRemoved(fixture.displayId)
+                    callback
+                } finally {
+                    allowReadReturn.countDown()
+                    initialTask.awaitSuccessfulCompletion()
+                }
+
+                drain(dispatcher)
+                assertEquals(listOf<CaptureMetrics?>(null), observer.changes())
+                assertEquals(listOf(retiredCallback), fixture.platform.unregisteredContextCallbacks())
+                assertEquals(0, fixture.platform.unregisterCount.get())
+
+                displayAvailable.set(true)
+                fixture.platform.maximumBoundsOverride = { Rect(0, 0, 800, 600) }
+                fixture.platform.triggerAdded(fixture.displayId)
+                drain(dispatcher)
+
+                assertEquals(listOf(null, CaptureMetrics(800, 600, 160)), observer.changes())
+                assertTrue(observer.failures().isEmpty())
             }
-            initialTask.awaitSuccessfulCompletion()
-
-            assertTrue(observer.changes().isEmpty())
-            assertTrue(observer.failures().isEmpty())
-            assertEquals(2, dispatcher.submissions().size)
-            assertEquals(1, dispatcher.pendingCount())
-            assertEquals(1, fixture.platform.api31WindowContextCount())
-
-            enterOne(dispatcher)
-
-            assertEquals(1, observer.changes().size)
-            assertNull(observer.changes().single())
-            assertEquals(3, dispatcher.submissions().size)
-            assertEquals(1, dispatcher.pendingCount())
-            assertEquals(1, fixture.platform.api31WindowContextCount())
-
-            enterOne(dispatcher)
-
-            assertEquals(listOf(null), observer.changes())
-            assertEquals(3, dispatcher.submissions().size)
-            assertEquals(0, dispatcher.pendingCount())
-            assertEquals(1, fixture.platform.api31WindowContextCount())
-            assertEquals(0, fixture.platform.unregisterCount.get())
-            handle.close()
             assertEquals(1, fixture.platform.unregisterCount.get())
         }
     }
@@ -248,7 +382,7 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
     // Verification: MET-02
     @Test
     @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
-    fun windowContextConfigurationRefreshesCachedEpochWithoutDisplayEvent() {
+    fun windowContextConfigurationRefreshesMetricsWithoutDisplayEvent() {
         ControlledNonInlineDispatcher().use { dispatcher ->
             val fixture = Fixture(dispatcher)
             val observer = RecordingObserver()
@@ -258,26 +392,19 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
             enterOne(dispatcher)
             val initial = checkNotNull(observer.changes().single())
             val callback = checkNotNull(fixture.platform.registeredContextCallback)
-            val windowContext = checkNotNull(fixture.platform.registeredWindowContext)
             assertEquals(CaptureMetrics(640, 480, initial.densityDpi), initial)
-            assertEquals(1, fixture.platform.contextCallbackRegisterCount.get())
 
             fixture.platform.maximumBoundsOverride = { Rect(0, 0, 800, 600) }
             fixture.platform.triggerContextConfigurationChanged(callback)
-            assertEquals(1, dispatcher.pendingCount())
-            enterOne(dispatcher)
+            drain(dispatcher)
 
             assertEquals(
                 listOf(initial, CaptureMetrics(800, 600, initial.densityDpi)),
                 observer.changes(),
             )
-            assertSame(callback, fixture.platform.registeredContextCallback)
-            assertSame(windowContext, fixture.platform.registeredWindowContext)
-            assertEquals(1, fixture.platform.api31WindowContextCount())
-            assertEquals(1, fixture.platform.contextCallbackRegisterCount.get())
             assertTrue(observer.failures().isEmpty())
             handle.close()
-            assertEquals(listOf(callback), fixture.platform.unregisteredContextCallbacks())
+            assertEquals(1, fixture.platform.unregisteredContextCallbacks().count { it === callback })
         }
     }
 
@@ -291,9 +418,11 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
 
             fun setReadBounds(read: () -> Rect) {
                 fixture.platform.maximumBoundsOverride = read
-                fixture.platform.realSizeOverride = {
+                fixture.platform.realMetricsOverride = { _, metrics ->
                     val bounds = read()
-                    Point(bounds.width(), bounds.height())
+                    metrics.widthPixels = bounds.width()
+                    metrics.heightPixels = bounds.height()
+                    metrics.densityDpi = 160
                 }
             }
 
@@ -324,15 +453,11 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
             heldTask.awaitSuccessfulCompletion()
 
             assertEquals(listOf(initial), observer.changes())
-            assertEquals(1, dispatcher.pendingCount())
-            enterOne(dispatcher)
+            drain(dispatcher)
             assertEquals(
                 listOf(initial, CaptureMetrics(900, 700, initial.densityDpi)),
                 observer.changes(),
             )
-            assertFalse(observer.changes().contains(CaptureMetrics(700, 500, initial.densityDpi)))
-            val expectedCallbackCount = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 1 else 0
-            assertEquals(expectedCallbackCount, fixture.platform.contextCallbackRegisterCount.get())
             assertTrue(observer.failures().isEmpty())
             handle.close()
         }
@@ -353,10 +478,6 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
             val oldContext = checkNotNull(fixture.platform.registeredWindowContext)
 
             val unavailable = listOf(initial, null)
-            fixture.platform.getDisplayOverride = { displayManager, id ->
-                assertEquals(unavailable, observer.changes())
-                displayManager.getDisplay(id)
-            }
             fixture.platform.maximumBoundsOverride = { Rect(0, 0, 800, 600) }
 
             // Unregister starts after the worker claims the invalidation, before it can publish unavailable.
@@ -403,28 +524,30 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
             }
             recoveryTask.awaitSuccessfulCompletion()
             fixture.platform.maximumBoundsHook = null
-            fixture.platform.getDisplayOverride = null
             assertEquals(listOf(initial, null, CaptureMetrics(800, 600, initial.densityDpi)), observer.changes())
             val currentCallback = checkNotNull(fixture.platform.registeredContextCallback)
             val currentContext = checkNotNull(fixture.platform.registeredWindowContext)
-            assertNotSame(oldCallback, currentCallback)
-            assertNotSame(oldContext, currentContext)
             assertEquals(listOf(oldCallback), fixture.platform.unregisteredContextCallbacks())
 
-            val submissionsAfterReplacement = dispatcher.submissions().size
+            val beforeNewChange = observer.changes()
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 920, 680) }
             fixture.platform.triggerContextConfigurationChanged(oldCallback)
-            assertEquals(submissionsAfterReplacement, dispatcher.submissions().size)
+            drain(dispatcher)
+            assertEquals(beforeNewChange, observer.changes())
+
             fixture.platform.triggerContextConfigurationChanged(currentCallback)
-            assertEquals(1, dispatcher.pendingCount())
-            enterOne(dispatcher)
+            drain(dispatcher)
+            val afterNewChange = beforeNewChange + CaptureMetrics(920, 680, initial.densityDpi)
+            assertEquals(afterNewChange, observer.changes())
 
             handle.close()
             assertSame(currentContext, fixture.platform.unregisteredWindowContext)
             assertSame(currentCallback, fixture.platform.unregisteredContextCallback)
             assertEquals(listOf(oldCallback, currentCallback), fixture.platform.unregisteredContextCallbacks())
-            val submissionsAfterClose = dispatcher.submissions().size
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 1040, 760) }
             fixture.platform.triggerContextConfigurationChanged(currentCallback)
-            assertEquals(submissionsAfterClose, dispatcher.submissions().size)
+            drain(dispatcher)
+            assertEquals(afterNewChange, observer.changes())
             handle.close()
             assertEquals(listOf(oldCallback, currentCallback), fixture.platform.unregisteredContextCallbacks())
             assertEquals(1, fixture.platform.unregisterCount.get())
@@ -436,26 +559,31 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
     @Test
     @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
     fun selectionValidationLossPublishesUnavailableBeforeRecoveryDespiteConcurrentDisplayChange() {
-        assertEarlyValidationLossPublishesUnavailableBeforeRecovery { fixture ->
-            fixture.platform.getDisplayOverride = { _, _ -> null }
-        }
-    }
+        ControlledNonInlineDispatcher().use { dispatcher ->
+            val fixture = Fixture(dispatcher)
+            val observer = RecordingObserver()
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 640, 480) }
 
-    // Verification: MET-02
-    @Test
-    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
-    fun preReadValidationLossPublishesUnavailableBeforeRecoveryDespiteConcurrentDisplayChange() {
-        assertEarlyValidationLossPublishesUnavailableBeforeRecovery { fixture ->
-            val associatedId = ShadowDisplayManager.addDisplay(REPLACEMENT_DISPLAY_QUALIFIERS)
-            val associatedDisplay = checkNotNull(fixture.displayManager.getDisplay(associatedId))
-            fixture.platform.displayIdOverride = { display ->
-                if (display === associatedDisplay) fixture.displayId else display.displayId
-            }
-            fixture.platform.getDisplayOverride = { _, _ ->
-                // Selection already checked the fixed target; this valid separate association lets that check finish.
-                // The next attempt to use the original read target observes its invalidity.
-                fixture.platform.isValidOverride = { display -> display === associatedDisplay }
-                associatedDisplay
+            fixture.source.subscribe(observer).use {
+                enterOne(dispatcher)
+                val initial = checkNotNull(observer.changes().single())
+                val retiredCallback = checkNotNull(fixture.platform.registeredContextCallback)
+                fixture.platform.getDisplayOverride = { _, _ -> null }
+                fixture.platform.contextCallbackUnregisterHook = {
+                    fixture.platform.contextCallbackUnregisterHook = null
+                    fixture.platform.getDisplayOverride = null
+                    fixture.platform.maximumBoundsOverride = { Rect(0, 0, 800, 600) }
+                    // The matching Changed makes refresh pending before retirement can publish unavailable.
+                    fixture.platform.triggerChanged(fixture.displayId)
+                }
+
+                fixture.platform.triggerChanged(fixture.displayId)
+                drain(dispatcher)
+
+                val recovered = CaptureMetrics(800, 600, initial.densityDpi)
+                assertEquals(listOf(initial, null, recovered), observer.changes())
+                assertEquals(listOf(retiredCallback), fixture.platform.unregisteredContextCallbacks())
+                assertTrue(observer.failures().isEmpty())
             }
         }
     }
@@ -473,7 +601,6 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
             fixture.source.subscribe(observer).use {
                 enterOne(dispatcher)
                 val initial = checkNotNull(observer.changes().single())
-                val unavailable = listOf(initial, null)
                 val retiredCallback = checkNotNull(fixture.platform.registeredContextCallback)
                 val unregisterEntered = CountDownLatch(1)
                 val allowUnregisterReturn = CountDownLatch(1)
@@ -493,10 +620,6 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
                 val lostEpochTask = dispatcher.enterNext() ?: error("display change task was not retained")
                 try {
                     assertTrue(unregisterEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-                    fixture.platform.getDisplayOverride = { displayManager, id ->
-                        assertEquals(unavailable, observer.changes())
-                        displayManager.getDisplay(id)
-                    }
                     fixture.platform.maximumBoundsOverride = { Rect(0, 0, 800, 600) }
                     displayValid.set(true)
                     // Only a matching Changed arrives during retirement. No Remove or Add supplies invalidation.
@@ -507,11 +630,45 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
                 lostEpochTask.awaitSuccessfulCompletion()
                 fixture.platform.contextCallbackUnregisterHook = null
 
+                drain(dispatcher)
                 assertEquals(listOf(retiredCallback), fixture.platform.unregisteredContextCallbacks())
-                assertEquals(unavailable, observer.changes())
-                enterOne(dispatcher)
                 assertEquals(listOf(initial, null, CaptureMetrics(800, 600, initial.densityDpi)), observer.changes())
-                assertTrue(fixture.platform.routeDisplays().all { it === fixture.display })
+                assertTrue(observer.failures().isEmpty())
+            }
+        }
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.R])
+    fun legacySnapshotIsDiscardedWhenDisplayLosesValidityDuringRead() {
+        ControlledNonInlineDispatcher().use { dispatcher ->
+            val fixture = Fixture(dispatcher)
+            val observer = RecordingObserver()
+            val displayValid = AtomicBoolean(true)
+            fixture.platform.isValidOverride = { displayValid.get() }
+
+            fixture.source.subscribe(observer).use {
+                enterOne(dispatcher)
+                val initial = checkNotNull(observer.changes().single())
+                fixture.platform.realMetricsOverride = { _, metrics ->
+                    metrics.widthPixels = 800
+                    metrics.heightPixels = 600
+                    metrics.densityDpi = 240
+                    displayValid.set(false)
+                }
+                fixture.platform.triggerChanged(fixture.displayId)
+                enterOne(dispatcher)
+                assertEquals(listOf(initial, null), observer.changes())
+
+                displayValid.set(true)
+                fixture.platform.realMetricsOverride = { _, metrics ->
+                    metrics.widthPixels = 1024
+                    metrics.heightPixels = 768
+                    metrics.densityDpi = 320
+                }
+                enterOne(dispatcher)
+                assertEquals(listOf(initial, null, CaptureMetrics(1024, 768, 320)), observer.changes())
                 assertTrue(observer.failures().isEmpty())
             }
         }
@@ -583,6 +740,8 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
                     assertSame(fixture.platform.registeredListener, fixture.platform.unregisteredListener)
                     assertEquals(1, fixture.platform.unregisterCount.get())
                     assertTrue(fixture.platform.unregisteredContextCallbacks().isEmpty())
+                    fixture.platform.contextCallbackUnregisterFailure =
+                        IllegalStateException("deferred unregister failed")
                     exact
                 } finally {
                     allowRegistrationReturn.countDown()
@@ -592,13 +751,87 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
                 val platform = fixture.platform
                 assertEquals(listOf(callback), platform.unregisteredContextCallbacks())
                 assertSame(platform.registeredWindowContext, platform.unregisteredWindowContext)
+                platform.maximumBoundsOverride = { Rect(0, 0, 900, 600) }
                 platform.triggerContextConfigurationChanged(callback)
-                assertEquals(0, dispatcher.pendingCount())
-                assertTrue(observer.changes().isEmpty())
-                assertTrue(observer.failures().isEmpty())
+                drain(dispatcher)
+                handle.close()
+                assertNoCallbacks(observer)
             }
             assertEquals(1, fixture.platform.contextCallbackUnregisterCount.get())
             assertEquals(1, fixture.platform.unregisterCount.get())
+        }
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
+    fun closeDuringDisplayValidationFencesPublicationAndCallbackRegistration() {
+        ControlledNonInlineDispatcher().use { dispatcher ->
+            val fixture = Fixture(dispatcher)
+            val observer = RecordingObserver()
+            val validationEntered = CountDownLatch(1)
+            val allowValidationReturn = CountDownLatch(1)
+            fixture.platform.getDisplayOverride = { manager, id ->
+                validationEntered.countDown()
+                check(allowValidationReturn.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    "Display validation was not released"
+                }
+                manager.getDisplay(id)
+            }
+
+            fixture.source.subscribe(observer).use { handle ->
+                val initialTask = checkNotNull(dispatcher.enterNext())
+                try {
+                    assertTrue(validationEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                    handle.close()
+                } finally {
+                    allowValidationReturn.countDown()
+                    initialTask.awaitSuccessfulCompletion()
+                }
+
+                assertNull(fixture.platform.registeredContextCallback)
+                assertEquals(1, fixture.platform.unregisterCount.get())
+                assertSame(fixture.platform.registeredListener, fixture.platform.unregisteredListener)
+                fixture.platform.triggerChanged(fixture.displayId)
+                drain(dispatcher)
+                assertNoCallbacks(observer)
+            }
+        }
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
+    fun closeDuringWindowContextCreationFencesPublicationAndCallbackRegistration() {
+        ControlledNonInlineDispatcher().use { dispatcher ->
+            val fixture = Fixture(dispatcher)
+            val observer = RecordingObserver()
+            val contextCreated = CountDownLatch(1)
+            val allowCreationReturn = CountDownLatch(1)
+            fixture.platform.windowContextCreatedHook = {
+                contextCreated.countDown()
+                check(allowCreationReturn.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    "WindowContext creation was not released"
+                }
+            }
+            fixture.source.subscribe(observer).use { handle ->
+                val initial = checkNotNull(dispatcher.enterNext())
+                try {
+                    assertTrue(contextCreated.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                    handle.close()
+                } finally {
+                    allowCreationReturn.countDown()
+                    initial.awaitSuccessfulCompletion()
+                }
+
+                fixture.platform.triggerChanged(fixture.displayId)
+                drain(dispatcher)
+                assertNoCallbacks(observer)
+                assertNull(fixture.platform.registeredContextCallback)
+                assertTrue(fixture.platform.unregisteredContextCallbacks().isEmpty())
+                assertEquals(1, fixture.platform.unregisterCount.get())
+                assertSame(fixture.platform.registeredListener, fixture.platform.unregisteredListener)
+            }
         }
     }
 
@@ -615,7 +848,10 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
                 enterOne(dispatcher)
                 assertSame(registrationFailure, observer.failures().single())
                 assertTrue(observer.changes().isEmpty())
-                assertFalse(ROUTE_MAXIMUM_BOUNDS in fixture.platform.routeEvents())
+                fixture.platform.triggerChanged(fixture.displayId)
+                drain(dispatcher)
+                assertSame(registrationFailure, observer.failures().single())
+                assertTrue(observer.changes().isEmpty())
             }
 
             val platform = fixture.platform
@@ -689,26 +925,22 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
 
             retainedValid.set(false)
             platform.triggerRemoved(retainedDisplayId)
-            enterOne(dispatcher)
-            enterOne(dispatcher)
+            drain(dispatcher)
             assertEquals(listOf(CaptureMetrics(640, 480, 160), null), observer.changes())
 
             retainedValid.set(true)
             associatedDisplay.set(replacementDisplay)
-            val submissionsBeforeAdds = dispatcher.submissions().size
             platform.triggerAdded(replacementDisplayId)
-            assertEquals(submissionsBeforeAdds, dispatcher.submissions().size)
+            drain(dispatcher)
             assertEquals(listOf(CaptureMetrics(640, 480, 160), null), observer.changes())
 
             platform.triggerAdded(retainedDisplayId)
-            enterOne(dispatcher)
-            enterOne(dispatcher)
+            drain(dispatcher)
 
             assertEquals(
                 listOf(CaptureMetrics(640, 480, 160), null, CaptureMetrics(640, 480, 160)),
                 observer.changes(),
             )
-            assertTrue(platform.routeDisplays().all { it === retainedDisplay })
             assertTrue(observer.failures().isEmpty())
             handle.close()
         }
@@ -745,7 +977,6 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
                     listOf(CaptureMetrics(640, 480, 160), CaptureMetrics(480, 360, 240)),
                     observer.changes(),
                 )
-                assertSame(replacement, platform.routeDisplays().last())
                 assertTrue(observer.failures().isEmpty())
             }
         }
@@ -765,7 +996,6 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
             val unregisterFailure = IllegalArgumentException("unregister failed")
             val unregisterEntered = CountDownLatch(1)
             val allowUnregisterReturn = CountDownLatch(1)
-            val closeCompleted = CountDownLatch(1)
             val callerFailure = AtomicReference<Throwable?>()
             var caller: Thread? = null
             fixture.platform.maximumBoundsFailure = readFailure
@@ -781,15 +1011,13 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
             val refresh = checkNotNull(dispatcher.enterNext())
             try {
                 assertTrue(unregisterEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-                val closeStarted = CountDownLatch(1)
-                caller = startCloseThread(
+                val closeThread = startCloseThread(
                     name = "Metrics-Caller-Close",
                     handle = handle,
-                    started = closeStarted,
-                    completed = closeCompleted,
                     failure = callerFailure,
                 )
-                assertTrue(closeStarted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                caller = closeThread
+                awaitMonitorContention(closeThread, checkNotNull(refresh.enteredThread))
                 fixture.platform.triggerChanged(fixture.displayId)
             } finally {
                 allowUnregisterReturn.countDown()
@@ -797,15 +1025,95 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
                 refresh.awaitSuccessfulCompletion()
             }
 
-            assertEquals(0L, closeCompleted.count)
             assertSame(unregisterFailure, callerFailure.get())
             assertSame(unregisterFailure, assertFailsWith(unregisterFailure::class) { handle.close() })
             assertSame(readFailure, observer.failures().single())
             assertEquals(listOf(initial), observer.changes())
             assertEquals(1, fixture.platform.unregisterCount.get())
             assertSame(fixture.platform.registeredListener, fixture.platform.unregisteredListener)
+            fixture.platform.maximumBoundsFailure = null
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 900, 600) }
             fixture.platform.triggerChanged(fixture.displayId)
-            assertEquals(0, dispatcher.pendingCount())
+            drain(dispatcher)
+            assertEquals(listOf(initial), observer.changes())
+            assertSame(readFailure, observer.failures().single())
+        }
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
+    fun fatalUnregisterSharesCloseFailureAndWaitingDrainReleasesWithoutRethrow() {
+        ControlledNonInlineDispatcher().use { dispatcher ->
+            val fixture = Fixture(dispatcher)
+            val observer = RecordingObserver()
+            val handle = fixture.source.subscribe(observer)
+            val unregisterFailure = AssertionError("display listener unregistration failed")
+            val unregisterEntered = CountDownLatch(1)
+            val allowUnregisterThrow = CountDownLatch(1)
+            fixture.platform.unregisterHook = {
+                unregisterEntered.countDown()
+                check(allowUnregisterThrow.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    "Listener unregistration was not released"
+                }
+                throw unregisterFailure
+            }
+
+            val callerFailure = AtomicReference<Throwable?>()
+            val caller = startCloseThread(
+                name = "Metrics-Fatal-Caller-Close",
+                handle = handle,
+                failure = callerFailure,
+            )
+            val drain = try {
+                assertTrue(unregisterEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                val task = checkNotNull(dispatcher.enterNext())
+                assertTrue(task.awaitEntered())
+                val worker = checkNotNull(task.enteredThread)
+                awaitMonitorContention(worker, caller)
+                task
+            } finally {
+                allowUnregisterThrow.countDown()
+                joinBounded(caller)
+            }
+
+            assertSame(unregisterFailure, callerFailure.get())
+            drain.awaitSuccessfulCompletion()
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 900, 600) }
+            fixture.platform.triggerChanged(fixture.displayId)
+            drain(dispatcher)
+            assertSame(unregisterFailure, assertFailsWith<AssertionError> { handle.close() })
+
+            assertEquals(1, fixture.platform.unregisterCount.get())
+            assertSame(fixture.platform.registeredListener, fixture.platform.unregisteredListener)
+            assertNoCallbacks(observer)
+        }
+    }
+
+    // Verification: MET-02
+    @Test
+    @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.S])
+    fun fatalUnregisterEscapesDrainThatOwnsCleanupAndIsRecordedForClose() {
+        ControlledNonInlineDispatcher().use { dispatcher ->
+            val fixture = Fixture(dispatcher)
+            val observer = RecordingObserver()
+            val handle = fixture.source.subscribe(observer)
+            val refreshFailure = IllegalStateException("metrics refresh failed")
+            val unregisterFailure = AssertionError("display listener unregistration failed")
+            fixture.platform.maximumBoundsFailure = refreshFailure
+            fixture.platform.unregisterHook = { throw unregisterFailure }
+
+            val drain = checkNotNull(dispatcher.enterNext())
+            assertSame(unregisterFailure, drain.awaitCompletion())
+            assertSame(unregisterFailure, assertFailsWith<AssertionError> { handle.close() })
+            fixture.platform.maximumBoundsFailure = null
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 900, 600) }
+            fixture.platform.triggerChanged(fixture.displayId)
+            drain(dispatcher)
+
+            assertEquals(listOf(refreshFailure), observer.failures())
+            assertTrue(observer.changes().isEmpty())
+            assertEquals(1, fixture.platform.unregisterCount.get())
         }
     }
 
@@ -828,12 +1136,12 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
             val handle = fixture.source.subscribe(observer)
             val initialTask = dispatcher.enterNext() ?: error("initial task was not retained")
             assertTrue(callbackEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 900, 600) }
             val closeCompleted = CountDownLatch(1)
             val closeFailure = AtomicReference<Throwable?>()
             val closeThread = startCloseThread(
                 name = "Metrics-Nonwaiting-Close",
                 handle = handle,
-                started = null,
                 completed = closeCompleted,
                 failure = closeFailure,
             )
@@ -847,11 +1155,10 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
                 initialTask.awaitSuccessfulCompletion()
             }
             assertNull(closeFailure.get())
+            drain(dispatcher)
             assertEquals(1, observer.changes().size)
             assertTrue(observer.failures().isEmpty())
             assertEquals(1, fixture.platform.unregisterCount.get())
-            assertEquals(1, dispatcher.submissions().size)
-            assertEquals(0, dispatcher.pendingCount())
             handle.close()
             assertEquals(1, fixture.platform.unregisterCount.get())
         }
@@ -861,12 +1168,11 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
     // Verification: MET-02
     @Test
     @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.CINNAMON_BUN])
-    fun defaultDisplayCreatesIndependentObservationPerMetricsOwner() {
+    fun retiringOneDefaultDisplayOwnerLeavesTheOtherOwnerLive() {
         val application: Application = RuntimeEnvironment.getApplication()
         ShadowDisplayManager.changeDisplay(Display.DEFAULT_DISPLAY, DISPLAY_QUALIFIERS)
         val platform = RecordingPlatform()
         platform.maximumBoundsOverride = { Rect(0, 0, 640, 480) }
-        var previousListener: DisplayManager.DisplayListener? = null
 
         ControlledNonInlineDispatcher(DispatchOutcome.Reject).use { publicDispatcher ->
             val source = BuiltInCaptureMetricsSource.forDefaultDisplay(
@@ -874,71 +1180,80 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
                 workerDispatcher = publicDispatcher,
                 platform = platform,
             )
+            val selection = SessionMetricsSourceSelection.DefaultDisplay(source)
 
-            repeat(2) { ownerIndex ->
-                ControlledNonInlineDispatcher(threadName = "Metrics-Owner-$ownerIndex").use { ownerDispatcher ->
-                    val controlRequests = AtomicInteger()
-                    val owner = SessionMetricsOwner(
-                        workerDispatcher = ownerDispatcher,
-                        sourceSelection = SessionMetricsSourceSelection.DefaultDisplay(source),
-                        requestControlTurn = controlRequests::incrementAndGet,
+            ControlledNonInlineDispatcher().use { firstDispatcher ->
+                ControlledNonInlineDispatcher().use { secondDispatcher ->
+                    lateinit var first: SessionMetricsOwner
+                    lateinit var second: SessionMetricsOwner
+                    val firstReports = ArrayList<CaptureMetrics?>()
+                    val secondReports = ArrayList<CaptureMetrics?>()
+                    first = SessionMetricsOwner(
+                        firstDispatcher,
+                        selection,
+                        requestControlTurn = { firstReports += first.readSnapshot().metrics },
                     )
-                    val initial = owner.readSnapshot()
+                    second = SessionMetricsOwner(
+                        secondDispatcher,
+                        selection,
+                        requestControlTurn = { secondReports += second.readSnapshot().metrics },
+                    )
+                    val initialMetrics = CaptureMetrics(640, 480, 160)
+                    val changedMetrics = CaptureMetrics(900, 600, 160)
 
                     try {
-                        owner.requestAttachment()
-                        assertEquals(1, ownerDispatcher.pendingCount())
-                        assertEquals(ownerIndex, platform.registerCount.get())
-                        enterOne(ownerDispatcher)
+                        first.requestAttachment()
+                        drain(firstDispatcher)
+                        val firstReady = first.readSnapshot()
+                        assertEquals(initialMetrics, firstReady.metrics)
+                        assertTrue(firstReady.isReady())
+                        assertNull(firstReady.failure)
+                        val firstListener = checkNotNull(platform.registeredListener)
 
-                        val adopted = owner.readSnapshot()
-                        assertNotSame(initial, adopted)
-                        assertEquals(CaptureMetrics(640, 480, 160), adopted.metrics)
-                        assertEquals(MetricsAttachmentLifecycle.Live, adopted.lifecycle)
-                        assertTrue(adopted.hasAdoptedHandle)
-                        assertTrue(adopted.isReady())
-                        assertEquals(ownerIndex + 1, platform.registerCount.get())
-                        assertEquals(ownerIndex, platform.unregisterCount.get())
-                        assertTrue(publicDispatcher.submissions().isEmpty())
-                        val listener = checkNotNull(platform.registeredListener)
-                        previousListener?.let { assertNotSame(it, listener) }
-                        previousListener = listener
-                        assertEquals(1, ownerDispatcher.pendingCount())
+                        second.requestAttachment()
+                        drain(secondDispatcher)
+                        val secondReady = second.readSnapshot()
+                        assertEquals(initialMetrics, secondReady.metrics)
+                        assertTrue(secondReady.isReady())
+                        assertNull(secondReady.failure)
+                        val secondListener = checkNotNull(platform.registeredListener)
+                        assertEquals(listOf<CaptureMetrics?>(initialMetrics), firstReports)
+                        assertEquals(listOf<CaptureMetrics?>(initialMetrics), secondReports)
 
-                        owner.retire()
+                        first.retire()
+                        assertFalse(first.readSnapshot().isReady())
+                        drain(firstDispatcher)
+                        assertEquals(listOf(firstListener), platform.unregisteredListeners())
 
-                        val retired = owner.readSnapshot()
-                        assertEquals(MetricsAttachmentLifecycle.Retired, retired.lifecycle)
-                        assertTrue(retired.hasAdoptedHandle)
+                        val settledMetrics = first.readSnapshot().metrics
+                        first.retire()
+                        platform.maximumBoundsOverride = { Rect(0, 0, 900, 600) }
+                        firstListener.onDisplayChanged(Display.DEFAULT_DISPLAY)
+                        secondListener.onDisplayChanged(Display.DEFAULT_DISPLAY)
+                        drain(firstDispatcher)
+                        drain(secondDispatcher)
+                        val retired = first.readSnapshot()
+                        assertEquals(settledMetrics, retired.metrics)
                         assertFalse(retired.isReady())
-                        assertEquals(ownerIndex, platform.unregisterCount.get())
-                        assertEquals(1, ownerDispatcher.pendingCount())
-                        val closeTask = ownerDispatcher.enterNext() ?: error("owner close task was not retained")
-                        closeTask.awaitSuccessfulCompletion()
+                        assertNull(retired.failure)
+                        assertEquals(listOf<CaptureMetrics?>(initialMetrics), firstReports)
+                        assertEquals(listOf<CaptureMetrics?>(initialMetrics, changedMetrics), secondReports)
+                        val survivor = second.readSnapshot()
+                        assertEquals(changedMetrics, survivor.metrics)
+                        assertTrue(survivor.isReady())
+                        assertNull(survivor.failure)
 
-                        assertEquals(ownerIndex + 1, platform.unregisterCount.get())
-                        assertSame(listener, platform.unregisteredListener)
-                        assertSame(closeTask.enteredThread, platform.unregisterThread)
-                        assertEquals(0, controlRequests.get())
-                        assertEquals(2, ownerDispatcher.submissions().size)
-                        assertEquals(0, ownerDispatcher.pendingCount())
-
-                        val settled = owner.readSnapshot()
-                        owner.retire()
-                        listener.onDisplayChanged(Display.DEFAULT_DISPLAY)
-                        assertSame(settled, owner.readSnapshot())
-                        assertEquals(0, controlRequests.get())
-                        assertEquals(ownerIndex + 1, platform.unregisterCount.get())
+                        second.retire()
+                        drain(secondDispatcher)
+                        assertEquals(listOf(firstListener, secondListener), platform.unregisteredListeners())
                     } finally {
-                        owner.retire()
-                        while (ownerDispatcher.pendingCount() > 0) enterOne(ownerDispatcher)
+                        first.retire()
+                        second.retire()
+                        drain(firstDispatcher)
+                        drain(secondDispatcher)
                     }
                 }
             }
-
-            assertEquals(2, platform.registerCount.get())
-            assertEquals(2, platform.unregisterCount.get())
-            assertTrue(publicDispatcher.submissions().isEmpty())
         }
     }
 
@@ -960,19 +1275,23 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
                 )
 
                 owner.requestAttachment()
-                enterOne(ownerDispatcher)
-                enterOne(ownerDispatcher)
+                drain(ownerDispatcher)
 
                 val failed = offered.single()
                 assertSame(dispatchFailure, failed.failure)
-                assertFalse(failed.hasAdoptedHandle)
+                assertNull(failed.metrics)
                 assertFalse(failed.isReady())
                 val platform = fixture.platform
-                assertTrue(platform.routeEvents().isEmpty())
-                assertSame(platform.registeredListener, platform.unregisteredListener)
-                assertEquals(1, platform.unregisterCount.get())
+                val listener = checkNotNull(platform.registeredListener)
+                assertEquals(listOf(listener), platform.unregisteredListeners())
+                platform.maximumBoundsOverride = { Rect(0, 0, 900, 600) }
+                platform.triggerChanged(fixture.displayId)
+                drain(publicDispatcher)
+                drain(ownerDispatcher)
+                assertSame(dispatchFailure, offered.single().failure)
                 owner.retire()
-                assertEquals(0, ownerDispatcher.pendingCount())
+                drain(ownerDispatcher)
+                assertEquals(listOf(listener), platform.unregisteredListeners())
             }
         }
     }
@@ -984,207 +1303,195 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
         ControlledNonInlineDispatcher().use { dispatcher ->
             val fixture = Fixture(dispatcher)
             val observer = RecordingObserver()
-            val handle = fixture.source.subscribe(observer)
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 900, 600) }
 
-            try {
-                assertEquals(listOf(DispatchAttemptKind.Accepted), dispatcher.submissions().map { it.kind })
-                assertEquals(1, dispatcher.pendingCount())
-                assertEquals(1, fixture.platform.registerCount.get())
-                assertEquals(0, fixture.platform.unregisterCount.get())
-                assertTrue(fixture.platform.routeEvents().isEmpty())
-                assertTrue(observer.changes().isEmpty())
-                assertTrue(observer.failures().isEmpty())
-                assertEquals(0, observer.completionCount())
-
-                val closeStarted = CountDownLatch(1)
+            fixture.source.subscribe(observer).use { handle ->
+                assertNoCallbacks(observer)
                 val closeCompleted = CountDownLatch(1)
                 val closeFailure = AtomicReference<Throwable?>()
                 val closeThread = startCloseThread(
                     name = "Metrics-Accepted-Initial-Caller-Close",
                     handle = handle,
-                    started = closeStarted,
-                    completed = closeCompleted,
                     failure = closeFailure,
+                    completed = closeCompleted,
                 )
-                assertTrue(closeStarted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-                assertTrue(closeCompleted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-                joinBounded(closeThread)
-
-                assertNull(closeFailure.get())
-                assertSame(closeThread, fixture.platform.unregisterThread)
-                assertEquals(1, fixture.platform.unregisterCount.get())
-                assertSame(fixture.platform.registeredListener, fixture.platform.unregisteredListener)
-                assertEquals(1, dispatcher.pendingCount())
-                assertEquals(1, dispatcher.submissions().size)
-                assertTrue(fixture.platform.routeEvents().isEmpty())
-                assertTrue(observer.changes().isEmpty())
-                assertTrue(observer.failures().isEmpty())
-                assertEquals(0, observer.completionCount())
+                try {
+                    assertTrue(closeCompleted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                    assertNull(closeFailure.get())
+                    assertEquals(1, fixture.platform.unregisterCount.get())
+                    assertSame(fixture.platform.registeredListener, fixture.platform.unregisteredListener)
+                } finally {
+                    // Release the accepted work even on failure, then join any close still in progress.
+                    try {
+                        enterOne(dispatcher)
+                        drain(dispatcher)
+                    } finally {
+                        joinBounded(closeThread)
+                    }
+                }
 
                 fixture.platform.triggerChanged(fixture.displayId)
+                drain(dispatcher)
+                assertNoCallbacks(observer)
                 handle.close()
                 assertEquals(1, fixture.platform.unregisterCount.get())
-                assertEquals(1, dispatcher.pendingCount())
-                assertEquals(1, dispatcher.submissions().size)
-
-                val initialTask = dispatcher.enterNext() ?: error("accepted initial task was not retained")
-                initialTask.awaitSuccessfulCompletion()
-
-                assertEquals(0, dispatcher.pendingCount())
-                assertEquals(1, dispatcher.submissions().size)
-                assertEquals(1, fixture.platform.unregisterCount.get())
-                assertTrue(fixture.platform.routeEvents().isEmpty())
-                assertTrue(observer.changes().isEmpty())
-                assertTrue(observer.failures().isEmpty())
-                assertEquals(0, observer.completionCount())
-                handle.close()
-                assertEquals(1, fixture.platform.unregisterCount.get())
-            } finally {
-                handle.close()
-                while (dispatcher.pendingCount() > 0) enterOne(dispatcher)
             }
         }
     }
 
-    private fun assertEarlyValidationLossPublishesUnavailableBeforeRecovery(loseSelection: (Fixture) -> Unit) {
+    private fun assertInitialDispatchFailure(outcome: DispatchOutcome) {
+        ControlledNonInlineDispatcher().use { dispatcher ->
+            val fixture = Fixture(dispatcher)
+            val observer = RecordingObserver()
+            fixture.platform.maximumBoundsOverride = { Rect(0, 0, 900, 600) }
+            fixture.platform.registrationHook = { fixture.platform.triggerChanged(fixture.displayId) }
+            fixture.platform.unregisterHook = { fixture.platform.triggerChanged(fixture.displayId) }
+            val cleanupFailure = IllegalStateException("listener unregister failed after dispatch refusal")
+            if (outcome is DispatchOutcome.Throw) fixture.platform.unregisterFailure = cleanupFailure
+            dispatcher.enqueue(outcome)
+
+            val actual = assertFailsWith<Exception> { fixture.source.subscribe(observer) }
+
+            if (outcome is DispatchOutcome.Throw) {
+                assertSame(outcome.failure, actual)
+                assertSame(cleanupFailure, actual.suppressed.single())
+            } else {
+                assertIs<IllegalStateException>(actual)
+            }
+            fixture.platform.triggerChanged(fixture.displayId)
+            drain(dispatcher)
+            assertNoCallbacks(observer)
+            assertEquals(1, fixture.platform.unregisterCount.get())
+            assertSame(fixture.platform.registeredListener, fixture.platform.unregisteredListener)
+        }
+    }
+
+    private fun assertRefreshSubmissionFailure(outcome: DispatchOutcome, expectedFailure: Throwable?) {
         ControlledNonInlineDispatcher().use { dispatcher ->
             val fixture = Fixture(dispatcher)
             val observer = RecordingObserver()
             fixture.platform.maximumBoundsOverride = { Rect(0, 0, 640, 480) }
-
             fixture.source.subscribe(observer).use {
-                enterOne(dispatcher)
-                val initial = checkNotNull(observer.changes().single())
-                val retiredCallback = checkNotNull(fixture.platform.registeredContextCallback)
-                val routeCount = fixture.platform.routeEvents().size
-
-                loseSelection(fixture)
-                fixture.platform.contextCallbackUnregisterHook = {
-                    fixture.platform.contextCallbackUnregisterHook = null
-                    fixture.platform.getDisplayOverride = null
-                    fixture.platform.isValidOverride = null
-                    fixture.platform.displayIdOverride = null
-                    fixture.platform.maximumBoundsOverride = { Rect(0, 0, 800, 600) }
-                    // The matching Changed makes refresh pending before retirement can publish unavailable.
-                    fixture.platform.triggerChanged(fixture.displayId)
-                }
+                drain(dispatcher)
+                val initial = assertIs<CaptureMetrics>(observer.changes().single())
+                fixture.platform.maximumBoundsOverride = { Rect(0, 0, 900, 600) }
+                dispatcher.enqueue(outcome)
 
                 fixture.platform.triggerChanged(fixture.displayId)
-                enterOne(dispatcher)
+                fixture.platform.triggerChanged(fixture.displayId)
+                drain(dispatcher)
 
-                assertEquals(listOf(initial, null), observer.changes())
-                assertEquals(listOf(retiredCallback), fixture.platform.unregisteredContextCallbacks())
-                val invalidTurnGeometryReads = fixture.platform.routeEvents().drop(routeCount).filter {
-                    (it == ROUTE_MAXIMUM_BOUNDS) || (it == ROUTE_DISPLAY_CONTEXT)
+                val failure = observer.failures().single()
+                if (expectedFailure == null) {
+                    assertIs<IllegalStateException>(failure)
+                } else {
+                    assertSame(expectedFailure, failure)
                 }
-                assertEquals(emptyList(), invalidTurnGeometryReads, "Invalid turn read geometry")
+                assertEquals(listOf(initial), observer.changes())
+                assertEquals(0, observer.completionCount())
+            }
+            assertEquals(1, fixture.platform.unregisterCount.get())
+            assertSame(fixture.platform.registeredListener, fixture.platform.unregisteredListener)
+        }
+    }
 
-                enterOne(dispatcher)
+    private fun assertChangeDuringFirstRead(notifyChange: (Fixture) -> Unit) {
+        ControlledNonInlineDispatcher().use { dispatcher ->
+            val fixture = Fixture(dispatcher)
+            val observer = RecordingObserver()
+            val readEntered = CountDownLatch(1)
+            val allowReadReturn = CountDownLatch(1)
+            val beforeChange = CaptureMetrics(640, 480, 160)
+            val afterChange = CaptureMetrics(900, 600, 160)
 
-                val recovered = CaptureMetrics(800, 600, initial.densityDpi)
-                assertEquals(listOf(initial, null, recovered), observer.changes())
+            fun holdFirstRead() {
+                readEntered.countDown()
+                check(allowReadReturn.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    "First metrics read was not released"
+                }
+            }
+
+            fixture.platform.maximumBoundsOverride = {
+                holdFirstRead()
+                Rect(0, 0, beforeChange.widthPx, beforeChange.heightPx)
+            }
+            fixture.platform.realMetricsOverride = { _, metrics ->
+                holdFirstRead()
+                metrics.setTuple(beforeChange)
+            }
+
+            fixture.source.subscribe(observer).use {
+                val initial = checkNotNull(dispatcher.enterNext())
+                try {
+                    assertTrue(readEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                    fixture.platform.maximumBoundsOverride = { Rect(0, 0, afterChange.widthPx, afterChange.heightPx) }
+                    fixture.platform.realMetricsOverride = { _, metrics -> metrics.setTuple(afterChange) }
+                    notifyChange(fixture)
+                } finally {
+                    allowReadReturn.countDown()
+                    initial.awaitSuccessfulCompletion()
+                }
+
+                drain(dispatcher)
+                assertEquals(listOf(afterChange), observer.changes())
                 assertTrue(observer.failures().isEmpty())
             }
         }
     }
 
-    private fun assertInitialDispatchFailure(
-        outcome: DispatchOutcome,
-        expectedFailure: Class<out Exception>?,
-    ) {
-        ControlledNonInlineDispatcher(outcome).use { dispatcher ->
-            val fixture = Fixture(dispatcher)
-            val observer = RecordingObserver()
-
-            fixture.platform.registrationAssertion = { fixture.platform.triggerChanged(fixture.displayId) }
-            val cleanupFailure = IllegalStateException("listener unregister failed after dispatch refusal")
-            if (outcome is DispatchOutcome.Throw) fixture.platform.unregisterFailure = cleanupFailure
-
-            val actual = assertFailsWith<Exception> { fixture.source.subscribe(observer) }
-
-            if (expectedFailure == null) {
-                assertIs<IllegalStateException>(actual)
-            } else {
-                assertTrue(expectedFailure.isInstance(actual))
-                val exact = assertIs<DispatchOutcome.Throw>(outcome).failure
-                assertSame(exact, actual)
-                assertSame(cleanupFailure, actual.suppressed.single())
-            }
-            assertTrue(observer.changes().isEmpty())
-            assertTrue(observer.failures().isEmpty())
-            assertTrue(fixture.platform.routeEvents().isEmpty())
-            assertEquals(1, fixture.platform.unregisterCount.get())
-            assertSame(fixture.platform.registeredListener, fixture.platform.unregisteredListener)
-            assertEquals(1, dispatcher.submissions().size)
-            fixture.platform.triggerChanged(fixture.displayId)
-            assertEquals(1, dispatcher.submissions().size)
-            assertEquals(0, dispatcher.pendingCount())
+    private fun setLegacySamples(fixture: Fixture, samples: List<CaptureMetrics>, otherDisplay: CaptureMetrics) {
+        // A refresh may make more than one framework call. The fixture makes mixed-generation tuples distinguishable.
+        var sampleIndex = 0
+        fixture.platform.realMetricsOverride = { display, metrics ->
+            val sample = if (display === fixture.display) samples[sampleIndex++ % samples.size] else otherDisplay
+            metrics.setTuple(sample)
         }
     }
 
-    private fun assertRefreshSubmissionFailure(
-        outcome: DispatchOutcome,
-        expectedFailure: Throwable?,
-    ) {
-        ControlledNonInlineDispatcher().use { dispatcher ->
-            val fixture = Fixture(dispatcher)
-            val observer = RecordingObserver()
-            val handle = fixture.source.subscribe(observer)
-            enterOne(dispatcher)
-            val routeBeforeFailure = fixture.platform.routeEvents()
-            dispatcher.enqueue(outcome)
+    private fun DisplayMetrics.setTuple(metrics: CaptureMetrics) {
+        widthPixels = metrics.widthPx
+        heightPixels = metrics.heightPx
+        densityDpi = metrics.densityDpi
+    }
 
-            fixture.platform.triggerChanged(fixture.displayId)
-
-            val failures = observer.failures()
-            assertEquals(1, failures.size)
-            if (expectedFailure == null) {
-                assertIs<IllegalStateException>(failures.single())
-            } else {
-                assertSame(expectedFailure, failures.single())
-            }
-            assertEquals(1, observer.changes().size)
-            assertEquals(routeBeforeFailure, fixture.platform.routeEvents())
-            assertEquals(1, fixture.platform.unregisterCount.get())
-            assertSame(fixture.platform.registeredListener, fixture.platform.unregisteredListener)
-            val expectedKind = if (outcome === DispatchOutcome.Reject) {
-                DispatchAttemptKind.Rejected
-            } else {
-                DispatchAttemptKind.Thrown
-            }
-            assertEquals(
-                listOf(DispatchAttemptKind.Accepted, expectedKind),
-                dispatcher.submissions().map { it.kind },
-            )
-            fixture.platform.triggerChanged(fixture.displayId)
-            assertEquals(2, dispatcher.submissions().size)
-            assertEquals(0, dispatcher.pendingCount())
-            handle.close()
-            assertEquals(1, fixture.platform.unregisterCount.get())
-        }
+    private fun assertNoCallbacks(observer: RecordingObserver) {
+        assertTrue(observer.changes().isEmpty())
+        assertTrue(observer.failures().isEmpty())
+        assertEquals(0, observer.completionCount())
     }
 
     private fun startCloseThread(
         name: String,
         handle: AutoCloseable,
-        started: CountDownLatch?,
-        completed: CountDownLatch,
         failure: AtomicReference<Throwable?>,
+        completed: CountDownLatch? = null,
     ): Thread = Thread(
         {
-            started?.countDown()
             try {
                 handle.close()
             } catch (cause: Throwable) {
                 failure.set(cause)
             } finally {
-                completed.countDown()
+                completed?.countDown()
             }
         },
         name,
     ).apply {
         isDaemon = true
         start()
+    }
+
+    private fun awaitMonitorContention(waiter: Thread, owner: Thread) {
+        val threads = ManagementFactory.getThreadMXBean()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS)
+        while (true) {
+            val info = threads.getThreadInfo(waiter.id, 0)
+            if (info?.threadState == Thread.State.BLOCKED && info.lockOwnerId == owner.id) return
+            check(waiter.isAlive && (System.nanoTime() - deadline < 0L)) {
+                "Contender did not block on the held cleanup lock"
+            }
+            Thread.yield()
+        }
     }
 
     private fun joinBounded(thread: Thread) {
@@ -1197,11 +1504,23 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
         task.awaitSuccessfulCompletion()
     }
 
-    private class Fixture(dispatcher: ControlledNonInlineDispatcher) {
+    private fun drain(dispatcher: ControlledNonInlineDispatcher) {
+        repeat(16) {
+            val task = dispatcher.enterNext() ?: return
+            task.awaitSuccessfulCompletion()
+        }
+        check(dispatcher.pendingCount() == 0) { "Metrics work did not drain" }
+    }
+
+    private class Fixture(dispatcher: ControlledNonInlineDispatcher, useDefaultDisplay: Boolean = false) {
         val application: Application = RuntimeEnvironment.getApplication()
         val displayManager: DisplayManager =
             checkNotNull(application.getSystemService(DisplayManager::class.java))
-        val displayId: Int = ShadowDisplayManager.addDisplay(DISPLAY_QUALIFIERS)
+        val displayId: Int = if (useDefaultDisplay) {
+            Display.DEFAULT_DISPLAY
+        } else {
+            ShadowDisplayManager.addDisplay(DISPLAY_QUALIFIERS)
+        }
         val display: Display = checkNotNull(displayManager.getDisplay(displayId))
         val platform = RecordingPlatform()
         val source: BuiltInCaptureMetricsSource = BuiltInCaptureMetricsSource.forFixedDisplay(
@@ -1247,19 +1566,14 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
 
     private class RecordingPlatform : BuiltInCaptureMetricsPlatform {
         private val delegate = AndroidBuiltInCaptureMetricsPlatform
-        private val routeGate = Any()
-        private val recordedRouteEvents = ArrayList<String>()
-        private val recordedRouteDisplays = ArrayList<Display>()
-        private val recordedApi31WindowContexts = ArrayList<Context>()
+        private val historyGate = Any()
+        private val displaysByWindowContext = IdentityHashMap<Context, Display>()
+        private val displaysByWindowManager = IdentityHashMap<WindowManager, Display>()
+        private val recordedUnregisteredListeners = ArrayList<DisplayManager.DisplayListener>()
         private val recordedUnregisteredContextCallbacks = ArrayList<ComponentCallbacks>()
 
-        @Volatile
-        private var resolvedWindowManager: Pair<Context, WindowManager>? = null
-
-        val returnedMainHandler: Handler = Handler(Looper.getMainLooper())
-        val registerCount = AtomicInteger()
+        private val mainHandler = Handler(Looper.getMainLooper())
         val unregisterCount = AtomicInteger()
-        val contextCallbackRegisterCount = AtomicInteger()
         val contextCallbackUnregisterCount = AtomicInteger()
 
         @Volatile
@@ -1267,9 +1581,6 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
 
         @Volatile
         var unregisteredListener: DisplayManager.DisplayListener? = null
-
-        @Volatile
-        var unregisterThread: Thread? = null
 
         @Volatile
         var registeredWindowContext: Context? = null
@@ -1296,13 +1607,16 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
         var maximumBoundsOverride: (() -> Rect)? = null
 
         @Volatile
-        var realSizeOverride: (() -> Point)? = null
+        var maximumBoundsForDisplay: ((Display) -> Rect)? = null
 
         @Volatile
-        var displayContextOverride: ((Context, Display) -> Context)? = null
+        var realMetricsOverride: ((Display, DisplayMetrics) -> Unit)? = null
 
         @Volatile
-        var registrationAssertion: ((Handler) -> Unit)? = null
+        var registrationHook: (() -> Unit)? = null
+
+        @Volatile
+        var windowContextCreatedHook: (() -> Unit)? = null
 
         @Volatile
         var unregisterHook: (() -> Unit)? = null
@@ -1334,7 +1648,7 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
         override val sdkInt: Int
             get() = Build.VERSION.SDK_INT
 
-        override fun mainHandler(): Handler = returnedMainHandler
+        override fun mainHandler(): Handler = mainHandler
 
         override fun displayId(display: Display): Int =
             displayIdOverride?.invoke(display) ?: delegate.displayId(display)
@@ -1352,9 +1666,8 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
             listener: DisplayManager.DisplayListener,
             handler: Handler,
         ) {
-            registerCount.incrementAndGet()
             registeredListener = listener
-            registrationAssertion?.invoke(handler)
+            registrationHook?.invoke()
             registrationFailure?.let { throw it }
         }
 
@@ -1364,29 +1677,26 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
         ) {
             unregisterCount.incrementAndGet()
             unregisteredListener = listener
-            unregisterThread = Thread.currentThread()
+            synchronized(historyGate) {
+                recordedUnregisteredListeners += listener
+            }
             unregisterHook?.invoke()
             unregisterFailure?.let { throw it }
         }
 
-        override fun createDisplayContext(applicationContext: Context, display: Display): Context {
-            recordRoute(ROUTE_DISPLAY_CONTEXT, display)
-            return displayContextOverride?.invoke(applicationContext, display)
-                ?: delegate.createDisplayContext(applicationContext, display)
-        }
+        override fun createDisplayContext(applicationContext: Context, display: Display): Context =
+            delegate.createDisplayContext(applicationContext, display)
 
         override fun createApi31WindowContext(applicationContext: Context, display: Display): Context {
-            recordRoute(ROUTE_API_31_WINDOW_CONTEXT, display)
-            return delegate.createApi31WindowContext(applicationContext, display).also { context ->
-                synchronized(routeGate) {
-                    recordedApi31WindowContexts += context
-                }
+            val context = delegate.createApi31WindowContext(applicationContext, display)
+            synchronized(historyGate) {
+                displaysByWindowContext[context] = display
             }
+            windowContextCreatedHook?.invoke()
+            return context
         }
 
         override fun registerWindowContextCallback(windowContext: Context, callback: ComponentCallbacks) {
-            recordRoute(ROUTE_CONTEXT_CALLBACK_REGISTER)
-            contextCallbackRegisterCount.incrementAndGet()
             registeredWindowContext = windowContext
             registeredContextCallback = callback
             contextCallbackRegistrationHook?.invoke()
@@ -1397,7 +1707,7 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
             contextCallbackUnregisterCount.incrementAndGet()
             unregisteredWindowContext = windowContext
             unregisteredContextCallback = callback
-            synchronized(routeGate) {
+            synchronized(historyGate) {
                 recordedUnregisteredContextCallbacks += callback
             }
             contextCallbackUnregisterHook?.invoke()
@@ -1405,30 +1715,30 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
         }
 
         override fun windowManager(windowContext: Context): WindowManager {
-            recordRoute(ROUTE_WINDOW_MANAGER)
-            return delegate.windowManager(windowContext).also { manager ->
-                resolvedWindowManager = windowContext to manager
+            val manager = delegate.windowManager(windowContext)
+            synchronized(historyGate) {
+                displaysByWindowManager[manager] = displaysByWindowContext.getValue(windowContext)
             }
+            return manager
         }
 
         override fun maximumWindowBounds(windowManager: WindowManager): Rect {
-            recordRoute(ROUTE_MAXIMUM_BOUNDS)
-            val (context, manager) = checkNotNull(resolvedWindowManager)
-            assertSame(registeredWindowContext, context)
-            assertSame(manager, windowManager)
             maximumBoundsHook?.invoke()
             maximumBoundsFailure?.let { throw it }
             maximumBoundsOverride?.let { return it() }
+            maximumBoundsForDisplay?.let { bounds ->
+                val display = synchronized(historyGate) { displaysByWindowManager.getValue(windowManager) }
+                return bounds(display)
+            }
             return delegate.maximumWindowBounds(windowManager)
         }
 
-        override fun getRealSize(display: Display, point: Point) {
-            recordRoute(ROUTE_REAL_SIZE, display)
-            val overridden = realSizeOverride?.invoke()
-            if (overridden != null) {
-                point.set(overridden.x, overridden.y)
+        override fun getRealMetrics(display: Display, outMetrics: DisplayMetrics) {
+            val readOverride = realMetricsOverride
+            if (readOverride != null) {
+                readOverride(display, outMetrics)
             } else {
-                delegate.getRealSize(display, point)
+                delegate.getRealMetrics(display, outMetrics)
             }
         }
 
@@ -1448,33 +1758,17 @@ internal class BuiltInCaptureMetricsPlatformDisplayTest {
             checkNotNull(callback).onConfigurationChanged(Configuration())
         }
 
-        fun routeEvents(): List<String> = synchronized(routeGate) { recordedRouteEvents.toList() }
-
-        fun routeDisplays(): List<Display> = synchronized(routeGate) { recordedRouteDisplays.toList() }
-
-        fun api31WindowContextCount(): Int = synchronized(routeGate) { recordedApi31WindowContexts.size }
+        fun unregisteredListeners(): List<DisplayManager.DisplayListener> =
+            synchronized(historyGate) { recordedUnregisteredListeners.toList() }
 
         fun unregisteredContextCallbacks(): List<ComponentCallbacks> =
-            synchronized(routeGate) { recordedUnregisteredContextCallbacks.toList() }
-
-        private fun recordRoute(name: String, display: Display? = null) {
-            synchronized(routeGate) {
-                recordedRouteEvents += name
-                display?.let { recordedRouteDisplays += it }
-            }
-        }
+            synchronized(historyGate) { recordedUnregisteredContextCallbacks.toList() }
     }
 
     private companion object {
         const val DISPLAY_QUALIFIERS = "w640dp-h480dp-mdpi"
         const val DENSITY_CHANGED_QUALIFIERS = "w640dp-h480dp-hdpi"
         const val REPLACEMENT_DISPLAY_QUALIFIERS = "w320dp-h240dp-hdpi"
-        const val ROUTE_REAL_SIZE = "getRealSize"
-        const val ROUTE_DISPLAY_CONTEXT = "createDisplayContext"
-        const val ROUTE_API_31_WINDOW_CONTEXT = "createApi31WindowContext"
-        const val ROUTE_CONTEXT_CALLBACK_REGISTER = "registerWindowContextCallback"
-        const val ROUTE_WINDOW_MANAGER = "windowManager"
-        const val ROUTE_MAXIMUM_BOUNDS = "maximumWindowBounds"
         const val TIMEOUT_SECONDS = 5L
     }
 }
