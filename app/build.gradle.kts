@@ -131,6 +131,7 @@ dependencies {
     implementation(projects.streaming.core)
     implementation(projects.streaming.mjpeg)
     implementation(projects.streaming.rtsp)
+    implementation(projects.streaming.vnc)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.runtime)

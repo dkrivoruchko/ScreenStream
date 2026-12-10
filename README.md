@@ -3,8 +3,10 @@
 
 ScreenStream is an open-source Android application for streaming your device screen and audio. Use Local mode (MJPEG) or Global mode (WebRTC) to view the stream in a web browser, or use RTSP mode with a compatible RTSP client, server, or player.
 
-The Google Play version supports all modes: **Global mode (WebRTC)**, **Local mode (MJPEG)**, and **RTSP mode**, with ads included.<br>
-F-Droid versions are ad-free and support only **Local mode (MJPEG)** and **RTSP mode**.
+The published Google Play version supports **Global mode (WebRTC)**, **Local mode (MJPEG)**, and **RTSP mode**, with ads included.<br>
+The published F-Droid version is ad-free and supports **Local mode (MJPEG)** and **RTSP mode**.
+
+Development builds include a view-only **VNC mode** for both flavors. [VNC setup and access modes](streaming/vnc/README.md).
 
 <a href='https://play.google.com/store/apps/details?id=info.dvkr.screenstream'><img alt='Get it on Google Play' src='https://play.google.com/intl/en_us/badges/images/generic/en_badge_web_generic.png' height="100"/></a> <a href="https://f-droid.org/packages/info.dvkr.screenstream/" target="_blank"><img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="100"/></a>
 
@@ -24,7 +26,7 @@ For direct on-chain transfers:
 
 ## Stream modes
 
-ScreenStream offers three stream modes: **Global mode (WebRTC)** (available only in the [Google Play Store](https://play.google.com/store/apps/details?id=info.dvkr.screenstream) version), **Local mode (MJPEG)**, and **RTSP mode**. The app's mode chooser lists them as **WebRTC: Worldwide sharing**, **MJPEG: Direct browser viewing**, and **RTSP: Players and media servers**. All modes stream the Android device screen, but they function differently. Audio support is available in **Global mode (WebRTC)** and **RTSP mode** only. In these modes, microphone and internal device audio are optional. Internal device audio requires Android 10 or higher and is captured only when Android and the source app allow it. The modes are independent of each other and have different capabilities, restrictions, and customization options.
+The published builds offer **Global mode (WebRTC)** (available only in the [Google Play Store](https://play.google.com/store/apps/details?id=info.dvkr.screenstream) version), **Local mode (MJPEG)**, and **RTSP mode**. The app's mode chooser lists them as **WebRTC: Worldwide sharing**, **MJPEG: Direct browser viewing**, and **RTSP: Players and media servers**. Audio support is available in **Global mode (WebRTC)** and **RTSP mode** only. In these modes, microphone and internal device audio are optional. Internal device audio requires Android 10 or higher and is captured only when Android and the source app allow it.
 
 | Mode                     | Delivery                     | Video                     | Audio                 | Internet required              | Connection model                                                       | Security                                     |
 |--------------------------|------------------------------|---------------------------|--------------------|--------------------------------|------------------------------------------------------------------------|----------------------------------------------|
