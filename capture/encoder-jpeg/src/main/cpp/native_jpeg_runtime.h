@@ -1,8 +1,7 @@
-#ifndef SCREEN_CAPTURE_ENGINE_NATIVE_JPEG_RUNTIME_H_
-#define SCREEN_CAPTURE_ENGINE_NATIVE_JPEG_RUNTIME_H_
+#ifndef SCREENSTREAM_JPEG_NATIVE_JPEG_RUNTIME_H_
+#define SCREENSTREAM_JPEG_NATIVE_JPEG_RUNTIME_H_
 
 #include <android/bitmap.h>
-#include <android/data_space.h>
 
 #include <atomic>
 #include <cstddef>
@@ -12,11 +11,10 @@
 
 namespace screenstream::jpeg {
 
-    using CompressWriteFunction = bool (*)(void *, const void *, std::size_t);
     using SegmentAllocateFunction = void *(*)(std::size_t);
     using SegmentFreeFunction = void (*)(void *) noexcept;
 
-    inline constexpr std::size_t kNativeSegmentPayloadCapacity = 65'536;
+    inline constexpr std::size_t kSegmentCapacityBytes = 65'536;
 
     enum class WriterFault : std::int32_t {
         None = 0,
@@ -24,24 +22,8 @@ namespace screenstream::jpeg {
         InternalFailure = 2,
     };
 
-    enum class NativeWireStatus : std::int64_t {
-        NativeTransferComplete = 0,
-        SafeCompressorRejection = 1,
-        NativeOutOfMemory = 2,
-        InternalFailure = 3,
-        JavaThrowable = 4,
-    };
-
-    struct NativeFrameDescriptor final {
-        AndroidBitmapInfo bitmapInfo{};
-        std::int32_t dataspace = ADATASPACE_UNKNOWN;
-        std::int32_t compressFormat = ANDROID_BITMAP_COMPRESS_FORMAT_JPEG;
-        std::int32_t quality = 0;
-        const void *pixels = nullptr;
-    };
-
     struct NativeSegment final {
-        std::int32_t segmentByteCount = 0;
+        std::int32_t byteCount = 0;
 
         std::uint8_t *payload() noexcept {
             return payload_;
@@ -53,14 +35,14 @@ namespace screenstream::jpeg {
 
     private:
         NativeSegment *next_ = nullptr;
-        std::uint8_t payload_[kNativeSegmentPayloadCapacity];
+        std::uint8_t payload_[kSegmentCapacityBytes];
 
         friend class NativeSegmentWriter;
     };
 
-    // Owns a mutex-serialized segment chain. Each nonempty append allocates all needed segments before changing
-    // accepted bytes or links, and the first recorded fault is sticky. The caller must serialize draining and close.
-    // A pointer returned by firstSegment stays valid until freeFrontSegment or close frees that segment.
+    // The writer serializes appends and retains the first fault. After freezing the chain, the caller
+    // must serialize draining and close. The lock does not protect a pointer returned by firstSegment
+    // once the call returns. The pointer remains valid until freeFirstSegment or close frees the segment.
     class NativeSegmentWriter final {
     public:
         NativeSegmentWriter() noexcept = default;
@@ -73,7 +55,7 @@ namespace screenstream::jpeg {
 
         NativeSegmentWriter &operator=(const NativeSegmentWriter &) = delete;
 
-        static bool write(void *context, const void *data, std::size_t size) noexcept;
+        static bool write(void *context, const void *data, std::size_t byteCount) noexcept;
 
         void recordInternalFailure() noexcept;
 
@@ -81,7 +63,7 @@ namespace screenstream::jpeg {
 
         NativeSegment *firstSegment() const noexcept;
 
-        bool freeFrontSegment(NativeSegment *expected) noexcept;
+        bool freeFirstSegment(NativeSegment *expectedFirst) noexcept;
 
         bool close() noexcept;
 
@@ -89,7 +71,7 @@ namespace screenstream::jpeg {
 
         std::int64_t producedByteCount() const noexcept;
 
-        bool closed() const noexcept;
+        bool isClosed() const noexcept;
 
     private:
         enum class Lifecycle {
@@ -98,7 +80,7 @@ namespace screenstream::jpeg {
             Closed,
         };
 
-        bool append(const void *data, std::size_t size) noexcept;
+        bool append(const void *data, std::size_t byteCount) noexcept;
 
         void recordResourceExhaustion() noexcept;
 
@@ -121,6 +103,19 @@ namespace screenstream::jpeg {
         SegmentFreeFunction freeFunction_ = &NativeSegmentWriter::defaultFree;
     };
 
+    // Keep these negative results in sync with NativeJpegCompressor. Positive values count JPEG bytes.
+    // Never forward raw AndroidBitmap result codes. The same numbers have different meanings here.
+    inline constexpr std::int32_t kSafeCompressorRejection = -1;
+    inline constexpr std::int32_t kResourceExhausted = -2;
+    inline constexpr std::int32_t kInternalFailure = -3;
+
+    struct CompressionInput final {
+        AndroidBitmapInfo bitmapInfo{};
+        std::int32_t quality = 0;
+        const void *pixels = nullptr;
+    };
+
+    using WriteCallback = bool (*)(void *, const void *, std::size_t);
     using CompressorFunction = int32_t (*)(
             const AndroidBitmapInfo *,
             int32_t,
@@ -128,27 +123,13 @@ namespace screenstream::jpeg {
             int32_t,
             int32_t,
             void *,
-            CompressWriteFunction
+            WriteCallback
     );
 
-    struct CompressionResult final {
-        std::int32_t androidBitmapResult = ANDROID_BITMAP_RESULT_BAD_PARAMETER;
-        WriterFault writerFault = WriterFault::InternalFailure;
-        std::int64_t producedByteCount = 0;
-        bool writerFreezeSucceeded = false;
-    };
-
-    // At this stage NativeTransferComplete means the frozen output is eligible for transfer. JNI establishes the
-    // final wire status after copying segments and closing the writer.
-    [[nodiscard]] NativeWireStatus classifyPreTransferWireStatus(
-            const CompressionResult &compressionResult,
-            bool compressionLeftPendingJavaThrowable
-    ) noexcept;
-
-    // Attempts to freeze the writer even if compression is skipped or throws. In either case the compressor result
-    // remains ANDROID_BITMAP_RESULT_BAD_PARAMETER. The caller owns transfer and cleanup.
-    CompressionResult compressFrame(
-            const NativeFrameDescriptor &descriptor,
+    // A positive count describes the frozen chain. JNI must copy every byte before reporting success
+    // and close the writer on every path.
+    [[nodiscard]] std::int32_t compressFrame(
+            const CompressionInput &input,
             CompressorFunction compressor,
             NativeSegmentWriter &writer
     ) noexcept;

@@ -11,6 +11,9 @@ public fun interface RgbaSink {
      *
      * @param isAdmissionOpen Live, read-only check of session admission. It can return true before startup or
      * while input is paused. Check [CaptureRevision.status] when reserving work for a specific revision.
+     * You can make both checks while briefly holding a private sink lock. Each can wait for the session lock
+     * and returns a separate snapshot that can become stale immediately. Neither calls into the sink.
+     * Release your lock before reporting frame completion.
      */
     public fun attach(isAdmissionOpen: () -> Boolean): RgbaSession
 }
@@ -95,9 +98,10 @@ public interface RgbaPreparation {
     public fun inputAvailable()
 
     /**
-     * Offers [ScreenCaptureProblem.InternalFailure] while admission is open and this preparation is pending or
-     * installed, even if a newer configuration has been requested. A pending preparation still requires [ready]
-     * or [reject].
+     * Offers a terminal failure for this layout only while admission is open and this preparation is pending
+     * or installed, even after a newer request. A pending preparation still requires [ready] or [reject].
+     *
+     * Use [reject] alone when only the preparation attempt failed.
      */
-    public fun reportLayoutFailure(cause: Exception)
+    public fun reportLayoutFailure(failure: InputFailure)
 }

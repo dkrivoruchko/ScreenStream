@@ -1,5 +1,7 @@
 #include "native_jpeg_runtime.h"
 
+#include <android/data_space.h>
+
 #include <climits>
 #include <cstdlib>
 #include <cstring>
@@ -24,28 +26,24 @@ namespace screenstream::jpeg {
         close();
     }
 
-    bool NativeSegmentWriter::write(void *context, const void *data, std::size_t size) noexcept {
+    bool NativeSegmentWriter::write(void *context, const void *data, std::size_t byteCount) noexcept {
         if (context == nullptr) return false;
-        return static_cast<NativeSegmentWriter *>(context)->append(data, size);
+        return static_cast<NativeSegmentWriter *>(context)->append(data, byteCount);
     }
 
-    bool NativeSegmentWriter::append(const void *data, std::size_t size) noexcept {
+    bool NativeSegmentWriter::append(const void *data, std::size_t byteCount) noexcept {
         NativeSegment *preparedHead = nullptr;
-        NativeSegment *preparedTail = nullptr;
-        std::size_t preparedCount = 0;
-        const auto releasePrepared = [this, &preparedHead, &preparedTail, &preparedCount]() noexcept {
+        const auto freePreparedSegments = [this, &preparedHead]() noexcept {
             while (preparedHead != nullptr) {
                 NativeSegment *next = preparedHead->next_;
                 freeFunction_(preparedHead);
                 preparedHead = next;
             }
-            preparedTail = nullptr;
-            preparedCount = 0;
         };
 
         try {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (size == 0) return true;
+            if (byteCount == 0) return true;
             if (fault() != WriterFault::None) return false;
             if (lifecycle_ != Lifecycle::Open) {
                 recordInternalFailure();
@@ -55,33 +53,35 @@ namespace screenstream::jpeg {
                 recordInternalFailure();
                 return false;
             }
-            if (size > static_cast<std::size_t>(INT_MAX) ||
-                producedByteCount_ > static_cast<std::int64_t>(INT_MAX) - static_cast<std::int64_t>(size)) {
+            if (byteCount > static_cast<std::size_t>(INT_MAX) ||
+                producedByteCount_ > static_cast<std::int64_t>(INT_MAX) - static_cast<std::int64_t>(byteCount)) {
                 recordResourceExhaustion();
                 return false;
             }
 
-            std::size_t tailAvailable = 0;
+            std::size_t freeTailBytes = 0;
             if (tail_ != nullptr) {
-                if (tail_->segmentByteCount <= 0 ||
-                    tail_->segmentByteCount > static_cast<std::int32_t>(kNativeSegmentPayloadCapacity)) {
+                if (tail_->byteCount <= 0 ||
+                    tail_->byteCount > static_cast<std::int32_t>(kSegmentCapacityBytes)) {
                     recordInternalFailure();
                     return false;
                 }
-                tailAvailable = kNativeSegmentPayloadCapacity -
-                                static_cast<std::size_t>(tail_->segmentByteCount);
+                freeTailBytes = kSegmentCapacityBytes -
+                                static_cast<std::size_t>(tail_->byteCount);
             }
 
-            const std::size_t bytesAfterTail = size > tailAvailable ? size - tailAvailable : 0;
-            const std::size_t requiredSegmentCount = bytesAfterTail == 0 ? 0 : 1 + ((bytesAfterTail - 1) / kNativeSegmentPayloadCapacity);
-            for (std::size_t index = 0; index < requiredSegmentCount; ++index) {
+            // Reserve the entire write before changing the tail so allocation failure preserves all accepted bytes.
+            const std::size_t bytesForNewSegments = byteCount > freeTailBytes ? byteCount - freeTailBytes : 0;
+            const std::size_t requiredNewSegmentCount = bytesForNewSegments == 0 ? 0 : 1 + ((bytesForNewSegments - 1) / kSegmentCapacityBytes);
+            NativeSegment *preparedTail = nullptr;
+            for (std::size_t index = 0; index < requiredNewSegmentCount; ++index) {
                 void *allocation = allocateFunction_(sizeof(NativeSegment));
                 if (allocation == nullptr) {
                     recordResourceExhaustion();
-                    releasePrepared();
+                    freePreparedSegments();
                     return false;
                 }
-                // Default initialization keeps metadata defaults without zero-filling payload bytes.
+                // Default initialization sets the metadata without zeroing the payload.
                 auto *segment = ::new(allocation) NativeSegment;
                 if (preparedTail == nullptr) {
                     preparedHead = segment;
@@ -89,28 +89,27 @@ namespace screenstream::jpeg {
                     preparedTail->next_ = segment;
                 }
                 preparedTail = segment;
-                ++preparedCount;
             }
 
             const auto *source = static_cast<const std::uint8_t *>(data);
-            std::size_t remaining = size;
-            if (tailAvailable > 0) {
-                const std::size_t copied = remaining < tailAvailable ? remaining : tailAvailable;
+            std::size_t remainingBytes = byteCount;
+            if (freeTailBytes > 0) {
+                const std::size_t bytesToCopy = remainingBytes < freeTailBytes ? remainingBytes : freeTailBytes;
                 std::memcpy(
-                        tail_->payload() + static_cast<std::size_t>(tail_->segmentByteCount),
+                        tail_->payload() + static_cast<std::size_t>(tail_->byteCount),
                         source,
-                        copied
+                        bytesToCopy
                 );
-                tail_->segmentByteCount += static_cast<std::int32_t>(copied);
-                source += copied;
-                remaining -= copied;
+                tail_->byteCount += static_cast<std::int32_t>(bytesToCopy);
+                source += bytesToCopy;
+                remainingBytes -= bytesToCopy;
             }
             for (NativeSegment *segment = preparedHead; segment != nullptr; segment = segment->next_) {
-                const std::size_t copied = remaining < kNativeSegmentPayloadCapacity ? remaining : kNativeSegmentPayloadCapacity;
-                std::memcpy(segment->payload(), source, copied);
-                segment->segmentByteCount = static_cast<std::int32_t>(copied);
-                source += copied;
-                remaining -= copied;
+                const std::size_t bytesToCopy = remainingBytes < kSegmentCapacityBytes ? remainingBytes : kSegmentCapacityBytes;
+                std::memcpy(segment->payload(), source, bytesToCopy);
+                segment->byteCount = static_cast<std::int32_t>(bytesToCopy);
+                source += bytesToCopy;
+                remainingBytes -= bytesToCopy;
             }
 
             if (preparedHead != nullptr) {
@@ -120,20 +119,18 @@ namespace screenstream::jpeg {
                     tail_->next_ = preparedHead;
                 }
                 tail_ = preparedTail;
-                segmentCount_ += preparedCount;
+                segmentCount_ += requiredNewSegmentCount;
                 preparedHead = nullptr;
-                preparedTail = nullptr;
-                preparedCount = 0;
             }
-            producedByteCount_ += static_cast<std::int64_t>(size);
+            producedByteCount_ += static_cast<std::int64_t>(byteCount);
             return true;
         } catch (const std::bad_alloc &) {
             recordResourceExhaustion();
-            releasePrepared();
+            freePreparedSegments();
             return false;
         } catch (...) {
             recordInternalFailure();
-            releasePrepared();
+            freePreparedSegments();
             return false;
         }
     }
@@ -164,12 +161,12 @@ namespace screenstream::jpeg {
 
         NativeSegment *segment = head_;
         for (std::size_t index = 0; index < segmentCount_; ++index) {
-            if (segment == nullptr || segment->segmentByteCount <= 0 ||
-                segment->segmentByteCount > static_cast<std::int32_t>(kNativeSegmentPayloadCapacity)) {
+            if (segment == nullptr || segment->byteCount <= 0 ||
+                segment->byteCount > static_cast<std::int32_t>(kSegmentCapacityBytes)) {
                 return false;
             }
             if (index + 1 < segmentCount_ &&
-                segment->segmentByteCount != static_cast<std::int32_t>(kNativeSegmentPayloadCapacity)) {
+                segment->byteCount != static_cast<std::int32_t>(kSegmentCapacityBytes)) {
                 return false;
             }
             if (index + 1 == segmentCount_) {
@@ -184,22 +181,13 @@ namespace screenstream::jpeg {
         if (producedByteCount_ == 0) return segmentCount_ == 0 && validateRemainingChainLocked();
         if (producedByteCount_ < 0 || producedByteCount_ > INT_MAX) return false;
 
-        const auto produced = static_cast<std::size_t>(producedByteCount_);
-        const std::size_t expectedSegmentCount = 1 + ((produced - 1) / kNativeSegmentPayloadCapacity);
+        const auto producedBytes = static_cast<std::size_t>(producedByteCount_);
+        const std::size_t expectedSegmentCount = 1 + ((producedBytes - 1) / kSegmentCapacityBytes);
         if (segmentCount_ != expectedSegmentCount || !validateRemainingChainLocked()) return false;
 
-        std::size_t remaining = produced;
-        NativeSegment *segment = head_;
-        NativeSegment *lastSegment = nullptr;
-        for (std::size_t index = 0; index < expectedSegmentCount; ++index) {
-            if (segment == nullptr) return false;
-            const std::size_t expectedByteCount = remaining < kNativeSegmentPayloadCapacity ? remaining : kNativeSegmentPayloadCapacity;
-            if (segment->segmentByteCount != static_cast<std::int32_t>(expectedByteCount)) return false;
-            remaining -= expectedByteCount;
-            lastSegment = segment;
-            segment = segment->next_;
-        }
-        return remaining == 0 && segment == nullptr && lastSegment == tail_;
+        // Every non-tail segment is full. An exact multiple ends in a full tail.
+        const std::size_t expectedTailBytes = 1 + (producedBytes - 1) % kSegmentCapacityBytes;
+        return tail_->byteCount == static_cast<std::int32_t>(expectedTailBytes);
     }
 
     bool NativeSegmentWriter::freezeAfterCompression() noexcept {
@@ -231,23 +219,23 @@ namespace screenstream::jpeg {
         }
     }
 
-    bool NativeSegmentWriter::freeFrontSegment(NativeSegment *expected) noexcept {
+    bool NativeSegmentWriter::freeFirstSegment(NativeSegment *expectedFirst) noexcept {
         try {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (lifecycle_ != Lifecycle::Frozen || expected == nullptr || head_ != expected ||
+            if (lifecycle_ != Lifecycle::Frozen || expectedFirst == nullptr || head_ != expectedFirst ||
                 segmentCount_ == 0 ||
-                expected->segmentByteCount <= 0 ||
-                expected->segmentByteCount > static_cast<std::int32_t>(kNativeSegmentPayloadCapacity) ||
-                ((expected->next_ == nullptr) != (tail_ == expected))) {
+                expectedFirst->byteCount <= 0 ||
+                expectedFirst->byteCount > static_cast<std::int32_t>(kSegmentCapacityBytes) ||
+                ((expectedFirst->next_ == nullptr) != (tail_ == expectedFirst))) {
                 recordInternalFailure();
                 return false;
             }
-            head_ = expected->next_;
+            head_ = expectedFirst->next_;
             --segmentCount_;
             if (head_ == nullptr) {
                 tail_ = nullptr;
             }
-            freeFunction_(expected);
+            freeFunction_(expectedFirst);
             return true;
         } catch (...) {
             recordInternalFailure();
@@ -256,34 +244,34 @@ namespace screenstream::jpeg {
     }
 
     bool NativeSegmentWriter::freeChainLocked() noexcept {
-        const bool coherent = validateRemainingChainLocked();
-        if (!coherent) recordInternalFailure();
+        const bool chainWasValid = validateRemainingChainLocked();
+        if (!chainWasValid) recordInternalFailure();
 
-        NativeSegment *nativeSegment = head_;
+        NativeSegment *segment = head_;
         head_ = nullptr;
         tail_ = nullptr;
         segmentCount_ = 0;
-        while (nativeSegment != nullptr) {
-            NativeSegment *nextNativeSegment = nativeSegment->next_;
-            freeFunction_(nativeSegment);
-            nativeSegment = nextNativeSegment;
+        while (segment != nullptr) {
+            NativeSegment *next = segment->next_;
+            freeFunction_(segment);
+            segment = next;
         }
-        return coherent;
+        return chainWasValid;
     }
 
     bool NativeSegmentWriter::close() noexcept {
         try {
             std::lock_guard<std::mutex> lock(mutex_);
             if (lifecycle_ == Lifecycle::Closed) {
-                const bool empty = head_ == nullptr && tail_ == nullptr && segmentCount_ == 0;
-                if (!empty) recordInternalFailure();
-                return empty;
+                const bool chainEmpty = head_ == nullptr && tail_ == nullptr && segmentCount_ == 0;
+                if (!chainEmpty) recordInternalFailure();
+                return chainEmpty;
             }
             lifecycle_ = Lifecycle::Frozen;
-            const bool cleanupCoherent = freeChainLocked();
+            const bool chainWasValid = freeChainLocked();
             lifecycle_ = Lifecycle::Closed;
-            const bool empty = head_ == nullptr && tail_ == nullptr && segmentCount_ == 0;
-            return cleanupCoherent && empty;
+            const bool chainEmpty = head_ == nullptr && tail_ == nullptr && segmentCount_ == 0;
+            return chainWasValid && chainEmpty;
         } catch (...) {
             recordInternalFailure();
             return false;
@@ -312,7 +300,7 @@ namespace screenstream::jpeg {
         }
     }
 
-    bool NativeSegmentWriter::closed() const noexcept {
+    bool NativeSegmentWriter::isClosed() const noexcept {
         try {
             std::lock_guard<std::mutex> lock(mutex_);
             return lifecycle_ == Lifecycle::Closed && head_ == nullptr && tail_ == nullptr && segmentCount_ == 0;
@@ -322,56 +310,39 @@ namespace screenstream::jpeg {
         }
     }
 
-    NativeWireStatus classifyPreTransferWireStatus(const CompressionResult &compressionResult, bool compressionLeftPendingJavaThrowable) noexcept {
-        if (compressionLeftPendingJavaThrowable && compressionResult.writerFreezeSucceeded && compressionResult.writerFault != WriterFault::InternalFailure) {
-            return NativeWireStatus::JavaThrowable;
-        }
-        if (compressionResult.writerFreezeSucceeded && compressionResult.writerFault != WriterFault::InternalFailure) {
-            if (compressionResult.writerFault == WriterFault::ResourceExhausted) {
-                return NativeWireStatus::NativeOutOfMemory;
-            }
-            if (compressionResult.androidBitmapResult == ANDROID_BITMAP_RESULT_JNI_EXCEPTION ||
-                compressionResult.androidBitmapResult == ANDROID_BITMAP_RESULT_ALLOCATION_FAILED) {
-                return NativeWireStatus::SafeCompressorRejection;
-            }
-            if (compressionResult.androidBitmapResult == ANDROID_BITMAP_RESULT_SUCCESS &&
-                compressionResult.producedByteCount > 0) {
-                return NativeWireStatus::NativeTransferComplete;
-            }
-        }
-        return NativeWireStatus::InternalFailure;
-    }
-
-    CompressionResult compressFrame(
-            const NativeFrameDescriptor &descriptor,
+    std::int32_t compressFrame(
+            const CompressionInput &input,
             CompressorFunction compressor,
             NativeSegmentWriter &writer
     ) noexcept {
-        CompressionResult result{};
-        if (compressor == nullptr || descriptor.pixels == nullptr) {
+        if (compressor == nullptr || input.pixels == nullptr) return kInternalFailure;
+
+        std::int32_t androidBitmapResult = ANDROID_BITMAP_RESULT_BAD_PARAMETER;
+        try {
+            androidBitmapResult = compressor(
+                    &input.bitmapInfo,
+                    ADATASPACE_SRGB,
+                    input.pixels,
+                    ANDROID_BITMAP_COMPRESS_FORMAT_JPEG,
+                    input.quality,
+                    &writer,
+                    &NativeSegmentWriter::write
+            );
+        } catch (...) {
+            // An earlier write fault takes precedence over a later compressor exception.
             writer.recordInternalFailure();
-        } else {
-            try {
-                result.androidBitmapResult = compressor(
-                        &descriptor.bitmapInfo,
-                        descriptor.dataspace,
-                        descriptor.pixels,
-                        descriptor.compressFormat,
-                        descriptor.quality,
-                        &writer,
-                        &NativeSegmentWriter::write
-                );
-            } catch (const std::bad_alloc &) {
-                writer.recordInternalFailure();
-            } catch (...) {
-                writer.recordInternalFailure();
-            }
         }
 
-        result.writerFreezeSucceeded = writer.freezeAfterCompression();
-        result.writerFault = writer.fault();
-        result.producedByteCount = writer.producedByteCount();
-        return result;
+        // A write failure can also cause a compressor rejection. Rule it out before allowing a retry.
+        if (!writer.freezeAfterCompression()) return kInternalFailure;
+        const auto producedBytes = writer.producedByteCount();
+        if (writer.fault() == WriterFault::ResourceExhausted) return kResourceExhausted;
+        if (writer.fault() != WriterFault::None) return kInternalFailure;
+        if (androidBitmapResult == ANDROID_BITMAP_RESULT_JNI_EXCEPTION || androidBitmapResult == ANDROID_BITMAP_RESULT_ALLOCATION_FAILED) {
+            return kSafeCompressorRejection;
+        }
+        if (androidBitmapResult != ANDROID_BITMAP_RESULT_SUCCESS || producedBytes <= 0 || producedBytes > INT_MAX) return kInternalFailure;
+        return static_cast<std::int32_t>(producedBytes);
     }
 
 }

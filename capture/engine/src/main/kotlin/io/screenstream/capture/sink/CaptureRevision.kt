@@ -54,14 +54,19 @@ public class CaptureRevision internal constructor(
     }
 
     /**
-     * Only [Status.Active] authorizes a new reservation. The value can change immediately after sampling.
-     * Work already admitted still needs to settle.
+     * Only [Status.Active] authorizes a new reservation. Work already admitted still needs to settle.
+     *
+     * You can read this status while briefly holding a private sink lock. The read can wait for the session
+     * lock and never calls into the sink. It gives a separate snapshot from the admission check supplied
+     * to [RgbaSink.attach]. Either result can become stale immediately. Release your lock before reporting
+     * frame completion.
      */
     public val status: Status get() = callbacks.readStatus(configRevision, this)
 
     /**
-     * Offers a session-wide terminal failure, even through an obsolete revision. Use [InputFailure] for an
-     * operation failure or [RgbaPreparation.reportLayoutFailure] for a failure of a preparation or layout.
+     * Offers a session-wide terminal failure, even through an obsolete revision. For one operation,
+     * report [InputFailure] through that operation. For a pending or installed layout, use
+     * [RgbaPreparation.reportLayoutFailure].
      */
     public fun reportSessionFailure(problem: ScreenCaptureProblem, cause: Throwable? = null): Unit =
         callbacks.reportSessionFailure(problem, cause)

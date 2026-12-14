@@ -2,6 +2,10 @@ cmake_minimum_required(VERSION 4.1.2)
 
 project(native_jpeg_runtime_host_test LANGUAGES CXX)
 
+if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "screen_capture_engine_jni_test requires the Clang availability builtin used by the NDK source")
+endif ()
+
 option(SCE_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
 enable_testing()
@@ -20,9 +24,6 @@ function(configure_host_native_test target)
     )
 
     if (SCE_ENABLE_SANITIZERS)
-        if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
-            message(FATAL_ERROR "SCE_ENABLE_SANITIZERS requires a Clang- or GNU-compatible compiler")
-        endif ()
         target_compile_options(${target} PRIVATE
                 -fsanitize=address,undefined
                 -fno-omit-frame-pointer
@@ -39,10 +40,6 @@ add_executable(native_jpeg_runtime_test
 configure_host_native_test(native_jpeg_runtime_test)
 
 add_test(NAME native_jpeg_runtime_test COMMAND native_jpeg_runtime_test)
-
-if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    message(FATAL_ERROR "screen_capture_engine_jni_test requires the Clang availability builtin used by the NDK source")
-endif ()
 
 add_executable(screen_capture_engine_jni_test
         screen_capture_engine_jni_test.cpp

@@ -6,11 +6,11 @@
 
     <application>
         <activity
-            android:name="io.screenstream.capture.device.ProjectionTestActivity"
+            android:name="io.screenstream.capture.jpeg.projection.ProjectionTestActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <service
-            android:name="io.screenstream.capture.device.ProjectionTestService"
+            android:name="io.screenstream.capture.jpeg.projection.ProjectionTestService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
     </application>

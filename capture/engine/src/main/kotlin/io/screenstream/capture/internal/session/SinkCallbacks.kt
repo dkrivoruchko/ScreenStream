@@ -56,8 +56,8 @@ internal class SinkCallbacks(
             binding?.inputAvailable(this)
         }
 
-        override fun reportLayoutFailure(cause: Exception) {
-            binding?.reportLayoutFailure(id, cause)
+        override fun reportLayoutFailure(failure: InputFailure) {
+            binding?.reportLayoutFailure(id, failure)
         }
 
         internal fun detachLocked() {

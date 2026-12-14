@@ -1,154 +1,114 @@
-[Overview](../README.md) · [Usage](usage.md) · Architecture
+# From RGBA to JPEG
 
-# JPEG Capture architecture
+The engine controls [when to read the screen](../../engine/docs/settings.md#set-frame-timing).
+The encoder controls which pixels to compress and which JPEG is available to a
+subscriber. Your app controls the lifetime of any copies.
 
-JPEG Capture composes the Capture Engine with a JPEG sink and output service to turn an Android
-`MediaProjection` into complete JPEG frames. The [engine architecture](../../engine/docs/architecture.md)
-owns host and projection handoff, lifecycle, topology, Control and Capture execution, graphics and readback.
-[Usage](usage.md) owns the JPEG caller contract. The [internal guide](../internal/README.md) owns exact
-algorithms, failure handling, native ABI and verification.
-
-## Engine and JPEG wiring
-
-The host passes a fresh `JpegEncoder` to `ScreenCaptureEngine.createSession()` under the
-[Engine host contract](../../engine/docs/usage.md#prepare-the-android-host). The encoder creates one
-`EncodingOwner` for the run. That owner prepares the requested input layout, retires incompatible resources
-and lends input through the [Engine encoder contract](../../engine/docs/encoder-plugin.md#lend-and-return-an-input-buffer).
-
-The application submits capture parameters to Engine and JPEG options to `JpegEncoder`. Engine
-coordinates capture changes and equal retries. JPEG selects its settings at the filled-input submission.
-Public capture state exposes capture parameters and applied geometry. The JPEG frame carries its own committed
-encoding options. Engine owns capture revision validity and chooses the terminal outcome. `JpegOutput` checks
-capture revision validity and its current settings before committing a new JPEG or offering a frame for delivery.
+The typical path from a fresh read to a subscriber’s copy assumes compression succeeds.
 
 ```mermaid
-flowchart LR
-    Host["App host"] -->|"projection · JPEG encoder"| Factory["ScreenCaptureEngine"]
-    Factory --> Api["ScreenCaptureSession"]
-    Host -->|"capture parameters"| Api
-    Host -->|"JPEG options"| Output
-    Api --> Control["Engine Control"]
-    Control --> Capture["Engine Capture · RGBA read"]
-    Sink["JPEG sink · loan and codec"] -->|"RGBA loan"| Capture
-    Capture -->|"exact read return"| Control
-    Control -->|"filled loan and applied capture revision"| Sink
-    Sink -->|"tentative codec result"| Output["JpegOutput"]
-    Control -->|"capture revision evidence"| Output
-    Sink -->|"input readiness"| Control
-    Output -->|"transferred input settlement, readiness invalidation or failure"| Control
-    Output --> Handoff["JPEG delivery"]
-    Handoff -->|"borrowed EncodedJpegFrame"| Host
+flowchart TB
+    accTitle: From a screen image to an app-owned copy
+    accDescr: The engine fills a borrowed buffer. The encoder can publish a complete JPEG to a one-image cache. A subscriber borrows the latest compatible JPEG and can copy it.
+    Read["Engine reads RGBA"] --> Pending["Pending pixels"]
+    Pending --> Encode["Compress at selected quality"]
+    Encode --> Check{"Still compatible?"}
+    Check -->|Yes| Cache["Latest JPEG"]
+    Check -->|No| Drop["Discard result"]
+    Cache --> Claim["Subscriber selects JPEG"]
+    Claim --> Copy["App copies bytes and metadata"]
 ```
 
-The arrows show control and data flow. The engine coordinates Capture and the codec through exact links.
-Each physical owner settles its own resources. The host uses the engine session and the JPEG module's
-consumer API.
+## Where frames can be skipped
 
-## Android capture and JPEG pipeline
+1. **Before a read.** The engine borrows one buffer at a time, before acquiring
+   the latest image. A frame waiting for the worker blocks the next borrow even
+   with a free buffer. The source can advance while the engine waits for
+   [backpressure](../../engine/docs/encoder-plugin.md#lend-a-buffer-or-signal-backpressure) to clear.
+2. **Before publication.** Returning a filled buffer settles the loan immediately.
+   The worker can encode while the engine fills another buffer. It selects quality
+   when choosing work. A quality or capture change can disqualify a successful
+   encode before it reaches the cache.
+3. **Before delivery.** Each publication replaces the cache entry. During a slow
+   callback the worker can publish several images. The next selection takes the
+   latest compatible JPEG. The image already selected stays valid for that callback.
 
-### One final-size processing path
+There is no additional JPEG pacing timer. The read grant rate, encoding rate and
+callback rate can differ. With a quiet source and an empty cache, a subscriber
+can wait indefinitely.
 
-The engine combines source selection, crop, rotation, mirror, sizing and color processing in one final-size
-GPU draw. It writes tight, opaque, top-down RGBA into the exact carrier lent by the JPEG encoder session. Logical
-source geometry still defines the frame's capture coordinates and metadata. The [engine processing path](../../engine/docs/architecture.md#one-final-size-processing-path)
-defines retained-edge sampling and source resizing. [Graphics validity and cleanup](../../engine/docs/architecture.md#graphics-validity-and-cleanup)
-defines EGL validity and resource release.
+## When pixels can return
 
-### From read return to output
+**Replay** lends a cached JPEG to a new subscriber without encoding. A frame rate
+change alone can preserve the cache. A subscriber receives a given publication at
+most once, even if the screen stays unchanged.
 
-Engine hands the exact filled RGBA loan back with applied metadata and the capture-grant timestamp.
-JPEG selects the options at handback and settles the transferred input when its candidate commits or is discarded.
-A single pending commit bounds the work while the output waits for cadence. JPEG assigns the sequence and samples
-the output timestamp at commit. Engine receives the input settlement, and the committed JPEG stays with the encoder
-for caching and delivery.
+**Re-encoding** creates a new JPEG from retained pixels. A changed quality hint
+can trigger this without another screen read. If a pause alone prevented publication
+of a successful encode, the worker can retry once at the same quality after
+compatible capture resumes. Fresh compatible input takes priority. Rapid quality
+edits can coalesce.
 
-## JPEG backend seam
+Both paths retain the original `outputInfo` and `readGrantTimeNs`. A newer active
+configuration can already show a different frame rate. Loss of image continuity,
+such as a change to the crop, prevents reuse even if dimensions match. A JPEG
+already selected for delivery can still reach the callback.
 
-JPEG reserves one codec operation at a time for preparation, encoding, or retirement, with no queue behind it.
-The module's cached worker pool also executes consumer callbacks and stats publication. Codec admission and
-callback handoff have separate reservations, and commit cadence has its own scheduler.
+## How compression is selected
 
-The Framework backend copies RGBA into a reusable Android bitmap, converting rows where needed, then writes JPEG bytes through [`Bitmap.compress()`](https://developer.android.com/reference/kotlin/android/graphics/Bitmap#compress) into managed segments. The Native backend uses a native RGBA carrier and NDK [`AndroidBitmap_compress()`](https://developer.android.com/ndk/reference/group/bitmap#androidbitmap_compress), available from API 30.
+`FrameworkOnly` skips native loading. The framework copies fresh pixels into
+an Android bitmap and can reuse it for re-encoding.
 
-Native JPEG segments cross JNI through a synchronous borrowed view and are copied into managed arrays before the
-native segment is freed. Counts and completion checks distinguish bytes accepted by the native writer from bytes
-copied successfully. Only a complete successful transaction can become an immutable payload. See the
-[native ABI contract](../internal/02-output/02-native-abi.md).
+[`Auto`](../src/main/kotlin/io/screenstream/capture/jpeg/JpegEncoder.kt)
+checks the optional native library on the first encode. Encoders share the cached
+load result. After a successful load each run probes the platform compressor.
+If either is unavailable, `Auto` uses the framework. On API 24–29 the library
+can load, but the [compressor requires API 30 or later](https://developer.android.com/ndk/reference/group/bitmap#androidbitmap_compress).
+Other load or probe failures can end capture.
 
-The backend mode is fixed at creation. `JpegBackendMode.Auto` separates native library availability from session
-health. Sessions that share the SDK's defining class loader share the first classified library-load result. After a
-successful load, each session probes platform compressor support when it first establishes Native health. Clean load
-unavailability or a normal unsupported-compressor result selects Framework.
+After a recoverable native rejection and successful cleanup, `Auto` switches
+to the framework for the rest of the run. It retries that frame once if capture
+is active, the pixels remain usable and the quality has not changed since selection.
+If a pause prevents this retry, resumption alone does not restart it. Output storage
+or transfer failures and exceptions propagated through JNI cannot trigger this retry.
 
-A safely settled Native compressor rejection can invalidate readiness and disable Native even if its frame has
-become obsolete. Engine requests preparation again for later input, and Framework can reuse a compatible retained
-native carrier. See [backend selection](usage.md#session-configuration) for the caller contract. Both backends
-preserve the same public geometry, ownership, observation and delivery contracts.
+Partial output never reaches the subscriber. A failed encode can leave an older
+compatible JPEG available while capture continues. A delivered frame does not
+identify its backend. The same hint can produce different bytes across devices
+or backends.
 
-## Frame ownership and bounded delivery
+## Budget for storage
 
-### Immutable storage and frame identity
+The engine [transforms pixels](../../engine/docs/architecture.md#from-projection-to-pixels)
+before readback. For output width *w* and height *h*, the encoder prepares two
+direct buffers of *4 × w × h* bytes each. Framework encoding also uses a full-size
+bitmap and can need a scratch row. Native encoding temporarily holds a complete
+compressed image in native memory before copying segments into managed storage.
 
-Encoding builds tentative bytes inside
-[`ManagedEncodedTransaction`](../src/main/kotlin/io/screenstream/capture/jpeg/internal/encoding/transaction/ManagedEncodedTransaction.kt).
-Closing the producer ends writes. A separate
-transaction commit validates the payload, normalizes a partial tail where necessary, and transfers exclusive ownership
-of the segment arrays into
-[`ImmutableEncodedPayload`](../src/main/kotlin/io/screenstream/capture/jpeg/internal/storage/ImmutableEncodedPayload.kt).
-The payload stays immutable through exclusive ownership, without flattening the segments into a second full JPEG array.
+The managed pool can retain peak block capacity for three JPEGs. One may be
+under construction, one cached and one still borrowed. Each JPEG must fit in
+`Int.MAX_VALUE` bytes. This estimate excludes engine resources, earlier buffers
+awaiting reclamation and your [app-owned copies](usage.md#keep-a-frame). Bound
+queues by available memory. Recovery from memory exhaustion is not guaranteed.
 
-[`EncodedFrameRecord`](../src/main/kotlin/io/screenstream/capture/jpeg/internal/output/EncodedFrameRecord.kt)
-pairs each committed payload with a sequence, output timestamp, `CaptureOutputInfo` and committed `JpegOptions`.
-Cached-first delivery reuses the original bytes, sequence, timestamp, capture descriptor and options.
+## Read the counters
 
-### Borrowed frames and app-owned bytes
+Call `jpeg.snapshotStats()` for a consistent view of this encoder. Compare it
+with the engine’s [capture statistics](../../engine/docs/settings.md#observe-capture)
+as separate observations.
 
-Delivery lends an `EncodedJpegFrame` for the callback on that callback's thread. Return revokes access. Immutable
-metadata values and copied bytes can outlive the callback. The encoder keeps ownership of the encoded payload, so
-cached-first delivery can reuse it regardless of how the app retains its copies.
+1. A successful encode increases `encodedFrameCount` even if obsolete by completion.
+   Only a JPEG that enters the cache increases `publishedFrameCount`.
+2. Invalidation before the first delivery selection adds one to `staleFrameCount`,
+   even for an unpublished JPEG. A selected JPEG never counts as stale, even if
+   the callback throws. Replacement or shutdown alone adds nothing.
+3. A normal callback return increases `deliveredFrameCount`. Replays count again.
+   Encoding and callback failures have separate counts.
 
-Callbacks for one registration are serialized on shared worker execution, without a promise that successive callbacks use the same physical thread. A callback already admitted when reconfiguration or shutdown begins keeps its original frame identity and metadata. See [frame handling](usage.md#handle-jpeg-frames).
-
-### Backpressure and reusable JPEGs
-
-The engine owns [source coalescing and fresh-image cadence](../../engine/docs/architecture.md#source-pacing-and-bounded-work).
-On the JPEG path, a deferred encoded candidate keeps the production record occupied until it commits or is discarded.
-Delivery permits one physical callback handoff across registrations for the run. While it is occupied, a later
-eligible offer is dropped and counted.
-
-The [JPEG commit cadence](usage.md#frame-timing) is independent of fresh-image grants. A cached-first offer still
-requires a compatible committed frame, the current registration and a free handoff.
-
-## Session lifecycle
-
-The engine defines [startup, reconfiguration and terminal ordering](../../engine/docs/architecture.md#session-lifecycle).
-The first usable configuration requires a prepared JPEG input layout. Startup can complete before the first encode
-or callback. Closing ordinary admission prevents new output commits. Before terminal claim, JPEG cutoff fences
-callbacks whose worker has yet to claim entry and freezes eligible accounting. A callback whose worker already
-claimed entry can finish independently.
-
-An entered callback or retained codec operation can outlive [logical engine stop](../../engine/docs/usage.md#stop-a-capture-run).
-Successful `unregister()` independently proves that no callback for that registration may enter and every entered callback
-has returned. The physical delivery handoff can remain occupied afterward. [Stop a capture run](usage.md#stop-a-capture-run)
-and [consumer removal](usage.md#replace-or-remove-the-consumer) describe how the host waits for each boundary.
-
-## Observation model
-
-`session.stats` describes capture fills, readback and input drops. `jpeg.stats` describes successful codec work,
-fresh commits and callback delivery. A successful encode can count even after its image becomes obsolete. Activity
-drives publication, and the two flows freeze final accounting at separate boundaries. JPEG requests asynchronous
-publication of its frozen snapshot at cutoff, so `jpeg.stats.value` can still hold an earlier snapshot when Engine
-stop returns.
-
-## Performance and memory design
-
-The engine owns [capture-side pacing, readback and graphics reuse](../../engine/docs/architecture.md#performance-and-memory-design).
-JPEG reuses compatible RGBA carriers, bitmap storage and backend state while they remain valid.
-
-Segmented JPEG storage avoids an additional flattening copy, and cached delivery reuses a committed payload.
-Deliberate copies remain at bitmap, codec-output, JNI and application ownership boundaries. `toByteArray()`
-allocates a contiguous application copy. `copyTo()` writes into storage the application supplies.
-
-Geometry and compressed size determine memory use within these concurrency bounds. Cached and borrowed frames can
-retain different payloads, and the application owns its copies and queues. Late work and uncertain physical release
-can keep the affected resources live after logical shutdown.
+`encodedFps` covers the last complete one-second window aligned to attachment.
+It starts at null and can fall to zero while the screen stays still. The average
+encoding duration covers successful encodes, including any successful framework
+retry and the preceding native attempt. Check the
+[`JpegStats` KDoc](../src/main/kotlin/io/screenstream/capture/jpeg/JpegStats.kt) for precise
+timing and counter rules. Outstanding work can change later snapshots even after
+[logical shutdown](usage.md#stop-and-check-shutdown).

@@ -11,14 +11,14 @@
 
 1. Use the engine’s public [RGBA sink contract](../engine/docs/encoder-plugin.md). Keep JPEG independent of engine internals and test fixtures.
 2. Trace each buffer from preparation and lending through submission or discard. Check backpressure, deferred completion and safe reuse across reconfiguration, failure and shutdown.
-3. Keep JPEG bytes paired with the capture metadata and encoding options that produced them. Check cache validity and [borrowed frame lifetime](internal/02-output/03-delivery.md#borrowed-frame-lifetime) when consumers change.
+3. Keep JPEG bytes paired with the capture metadata and encoding options that produced them. Check cache validity and [borrowed frame lifetime](internal/04-delivery.md#borrowed-frame-lifetime) when consumers change.
 4. Trace callbacks across threads. Distinguish stopping capture, completing outstanding encoding, unregistering a consumer and releasing storage.
 
 ## Native implementation
 
-1. Keep Kotlin declarations, JNI registration, C++ data layouts, error reporting and packaging consistent with the [native ABI](internal/02-output/02-native-abi.md).
+1. Keep Kotlin declarations, JNI registration, C++ data layouts, error reporting and packaging consistent with the [native ABI](internal/03-native-abi.md).
 2. Validate dimensions, byte counts and buffer bounds before native access. Track ownership of native allocations, direct buffers and JNI references through partial failure and cleanup.
-3. Check [backend selection and fallback](internal/02-output/01-encoding.md#backend-selection-and-fallback) when native support is unavailable or encoding fails. Never publish partial output.
+3. Check [backend selection and fallback](internal/02-encoding.md#backend-selection-and-fallback) when native support is unavailable or encoding fails. Never publish partial output.
 
 ## Documentation
 
@@ -29,7 +29,7 @@
 ## Verification
 
 1. Update affected documentation and evidence. For Markdown alone, check claims, examples, links, anchors and layout. Run builds or tests only when requested or needed to verify a claim.
-2. Choose the smallest [check](internal/03-testing/01-testing.md) that covers the risk. Test observable outcomes with deterministic scheduling, isolated fixtures and simple fakes. Justify duplicate coverage.
+2. Choose the smallest [check](internal/05-testing.md) that covers the risk. Test observable outcomes with deterministic scheduling, isolated fixtures and simple fakes. Justify duplicate coverage.
 3. For bug fixes, strengthen existing tests when they can expose the regression and preserve prior coverage. Explain any distinct gap and obtain user agreement before adding a new regression test unless already approved.
-4. For native changes, run `testHostNative` with ASan and UBSan. Verify affected [Android artifacts](internal/03-testing/01-testing.md#native-artifact-evidence) separately, including ABI packaging, JNI loading and shrinking where relevant.
-5. Use the [image oracles](internal/03-testing/03-image-test-oracles.md) for decoded pixels and frame freshness. Report the backend and ABI actually exercised. Distinguish inspection, compilation and executed checks. Report skipped checks and unresolved gaps.
+4. For native changes, run `testHostNative` with ASan and UBSan. Verify affected [Android artifacts](internal/05-testing.md#native-artifact-evidence) separately, including ABI packaging, JNI loading and shrinking where relevant.
+5. Use the [image oracles](internal/06-image-oracles.md) for decoded pixels and frame freshness. Report the backend and ABI actually exercised. Distinguish inspection, compilation and executed checks. Report skipped checks and unresolved gaps.

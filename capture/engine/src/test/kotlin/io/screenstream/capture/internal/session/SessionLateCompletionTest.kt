@@ -12,10 +12,13 @@ import io.screenstream.capture.internal.capture.CapturePlatformFixture
 import io.screenstream.capture.internal.capture.EglSentinelRule
 import io.screenstream.capture.internal.capture.assertSyntheticRgba
 import io.screenstream.capture.internal.runtime.ControlledNonInlineDispatcher
+import io.screenstream.capture.sink.CaptureInputChange
 import io.screenstream.capture.sink.CaptureRevision
 import io.screenstream.capture.sink.Handback
 import io.screenstream.capture.sink.InputFailure
 import io.screenstream.capture.sink.RecordingRgbaSession
+import io.screenstream.capture.sink.SinkReadProbe
+import io.screenstream.capture.sink.SinkReadProbe.Sample
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -140,15 +143,37 @@ internal class SessionLateCompletionTest {
     fun requestedTerminalDetachesEnteredReadAndDiscardsItsExactLoanAfterReturn() = runTest {
         val platform = CapturePlatformFixture()
         val discardedPixels = AtomicReference<ByteArray?>()
-        val sink = RecordingRgbaSession(discardInput = { loan ->
-            discardedPixels.set(loan.copyDiscardedPixels())
-            Handback.Done
-        })
+        lateinit var reads: SinkReadProbe
+        lateinit var revision: CaptureRevision
+        val sink = RecordingRgbaSession(
+            prepareInput = { input, lend ->
+                reads.record("prepare")
+                input.ready(lend)
+            },
+            onInputChanged = { change ->
+                if (change is CaptureInputChange.Active) {
+                    revision = change.revision
+                    reads.record("active", revision)
+                }
+            },
+            borrowInput = { _, lend ->
+                reads.record("borrow", revision)
+                lend()
+            },
+            discardInput = { loan ->
+                reads.record("discard", revision)
+                discardedPixels.set(loan.copyDiscardedPixels())
+                Handback.Done
+            },
+            onCutoff = { reads.record("cutoff", revision) },
+            onClose = { reads.record("close", revision) },
+        )
         val readEntered = CountDownLatch(1)
         val requestReturned = CountDownLatch(1)
         val requestFailure = AtomicReference<Throwable?>()
 
         shutdownHarness(platform, sink = sink).useForShutdownTest { harness ->
+            reads = SinkReadProbe(harness.isAdmissionOpen)
             lateinit var terminal: ScreenCaptureState.Stopped
             lateinit var finalStats: ScreenCaptureStats
             val stopper = Thread({
@@ -204,6 +229,14 @@ internal class SessionLateCompletionTest {
                 harness.drainAcceptedWork()
                 assertSame(loan, sink.discarded.single())
                 assertEquals(1, sink.closeRequestCount)
+                reads.assertSamples(
+                    Sample("prepare", true),
+                    Sample("active", true, CaptureRevision.Status.Active),
+                    Sample("borrow", true, CaptureRevision.Status.Active),
+                    Sample("cutoff", false, CaptureRevision.Status.Closed),
+                    Sample("discard", false, CaptureRevision.Status.Closed),
+                    Sample("close", false, CaptureRevision.Status.Closed),
+                )
                 assertEquals(terminal, harness.session.assertPublishedShutdown())
                 assertEquals(finalStats, harness.session.stats.value)
             } finally {

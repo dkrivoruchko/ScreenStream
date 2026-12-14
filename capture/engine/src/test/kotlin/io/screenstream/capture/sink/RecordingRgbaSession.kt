@@ -2,7 +2,34 @@ package io.screenstream.capture.sink
 
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.assertEquals
+
+/** A same-thread read could reenter a session lock held by the hook's caller. */
+internal class SinkReadProbe(private val isAdmissionOpen: () -> Boolean) {
+    data class Sample(val hook: String, val admissionOpen: Boolean, val status: CaptureRevision.Status? = null)
+
+    private val sinkLock = Any()
+    private val samples = CopyOnWriteArrayList<Result<Sample>>()
+
+    fun record(hook: String, revision: CaptureRevision? = null) {
+        val read = FutureTask { synchronized(sinkLock) { Sample(hook, isAdmissionOpen(), revision?.status) } }
+        Thread(read, "Sink reader").apply { isDaemon = true }.start()
+        // Preserve timeouts outside hook handling. A read that finishes after hook return cannot count.
+        samples += try {
+            Result.success(read.get(5, TimeUnit.SECONDS))
+        } catch (failure: Exception) {
+            read.cancel(true)
+            Result.failure(AssertionError("Sink checks did not finish successfully during $hook", failure))
+        }
+    }
+
+    fun assertSamples(vararg expected: Sample) {
+        assertEquals(expected.toList(), samples.map { it.getOrThrow() })
+    }
+}
 
 /** Records hook entry before running the script. A held or throwing hook has a record too. */
 internal class RecordingRgbaSession(

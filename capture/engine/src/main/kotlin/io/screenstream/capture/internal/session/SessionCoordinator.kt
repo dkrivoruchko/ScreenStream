@@ -1475,10 +1475,10 @@ internal class SessionCoordinator(
             else -> CaptureRevision.Status.Active
         }
 
-    internal fun offerLayoutFailure(preparationId: PreparationId, cause: Exception) {
+    internal fun offerLayoutFailure(preparationId: PreparationId, failure: InputFailure) {
         val actions = synchronized(sessionGate) {
             if (!lifecycle.isOrdinaryAdmissionOpen || !sink.isPreparationLiveLocked(preparationId)) return
-            offerTerminalAndPlanActionsLocked(SessionLifecycle.TerminalDecision.Failed(ScreenCaptureProblem.InternalFailure, cause))
+            offerTerminalAndPlanActionsLocked(SessionLifecycle.TerminalDecision.Failed(failure.problem, failure.cause))
         }
         runTerminalActions(actions)
     }

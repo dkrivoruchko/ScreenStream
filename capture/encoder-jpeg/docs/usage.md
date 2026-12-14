@@ -1,410 +1,269 @@
-[Overview](../README.md) · Usage · [Architecture](architecture.md)
+# Capture and consume JPEGs
 
-# Using ScreenStream JPEG Capture
+[Add the encoder](../README.md#add-the-encoder) and follow the
+[Android host guide](../../engine/docs/usage.md#prepare-the-android-host).
+Call the function below from a cancellable job in the foreground service after
+promotion. Pass the non-null result data from a fresh successful consent request.
+Keep the job so the user can stop capture even during startup.
 
-ScreenStream JPEG Capture combines the Capture Engine with a JPEG encoder to turn an Android `MediaProjection` into complete JPEG images. Your app creates a session, chooses image and timing settings, registers a frame consumer, and starts capture. During the run it can change those settings and observe state, statistics, and diagnostics.
+Start with [capture](#run-capture-and-subscribe) and
+[shutdown](#stop-and-check-shutdown). To see progress,
+[read JPEG statistics](#read-jpeg-statistics).
 
-## Contents
+## Run capture and subscribe
 
-- [Prepare the Android host](#prepare-the-android-host)
-- [Run a capture session](#run-a-capture-session)
-- [Handle JPEG frames and consumers](#handle-jpeg-frames)
-- [Change image settings and timing](#change-capture-parameters)
-- [Configure a session and its capture metrics](#configure-a-session)
-- [Monitor state, statistics, and diagnostics](#monitor-capture)
-- [Handle errors and retry suspended capture](#handle-errors-and-recovery)
-- [Look up session operations](#api-reference)
-
-## Prepare the Android host
-
-Follow the engine's [Android host and projection handoff requirements](../../engine/docs/usage.md#prepare-the-android-host)
-when creating a session with `ScreenCaptureEngine.createSession()`.
-
-## Run a capture session
-
-Create and retain one `JpegEncoder` for this run. To receive JPEGs from the start, register a frame consumer
-with `jpeg.registerFrameConsumer()` before calling `session.start(initialParameters)`. Keep the returned
-`JpegFrameRegistration` so you can [remove or replace the consumer](#replace-or-remove-the-consumer).
-Only one registration may be unresolved at a time. See [frame handling](#handle-jpeg-frames) for what to copy.
-
-### Complete lifecycle integration
-
-Use the engine's [lifecycle integration](../../engine/docs/usage.md#complete-lifecycle-integration) for
-the owning coroutine and projection cleanup on factory failure. `initialParameters` is the desired
-`ScreenCaptureParameters`. Choose the [backend mode](#session-configuration) and initial `JpegOptions` when
-creating the encoder.
-
-`enqueueOwnedFrame` is your app's image handoff. `reportCaptureProblem` handles capture problems, and
-`reportShutdownProblem` handles a failure from `stop()`. All three must return promptly. The image handoff
-runs on a JPEG worker. Both reporters run on the calling coroutine's dispatcher, with shutdown reporting
-inside `withContext(NonCancellable)`. Your app chooses queue capacity and overflow behavior and dispatches
-UI work to the main thread.
+Supply a fast, nonblocking `offer` function. It receives an app-owned JPEG array,
+the capture settings and geometry used for those pixels, the JPEG quality and the
+original read grant time in nanoseconds. Bound any queue behind it and choose what
+to drop when the queue fills.
 
 ```kotlin
-// This session owns the projection and controls one capture run.
-val jpeg = JpegEncoder(initialOptions = JpegOptions(quality = 80))
-val session = ScreenCaptureEngine.createSession(context, mediaProjection, encoder = jpeg)
-// Keep the handle so cleanup can stop and await this consumer.
-var registration: JpegFrameRegistration? = null
-try {
-    registration = jpeg.registerFrameConsumer { frame ->
-        // JPEG worker: copy before returning; the app handoff must not block.
-        enqueueOwnedFrame(frame.toByteArray(), frame.outputInfo, frame.encoderOptions.quality)
-    }
-    session.start(initialParameters)
-    // Active means an applied configuration, not that a JPEG already exists.
-    val terminal = session.state.first {
-        it is ScreenCaptureState.Stopped || it is ScreenCaptureState.Failed
-    }
-    if (terminal is ScreenCaptureState.Failed) {
-        reportCaptureProblem(terminal.problem)
-    }
-} catch (failure: ScreenCaptureException) {
-    reportCaptureProblem(failure.problem)
-} finally {
-    // Covers registration/start failure and cancellation after creation.
-    withContext(NonCancellable) {
-        try {
-            session.stop()
-        } catch (failure: ScreenCaptureException) {
-            reportShutdownProblem(failure.problem)
-        } finally {
-            // Await this consumer before releasing resources its callback uses.
-            registration?.unregister()
-        }
-    }
-}
-```
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
+import io.screenstream.capture.CaptureOutputInfo
+import io.screenstream.capture.ScreenCaptureParameters
+import io.screenstream.capture.ScreenCaptureSession
+import io.screenstream.capture.ScreenCaptureState
+import io.screenstream.capture.jpeg.JpegEncoder
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
-`reportCaptureProblem` receives the problem from a `ScreenCaptureException` thrown by startup or from a
-terminal `Failed` state. `reportShutdownProblem` receives the problem from a `ScreenCaptureException` thrown
-by `stop()`. Registration throws `IllegalStateException` when admission is closed or another registration
-is unresolved. The example lets `CancellationException` propagate after cleanup, including when a normal
-stop wins before startup success is settled. See the [Engine startup example](../../engine/docs/usage.md#startup-details)
-for handling that case as normal completion.
-
-Cleanup waits for `stop()` and then `unregister()` even after caller cancellation. These waits have no deadline.
-If the app omits `unregister()`, keep resources used by its callback alive until the callback is known to have returned.
-
-### Startup details
-
-JPEG startup includes readiness of the prepared encoder input layout. A JPEG frame or consumer callback can follow startup or arrive
-before the caller resumes. The [engine startup contract](../../engine/docs/usage.md#startup-details) determines
-readiness confirmation, the startup deadline and how cancellation or a competing terminal outcome settles start.
-
-### Share control with the app lifecycle
-
-Apply the engine's [app lifecycle and prelaunch cancellation contract](../../engine/docs/usage.md#share-control-with-the-app-lifecycle)
-to your JPEG session. Completion of that coroutine or its prelaunch stop hook does not prove that an
-independently owned registration has drained. Keep and await each registration whose callback uses
-resources that your app plans to release.
-
-### Stop a capture run
-
-Follow the [engine stop contract](../../engine/docs/usage.md#stop-a-capture-run) for each JPEG session.
-JPEG closes delivery admission as part of stopping the run. Normal return can precede the exit of an
-entered consumer callback.
-
-Use the engine's [nonawaiting stop and next-run rules](../../engine/docs/usage.md#stop-a-capture-run)
-when calling `requestStop()` or creating a later session. JPEG also closes consumer-registration
-admission before `requestStop()` returns. Use a fresh `JpegEncoder` for the later run. An entered callback
-can outlive the session and overlap that run. Await the old registration's [`unregister()`](#replace-or-remove-the-consumer)
-before releasing resources its callback uses.
-
-## Handle JPEG frames
-
-A frame consumer receives one complete JPEG at a time through an `EncodedJpegFrame`. Its callback runs on a JPEG worker thread. Callbacks for one registration do not overlap, but later callbacks may run on different threads. A callback can begin before `registerFrameConsumer()` returns, so initialize every value it uses before registering it.
-
-Each encoder has one delivery slot. While a callback is waiting to enter, executing, or settling its handoff,
-JPEG skips later offers. Capture can continue without a registered consumer. Keep the callback short and use
-app-owned storage for work that will continue after it returns.
-
-The callback examples below are alternatives to the callback in the [lifecycle example](#complete-lifecycle-integration). Use one there, or [unregister the current consumer](#replace-or-remove-the-consumer) successfully before registering another; a session accepts one unresolved registration at a time.
-
-> [!WARNING]
-> An `EncodedJpegFrame` is borrowed. Read its instance properties and call its copy methods only inside the receiving callback and on that callback's thread. Afterward, or from another thread, they throw `IllegalStateException`. Copy the bytes and read the metadata you need before the callback returns.
-
-### Copy bytes and metadata together
-
-`toByteArray(): ByteArray` returns a new app-owned array of exactly `byteCount` bytes. Read immutable metadata in the same callback and hand the two values off together:
-
-```kotlin
-val registration = jpeg.registerFrameConsumer { frame ->
-    val ownedJpeg: ByteArray = frame.toByteArray()
-    val outputInfo = frame.outputInfo
-    val quality = frame.encoderOptions.quality
-    enqueueOwnedFrame(ownedJpeg, outputInfo, quality)
-}
-```
-
-The copied payload has MIME type `image/jpeg`. Your app owns the copied array and decides its access, transport, storage, retention, and deletion policy. The immutable `CaptureOutputInfo` value read in the callback may also outlive the callback; the `EncodedJpegFrame` may not.
-
-### Reuse app storage
-
-`copyTo(destination: ByteArray, destinationOffset: Int = 0): Int` copies the complete JPEG and returns `byteCount`.
-
-```kotlin
-var reusable = ByteArray(0)
-
-val registration = jpeg.registerFrameConsumer { frame ->
-    if (reusable.size < frame.byteCount) {
-        reusable = ByteArray(frame.byteCount)
-    }
-
-    val copied = frame.copyTo(reusable)
-    consumeBeforeReturn(
-        jpeg = reusable,
-        byteCount = copied,
-        outputInfo = frame.outputInfo,
-        quality = frame.encoderOptions.quality,
+suspend fun captureJpegs(
+    context: Context,
+    resultData: Intent,
+    initial: ScreenCaptureParameters,
+    offer: (ByteArray, CaptureOutputInfo, Int, Long) -> Unit,
+): ScreenCaptureState.Terminal = coroutineScope {
+    val jpeg = JpegEncoder(quality = 80)
+    val manager = checkNotNull(
+        context.getSystemService(MediaProjectionManager::class.java),
     )
+    val projection = checkNotNull(
+        manager.getMediaProjection(Activity.RESULT_OK, resultData),
+    )
+    val session = try {
+        ScreenCaptureSession.create(context, projection, jpeg)
+    } catch (failure: Throwable) {
+        try {
+            projection.stop()
+        } catch (stop: Exception) {
+            if (stop !== failure) failure.addSuppressed(stop)
+        }
+        throw failure
+    }
+
+    try {
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            jpeg.consumeFrames { frame ->
+                val bytes = ByteArray(frame.byteCount)
+                frame.copyTo(bytes)
+                offer(
+                    bytes,
+                    frame.outputInfo,
+                    frame.quality,
+                    frame.readGrantTimeNs,
+                )
+            }
+        }
+        launch { session.start(initial) }
+        session.awaitStopped()
+    } finally {
+        session.requestStop()
+    }
 }
 ```
 
-Only `destinationOffset until destinationOffset + byteCount` is written. The complete range is validated before
-copying. A negative offset or insufficient remaining space throws `IndexOutOfBoundsException` and leaves the
-destination unchanged. A later callback may overwrite a reused array. Hand it to asynchronous work only if
-the buffer stays reserved until that work finishes.
+### Startup
 
-### Read frame identity and output information
+The factory attaches the encoder once. If creation fails, the app must stop the
+projection. After success only the session can use or stop it. Always create a
+fresh encoder for a new run.
 
-An *output commit* accepts freshly encoded bytes as session output, even when no consumer receives them. A new consumer may first receive a compatible cached commit while the session is `Active`. It reuses the bytes, identity, and metadata without a new encode or commit. A `frameRate`-only change can preserve that cache, so its metadata may precede the current `Active.outputInfo`; the next fresh commit carries the currently applied settings.
+The example subscribes before starting capture. Initialize everything the callback
+uses first. A JPEG can arrive before `start` returns.
 
-| `EncodedJpegFrame` member | Meaning |
+The example ignores the startup result. Only `ScreenCaptureStart.Ready` confirms
+readiness. `ScreenCaptureStart.Stopped` means capture stopped before readiness.
+Neither result guarantees a JPEG. Keep the main Looper responsive and follow the
+[startup and cancellation rules](../../engine/docs/usage.md#startup-and-cancellation).
+Startup and the passive shutdown wait run concurrently so a failure in either can
+interrupt the other.
+
+### Subscriber failures
+
+If starting the delivery thread or calling `offer` fails, the subscription ends.
+`consumeFrames` propagates the failure unless cancellation wins. If `offer` throws
+`CancellationException`, capture can continue without a subscriber. Other uncaught
+failures in the [subscriber coroutine](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/launch.html)
+cancel the capture scope. Handle those around `captureJpegs`. To keep capturing
+after a recoverable consumer failure, handle it inside the child and let
+cancellation propagate.
+
+## Stop and check shutdown
+
+Cancel the owning job to stop. The example requests stop in `finally` inside
+[`coroutineScope`](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/coroutine-scope.html),
+before scope exit waits for children. This also covers a run that never started.
+Let caller cancellation propagate.
+
+1. Handle acquisition and factory failures and any startup `ScreenCaptureException`
+   around the call. Use its `problem` for decisions.
+2. On normal return, inspect `Stopped.reason` or `Failed.problem`. A failed capture
+   can shut down successfully. The example waits for the subscriber too.
+3. Handle `ScreenCaptureShutdownException` separately. Its `outcome` can be null.
+   Neither a cancelled wait nor a shutdown failure returns projection ownership.
+
+If your [foreground service](../../engine/docs/usage.md#prepare-the-android-host)
+needs shutdown confirmation before teardown, add the engine’s
+[bounded shutdown check](../../engine/docs/usage.md#limit-the-remaining-wait)
+immediately after `requestStop()` in `finally`. Record that result once and apply
+the service’s failure policy if shutdown remains unconfirmed. The budget covers
+only the remaining engine wait. Callback completion has no deadline.
+`awaitStopped()` alone can return while encoding, delivery and graphics cleanup
+continue. Keep callback resources alive until the subscriber job actually finishes.
+
+## Keep a frame
+
+A `JpegFrame` is borrowed. **Read its properties and copy the bytes on the receiving
+thread before the callback returns.** Access from another thread or after return
+throws `IllegalStateException`. The immutable metadata and copied bytes remain yours.
+
+For reusable storage, call `frame.copyTo(destination, offset)` and use only the
+returned number of bytes starting at that offset. A negative offset or insufficient
+space throws `IndexOutOfBoundsException` and leaves the destination unchanged.
+Keep the array reserved until every reader has finished with the copy.
+
+Interpret the bytes using `frame.outputInfo` and `frame.quality`. A frame already
+selected can arrive after a setting changes, cancellation or stop. The elapsed
+realtime sample `readGrantTimeNs` precedes the engine’s buffer borrow. Both
+[replay and re-encoding](architecture.md#when-pixels-can-return) can repeat it.
+
+## Read JPEG statistics
+
+`val stats = jpeg.snapshotStats()` reads one immutable snapshot inside
+`captureJpegs`. Counts accumulate for this encoder and can change after
+capture stops.
+
+| Field | What it measures |
 | --- | --- |
-| `byteCount: Int` | Positive byte count of the complete JPEG. |
-| `sequence: Long` | Session-local commit sequence starting at 1. It never wraps or repeats across fresh commits. A consumer may see gaps, and its first value can be greater than 1. Exhaustion offers `InternalFailure` as the run outcome, subject to terminal priority. |
-| `outputTimestampElapsedRealtimeNanos: Long` | Nonnegative [elapsed-realtime](https://developer.android.com/reference/android/os/SystemClock#elapsedRealtimeNanos()) sample used for the output commit, including deep sleep. Equal timestamps are valid. It is not a source-capture or callback-entry time. |
-| `outputInfo: CaptureOutputInfo` | Applied parameters and geometry for these bytes. |
-| `encoderOptions: JpegOptions` | `encoderOptions.quality` is the JPEG quality hint committed with these bytes. |
+| `encodedFrameCount` | Successful encodes, including re-encodes and discarded JPEGs. |
+| `publishedFrameCount` | JPEGs added to the cache, even without a subscriber. |
+| `deliveredFrameCount` | Normal callback returns, including replays. |
+| `encodedFps` | Successful encodes in the last full one-second window. |
+| `encodingFailureCount` | Failed encodes. A native attempt and its retry count as one encode. |
+| `callbackFailureCount` | Failed deliveries after JPEG selection, including replays. |
 
-The [applied capture descriptor](../../engine/docs/usage.md#applied-output-information) defines
-`CaptureOutputInfo` and its immutable geometry values. Read JPEG quality separately from the same
-borrowed frame. Cached-first delivery retains its original quality along with those values and bytes.
+FPS windows start when the encoder attaches. The example below shows a dash
+for `null` until the first window ends. Zero means an empty window. A later
+snapshot can include an encode that finished in that window but was counted late.
 
-`Active.outputInfo` can describe an applied configuration before any JPEG exists. Use the frame's own descriptor when interpreting its bytes.
+A snapshot taken before `offer` returns excludes the current callback.
+A normal return counts even if your queue drops the copy. Slow subscribers
+can skip publications. Subtracting counts cannot measure dropped frames. See
+[how to read the counters](architecture.md#read-the-counters) and
+[`JpegStats`](../src/main/kotlin/io/screenstream/capture/jpeg/JpegStats.kt)
+for details. Inside `captureJpegs`, `session.stats.value` reads the engine’s
+separate `StateFlow` of RGBA capture statistics.
 
-### Replace or remove the consumer
+### Show live statistics
 
-Keep the handle returned by `registerFrameConsumer()`. `unregister()` closes new offers and prevents a
-scheduled callback from entering if its worker has yet to claim entry. A worker that claimed entry first may
-invoke the callback body after closure, and `unregister()` waits for its return. On successful return, you can
-release resources used by that callback and register a replacement while registration admission is open.
-Repeating a successful call is safe.
-
-The old delivery handoff can stay occupied after successful unregister. If the replacement's first eligible cached-frame check finds a compatible frame while that handoff is occupied, the opportunity counts once in `droppedDeliveries.byHandoffBusy`. The replacement can receive a later fresh output. A compatible cached frame can still be delivered if the handoff is free when the first eligible check runs.
+For live updates, add a fast, thread-safe, nonthrowing
+`showStats: (String) -> Unit` parameter before `offer` and import
+`kotlinx.coroutines.delay`. Supply `showStats` in your app.
+Replace only `session.awaitStopped()` in the
+[capture example](#run-capture-and-subscribe). Keep the outer `finally`.
 
 ```kotlin
-val firstRegistration = jpeg.registerFrameConsumer { frame ->
-    handleFirstConsumerFrame(frame)
+val refresh = launch {
+    while (true) {
+        val s = jpeg.snapshotStats()
+        showStats(
+            "Encoded ${s.encodedFrameCount}, " +
+                "published ${s.publishedFrameCount}, " +
+                "delivered ${s.deliveredFrameCount}, " +
+                "encode FPS ${s.encodedFps ?: "—"}"
+        )
+        delay(1_000)
+    }
 }
-
-// Later, from application control flow outside the callback:
-firstRegistration.unregister()
-releaseFirstConsumerResources()
-
-val replacementRegistration = jpeg.registerFrameConsumer { frame ->
-    handleReplacementFrame(frame)
+try {
+    session.awaitStopped()
+} finally {
+    refresh.cancel()
 }
-
-// Later still:
-replacementRegistration.unregister()
 ```
 
-Run the replacement steps from suspending app control code. If shutdown begins between the first `unregister()` and the replacement call, `registerFrameConsumer()` throws `IllegalStateException`.
+The child coroutine samples even when no frames arrive. Cancel it on exit so
+the scope can finish. A refresh can still be running when cancelled. Keep
+its resources alive until the capture job finishes.
 
-The lifecycle example waits only for the registration stored in its cleanup. If you replace the consumer, retain and await each replacement registration before releasing resources used by its callback; completion of the original coroutine does not prove those callbacks have finished.
+### If JPEGs stop arriving
 
-Capture can continue without the registration. Unregistration remains available after session stop or failure
-and waits for the registration's callback independently of Engine and codec cleanup. Cancellation ends only the
-caller's wait. Delivery stays closed. Await the same registration from a live coroutine if you still need proof
-of callback completion.
+1. Check `session.state`. Failure to allocate the current RGBA buffers can end
+   capture. For a suspension, correct the image request or
+   [retry a settled suspension](../../engine/docs/settings.md#resume-a-suspended-session).
+   Changing quality cannot resume capture.
+2. Check that the subscriber is still running. Compare `encodingFailureCount`
+   with `callbackFailureCount`. A failed encode can leave the previous
+   compatible JPEG available.
+3. Follow the engine’s [observation rules](../../engine/docs/settings.md#observe-capture).
+   Diagnostic events can be lost. Engine flows stay open after shutdown.
+   Collect them in a separate scope or cancel the collectors on exit so
+   `captureJpegs` can finish.
 
-Never call `unregister()` from its own callback or block that callback waiting for unregister elsewhere. A callback has no deadline.
+## Change settings and check progress
 
-### Callback failures
+For controls during capture, expose `session` and `jpeg` inside the protected
+`try` block before startup and detach the controls on exit. Choose the backend at
+construction. Use `JpegEncoder(backendMode = JpegBackendMode.FrameworkOnly)` to
+skip native loading. The default is [`Auto`](architecture.md#how-compression-is-selected).
 
-A callback `Exception`, including `CancellationException`, leaves the registration available for later offers
-unless unregistration or cutoff has begun. JPEG increments `droppedDeliveries.byCallbackFailure` if it records
-the failure before final statistics freeze. Other throwables follow ordinary Kotlin/JVM propagation. An escaping
-callback `Error` revokes the borrow and can leave the handoff occupied and `unregister()` pending.
-
-A definite dispatch rejection releases the unentered handoff and offers a session-wide `InternalFailure` to
-Engine [terminal selection](../../engine/docs/usage.md#lifecycle-states). On ordinary callback exit, JPEG records
-return before reporting diagnostics. If an `Exception` escapes diagnostic reporting, JPEG offers `InternalFailure`.
-JPEG releases the handoff when the reporting path exits. If a reporting call never returns, the handoff can stay
-occupied even though `unregister()` can establish that the callback returned.
-
-## Change capture parameters
-
-Follow the engine's [update admission, desired-value and concurrency contract](../../engine/docs/usage.md#change-capture-parameters).
-Keep an app-owned `ScreenCaptureParameters` value and update it through the capture session. Change
-quality on the JPEG encoder. A capture edit and a quality edit can take effect at different frames.
+This excerpt runs in a serialized app control with `var desired = initial` kept
+across edits. Add the import `io.screenstream.capture.FrameRate`. Supply
+`showQualityUnavailable()` for your UI.
 
 ```kotlin
-desired = desired.copy(rotation = Rotation.Degrees90)
-session.updateParameters(desired)
-jpeg.updateOptions(JpegOptions(quality = 85))
+val next = desired.copy(frameRate = FrameRate.MaxFps(15))
+if (session.tryUpdate(next)) {
+    desired = next
+}
+if (!jpeg.tryUpdateQuality(70)) {
+    showQualityUnavailable()
+}
 ```
 
-Handle a capture update race as described by the engine contract. An already offered JPEG callback can
-begin later with the exact bytes, geometry and quality that were offered.
+The two requests are independent. Each returns true on acceptance, and a later
+edit can supersede it. A capture update can be too early or too late. Check
+[`session.state`](../../engine/docs/settings.md#check-which-settings-took-effect)
+for the applied output. Handle `ScreenCaptureException` at the update site.
 
-### Image and geometry
+Quality is a hint from 0 to 100. Invalid values throw `IllegalArgumentException`
+even after stop. You can set quality before attachment. While admission is open,
+repeating the same value succeeds without requesting work. A change clears the
+cache and can re-encode existing pixels. After admission closes a valid update
+returns false. Inspect each delivered frame for the quality actually used.
 
-The [engine applies all image transforms](../../engine/docs/usage.md#image-and-geometry) before the JPEG
-encoder receives RGBA. Interpret a delivered JPEG using `frame.outputInfo` and `frame.encoderOptions.quality`.
+## Replace a subscriber
 
-### Frame timing
+Only one `consumeFrames` call can hold the subscription, even before attachment.
+A competing call throws `IllegalStateException`. With no active subscriber and
+admission closed, the call returns immediately. Encoding can run without a subscriber.
 
-Capture uses the engine's [fresh-image cadence](../../engine/docs/usage.md#frame-timing). JPEG also caps
-fresh output commits under `MaxFps` using its own history. `Auto` and `SamplingInterval` add no JPEG
-commit delay. Pacing is best effort without catch-up bursts. Adopting a different `frameRate` resets
-both histories. An equal-parameter retry preserves them, and cached-first delivery consumes neither.
-Callback timing also depends on handoff availability.
+1. Keep the `Job` returned by the first `launch` in the
+   [capture example](#run-capture-and-subscribe).
+2. From another live coroutine, call [`cancelAndJoin()`](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/cancel-and-join.html)
+   on that job. If the wait is cancelled, wait for completion from a live owner
+   before releasing resources or replacing the subscriber.
+3. Once the job finishes, launch a new `consumeFrames` call on the same encoder
+   if the run is still open. It can replay the latest compatible image.
+   Launch the replacement in the original capture scope if `captureJpegs` must
+   wait for it. If another scope owns it, keep and join its job separately.
 
-### JPEG encoding
-
-- **`JpegOptions.quality` — default `80`.** Values in `0..100` (`JpegOptions.Defaults.QUALITY_RANGE`) are JPEG encoder quality hints. `JpegEncoder(initialOptions = …)` sets the starting value. Higher values usually preserve more detail and may make larger files. A value does not promise identical bytes across devices or backends.
-
-Call `jpeg.updateOptions()` before attachment or while ordinary admission is open. An equal update or
-an update after admission closes has no effect. A filled input selects its quality when submitted to the
-encoder, so a read already in progress may use the new quality. JPEG discards unpublished output from
-an earlier setting and clears its cached frame. A change keeps the current Engine revision, output cadence
-and normal capture opportunities. The next JPEG requires a filled input under the new setting.
-
-Read the committed quality from `EncodedJpegFrame.encoderOptions.quality` during its callback and use
-`outputInfo` for the applied capture geometry. Compare both when interpreting the delivered bytes.
-[Pacing-only changes](#read-frame-identity-and-output-information) have different cached-output behavior.
-
-If Android's framework compressor (`Bitmap.compress()`) returns `false` and JPEG safely discards the result, that frame is dropped and the framework encoder stays in use for later frames. The drop contributes to `frameProductionDrops.byFailure` if processed before final statistics freeze.
-
-### Color assumptions and limits
-
-JPEGs are opaque and top-down. The engine's [color assumptions and limits](../../engine/docs/usage.md#color-assumptions-and-limits)
-govern RGBA input, including nominal SDR/sRGB, grayscale conversion and rejection of explicitly observed
-Display P3. JPEG compression can change the decoded channel values in addition to any shader precision effects.
-
-## Configure a session
-
-### Session configuration
-
-Select the JPEG backend mode with `JpegEncoder()`. Pass the encoder to the engine's session factory.
-Supply [`captureMetricsSource`](../../engine/docs/usage.md#select-capture-metrics) when using a custom source.
-
-`JpegBackendMode.Auto`, the default, selects Native when available and supported. `FrameworkOnly`
-uses Android's framework JPEG encoder and makes no calls to the optional native backend.
-
-To select Framework in the lifecycle example, construct one JPEG encoder and retain it for registration and statistics:
-
-```kotlin
-val jpeg = JpegEncoder(backendMode = JpegBackendMode.FrameworkOnly)
-val session = ScreenCaptureEngine.createSession(
-    context = context,
-    mediaProjection = mediaProjection,
-    encoder = jpeg,
-)
-```
-
-`Auto` uses Framework when `System.loadLibrary` throws the exact base `UnsatisfiedLinkError` or a
-`SecurityException`. Sessions that share the SDK's defining class loader share this load classification.
-If the library loads, `Auto` uses Framework when the compressor probe reports no support, as on API 24–29.
-
-While the run is open, a safely settled Native compressor rejection drops the frame without retry and
-disables Native for the rest of the session. This can happen even if the rejected frame has become obsolete.
-The Engine must reestablish encoder input readiness before Framework can encode a later frame. Other Native
-failures follow the normal failure rules. Both backends share the public output contract. JPEG bytes can differ.
-
-### Select capture metrics
-
-The [engine metrics source contract](../../engine/docs/usage.md#select-capture-metrics) also applies to JPEG sessions. A committed JPEG keeps the dimensions of its own applied descriptor.
-A JPEG committed after Android reports a resize but before adoption can still use the previous geometry.
-
-### Custom capture metrics
-
-The [engine custom-source contract](../../engine/docs/usage.md#custom-capture-metrics) also applies to a source passed through this composition.
-
-## Monitor capture
-
-The Engine session exposes read-only `state`, capture `stats` and `diagnosticEvents` flows. The [Engine observation contract](../../engine/docs/usage.md#monitor-capture)
-defines independent snapshots, collector failure and safe handoff from observers. The JPEG encoder's separate `stats`
-flow reports encoding, commits and delivery.
-
-### Lifecycle states
-
-Use the engine's [lifecycle states](../../engine/docs/usage.md#lifecycle-states). Reported
-`requestedParameters` and `CaptureOutputInfo.parameters` contain capture properties. A quality-only
-update leaves capture state and its revision unchanged. Read actual quality in the offered `EncodedJpegFrame`.
-A previously admitted callback can finish after a settings change, reconfiguration or terminal transition.
-
-### Statistics
-
-`jpeg.stats` is a conflated `StateFlow<JpegEncoderStats>` with an initial zero snapshot. These immutable
-cumulative snapshots compare by value. Engine publishes separate [capture statistics](../../engine/docs/usage.md#statistics).
-Frame counts and drop fields are `Long`, `averageCommittedFps` is `Double`, durations are `Duration`, and
-byte counts are `Int`.
-
-| Field | Meaning |
-| --- | --- |
-| `encodedFrameCount` | Successful JPEG encodes, including successful results later discarded as stale. Cached-first delivery does not add to it. |
-| `committedFrameCount` | Fresh output commits, with or without a consumer. Cached-first delivery does not add to it. |
-| `frameProductionDrops.byStaleWork` | Otherwise-successful fresh work discarded because it became obsolete. |
-| `frameProductionDrops.byFailure` | Failed codec processing after transfer, including obsolete work accepted before final freeze. |
-| `frameProductionDrops.total` | Saturating sum of the two production-drop fields. Source coalescing, pacing skips, and output without a consumer are excluded. |
-| `droppedDeliveries.byHandoffBusy` | Delivery opportunities skipped because the prior callback handoff was occupied. |
-| `droppedDeliveries.byCallbackFailure` | Entered callbacks that threw an `Exception` and were accepted for accounting. |
-| `droppedDeliveries.total` | Saturating sum of both delivery-drop fields. Producing without a consumer is not a delivery drop. A definitely rejected callback submission is not counted as a delivery drop; see [Callback failures](#callback-failures). |
-| `averageCommittedFps` | Finite, nonnegative rate from first to latest output commit. Its span includes suspension and deep sleep. It is zero with fewer than two commits or no positive interval. |
-| `averageEncodingDuration` | Finite, nonnegative mean of successful real encodes, including successful stale work; zero without a sample. |
-| `lastEncodedByteCount` | Latest successful encoded-size sample, including successful stale work; zero before the first encode. |
-| `averageEncodedByteCount` | Rounded nonnegative mean of successful encoded sizes, capped at `Int.MAX_VALUE`; zero before the first encode. |
-
-Counters and totals saturate at `Long.MAX_VALUE`. The FPS is `(committedFrameCount - 1)` divided by the first-to-latest commit span in seconds. It stays unchanged during idle periods. Work processed outside `Active` can still contribute before final freeze.
-
-Activity while `Active` can sample changed measurements once one elapsed second has passed since the last
-sample, initially encoder attachment. There is no timer or catch-up. Logical cutoff freezes eligible JPEG
-evidence and requests asynchronous publication. After Engine stop, `jpeg.stats.value` gives the latest snapshot
-already published. If the worker rejects the publication task, the frozen snapshot can remain unpublished and an
-earlier value can persist. Engine and JPEG have separate freeze points and conflated flows. A terminal race can
-put different evidence in the two snapshots. Physical callback and codec retirement remain independent of
-statistics publication.
-
-### Diagnostics
-
-The engine publishes the [diagnostic flow](../../engine/docs/usage.md#diagnostics). Codec and delivery
-diagnostics provide context. Use operation results and the session state to establish progress or cleanup.
-
-## Handle errors and recovery
-
-Constructing `JpegOptions` rejects quality outside `0..100` with
-`IllegalArgumentException`. The engine's [error and recovery contract](../../engine/docs/usage.md#handle-errors-and-recovery)
-defines capture validation, recoverable suspension, failure categories and terminal selection. Lowering
-quality or selecting grayscale does not remove a current Display P3 rejection. Backend fallback follows
-[session configuration](#session-configuration). Callback failure follows the separate
-[delivery rules](#callback-failures).
-
-### Retry suspended capture
-
-Follow the [Engine retry contract and example](../../engine/docs/usage.md#retry-suspended-capture) to reevaluate
-the current suspended `ScreenCaptureParameters`. JPEG options are independent of the equality check and the
-retry. A change to JPEG options alone leaves suspended capture paused.
-
-## API reference
-
-### Session operations
-
-The public JPEG types are in `io.screenstream.capture.jpeg`. The capture session and its operations and Flow
-getters follow the [engine API contract](../../engine/docs/usage.md#api-reference).
-`JpegFrameRegistration` is an identity handle. Registration is thread-safe and synchronous, without
-waiting on capture, encoding, callbacks or cleanup. The suspending `unregister()` is main-safe.
-
-| Operation | Contract |
-| --- | --- |
-| `JpegEncoder(backendMode: JpegBackendMode = JpegBackendMode.Auto, initialOptions: JpegOptions = JpegOptions())` | Select a [JPEG backend](#session-configuration) and starting options, then supply the encoder when creating the engine session. |
-| `fun updateOptions(options: JpegOptions): Unit` | Submit new [JPEG options](#jpeg-encoding) independently of capture settings. |
-| `fun registerFrameConsumer(consumer: (EncodedJpegFrame) -> Unit): JpegFrameRegistration` | Register before or after `start()` while registration admission is open and no other registration remains unresolved. Registration does not start capture. See [borrowed frames](#handle-jpeg-frames) and [consumer replacement](#replace-or-remove-the-consumer). An occupied or closing session rejects registration with `IllegalStateException`. |
-| `JpegFrameRegistration` · `suspend fun unregister(): Unit` | [Consumer completion and cancellation](#replace-or-remove-the-consumer). Calling it from its own callback throws `IllegalStateException`. |
-| `val stats: StateFlow<JpegEncoderStats>` | The latest published [JPEG statistics](#statistics), independent of the capture session's statistics. |
-| `session.stop()` and `session.requestStop()` | [Engine shutdown and its completion boundary](#stop-a-capture-run). |
-
-See [frame and geometry values](#read-frame-identity-and-output-information), [parameter types](#image-and-geometry), [metrics and observers](#custom-capture-metrics), and [flows, states, statistics, and diagnostics](#monitor-capture).
+Each subscription has a dedicated delivery thread. `cancel()` requests cancellation.
+A selected callback can still begin. Even on cancellation, `consumeFrames` waits
+for that callback to finish. Never wait inside the callback for its own subscription
+to finish. A blocked callback can delay replacement and
+[completion of the enclosing scope](#stop-and-check-shutdown) indefinitely.

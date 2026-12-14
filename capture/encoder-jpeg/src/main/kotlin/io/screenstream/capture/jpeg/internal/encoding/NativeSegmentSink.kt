@@ -1,19 +1,20 @@
 package io.screenstream.capture.jpeg.internal.encoding
 
-import io.screenstream.capture.jpeg.internal.encoding.transaction.NativeEncodedTransaction
+import io.screenstream.capture.jpeg.internal.storage.JpegBlocks
 import java.nio.ByteBuffer
 
-/**
- * JNI enters [copyNativeSegment] with a borrowed native view, which is copied synchronously and never retained.
- * JNI can free the backing segment as soon as the callback returns or throws.
- */
-internal class NativeSegmentSink(private val transaction: NativeEncodedTransaction) {
-    internal fun copySegment(nativeSegmentView: ByteBuffer, segmentByteCount: Int) {
-        transaction.copyNativeSegment(nativeSegmentView, segmentByteCount)
-    }
+/** [output] belongs to the caller and is bound only for the duration of the native call. */
+internal class NativeSegmentSink {
+    internal var output: JpegBlocks? = null
 
+    // JNI looks up this callback by name. Copy the segment before returning because native code
+    // may free it immediately afterward. Never retain the view or any alias.
+    // Return false only for recorded resource exhaustion. Let other failures propagate through JNI.
     @Suppress("unused")
-    private fun copyNativeSegment(nativeSegmentView: ByteBuffer, segmentByteCount: Int) {
-        copySegment(nativeSegmentView, segmentByteCount)
+    private fun copyNativeSegment(view: ByteBuffer, segmentByteCount: Int): Boolean {
+        val blocks = checkNotNull(output)
+        val copied = blocks.copyNativeSegment(view, segmentByteCount)
+        if (!copied) check(blocks.failure == JpegBlocks.Failure.ResourceExhausted)
+        return copied
     }
 }

@@ -122,7 +122,11 @@ internal class SinkBinding(
             }
         }
         when {
-            duplicateReport -> sessionCoordinator?.offerLayoutFailure(input.id, duplicatePreparationReport())
+            duplicateReport -> sessionCoordinator?.offerLayoutFailure(
+                input.id,
+                InputFailure(ScreenCaptureProblem.InternalFailure, duplicatePreparationReport()),
+            )
+
             sessionCoordinator != null -> sessionCoordinator.requestControlTurn()
             else -> dispatchCloseIfReady()
         }
@@ -154,9 +158,9 @@ internal class SinkBinding(
         sessionCoordinator?.requestControlTurn()
     }
 
-    internal fun reportLayoutFailure(id: PreparationId, cause: Exception) {
+    internal fun reportLayoutFailure(id: PreparationId, failure: InputFailure) {
         val sessionCoordinator = synchronized(sessionGate) { coordinator }
-        sessionCoordinator?.offerLayoutFailure(id, cause)
+        sessionCoordinator?.offerLayoutFailure(id, failure)
     }
 
     internal fun isPreparationLiveLocked(id: PreparationId): Boolean {

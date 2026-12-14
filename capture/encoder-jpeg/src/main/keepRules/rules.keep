@@ -1,14 +1,11 @@
-# JNI binds by name after shrinking: JNI_OnLoad finds NativeJpegProcess and registers its private natives, and
-# nativeCompress looks up NativeSegmentSink.copyNativeSegment. Keep these class names, members, and descriptor types.
--keepnames class io.screenstream.capture.jpeg.internal.encoding.NativeJpegProcess
--keepclassmembers,allowoptimization,includedescriptorclasses class io.screenstream.capture.jpeg.internal.encoding.NativeJpegProcess {
-    private java.nio.ByteBuffer nativeAllocateCarrier(long);
-    private void nativeFreeCarrier(java.nio.ByteBuffer);
-    private boolean nativeHasWeakCompressor();
-    private void nativeCompress(java.nio.ByteBuffer, long, int, int, int, int, long, int, int, int, io.screenstream.capture.jpeg.internal.encoding.NativeSegmentSink, java.nio.ByteBuffer);
+# JNI_OnLoad registers the private natives by name. nativeCompress looks up the synchronous segment callback.
+-keepnames class io.screenstream.capture.jpeg.internal.encoding.NativeJpegCompressor
+-keepclassmembers,allowoptimization,includedescriptorclasses class io.screenstream.capture.jpeg.internal.encoding.NativeJpegCompressor {
+    private boolean nativeIsCompressorAvailable();
+    private int nativeCompress(java.nio.ByteBuffer, int, int, int, io.screenstream.capture.jpeg.internal.encoding.NativeSegmentSink);
 }
 
 -keepnames class io.screenstream.capture.jpeg.internal.encoding.NativeSegmentSink
 -keepclassmembers,allowoptimization,includedescriptorclasses class io.screenstream.capture.jpeg.internal.encoding.NativeSegmentSink {
-    private void copyNativeSegment(java.nio.ByteBuffer, int);
+    private boolean copyNativeSegment(java.nio.ByteBuffer, int);
 }

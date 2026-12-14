@@ -90,6 +90,8 @@ internal class ScreenCaptureSessionAdmissionTest {
                 val stop = checkNotNull(owner.enterNext())
                 try {
                     cutoff.awaitEntered()
+                    val sinkLock = Any()
+                    assertFalse(synchronized(sinkLock) { harness.isAdmissionOpen() })
                     assertEquals(ScreenCaptureState.NotStarted, harness.session.state.value)
                     val rejected = assertFailsWith<IllegalStateException> { harness.session.start(request) }
                     assertFalse(rejected is CancellationException)
@@ -99,6 +101,7 @@ internal class ScreenCaptureSessionAdmissionTest {
                 } finally {
                     cutoff.release()
                     stop.awaitSuccessfulCompletion()
+                    cutoff.checkReleaseObserved()
                 }
                 assertRequested(harness, ScreenCaptureParameters())
             }

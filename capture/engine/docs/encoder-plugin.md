@@ -93,6 +93,11 @@ Hooks can run on different threads. Return promptly and bound any work you sched
 startup or during a pause. For a particular frame, check its [revision](#return-a-loan). The engine can
 reserve a preparation or borrow while admission is open and invoke the hook after it closes.
 
+You can call `isAdmissionOpen()` and read `CaptureRevision.status` while briefly holding your sink's
+private lock. Both checks can wait for the session lock. Neither calls into the sink. Each check
+gives a separate snapshot that can become stale immediately. Release your lock before
+[reporting completion](#settle-deferred-work).
+
 ## Prepare and lend storage
 
 The engine calls `prepare(input)` with the layout it needs. The function you pass to `input.ready` is
@@ -223,14 +228,21 @@ queue admission, worker entry and cutoff with the same lock. Send completion rep
 
 ## Report failures and diagnostics
 
-1. **One operation.** Use `InputFailure(problem, cause)` for a preparation, borrow, handback or
-   deferred frame. A current failure can end the run even for a problem that can suspend capture
-   elsewhere. The engine can ignore failures from obsolete operations.
-2. **One layout.** Call `input.reportLayoutFailure(cause)` for a pending or installed layout. This
-   can end the run with `InternalFailure` while admission is open, even after a newer request. A
-   displaced preparation has no effect. A pending one still needs a `ready` or `reject` report.
-3. **Entire run.** Use `revision.reportSessionFailure(problem, cause)` for a failure that affects
-   the whole session. It can end the run even through an obsolete revision.
+Use `InputFailure(problem, cause)` for one operation or layout. The diagnostic cause is optional.
+
+1. **One operation.** If only the preparation attempt failed, call `input.reject(failure)`. For a
+   borrow, handback or deferred frame, report the failure as that operation's result. A current
+   failure can end the run. The engine can ignore failures from obsolete operations.
+2. **One layout.** Call `input.reportLayoutFailure(failure)`. The engine accepts the report only
+   while admission is open and this preparation is pending or installed. It can end the run with
+   the reported problem even after a newer request. A pending preparation still requires
+   `ready` or `reject`.
+3. **Entire run.** Pass the problem and optional cause directly to
+   `revision.reportSessionFailure(problem, cause)`. This can end the run even through an obsolete revision.
+
+For example, if an installed layout can no longer obtain required storage, call
+`input.reportLayoutFailure(InputFailure(ScreenCaptureProblem.ResourceExhausted))`.
+This can fail startup or end the run. It does not suspend capture.
 
 An `Exception` from preparation or borrowing becomes an `InternalFailure` for that operation.
 An `Exception` from `onCaptureInputChanged` can fail the run with `InternalFailure`. The same applies

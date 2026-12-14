@@ -131,7 +131,7 @@ internal class SinkBindingTest {
         val input = fixture.prepare(first)
         input.ready { error("throwing preparation") }
         input.reject(InputFailure(ScreenCaptureProblem.CaptureUnavailable))
-        input.reportLayoutFailure(IllegalStateException("abandoned layout"))
+        input.reportLayoutFailure(InputFailure(ScreenCaptureProblem.ResourceExhausted))
         assertTrue(fixture.failureOffers.isEmpty())
         val fact = assertNotNull(fixture.locked { takePreparationFactLocked() })
         val actual = assertNotNull(fact.failure)
@@ -158,7 +158,7 @@ internal class SinkBindingTest {
         assertSame(failure, assertFailsWith<AssertionError> { fixture.binding.invokePrepare(input) })
         input.reject(InputFailure(ScreenCaptureProblem.InvalidRequest))
         input.ready { error("abandoned setup") }
-        input.reportLayoutFailure(IllegalStateException("abandoned layout"))
+        input.reportLayoutFailure(InputFailure(ScreenCaptureProblem.ResourceExhausted))
         assertTrue(fixture.failureOffers.isEmpty())
         assertNull(fixture.locked { takePreparationFactLocked() })
         assertFalse(fixture.locked { isPreparationLiveLocked(first) })

@@ -7,6 +7,7 @@ import io.mockk.mockk
 import io.screenstream.capture.ScreenCaptureProblem
 import io.screenstream.capture.internal.runtime.NonInlineDispatcher
 import io.screenstream.capture.sink.BorrowResult
+import io.screenstream.capture.sink.InputFailure
 import io.screenstream.capture.sink.Rgba8888Layout
 import io.screenstream.capture.sink.RgbaPreparation
 import io.screenstream.capture.sink.RgbaSession
@@ -30,7 +31,7 @@ internal class SinkBindingFixture(
         coordinator = mockk<SessionCoordinator> {
             every { requestControlTurn() } just Runs
             every { offerFailure(any(), any()) } answers { failureOffers += firstArg<ScreenCaptureProblem>() }
-            every { offerLayoutFailure(any(), any()) } answers { failureOffers += ScreenCaptureProblem.InternalFailure }
+            every { offerLayoutFailure(any(), any()) } answers { failureOffers += secondArg<InputFailure>().problem }
         },
         observations = observations,
     )

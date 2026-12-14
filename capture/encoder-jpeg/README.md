@@ -1,58 +1,42 @@
-# ScreenStream JPEG Capture
+# ScreenStream JPEG Encoder
 
-ScreenStream JPEG Capture is the JPEG encoder for the [Capture Engine](../engine/README.md). It delivers complete still JPEG images with the quality and capture geometry applied to each image.
+Use this Kotlin library to receive complete JPEG images from an Android screen capture.
+It runs with [Capture Engine](../engine/README.md) on Android API 24 and later.
+Your app provides a projection, chooses what to capture and decides where to send each image.
 
-- [Usage](docs/usage.md) — host setup, integration examples, and the caller contract.
-- [Architecture](docs/architecture.md) — encoding, output and resource ownership.
-- [Internal guide](internal/README.md) — implementation and verification.
+The encoder keeps the latest compatible JPEG. A slow subscriber can miss images while
+encoding continues. A new subscriber can receive an image from the cache before the
+next screen change. Choose this model when you can tolerate gaps and repeated content.
 
-## Quick start
+## Add the encoder
 
-Add `implementation(project(":capture:encoder-jpeg"))` to the consuming Android module.
-Create and retain a fresh `JpegEncoder` for each capture run. Pass it to the Engine session factory and
-keep the handle returned by `jpeg.registerFrameConsumer()`. The [JPEG lifecycle example](docs/usage.md#complete-lifecycle-integration)
-shows how to copy a JPEG, stop the Engine session and separately await `unregister()`.
+In this checkout, add `implementation(project(":capture:encoder-jpeg"))` to your
+Android module’s dependencies. The [library build](build.gradle.kts) exposes Capture
+Engine and coroutines. Match or exceed the compile SDK including its minor API level
+in the [root build](../../build.gradle.kts).
 
-## What your app owns
+## Stream JPEGs
 
-The [Engine host guide](../engine/docs/usage.md#prepare-the-android-host) defines consent, foreground service
-and projection ownership. Your app owns any queues, transport, storage, access and retention for JPEG copies.
-See the [module build configuration](build.gradle.kts).
+[Prepare the Android host](../engine/docs/usage.md#prepare-the-android-host),
+then [run the capture example](docs/usage.md#run-capture-and-subscribe).
+Use a fresh `JpegEncoder` as the RGBA sink for each run and one subscriber at a time.
+Copy each JPEG inside its callback. [Stop the session](docs/usage.md#stop-and-check-shutdown)
+on every exit.
 
-## Capture capabilities
+## Choose size, quality and timing
 
-### Image control
+By default the engine halves each source dimension, keeps color and reads as new
+images and capacity permit. Change [image size and read timing](../engine/docs/settings.md)
+through the session. [Choose JPEG quality](docs/usage.md#change-settings-and-check-progress)
+on the encoder. The default hint is 80 out of 100. The default backend policy tries
+native compression and can use the Android framework.
 
-Apply [capture settings](../engine/docs/usage.md#image-and-geometry) through Engine and
-[quality settings](docs/usage.md#jpeg-encoding) through `JpegEncoder`.
-Each delivered frame carries its own capture settings, committed JPEG quality, captured area and final dimensions.
+JPEG compression can change colors and detail. The engine assumes SDR and sRGB.
+On API 33 and later, an image explicitly identified as Display P3 can
+[end capture even in grayscale](../engine/docs/settings.md#size-and-transform-the-image).
+Scaling can mix pixels across crop edges. Never rely on cropping for redaction.
+Protect screen content in your app’s queues, storage and transport.
 
-### Processing and delivery
-
-**Encoding.** JPEG consumes the engine's [final-size RGBA](../engine/docs/architecture.md#one-final-size-processing-path)
-through the Android framework encoder or an [optional native compressor](docs/usage.md#session-configuration).
-The [JPEG commit cadence](docs/usage.md#frame-timing) governs when fresh output can become available.
-
-**Frame handoff.** The encoder accepts one unresolved consumer registration at a time. Read metadata or copy
-bytes into a new array or reusable buffer during the callback and on its thread. While capture is `Active`,
-a new consumer may first receive a compatible cached JPEG. The encoder has one delivery handoff. A previous
-consumer's handoff can still occupy it after unregistration, and later offers are skipped while the slot is
-occupied. See [frame handling](docs/usage.md#handle-jpeg-frames).
-
-### Monitoring and recovery
-
-The Engine session exposes [capture observations](../engine/docs/usage.md#monitor-capture). The encoder's
-separate [JPEG statistics](docs/usage.md#statistics) report encodes, commits, production and delivery drops,
-average commit rate and encoding time, and latest and average encoded sizes. Use session state and stable
-problem categories to guide [error handling and recovery](docs/usage.md#handle-errors-and-recovery).
-
-## Design
-
-The [JPEG output owner](docs/architecture.md#engine-and-jpeg-wiring) ties the codec result to its capture
-revision and JPEG settings. It checks both before reserving a new commit or handoff. JPEG owns the codec and callback lifecycle.
-
-## Practical limits
-
-- The [engine capture limits](../engine/README.md#practical-limits) also apply to JPEG input. JPEG compression can change decoded color values further.
-- A callback already scheduled before a settings change can still deliver its older image. Use that frame's own metadata.
-- Await [consumer unregistration](docs/usage.md#replace-or-remove-the-consumer) before releasing resources used by that callback.
+See [From RGBA to JPEG](docs/architecture.md) for memory use, backpressure and how
+to interpret encoding and delivery statistics. For changes to the library, start
+with the [maintainer guide](internal/README.md).

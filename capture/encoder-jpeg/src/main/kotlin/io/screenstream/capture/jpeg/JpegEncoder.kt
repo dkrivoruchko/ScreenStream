@@ -1,132 +1,122 @@
 package io.screenstream.capture.jpeg
 
-import android.os.SystemClock
-import io.screenstream.capture.encoder.CaptureEncoder
-import io.screenstream.capture.encoder.CaptureInputChange
-import io.screenstream.capture.encoder.EncoderInputEvents
-import io.screenstream.capture.encoder.EncoderInputResult
-import io.screenstream.capture.encoder.EncoderSession
-import io.screenstream.capture.encoder.Rgba8888Layout
-import io.screenstream.capture.jpeg.internal.ElapsedRealtimeClock
-import io.screenstream.capture.jpeg.internal.JpegWorkers
-import io.screenstream.capture.jpeg.internal.encoding.EncodingOwner
-import io.screenstream.capture.jpeg.internal.output.JpegOutput
-import kotlinx.coroutines.flow.StateFlow
+import io.screenstream.capture.jpeg.internal.JpegEncoderState
+import io.screenstream.capture.jpeg.internal.JpegSession
+import io.screenstream.capture.sink.RgbaSession
+import io.screenstream.capture.sink.RgbaSink
 
 /**
- * JPEG encoder for one capture session. Retain this instance after passing it to the capture engine to register
- * a consumer, update JPEG options, or observe JPEG statistics. The encoder prepares its input and codec resources
- * when capture starts.
+ * Encodes RGBA frames as JPEGs for one capture run. Pass a fresh encoder to the engine as its
+ * [RgbaSink]. The engine sets the capture pace. Encoding continues without a subscriber.
  *
- * @param backendMode Backend mode used for the lifetime of the session. Defaults to [JpegBackendMode.Auto].
- * @param initialOptions Initial JPEG settings used until the first accepted change.
+ * [consumeFrames] delivers complete JPEGs from a cache that holds only the latest publication.
+ * A failed encode leaves the previous JPEG available while it remains compatible and the run
+ * accepts work. A terminal failure can end the run and clear the cache.
+ *
+ * You can call [tryUpdateQuality] and [snapshotStats] from any thread, including inside a frame
+ * callback. Check the capture session for capture failures. [consumeFrames] can return normally
+ * when capture fails. A failed encode can increment [JpegStats.encodingFailureCount] while
+ * capture continues.
+ *
+ * The encoder prepares two full-size direct RGBA buffers. Framework compression also keeps
+ * a full-size bitmap and can require a scratch row for a padded bitmap.
+ *
+ * Each JPEG must fit in [Int.MAX_VALUE] bytes. The managed output pool grows on demand and can
+ * retain peak capacity for three JPEGs, one being encoded, one cached and one still in use by
+ * a callback. Native compression temporarily holds a complete JPEG in native memory before
+ * copying it into the pool. Recovery from JVM memory exhaustion is not guaranteed.
+ *
+ * @param quality Initial JPEG quality hint in `0..100`. Defaults to 80.
+ * @param backendMode Compression policy for the run. Defaults to [JpegBackendMode.Auto].
+ * @throws IllegalArgumentException if [quality] is outside `0..100`.
  */
 public class JpegEncoder(
-    private val backendMode: JpegBackendMode = JpegBackendMode.Auto,
-    initialOptions: JpegOptions = JpegOptions(),
-) : CaptureEncoder {
-    private val output = JpegOutput(initialOptions)
-    private val attachmentGate = Any()
-    private var attached = false
+    quality: Int = 80,
+    backendMode: JpegBackendMode = JpegBackendMode.Auto,
+) : RgbaSink {
+    private val state = JpegEncoderState(quality, backendMode)
 
     /**
-     * Latest published cumulative JPEG statistics, independent of capture statistics. Updates are conflated.
+     * The engine calls this once to obtain an idle session and requests input buffers later.
+     * [isAdmissionOpen] reports whether the run still accepts new work, even during a pause.
      *
-     * While capture is active, activity can sample changed measurements once at least one second has elapsed
-     * since attachment or the previous sample. There is no sampling timer. A successful encode followed by
-     * inactivity may first appear in a later activity sample or in the final snapshot. Logical cutoff freezes
-     * the measurements and queues that snapshot for publication, which can happen after capture stops.
+     * @throws IllegalStateException if already attached, even if the previous run has ended.
      */
-    public val stats: StateFlow<JpegEncoderStats> get() = output.stats
-
-    /**
-     * Registers one consumer, including before capture starts. A compatible cached frame may be the first delivery.
-     *
-     * Callbacks run one at a time on JPEG workers and may start before this call returns. Successive callbacks
-     * can run on different threads. Keep the returned handle to await [JpegFrameRegistration.unregister] before
-     * releasing resources the consumer uses.
-     *
-     * @throws IllegalStateException if a prior registration is still attached or registration admission has closed.
-     */
-    public fun registerFrameConsumer(consumer: (EncodedJpegFrame) -> Unit): JpegFrameRegistration = output.register(consumer)
-
-    /**
-     * Updates the JPEG options selected when a filled input is submitted. You can update the options before
-     * attaching to capture. Equal values and changes after admission closes are ignored.
-     *
-     * A change clears the cached frame and prevents older encodes from committing. Already offered frames keep
-     * their original options.
-     */
-    public fun updateOptions(options: JpegOptions): Unit = output.updateOptions(options)
-
-    public override fun createSession(isAdmissionOpen: () -> Boolean): EncoderSession = synchronized(attachmentGate) {
-        check(!attached) { "A JPEG encoder belongs to one capture run" }
-        val clock = ElapsedRealtimeClock { SystemClock.elapsedRealtimeNanos() }
-        val encodingOwner = EncodingOwner(JpegWorkers, clock, output, backendMode = backendMode)
-        output.attach(clock, isAdmissionOpen)
-        attached = true
-
-        object : EncoderSession {
-            override fun onCaptureInputChanged(change: CaptureInputChange) =
-                output.captureInputChanged(change)
-
-            override fun prepare(layout: Rgba8888Layout, events: EncoderInputEvents) =
-                encodingOwner.prepare(layout, events::prepared)
-
-            override fun tryBorrow(): EncoderInputResult =
-                encodingOwner.tryBorrow()
-
-            override fun requestCutoff() {
-                output.cutoff()
-                encodingOwner.requestRetirement()
-            }
-
-            // Engine can request close without a prior cutoff after a construction failure.
-            override fun requestClose() = requestCutoff()
-        }
+    public override fun attach(isAdmissionOpen: () -> Boolean): RgbaSession {
+        // A competing attach can lose the race. Keep the session free of resources until preparation.
+        val session = JpegSession(state)
+        state.attach(session, isAdmissionOpen)
+        return session
     }
+
+    /**
+     * Sets the JPEG quality hint before attachment or while the run accepts work. Repeating the
+     * current value succeeds without requesting another encode. A change clears the cache and
+     * requests another encode if compatible pixels remain available.
+     *
+     * Rapid changes can coalesce. When choosing what to encode next, the encoder prefers fresh,
+     * compatible input over retained pixels. Accepting a change does not guarantee delivery.
+     *
+     * @return `true` if the hint was accepted, `false` if the run has stopped accepting work.
+     * @throws IllegalArgumentException if [quality] is outside `0..100`, even after the run ends.
+     */
+    public fun tryUpdateQuality(quality: Int): Boolean = state.tryUpdateQuality(quality)
+
+    /**
+     * Subscribes to JPEGs until the run stops accepting work, the caller cancels or [onFrame]
+     * throws. Only one subscription can be active, even before attachment. If the run has stopped
+     * accepting work and no subscription is active, this call returns without starting a thread.
+     *
+     * Each subscription runs [onFrame] on a dedicated thread, one frame at a time. Use
+     * [JpegFrame.copyTo] before returning to keep the bytes. A slow callback delays later
+     * deliveries and holds its JPEG while encoding continues.
+     *
+     * Each delivery selects the latest compatible JPEG in the cache. The first callback can
+     * replay a cached JPEG. Later callbacks receive only newer publications and may skip frames.
+     * A new JPEG can contain the same pixels. A frame rate change alone need not invalidate a
+     * cached JPEG. If a pause alone prevents publication of a successful encode, the encoder can
+     * re-encode those pixels once at the same quality when compatible capture resumes. Fresh input
+     * takes priority. With an empty cache and a static image, the subscription can wait indefinitely.
+     * While capture is paused, the encoder cannot select a JPEG for delivery, even for replay.
+     *
+     * Once selected, a frame can reach [onFrame] during a pause, after cancellation, after a quality
+     * change or after the run stops accepting work. A newer JPEG cannot replace that selection.
+     * Capture can stop before the callback returns. This call waits for the callback even on cancellation.
+     * Never wait for the consuming coroutine inside [onFrame]. To replace an active subscription,
+     * cancel and join that coroutine from outside the callback first.
+     *
+     * Thread startup and callback failures propagate to the caller without stopping the encoder.
+     * Cancellation can take precedence over a callback failure.
+     * If a callback failure other than CancellationException escapes a child coroutine, it can
+     * cancel the parent running capture.
+     *
+     * @throws IllegalStateException if a subscription is still active, including a nested call.
+     * @throws kotlinx.coroutines.CancellationException if cancelled while waiting for delivery to end.
+     */
+    public suspend fun consumeFrames(onFrame: (JpegFrame) -> Unit): Unit = state.consumeFrames(onFrame)
+
+    /** Returns a consistent [JpegStats] snapshot. Work already in progress can affect later snapshots. */
+    public fun snapshotStats(): JpegStats = state.snapshotStats()
 }
 
-/**
- * Immutable settings for JPEG compression.
- *
- * @property quality Hint in `0..100` inclusive as defined by [JpegOptions.Defaults.QUALITY_RANGE]. Defaults to 80.
- * Encoded bytes can vary across devices and backends for the same quality.
- * @throws IllegalArgumentException if [quality] is outside [JpegOptions.Defaults.QUALITY_RANGE].
- */
-public class JpegOptions(public val quality: Int = 80) {
-    init {
-        require(quality in QUALITY_RANGE) { "JPEG quality must be in $QUALITY_RANGE" }
-    }
-
-    public override fun equals(other: Any?): Boolean = (other is JpegOptions) && (quality == other.quality)
-
-    public override fun hashCode(): Int = quality.hashCode()
-
-    public override fun toString(): String = "JpegOptions(quality=$quality)"
-
-    public companion object Defaults {
-        /** Inclusive range of accepted JPEG quality hints. */
-        public val QUALITY_RANGE: IntRange = 0..100
-    }
-}
-
-/** Controls which JPEG implementations a session may use. */
+/** Controls how [JpegEncoder] selects a compressor for a capture run. */
 public enum class JpegBackendMode {
     /**
-     * Uses the optional native backend when it is available and supported. The framework backend is selected when
-     * `System.loadLibrary` throws exactly `UnsatisfiedLinkError` or a `SecurityException` for the native library, or
-     * when the platform lacks native JPEG compression. Sessions sharing the defining class loader share the first
-     * classified library-load outcome. After a successful load, a session checks compressor support when it
-     * establishes backend health.
+     * Checks for native compression on the first encode. Encoders share the cached library load
+     * result. If the library loads, each run checks for a platform compressor. The platform compressor
+     * requires API 30 or later. The encoder uses the Android framework if either is unavailable.
+     * Only an exact [UnsatisfiedLinkError] or a [SecurityException] during loading counts as
+     * library unavailability. Other load or probe failures prevent fallback and can end the run.
      *
-     * A safely settled native compressor rejection drops that frame and disables native encoding for the rest of
-     * the session. While admission stays open, the engine requests input preparation again before subsequent frames
-     * can use the framework backend. That rejection is the sole fallback signal after native encoding is selected.
-     * Other native load and capability-probe failures retain their ordinary failure semantics.
+     * If the native compressor reports a recoverable rejection and cleanup succeeds, the rest of the
+     * run uses the framework. The encoder retries that frame once if capture is active, the pixels
+     * remain usable and no quality change has been accepted since work selection. If a pause prevents
+     * this retry, resumption alone does not restart it. A platform compressor allocation error can
+     * qualify as a rejection. Failures storing or transferring JPEG output, exceptions propagated
+     * through JNI and buffer ownership errors never qualify.
      */
     Auto,
 
-    /** Uses the framework JPEG backend and makes no calls to the optional native backend. */
+    /** Uses the Android framework throughout the run without loading or calling the native library. */
     FrameworkOnly,
 }

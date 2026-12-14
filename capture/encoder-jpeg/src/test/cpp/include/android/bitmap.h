@@ -1,7 +1,7 @@
 #ifndef SCREEN_CAPTURE_ENGINE_TEST_ANDROID_BITMAP_H_
 #define SCREEN_CAPTURE_ENGINE_TEST_ANDROID_BITMAP_H_
 
-// Test-only subset matched to NDK 29.0.14206865 android/bitmap.h.
+// Test-only subset matched to NDK 30.0.16248370 android/bitmap.h.
 
 #include <stdint.h>
 #include <stddef.h>

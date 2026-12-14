@@ -26,6 +26,7 @@ import io.screenstream.capture.internal.runtime.ManualDelayedEntryScheduler
 import io.screenstream.capture.internal.runtime.NonInlineDispatcher
 import io.screenstream.capture.internal.runtime.SerialTaskSlot
 import io.screenstream.capture.sink.ControlledRgbaSession
+import io.screenstream.capture.sink.InputFailure
 import io.screenstream.capture.sink.RgbaSession
 import java.lang.AutoCloseable
 import java.util.concurrent.CountDownLatch
@@ -260,7 +261,7 @@ internal class SessionHarness(
     internal fun signalControl(): Unit = coordinator.requestControlTurn()
 
     /** A layout-failure offer already selected by the sink can reach the coordinator after displacement. */
-    internal fun offerLayoutFailure(id: PreparationId, cause: Exception) = coordinator.offerLayoutFailure(id, cause)
+    internal fun offerLayoutFailure(id: PreparationId, failure: InputFailure) = coordinator.offerLayoutFailure(id, failure)
 
     internal fun projection(): MediaProjection = sessionProjection
 

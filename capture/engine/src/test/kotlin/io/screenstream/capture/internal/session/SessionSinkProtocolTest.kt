@@ -20,10 +20,13 @@ import io.screenstream.capture.sink.Handback
 import io.screenstream.capture.sink.InputFailure
 import io.screenstream.capture.sink.RecordingRgbaSession
 import io.screenstream.capture.sink.RgbaPreparation
+import io.screenstream.capture.sink.SinkReadProbe
+import io.screenstream.capture.sink.SinkReadProbe.Sample
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -37,9 +40,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotSame
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [Build.VERSION_CODES.TIRAMISU])
@@ -65,26 +70,30 @@ internal class SessionSinkProtocolTest {
             drainAcceptedWork()
             val pending = sink.preparations.drop(1).single()
             val next = initial.copy(frameRate = FrameRate.MaxFps(15))
+            val diagnostic = collectTerminalDiagnostic(session)
             try {
                 assertIs<ScreenCaptureState.Reconfiguring>(session.state.value)
                 assertNotSame(sink.preparations.first(), pending)
                 assertTrue(session.tryUpdate(next))
-                pending.reportLayoutFailure(IllegalStateException("pending layout lost"))
+                pending.reportLayoutFailure(InputFailure(ScreenCaptureProblem.ResourceExhausted))
+                pending.reportLayoutFailure(InputFailure(ScreenCaptureProblem.InternalFailure, IllegalStateException("late failure")))
                 drainAcceptedWork()
 
                 val failed = assertIs<ScreenCaptureState.Failed>(session.assertPublishedShutdown())
-                assertSame(ScreenCaptureProblem.InternalFailure, failed.problem)
+                assertSame(ScreenCaptureProblem.ResourceExhausted, failed.problem)
+                assertNull(withTimeout(1.seconds) { diagnostic.await() }.cause)
                 assertEquals(next, failed.requestedParameters)
                 assertEquals(initial, failed.lastOutputInfo?.parameters)
                 assertFalse(closeEntered)
                 assertEquals(0, sink.closeRequestCount)
             } finally {
-                pending.reject(InputFailure(ScreenCaptureProblem.ResourceExhausted))
+                diagnostic.cancel()
+                pending.reject(InputFailure(ScreenCaptureProblem.InternalFailure))
                 drainAcceptedWork()
             }
             assertTrue(closeEntered)
             assertEquals(1, sink.closeRequestCount)
-            assertSame(ScreenCaptureProblem.InternalFailure, assertIs<ScreenCaptureState.Failed>(session.state.value).problem)
+            assertSame(ScreenCaptureProblem.ResourceExhausted, assertIs<ScreenCaptureState.Failed>(session.state.value).problem)
         }
     }
 
@@ -94,7 +103,8 @@ internal class SessionSinkProtocolTest {
         withSink(sink) {
             val input = sink.preparations.single()
             assertTrue(session.tryUpdate(rateChange))
-            input.reportLayoutFailure(IllegalStateException("storage lost before replacement"))
+            val cause = IllegalStateException("storage lost before replacement")
+            input.reportLayoutFailure(InputFailure(ScreenCaptureProblem.InternalFailure, cause))
             drainAcceptedWork()
             val failed = assertIs<ScreenCaptureState.Failed>(session.state.value)
             assertSame(ScreenCaptureProblem.InternalFailure, failed.problem)
@@ -197,8 +207,9 @@ internal class SessionSinkProtocolTest {
                 assertNotSame(original, replacement)
                 assertTrue(original.layout.hasSameDimensionsAs(replacement.layout))
 
-                offerLayoutFailure(displacedId, IllegalStateException("late failure from displaced preparation"))
-                original.reportLayoutFailure(IllegalStateException("revoked callback"))
+                val lateFailure = InputFailure(ScreenCaptureProblem.ResourceExhausted)
+                offerLayoutFailure(displacedId, lateFailure)
+                original.reportLayoutFailure(lateFailure)
                 original.ready { error("revoked preparation") }
                 original.inputAvailable()
                 drainAcceptedWork()
@@ -249,13 +260,17 @@ internal class SessionSinkProtocolTest {
 
     @Test
     fun throwingSubmitPreventsCloseDespiteEarlyAndLateCompletion() = runTest {
+        lateinit var reads: SinkReadProbe
         val sink = RecordingRgbaSession(submitInput = {
+            reads.record("submit", it.revision)
             it.frame.complete(InputFailure(ScreenCaptureProblem.ResourceExhausted))
             error("submit failed before returning Deferred")
         })
         withSink(sink) { platform ->
+            reads = SinkReadProbe(isAdmissionOpen)
             platform.deliverSourceFrame(59)
             drainAcceptedWork()
+            reads.assertSamples(Sample("submit", true, CaptureRevision.Status.Active))
             val failed = assertIs<ScreenCaptureState.Failed>(session.assertPublishedShutdown())
             assertSame(ScreenCaptureProblem.InternalFailure, failed.problem)
             val frame = sink.submissions.single().frame
@@ -390,7 +405,10 @@ internal class SessionSinkProtocolTest {
         lateinit var stop: () -> Unit
         var stopDuringPrepare = false
         val sink = RecordingRgbaSession(prepareInput = { input, lend ->
-            if (stopDuringPrepare) stop()
+            if (stopDuringPrepare) {
+                stop()
+                input.reportLayoutFailure(InputFailure(ScreenCaptureProblem.ResourceExhausted))
+            }
             input.ready(lend)
         })
         withSink(sink) {

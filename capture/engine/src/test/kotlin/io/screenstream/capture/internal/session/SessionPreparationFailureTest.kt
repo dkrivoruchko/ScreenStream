@@ -51,7 +51,7 @@ internal class SessionPreparationFailureTest {
                 val active = assertIs<ScreenCaptureState.Active>(session.state.value)
                 val current = sink.preparations.last()
 
-                displaced.reportLayoutFailure(IllegalStateException("Displaced preparation failed"))
+                displaced.reportLayoutFailure(InputFailure(ScreenCaptureProblem.InternalFailure))
                 harness.drainAcceptedWork()
                 assertEquals(active, session.state.value)
                 platform.deliverSourceFrame(rgbaSeed = 107)
@@ -59,10 +59,11 @@ internal class SessionPreparationFailureTest {
                 val fresh = sink.submissions.single()
                 assertSubmittedRgba(fresh, active.outputInfo, seed = 107)
 
-                val cause = IllegalStateException("Current preparation failed")
-                current.reportLayoutFailure(cause)
+                // Explicit diagnostic causes can be broader than exceptions caught from sink hooks.
+                val cause = Throwable("Installed layout exceeded storage capacity")
+                current.reportLayoutFailure(InputFailure(ScreenCaptureProblem.ResourceExhausted, cause))
                 harness.driveUntil { session.state.value is ScreenCaptureState.Failed }
-                assertCaptureFailure(session, ScreenCaptureProblem.InternalFailure, halfSize, active.outputInfo)
+                assertCaptureFailure(session, ScreenCaptureProblem.ResourceExhausted, halfSize, active.outputInfo)
                 assertSame(cause, withTimeout(1.seconds) { diagnostic.await() }.cause)
                 harness.drainAcceptedWork()
                 session.assertPublishedShutdown()

@@ -207,16 +207,16 @@ internal class SessionStartupMetricsLossTest {
             harness.drainAcceptedWork()
             harness.emitMetrics(null)
             harness.drainAcceptedWork()
-            val failure = IllegalStateException("Sink lost")
+            val cause = IllegalStateException("Layout exceeded storage capacity")
             // A layout failure does not discharge the outstanding preparation.
-            sink.preparations.single().reportLayoutFailure(failure)
+            sink.preparations.single().reportLayoutFailure(InputFailure(ScreenCaptureProblem.ResourceExhausted, cause))
             pending.ready()
             harness.drainAcceptedWork()
             val failed = assertIs<ScreenCaptureState.Failed>(harness.session.state.value)
-            assertEquals(ScreenCaptureProblem.InternalFailure, failed.problem)
+            assertEquals(ScreenCaptureProblem.ResourceExhausted, failed.problem)
             val startFailure = assertIs<ScreenCaptureException>(start.await().exceptionOrNull())
             assertEquals(failed.problem, startFailure.problem)
-            assertTrue(generateSequence(startFailure.cause, Throwable::cause).any { it === failure })
+            assertTrue(generateSequence(startFailure.cause, Throwable::cause).any { it === cause })
         }
     }
 

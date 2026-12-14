@@ -21,6 +21,8 @@ import io.screenstream.capture.internal.session.SessionHarness
 import io.screenstream.capture.sink.RecordingRgbaSession
 import io.screenstream.capture.sink.RgbaSession
 import io.screenstream.capture.sink.RgbaSink
+import io.screenstream.capture.sink.SinkReadProbe
+import io.screenstream.capture.sink.SinkReadProbe.Sample
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -167,8 +169,19 @@ internal class ScreenCaptureSessionFactoryTest {
                 val construction = if (closeFailure === sharedFailure) sharedFailure else IllegalStateException("construction clock failed")
                 every { AndroidCaptureRuntime.elapsedRealtimeClock } returns ElapsedRealtimeClock { throw construction }
                 val projection = mockk<MediaProjection>(relaxed = true)
-                val sink = IdleSink { closeFailure?.let { throw it } }
-                val thrown = assertFailsWith<Throwable> { ScreenCaptureSession.create(unusedMetricsSource, projection, sink) }
+                lateinit var reads: SinkReadProbe
+                val sink = IdleSink {
+                    reads.record("close")
+                    closeFailure?.let { throw it }
+                }
+                val thrown = assertFailsWith<Throwable> {
+                    ScreenCaptureSession.create(unusedMetricsSource, projection) { admission ->
+                        reads = SinkReadProbe(admission)
+                        reads.record("attach")
+                        sink.attach(admission)
+                    }
+                }
+                reads.assertSamples(Sample("attach", true), Sample("close", false))
                 val primary = if (closeFailure === fatal) fatal else construction
                 val suppressed = when (closeFailure) {
                     ordinary -> listOf<Throwable>(ordinary)

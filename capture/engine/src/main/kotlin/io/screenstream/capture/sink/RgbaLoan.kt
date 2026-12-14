@@ -70,9 +70,9 @@ public sealed interface Handback {
 }
 
 /**
- * Failure scoped to the preparation, borrow attempt, handback or deferred frame reporting it. A current
- * failure can end the run. An obsolete operation's failure can be ignored. The sink remains responsible for
- * resources whose release is unconfirmed.
+ * A rejection, borrow failure, handback failure or deferred frame failure can end the run if the operation
+ * is current. [RgbaPreparation.reportLayoutFailure] can end the run across revisions while that preparation
+ * is pending or installed. The sink remains responsible for resources whose release is unconfirmed.
  *
  * @property problem Stable capture problem.
  * @property cause Optional diagnostic context.

@@ -2,7 +2,7 @@
 #define SCREEN_CAPTURE_ENGINE_TEST_JNI_H_
 
 // Test-only JNI 1.6 subset. Types, function-pointer signatures, and C++ member
-// wrappers match the NDK 29 jni.h surface used by screen_capture_engine_jni.cpp.
+// wrappers match the NDK 30.0.16248370 jni.h surface used by screen_capture_engine_jni.cpp.
 // The function tables keep only exercised entries, so their layout differs from
 // the real JNIEnv/JavaVM tables and does not prove the VM ABI.
 
@@ -29,7 +29,6 @@ class _jthrowable : public _jobject {
 };
 
 typedef _jobject *jobject;
-typedef _jobject *jweak;
 typedef _jclass *jclass;
 typedef _jthrowable *jthrowable;
 
@@ -58,15 +57,13 @@ struct JNINativeInterface {
 
     jclass (*FindClass)(JNIEnv *, const char *);
 
-    jint (*ThrowNew)(JNIEnv *, jclass, const char *);
-
     void (*DeleteLocalRef)(JNIEnv *, jobject);
 
     jclass (*GetObjectClass)(JNIEnv *, jobject);
 
     jmethodID (*GetMethodID)(JNIEnv *, jclass, const char *, const char *);
 
-    void (*CallVoidMethodV)(JNIEnv *, jobject, jmethodID, va_list);
+    jboolean (*CallBooleanMethodV)(JNIEnv *, jobject, jmethodID, va_list);
 
     jint (*RegisterNatives)(JNIEnv *, jclass, const JNINativeMethod *, jint);
 
@@ -77,12 +74,6 @@ struct JNINativeInterface {
     void *(*GetDirectBufferAddress)(JNIEnv *, jobject);
 
     jlong (*GetDirectBufferCapacity)(JNIEnv *, jobject);
-
-    jweak (*NewWeakGlobalRef)(JNIEnv *, jobject);
-
-    void (*DeleteWeakGlobalRef)(JNIEnv *, jweak);
-
-    jboolean (*IsSameObject)(JNIEnv *, jobject, jobject);
 };
 
 struct _JNIEnv {
@@ -90,10 +81,6 @@ struct _JNIEnv {
 
     jclass FindClass(const char *name) {
         return functions->FindClass(this, name);
-    }
-
-    jint ThrowNew(jclass clazz, const char *message) {
-        return functions->ThrowNew(this, clazz, message);
     }
 
     void DeleteLocalRef(jobject localRef) {
@@ -108,11 +95,12 @@ struct _JNIEnv {
         return functions->GetMethodID(this, clazz, name, signature);
     }
 
-    void CallVoidMethod(jobject object, jmethodID methodID, ...) {
+    jboolean CallBooleanMethod(jobject object, jmethodID methodID, ...) {
         va_list arguments;
         va_start(arguments, methodID);
-        functions->CallVoidMethodV(this, object, methodID, arguments);
+        const jboolean result = functions->CallBooleanMethodV(this, object, methodID, arguments);
         va_end(arguments);
+        return result;
     }
 
     jint RegisterNatives(jclass clazz, const JNINativeMethod *methods, jint methodCount) {
@@ -133,18 +121,6 @@ struct _JNIEnv {
 
     jlong GetDirectBufferCapacity(jobject buffer) {
         return functions->GetDirectBufferCapacity(this, buffer);
-    }
-
-    jweak NewWeakGlobalRef(jobject object) {
-        return functions->NewWeakGlobalRef(this, object);
-    }
-
-    void DeleteWeakGlobalRef(jweak reference) {
-        functions->DeleteWeakGlobalRef(this, reference);
-    }
-
-    jboolean IsSameObject(jobject first, jobject second) {
-        return functions->IsSameObject(this, first, second);
     }
 };
 
