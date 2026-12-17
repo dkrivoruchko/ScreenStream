@@ -8,13 +8,13 @@ import androidx.annotation.AnyThread
 import androidx.annotation.StringRes
 
 /**
- * App-supplied provider that builds foreground content and delivers or clears error notifications. Each
- * caller decides when its notification is shown, updated, or cleared.
+ * The app supplies this provider to build foreground notifications and post or cancel error notifications.
+ * Callers decide when to request each operation.
  */
 public interface StreamingModuleNotifications {
     /**
-     * Channels the provider creates before use. [id] is the Android channel ID; [defaultImportance] is its
-     * initial importance.
+     * The provider creates each channel before use on API 26+. [id] identifies the Android channel and
+     * [defaultImportance] sets its initial importance.
      */
     public enum class Channel(public val id: String, public val defaultImportance: Int) {
         Streaming("io.screenstream.notification.CHANNEL_STREAMING", NotificationManager.IMPORTANCE_DEFAULT),
@@ -22,9 +22,7 @@ public interface StreamingModuleNotifications {
     }
 
     /** A stable positive foreground notification ID reserved for one Android Service component. */
-    public interface ForegroundSlot {
-        public val id: Int
-    }
+    public class ForegroundSlot(public val id: Int)
 
     /**
      * Builds foreground content with a small icon and priority `PRIORITY_LOW` or higher. On API 26+, ensure
@@ -35,30 +33,37 @@ public interface StreamingModuleNotifications {
     public fun buildForeground(action: ForegroundAction): Notification
 
     /**
-     * Attempts to post [content] in the caller's positive [notificationId] slot, using [Channel.Error] on API
-     * 26+. For null, always attempt cancellation, even when posting is disabled. Reserve controller-owned IDs
-     * separately from foreground slots, [NOTIFICATION_ID_MODULE_ERROR], and any other slot they can overlap
-     * with. Delivery is best effort.
+     * Attempts to post [content] under the caller's positive [notificationId], using [Channel.Error]
+     * on API 26+. If [content] is null, always attempt cancellation, even when posting is disabled.
+     * Delivery is best effort.
+     *
+     * Reserve controller notification IDs separately from foreground slots, [NOTIFICATION_ID_MODULE_ERROR]
+     * and any other IDs that can be in use at the same time.
      */
     @AnyThread
     public fun updateError(notificationId: Int, content: ErrorContent?)
 
     /**
-     * Whether [channel] notifications can currently be delivered. Visibility of foreground notifications
-     * and foreground-service eligibility follow separate Android rules.
+     * Checks whether notifications are enabled for [channel] using the app's permission, app-wide settings
+     * and channel importance where applicable. The result does not guarantee visibility or determine
+     * foreground service eligibility.
      */
     @AnyThread
     public fun areNotificationsEnabled(channel: Channel): Boolean
 
-    /** Resolvable channel settings, or app details before API 26; null when a settings intent is unavailable. */
+    /**
+     * Returns a resolvable intent for [channel] settings on API 26+ or app details on earlier versions.
+     * Returns null if no such intent is available.
+     */
     @AnyThread
     public fun channelSettingsIntent(channel: Channel): Intent?
 
     /**
-     * The foreground button and its presentation: Exit while waiting or preparing capture, StopStream once
-     * capture is confirmed, and Exit again if the controller restores it during cleanup. [pendingIntent] comes
-     * from [io.screenstream.core.manager.StreamingModuleActionReceiver] and targets the exact instance or
-     * capture attempt; attach it unchanged.
+     * Use [Exit] while waiting or preparing capture. Use [StopStream] once capture is confirmed and
+     * [Exit] again if the controller restores it during cleanup. Exit targets the app. Stop targets
+     * one capture attempt.
+     *
+     * Attach [pendingIntent] from [io.screenstream.core.manager.StreamingModuleActionReceiver] unchanged.
      */
     public sealed interface ForegroundAction {
         public val pendingIntent: PendingIntent
@@ -68,26 +73,38 @@ public interface StreamingModuleNotifications {
         public data class StopStream(override val pendingIntent: PendingIntent) : ForegroundAction
     }
 
-    /** Error presentation selected by its owner. */
+    /**
+     * Error notification content. Pass null to [StreamingModuleNotifications.updateError] to cancel
+     * the notification.
+     */
     public sealed interface ErrorContent {
         /**
-         * Controller-selected detail, which the Controller clears when the error resolves or the instance shuts
-         * down. [recoveryAction], from `StreamingModuleActionReceiver.recoveryAction`, targets the instance's
-         * current error episode.
+         * The controller chooses [message] and clears the notification when the error resolves or the
+         * instance shuts down. Use text suitable for public display on the lock screen and during
+         * screen sharing.
+         *
+         * If present, [recoveryAction] comes from `StreamingModuleActionReceiver.recoveryAction` and targets
+         * the instance's current error episode.
          */
         public data class Text(
             public val message: String,
             public val recoveryAction: PendingIntent? = null,
         ) : ErrorContent
 
-        /** Manager-selected resource, or app-provided generic module-problem text when null. */
+        /**
+         * The manager selects [messageResource]. If it is null, the app supplies generic module
+         * problem text.
+         */
         public data class ModuleProblem(
             @get:StringRes public val messageResource: Int? = null,
         ) : ErrorContent
     }
 
     public companion object {
-        /** Slot of the manager's generic problem notification; foreground slots must differ. */
+        /**
+         * Notification ID reserved for the manager's module problem. Foreground slots must use
+         * different IDs.
+         */
         public const val NOTIFICATION_ID_MODULE_ERROR: Int = 1000
     }
 }

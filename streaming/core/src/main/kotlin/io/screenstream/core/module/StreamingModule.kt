@@ -15,11 +15,12 @@ import kotlinx.serialization.Serializable
 import kotlin.uuid.Uuid
 
 /**
- * Reusable descriptor of a registered streaming mode.
+ * Reusable descriptor of a registered streaming mode. All descriptor properties, including the
+ * foreground slot ID, must remain constant after registration.
  *
- * [id] identifies the mode across openings. Each opening receives a distinct [InstanceId], and
- * each accepted capture Start receives a [CaptureAttemptId]. The manager starts [serviceClass];
- * that Service creates the instance's [Controller], which reports through its instance-bound handle.
+ * [id] identifies the mode across openings. Each instance receives a distinct [InstanceId], and each accepted
+ * capture Start receives a [CaptureAttemptId]. The manager starts [serviceClass]. The Service creates the
+ * [Controller], which reports through a [Controller.ManagerHandle] bound to that instance.
  */
 public interface StreamingModule {
     /** Stable identity shared by every launch of a streaming module. */
@@ -27,25 +28,25 @@ public interface StreamingModule {
     @Serializable
     public data class Id(public val value: String)
 
-    /** This module's identity; nonblank and unique among registered modules. */
+    /** A nonblank ID unique among registered modules. */
     public val id: Id
 
-    /** Selection order; modules with higher values appear first. */
+    /** Unique among registered modules. Higher values appear first. */
     public val priority: Int
 
-    /** Localized resources owned by this module for method selection and details. */
+    /** Localized resources owned by this module for mode selection and details. */
     public val description: Description
 
     /**
-     * Immutable resource IDs for a streaming method's selection and details UI.
+     * Immutable resource IDs for a streaming mode's selection and details UI.
      *
-     * @property iconRes Monochrome icon identifying the streaming method.
-     * @property titleRes Localized streaming method title.
+     * @property iconRes Monochrome icon identifying the streaming mode.
+     * @property titleRes Localized streaming mode title.
      * @property summaryRes Short explanation shown in the chooser.
-     * @property introRes Introduction for the method details.
+     * @property introRes Introduction for the mode details.
      * @property conditionsRes Concise requirements and limitations shown in the chooser.
-     * @property benefitsRes List of benefits for the method details.
-     * @property thingsToKnowRes List of requirements and limitations for the method details.
+     * @property benefitsRes List of benefits for the mode details.
+     * @property thingsToKnowRes List of requirements and limitations for the mode details.
      */
     @Immutable
     public data class Description(
@@ -63,26 +64,26 @@ public interface StreamingModule {
 
     /**
      * Stable foreground notification slot reserved for [serviceClass]. Its ID must be positive and
-     * distinct from [StreamingModuleNotifications.NOTIFICATION_ID_MODULE_ERROR]. Descriptors sharing
-     * a Service component use the same slot ID; different Service components use different IDs.
+     * distinct from [StreamingModuleNotifications.NOTIFICATION_ID_MODULE_ERROR]. Modules that share a Service
+     * component must use the same slot ID. Different components must use different IDs.
      */
     public val foregroundSlot: StreamingModuleNotifications.ForegroundSlot
 
     /**
-     * Identity of one opening, allocated before its [Controller] exists. Each launch or restart gets a
-     * new UUID; equality uses both [moduleId] and [uuid].
+     * Identity of one module instance, allocated before its [Controller] exists. Each launch or restart gets a
+     * new UUID. Equality uses both [moduleId] and [uuid].
      *
-     * @property moduleId Stable [id] of the selected module.
+     * @property moduleId Stable [StreamingModule.id] of the selected module.
      * @property uuid Unique identity of this launch within the process.
      */
     @Immutable
     public data class InstanceId(public val moduleId: Id, public val uuid: Uuid = Uuid.random())
 
     /**
-     * Identity of one accepted capture Start within an [InstanceId]. Each accepted Start gets a new UUID;
-     * equality uses both [instanceId] and [uuid].
+     * Identifies one accepted capture Start within an [InstanceId]. Use a fresh UUID for each accepted Start.
+     * Equality includes both [instanceId] and [uuid].
      *
-     * @property instanceId Launch that owns the capture attempt.
+     * @property instanceId Module instance that owns this attempt.
      * @property uuid Unique identity of this attempt within the instance.
      */
     @Immutable
@@ -91,11 +92,12 @@ public interface StreamingModule {
     /**
      * Capture summary reported with each heartbeat, including while capture is idle.
      *
-     * @property isStreaming Whether capture is streaming, independently of consumers.
+     * @property isStreaming Whether capture is streaming. Streaming requires a non-null [captureAttempt].
      * @property hasConsumer Whether a consumer is present, independently of capture.
-     * @property captureAttempt Current accepted attempt, kept until its cleanup settles; null when none.
+     * @property captureAttempt Accepted attempt owned by this instance, or null when none. Keep the attempt
+     *     until its cleanup settles, even when [isStreaming] is false.
      * @property error Current operation error that leaves the instance usable, or null when none. The manager
-     * uses the published error status for generic problem notifications.
+     *     uses the presence of an error in a published running status for generic problem notifications.
      */
     @Immutable
     public data class Status(
@@ -105,8 +107,8 @@ public interface StreamingModule {
         public val error: Error?,
     ) {
         /**
-         * Operation error with an optional localized user message; technical diagnostics belong in logs.
-         * The module owns the error episode and any recovery token.
+         * An operation error with an optional localized [message]. A null message still represents an error.
+         * Keep technical diagnostics in logs. The module owns the error episode and any recovery token.
          */
         @Immutable
         public data class Error(public val message: String? = null)
@@ -130,9 +132,9 @@ public interface StreamingModule {
          */
         public interface ModalHost {
             /**
-             * Shows [content] below an app-drawn heading for [title], as a dialog or a sheet chosen by the
-             * app. Keep state that must survive a switch between sheet and dialog, such as drafts or scroll
-             * position, in the caller.
+             * Shows [content] below the app's heading for [title]. The app chooses a dialog or sheet. In the
+             * caller, keep any state that must survive a switch between the two, such as drafts or scroll
+             * position.
              */
             @Composable
             public fun Modal(title: String, onDismissRequest: () -> Unit, content: @Composable () -> Unit)
@@ -142,16 +144,16 @@ public interface StreamingModule {
             public fun ContentDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit)
 
             public companion object {
-                private val Local = compositionLocalOf<ModalHost> { error("ModalHost is not provided") }
+                private val LocalModalHost = compositionLocalOf<ModalHost> { error("ModalHost is not provided") }
 
                 /** The host for the current pane. Reading outside [Provide] throws [IllegalStateException]. */
                 public val current: ModalHost
-                    @Composable get() = Local.current
+                    @Composable get() = LocalModalHost.current
 
                 /** Binds [host] to the module content rendered in this pane. */
                 @Composable
                 public fun Provide(host: ModalHost, content: @Composable () -> Unit) {
-                    CompositionLocalProvider(Local provides host, content = content)
+                    CompositionLocalProvider(LocalModalHost provides host, content = content)
                 }
             }
         }
@@ -178,9 +180,12 @@ public interface StreamingModule {
     /**
      * Controls one module instance and owns its work, UI, resources, and cleanup.
      *
-     * The Service creates an inert controller, and the manager installs it before calling [startModule].
-     * Keep reference equality (do not override `equals`). Cleanup remains this controller's responsibility
-     * through Service destruction and replacement of the instance.
+     * The Service creates an inert controller. The manager installs it before calling [startModule] and can
+     * request shutdown before startup. Preserve reference equality by leaving `equals` unchanged. This
+     * controller remains responsible for cleanup after Service destruction or instance replacement.
+     *
+     * Stop and recovery requests may arrive on any thread. Return promptly and recheck
+     * admission and the request's target when processing it.
      */
     public interface Controller {
         /** Immutable launch identity, equal to [ManagerHandle.instanceId]. */
@@ -188,43 +193,44 @@ public interface StreamingModule {
 
         /**
          * Begins ordinary control work after installation and returns promptly. Recheck
-         * [ManagerHandle.isCurrent] before acquiring resources because shutdown may win this race.
+         * [ManagerHandle.isAdmitted] before acquiring resources because shutdown may win this race.
          */
         @MainThread
         public fun startModule()
 
-        /** Requests capture Start for this instance; the controller decides readiness and may ignore it. */
-        @AnyThread
-        public fun requestStreamStart()
-
         /**
-         * Requests capture Stop for exactly [attempt], ignoring other attempts. Stop leaves the instance
-         * open. Return without waiting for Stop processing or resource release. [fromNotification] marks the
-         * notification action.
+         * Request Stop only for [attempt]. Ignore other attempts. Return without waiting for processing or
+         * resource release. [fromNotification] identifies the notification action. A normal Stop keeps the
+         * instance open. If required media cleanup fails, call [ManagerHandle.reportTerminalFailure] and
+         * continue shutdown.
          */
         @AnyThread
         public fun requestStreamStop(attempt: CaptureAttemptId, fromNotification: Boolean = false)
 
         /**
-         * Requests in-place recovery from the current operation error. A module that offers recovery
-         * validates [errorToken] against its current error episode; the default ignores the request.
+         * Requests in-place recovery from the current operation error. If recovery is supported, validate
+         * [errorToken] against the current error episode. The default implementation ignores the request.
          */
         @AnyThread
-        public fun requestRecovery(errorToken: Uuid): Unit = Unit
+        public fun requestRecovery(errorToken: Uuid) {
+        }
 
         /**
-         * Closes new work, starts cleanup, and returns promptly without waiting for it. The manager may call
-         * this more than once. It must be idempotent, valid before [startModule], and independent of the
-         * control loop, which may be stalled.
+         * Stop accepting work, call [StreamingModuleService.closeForegroundAdmission], start cleanup and
+         * return promptly. Both the manager and Service may request shutdown repeatedly, even before
+         * [startModule]. Make shutdown idempotent and independent of the control loop, which may be stalled.
          */
         @AnyThread
         public fun requestModuleShutdown()
 
         /**
-         * Suspends until cleanup started by [requestModuleShutdown] finishes, including stopping the
-         * original Service with [StreamingModuleService.stopAndAwaitDestruction] after capture cleanup.
-         * Cancelling a waiter cancels only that wait. Returns true only when every step is confirmed;
-         * physical release follows each resource owner's guarantees.
+         * Call only after [requestModuleShutdown] to wait for cleanup. After capture cleanup, stop the original
+         * Service with [StreamingModuleService.stopAndAwaitDestruction]. Cancelling a waiter cancels only
+         * that wait. The manager's deadline bounds its transition wait. The controller remains responsible
+         * for cleanup after expiry.
+         *
+         * Return `true` only when every step is confirmed. Physical release follows each resource owner's
+         * guarantees.
          */
         public suspend fun awaitCleanup(): Boolean
 
@@ -233,21 +239,21 @@ public interface StreamingModule {
         public fun Content(layout: @Composable (Ui) -> Unit)
 
         /**
-         * Called by the original Service from `onDestroy`, whether or not this controller requested the
-         * stop. Report terminal failure through [ManagerHandle.reportFailed] and ensure [requestModuleShutdown]
-         * runs. The manager ignores the failure report if it already requested shutdown. Cleanup stays with
-         * this controller.
+         * Optional work during the original Service's `onDestroy`, including an expected stop. Return
+         * promptly. Even if this callback throws, the Service then reports failure and requests shutdown. The
+         * manager ignores the failure once shutdown has begun. The controller still owns cleanup.
          */
         @MainThread
-        public fun onServiceDestroyed()
+        public fun onServiceDestroyed() {
+        }
 
         /**
-         * An instance's connection to the manager, shared by its Service and controller.
+         * Connects one instance's Service and controller to the manager.
          *
-         * The manager creates it before Service delivery or controller construction, and it stays bound
-         * to that instance through cleanup. It supplies identity, the foreground slot, admission checks,
-         * and reports; manager commands go directly to the controller. Each admission check describes
-         * only the current instant.
+         * The manager creates this handle before Service delivery or controller construction. It stays bound
+         * to the instance through cleanup. Use it to obtain the instance ID and foreground slot, check
+         * admission and send reports. Each check describes only the current instant. The manager sends
+         * commands directly to the controller.
          */
         public interface ManagerHandle {
             /** Identity the created controller must expose for its whole lifetime. */
@@ -257,36 +263,47 @@ public interface StreamingModule {
             public val foregroundSlot: StreamingModuleNotifications.ForegroundSlot
 
             /**
-             * Whether this instance may still accept work; recheck before acquiring resources. Startup
-             * admission expires at the manager's first-status deadline.
+             * Whether the instance can accept work now. Recheck before acquiring resources. During startup
+             * the [first status deadline][reportStatus] is inclusive. Once this returns `false`, admission
+             * never reopens for this instance.
              */
             @AnyThread
-            public fun isCurrent(): Boolean
+            public fun isAdmitted(): Boolean
 
             /**
-             * Reports [status] after completed control work, including while idle, with a nondecreasing
-             * `SystemClock.uptimeMillis` [heartbeatAtUptimeMillis]. Report at least once per second; take
-             * heartbeats from control progress so a stalled loop becomes unresponsive. Startup requires
-             * the manager to apply a status report by the startup deadline. The deadline is three seconds from
-             * the manager's launch clock reading, taken before Service dispatch with `SystemClock.elapsedRealtime()`.
+             * Report [status] after the control loop completes work, including while capture is idle. Use
+             * nondecreasing `SystemClock.uptimeMillis()` readings for [heartbeatAtUptimeMillis]. Aim for one
+             * heartbeat per second while the loop makes progress. A heartbeat older than three seconds of
+             * uptime is stale. A fresh heartbeat can restore responsiveness.
              *
-             * The manager ignores new status reports once admission closes. It keeps the pending report with the
-             * greatest heartbeat timestamp, taking the last one queued if timestamps match, and ignores
-             * timestamps older than the last applied one. A queued status may be applied before a queued
-             * terminal failure for the same instance and affect the failure message. A queued status left
-             * over after Exit or replacement does not change the manager's published state. A fresh report
-             * restores an unresponsive instance.
+             * Startup requires the manager to apply a first status. To count, the first status must pass the
+             * manager's check on Main no later than three seconds after the `SystemClock.elapsedRealtime()`
+             * reading taken before Service dispatch. Queueing a report in time is insufficient if the check
+             * runs late. Even a timely first status can carry a stale heartbeat.
+             *
+             * Before combining pending reports, the manager drops any report that indicates streaming without
+             * a capture attempt or includes an attempt from another instance. Dropped reports do not count as
+             * heartbeats. The greatest pending heartbeat timestamp wins. On a tie, the last report wins. The
+             * manager ignores timestamps older than the last applied heartbeat.
+             *
+             * Once admission closes, the manager ignores new status reports. A pending status can still be
+             * applied before a terminal failure and affect its message. It cannot reopen admission. Pending
+             * reports after Exit or replacement do not change published state.
              */
             @AnyThread
-            public fun reportRunning(status: Status, heartbeatAtUptimeMillis: Long)
+            public fun reportStatus(status: Status, heartbeatAtUptimeMillis: Long)
 
             /**
-             * Declares terminal failure: closes admission and requests controller shutdown. [messageResource]
-             * can be shown once the manager has applied a status. Failures before the first applied status
-             * use generic text. Ignored once shutdown has begun.
+             * Reports a terminal failure. An accepted failure closes admission and requests controller
+             * shutdown. The manager ignores failures once shutdown has begun. This call can synchronously
+             * reenter [Controller.requestModuleShutdown] on the reporting thread. Release any locks needed by
+             * shutdown before calling.
+             *
+             * The manager can use [messageResource] if it has applied a status by the time it processes the
+             * failure. A null resource or failure before the first applied status selects generic text.
              */
             @AnyThread
-            public fun reportFailed(@StringRes messageResource: Int? = null)
+            public fun reportTerminalFailure(@StringRes messageResource: Int? = null)
         }
     }
 }

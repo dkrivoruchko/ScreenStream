@@ -14,7 +14,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,7 +37,6 @@ import io.screenstream.core.permission.PermissionState
 import io.screenstream.core.permission.RuntimePermission
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import io.screenstream.core.R as CoreR
 
 private enum class PrimaryPaneOverlay { MethodChooser, Settings, About, ExitConfirmation }
@@ -63,7 +61,6 @@ internal fun AppHeaderWithOverlays(
     content: @Composable (@Composable () -> Unit) -> Unit,
 ) {
     var activeOverlay by retain { mutableStateOf<PrimaryPaneOverlay?>(null) }
-    val scope = rememberCoroutineScope()
     val methodSelectionEnabled = streamingModuleManagerState.allowsMethodSelection
 
     fun openOverlay(overlay: PrimaryPaneOverlay) {
@@ -72,7 +69,7 @@ internal fun AppHeaderWithOverlays(
         val isMethodChooser = overlay == PrimaryPaneOverlay.MethodChooser
         if (isMethodChooser) {
             if (!methodSelectionEnabled || !state.allowsMethodSelection) return
-        } else if (state == StreamingModuleManager.State.Closing || state == StreamingModuleManager.State.Closed) {
+        } else if (state.isClosingOrClosed) {
             return
         }
         activeOverlay = overlay
@@ -132,11 +129,9 @@ internal fun AppHeaderWithOverlays(
                 modules = streamingModuleManager.modules,
                 selectedModuleId = selectedModuleId,
                 onMethodSelect = { moduleId ->
-                    scope.launch {
-                        if (activeOverlay == PrimaryPaneOverlay.MethodChooser && streamingModuleManager.state.value.allowsMethodSelection) {
-                            activeOverlay = null
-                            streamingModuleManager.selectModule(moduleId)
-                        }
+                    if (activeOverlay == PrimaryPaneOverlay.MethodChooser && streamingModuleManager.state.value.allowsMethodSelection) {
+                        activeOverlay = null
+                        streamingModuleManager.selectModule(moduleId)
                     }
                 },
                 onDismissRequest = dismissOverlay,

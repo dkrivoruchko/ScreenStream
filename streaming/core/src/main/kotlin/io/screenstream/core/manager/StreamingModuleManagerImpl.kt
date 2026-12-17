@@ -44,19 +44,19 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
 /**
- * Default [StreamingModuleManager]. Commands and reports are checked against their original instance
- * independently of UI collection.
+ * Main owns transitions and state publication. Each launch guards admission, pending reports and its
+ * cleanup deadline under its own lock. A worker can revoke admission and request shutdown before Main
+ * applies a failure.
  *
- * See [StreamingModule.Controller.ManagerHandle.reportRunning] for the startup deadline. A heartbeat older
- * than three seconds marks control unresponsive; a fresh one restores it. Heartbeat age uses uptime,
- * excluding deep sleep. The shutdown deadline uses elapsed realtime, including deep sleep. Each instance
- * gets one shutdown deadline, set three seconds from the first accepted failure report or shutdown request.
- * Later transitions reuse it. Scheduling can delay observing a deadline.
+ * Startup and cleanup deadlines use elapsed realtime. Heartbeat age uses uptime. See
+ * [StreamingModuleManager] and [StreamingModule.Controller.ManagerHandle.reportStatus] for the
+ * timing rules.
  *
  * @param modules Registered modules in any order.
- * @param streamingSettings Saved module selection.
+ * @param androidContext Application context used to start the Service and verify its component.
+ * @param streamingSettings Store for the saved module selection.
  * @param notifications Provider for the generic problem notification.
- * @param dispatcher Main-confined dispatcher for manager state, transitions, and reports.
+ * @param dispatcher Main dispatcher for transitions, state publication and applying reports.
  */
 @Singleton(binds = [StreamingModuleManager::class, StreamingModuleManagerImpl::class])
 internal class StreamingModuleManagerImpl internal constructor(
@@ -70,6 +70,7 @@ internal class StreamingModuleManagerImpl internal constructor(
 
     override val modules: List<StreamingModule> = Collections.unmodifiableList(modules.sortedByDescending { it.priority }).also {
         require(it.isNotEmpty()) { "At least one streaming module is required" }
+        require(it.distinctBy { module -> module.priority }.size == it.size) { "Streaming module priorities must be unique" }
         require(it.all { module -> module.id.value.isNotBlank() }) { "Streaming module IDs must not be blank" }
     }
 
@@ -87,18 +88,18 @@ internal class StreamingModuleManagerImpl internal constructor(
                 "A Service component must use the same foreground slot for every module"
             }
         }
-        require(values.map { it.id }.distinct().size == size) { "Different Service components must use different foreground slots" }
+        require(values.distinctBy { it.id }.size == size) { "Different Service components must use different foreground slots" }
     }
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val errorNotification = ModuleErrorNotificationCoordinator(notifications)
 
-    private var selectedModuleId: StreamingModule.Id? = null
+    private var rememberedModuleId: StreamingModule.Id? = null
     private var currentInstance: LaunchRecord? = null
     private var transitionJob: Job? = null
-    private var hasAcceptedExit: Boolean = false
 
-    /** Advanced by each accepted Exit; a selection resuming after settings compares it. */
-    private var exitGeneration: Long = 0L
+    // Exit clears the token. A fresh token prevents old settings reads from taking effect after a return to NoModule.
+    private var appEntryToken: Any? = Any()
+
     private val deadlineWake = Channel<Unit>(Channel.CONFLATED)
     private var lastSettingsWrite: Job? = null
 
@@ -106,81 +107,120 @@ internal class StreamingModuleManagerImpl internal constructor(
         field = MutableStateFlow<StreamingModuleManager.State>(StreamingModuleManager.State.NoModule)
 
     @MainThread
-    override suspend fun selectModule(moduleId: StreamingModule.Id?): Boolean {
-        if (transitionJob != null) return false
-        if (moduleId != null && moduleId !in moduleById) {
-            log.w("Select", "Unknown streaming module ID=$moduleId")
-            return false
-        }
-        if (hasAcceptedExit && moduleId != null) return false
+    override fun enterApp() {
+        if (state.value != StreamingModuleManager.State.Closed) return
+        appEntryToken = Any()
+        publishState()
+    }
 
-        val savedChoiceResult = if (selectedModuleId == null) {
-            val generation = exitGeneration
-            val result = try {
+    @MainThread
+    override suspend fun openInitialModule(): Boolean {
+        if (transitionJob != null || currentInstance != null) return false
+        val requestEntryToken = appEntryToken ?: return false
+        val rememberedIdAtRequest = rememberedModuleId
+        // Propagate cancellation immediately. A read error matters only if this request can still claim the opening.
+        val savedIdResult = if (rememberedIdAtRequest == null) {
+            try {
                 Result.success(streamingSettings.read().selectedModuleId)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (cause: Exception) {
                 Result.failure(cause)
             }
-
-            currentCoroutineContext().ensureActive()
-            if (transitionJob != null || generation != exitGeneration) return false
-            result
         } else null
 
-        val currentChoice = selectedModuleId
-        val savedChoice = if (currentChoice == null) savedChoiceResult?.getOrThrow() else null
-        val automaticTarget = currentChoice ?: savedChoice?.takeIf { it in moduleById } ?: modules.first().id
-        val target = moduleId ?: automaticTarget
-        if (currentInstance?.instanceId?.moduleId == target) return false
-
-        selectedModuleId = target
-        val firstChoice = currentChoice == null && savedChoice == null
-        if (target != automaticTarget) {
-            persistSettings { copy(selectedModuleId = target) }
-        } else if (firstChoice) {
+        currentCoroutineContext().ensureActive()
+        if (appEntryToken !== requestEntryToken || transitionJob != null || currentInstance != null || rememberedModuleId != rememberedIdAtRequest) return false
+        val savedId = savedIdResult?.getOrThrow()
+        val target = rememberedIdAtRequest ?: savedId?.takeIf { it in moduleById } ?: modules.first().id
+        val needsInitialSelection = rememberedIdAtRequest == null && savedId == null
+        rememberedModuleId = target
+        if (needsInitialSelection) {
             persistSettings { if (selectedModuleId == null) copy(selectedModuleId = target) else this }
         }
-        beginPreparation(target)
-        return firstChoice && moduleId == null
+        beginOpening(target)
+        return needsInitialSelection
+    }
+
+    @MainThread
+    override fun selectModule(moduleId: StreamingModule.Id) {
+        if (transitionJob != null) return
+        if (moduleId !in moduleById) {
+            log.w("Select", "Unknown streaming module ID=$moduleId")
+            return
+        }
+        val instance = currentInstance ?: return
+        if (instance.instanceId.moduleId == moduleId || !instance.canBeReplaced()) return
+        rememberedModuleId = moduleId
+        persistSettings { copy(selectedModuleId = moduleId) }
+        beginOpening(moduleId)
     }
 
     @MainThread
     override fun restartModule(expectedInstanceId: StreamingModule.InstanceId) {
         if (transitionJob != null) return
         val instance = currentInstance ?: return
-        if (instance.instanceId != expectedInstanceId || (!instance.hasLiveStatus() && instance.state !is LaunchState.Failed)) return
-        beginPreparation(expectedInstanceId.moduleId)
+        if (instance.instanceId != expectedInstanceId || !instance.canBeReplaced()) return
+        beginOpening(expectedInstanceId.moduleId)
     }
 
     @MainThread
-    override fun exit(expectedInstanceId: StreamingModule.InstanceId?): Boolean {
-        if (expectedInstanceId != null) {
-            val instance = currentInstance ?: return false
-            if (instance.instanceId != expectedInstanceId || !instance.isAdmitted()) return false
-        }
-        val accepted = !hasAcceptedExit
+    override fun exit(): Boolean {
+        val accepted = appEntryToken != null
         if (accepted) beginExit()
         wakeTransitionWaiter()
         return accepted
     }
 
-    /** Install the transition before publication to give synchronous callers the active transition. */
-    private fun beginPreparation(target: StreamingModule.Id) {
-        hasAcceptedExit = false
-        val previous = currentInstance?.takeUnless { it.isFinishReported }
+    @MainThread
+    override fun requestStreamStop(attempt: StreamingModule.CaptureAttemptId, fromNotification: Boolean) {
+        try {
+            controllerForCommands(attempt.instanceId)?.requestStreamStop(attempt, fromNotification)
+        } catch (error: Exception) {
+            log.e("ExternalStop", "Failed to dispatch Stop for attempt=$attempt", error)
+        }
+    }
+
+    override fun requestRecovery(instanceId: StreamingModule.InstanceId, errorToken: Uuid) {
+        scope.launch {
+            wakeTransitionWaiter()
+            try {
+                controllerForCommands(instanceId)?.requestRecovery(errorToken)
+            } catch (error: Exception) {
+                log.e("Recovery", "Failed to dispatch recovery for instanceId=$instanceId", error)
+            }
+        }
+    }
+
+    @Composable
+    override fun InstanceContent(
+        instanceId: StreamingModule.InstanceId,
+        fallback: @Composable () -> Unit,
+        layout: @Composable (StreamingModule.Ui) -> Unit,
+    ) {
+        // The collected controller and its composition belong to this launch.
+        key(instanceId) {
+            val owner = currentInstance?.takeIf { it.instanceId == instanceId }
+            val controller = owner?.uiController?.collectAsStateWithLifecycle()?.value
+            if (controller != null && owner.isAdmitted()) controller.Content(layout) else fallback()
+        }
+    }
+
+    /** Install the opening job before closing the previous instance or publishing state. Either can reenter the manager. */
+    private fun beginOpening(target: StreamingModule.Id) {
+        val previous = currentInstance?.takeUnless { it.finishReportAccepted }
         lateinit var opening: Job
         opening = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 if (previous != null) {
-                    awaitUntil(previous.cleanupSettled, checkNotNull(previous.shutdownDeadlineElapsedMillis))
+                    awaitUntil(previous.cleanupSettled, checkNotNull(previous.cleanupWaitDeadlineElapsedMillis))
                 }
                 if (transitionJob !== opening) return@launch
                 val instance = launchInstance(target)
-                val started = awaitUntil(instance.startupSettled, instance.firstStatusDeadlineElapsedMillis)
+                // The first status is still eligible at the deadline itself.
+                val startupSettled = awaitUntil(instance.startupSettled, instance.firstStatusDeadlineElapsedMillis + 1L)
                 if (transitionJob !== opening) return@launch
-                if (!started) failInstance(instance, firstStatusDeadlineExpired = true)
+                if (!startupSettled) failInstance(instance, firstStatusDeadlineExpired = true)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 log.e("Initialize", "Failed to open streaming module", error)
@@ -193,10 +233,7 @@ internal class StreamingModuleManagerImpl internal constructor(
             }
         }
         transitionJob = opening
-        if (previous != null) {
-            previous.beginClosing()
-            previous.requestModuleShutdown()
-        }
+        previous?.beginClosing()
         try {
             publishState()
         } finally {
@@ -205,30 +242,28 @@ internal class StreamingModuleManagerImpl internal constructor(
     }
 
     /**
-     * Install Exit before cancelling an opening or requesting shutdown, so reentrant callers see it. Without a
-     * remaining wait, publish Closed directly; instance cleanup continues independently.
+     * Install the Exit job before cancelling an opening or requesting shutdown so reentrant calls see the
+     * transition. If no wait remains, publish `Closed` directly. Cleanup may continue independently.
      */
     private fun beginExit() {
-        exitGeneration++
+        appEntryToken = null
         val previousTransition = transitionJob
         val instance = currentInstance
         lateinit var exiting: Job
         exiting = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                if (instance != null && !instance.isFinishReported) {
-                    awaitUntil(instance.cleanupSettled, checkNotNull(instance.shutdownDeadlineElapsedMillis))
+                if (instance != null && !instance.finishReportAccepted) {
+                    awaitUntil(instance.cleanupSettled, checkNotNull(instance.cleanupWaitDeadlineElapsedMillis))
                 }
             } finally {
                 finishExit(exiting)
             }
         }
-        hasAcceptedExit = true
         transitionJob = exiting
         previousTransition?.cancel()
         instance?.beginClosing()
-        instance?.requestModuleShutdown()
-        val deadline = instance?.takeUnless { it.isFinishReported }?.shutdownDeadlineElapsedMillis
-        if (deadline == null || deadline < SystemClock.elapsedRealtime()) {
+        val deadline = instance?.takeUnless { it.finishReportAccepted }?.cleanupWaitDeadlineElapsedMillis
+        if (deadline == null || deadline <= SystemClock.elapsedRealtime()) {
             exiting.cancel()
             finishExit(exiting)
             return
@@ -247,82 +282,54 @@ internal class StreamingModuleManagerImpl internal constructor(
         publishState()
     }
 
-    /** Recheck elapsed realtime after a wake notification or timeout while settlement is pending. */
+    /**
+     * Returns `true` if [signal] is complete at the start of a check. Otherwise returns `false` at or past
+     * [deadlineElapsedMillis]. Recheck both after each wake or timeout using elapsed realtime.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun awaitUntil(signal: CompletableDeferred<Unit>, deadlineElapsedMillis: Long): Boolean {
         while (true) {
             if (signal.isCompleted) return true
-            val remaining = deadlineElapsedMillis - SystemClock.elapsedRealtime()
-            if (remaining < 0L) return false
+            val remainingMillis = deadlineElapsedMillis - SystemClock.elapsedRealtime()
+            if (remainingMillis <= 0L) return false
             select {
                 signal.onAwait { }
                 deadlineWake.onReceive { }
-                onTimeout((remaining + 1L).milliseconds) { }
-            }
-        }
-    }
-
-    override fun requestStreamStart(instanceId: StreamingModule.InstanceId) {
-        scope.launch(dispatcher) {
-            wakeTransitionWaiter()
-            val instance = currentInstance ?: return@launch
-            if (transitionJob != null || !instance.isAdmitted() || instance.instanceId != instanceId || !instance.hasLiveStatus()) return@launch
-            try {
-                instance.controllerForCommands()?.requestStreamStart()
-            } catch (error: Exception) {
-                log.e("ExternalStart", "Failed to dispatch Start for instanceId=$instanceId", error)
+                onTimeout(remainingMillis.milliseconds) { }
             }
         }
     }
 
     @MainThread
-    override fun requestStreamStop(attempt: StreamingModule.CaptureAttemptId, fromNotification: Boolean) {
-        val instance = currentInstance ?: return
-        if (transitionJob != null || !instance.isAdmitted() || instance.instanceId != attempt.instanceId || !instance.hasLiveStatus()) return
-        try {
-            instance.controllerForCommands()?.requestStreamStop(attempt, fromNotification)
-        } catch (error: Exception) {
-            log.e("ExternalStop", "Failed to dispatch Stop for attempt=$attempt", error)
-        }
-    }
-
-    override fun requestRecovery(instanceId: StreamingModule.InstanceId, errorToken: Uuid) {
-        scope.launch(dispatcher) {
-            wakeTransitionWaiter()
-            val instance = currentInstance ?: return@launch
-            if (transitionJob != null || !instance.isAdmitted() || instance.instanceId != instanceId || !instance.hasLiveStatus()) return@launch
-            try {
-                instance.controllerForCommands()?.requestRecovery(errorToken)
-            } catch (error: Exception) {
-                log.e("Recovery", "Failed to dispatch recovery for instanceId=$instanceId", error)
-            }
-        }
+    private fun controllerForCommands(instanceId: StreamingModule.InstanceId): StreamingModule.Controller? {
+        val instance = currentInstance ?: return null
+        if (transitionJob != null || instance.instanceId != instanceId || !instance.hasStatus()) return null
+        return instance.admittedController()
     }
 
     /**
-     * Reserve identity and deadline before ordinary Service dispatch; admitted delivery requests waiting foreground
-     * before its factory.
+     * Set the current instance and its first status deadline before calling `startService`. Signal the end of
+     * dispatch even on failure so shutdown can proceed.
      */
     private fun launchInstance(moduleId: StreamingModule.Id): LaunchRecord {
         val instance = LaunchRecord(StreamingModule.InstanceId(moduleId), moduleById.getValue(moduleId).serviceClass)
         currentInstance = instance
-        instance.firstStatusDeadlineElapsedMillis = SystemClock.elapsedRealtime() + FIRST_STATUS_TIMEOUT.inWholeMilliseconds
-        instance.admit(instance.firstStatusDeadlineElapsedMillis)
+        instance.admitStartup()
         try {
             val startDispatched = try {
-                val startup = Intent(androidContext, instance.serviceClass).apply {
+                val startIntent = Intent(androidContext, instance.serviceClass).apply {
                     action = ACTION_START_MODULE
-                    putExtra(EXTRA_MODULE, instance.instanceId.moduleId.value)
-                    putExtra(EXTRA_UUID, instance.instanceId.uuid.toString())
+                    putExtra(EXTRA_MODULE_ID, instance.instanceId.moduleId.value)
+                    putExtra(EXTRA_INSTANCE_UUID, instance.instanceId.uuid.toString())
                 }
-                androidContext.startService(startup) != null
+                androidContext.startService(startIntent) != null
             } catch (error: Throwable) {
                 log.e("Startup", "Android module startup failed: module=${moduleId.value}, instanceId=${instance.instanceId.uuid}", error)
                 false
             }
             if (!startDispatched) instance.reportFailure(null)
         } finally {
-            instance.dispatchDone.complete(Unit)
+            instance.startDispatchDone.complete(Unit)
         }
         return instance
     }
@@ -332,32 +339,33 @@ internal class StreamingModuleManagerImpl internal constructor(
         @StringRes messageResource: Int? = null,
         firstStatusDeadlineExpired: Boolean = false,
     ) {
-        val wasOpening = firstStatusDeadlineExpired && instance.state == LaunchState.Starting && !instance.isClosing
+        val startupTimedOut = firstStatusDeadlineExpired && instance.state == LaunchState.Starting && !instance.isClosing
         if (!instance.fail(messageResource)) return
-        if (!instance.isFinishReported) instance.requestModuleShutdown()
+        if (!instance.finishReportAccepted) instance.requestModuleShutdown()
         try {
             if (currentInstance === instance && !instance.isClosing) publishState()
         } finally {
             instance.startupSettled.complete(Unit)
         }
-        if (wasOpening && !instance.failureQueued) {
+        if (startupTimedOut && !instance.failureReportAccepted) {
             log.w(
                 "Startup",
-                "First status deadline expired: module=${instance.instanceId.moduleId.value}, setupEntered=${instance.startupReceived}",
+                "First status deadline expired: module=${instance.instanceId.moduleId.value}, controllerSetupStarted=${instance.controllerSetupStarted}",
             )
         }
     }
 
-    /** Wake the one transition waiter; report handlers independently validate first-status deadlines. */
+    /**
+     * Prompt the active transition to recheck its wait. Wakeups can coalesce. [handleStatusReport] checks the
+     * first status deadline independently.
+     */
     private fun wakeTransitionWaiter() {
         deadlineWake.trySend(Unit)
     }
 
-    private fun handleRunningReport(instance: LaunchRecord, status: StreamingModule.Status, heartbeatAtUptimeMillis: Long) {
+    private fun handleStatusReport(instance: LaunchRecord, status: StreamingModule.Status, heartbeatAtUptimeMillis: Long) {
         if (currentInstance !== instance) return
-        if (instance.state == LaunchState.Starting &&
-            SystemClock.elapsedRealtime() > instance.firstStatusDeadlineElapsedMillis
-        ) {
+        if (instance.state == LaunchState.Starting && !instance.checkFirstStatusDeadline()) {
             failInstance(instance, firstStatusDeadlineExpired = true)
             return
         }
@@ -370,22 +378,22 @@ internal class StreamingModuleManagerImpl internal constructor(
     }
 
     private fun handleFailureReport(instance: LaunchRecord, messageResource: Int?) {
-        if (currentInstance !== instance || instance.isClosing || instance.isFinishReported) return
-        failInstance(instance, if (instance.hasLiveStatus()) messageResource else null)
+        if (currentInstance !== instance || instance.isClosing || instance.finishReportAccepted) return
+        failInstance(instance, if (instance.hasStatus()) messageResource else null)
     }
 
-    private fun handleFinishedReport(instance: LaunchRecord, cleanupCompleted: Boolean) {
-        if (!instance.markFinished(cleanupCompleted)) return
+    private fun handleFinishedReport(instance: LaunchRecord, cleanupConfirmed: Boolean) {
+        if (!instance.markFinished(cleanupConfirmed)) return
         if (currentInstance === instance) publishState()
     }
 
-    private fun handleHeartbeatTimeout(instance: LaunchRecord) {
-        if (currentInstance === instance && instance.checkHeartbeat()) publishState()
+    private fun handleHeartbeatCheck(instance: LaunchRecord) {
+        if (currentInstance === instance && instance.markUnresponsiveIfStale()) publishState()
     }
 
     private fun publishState() {
         state.value = when {
-            hasAcceptedExit -> if (transitionJob != null) StreamingModuleManager.State.Closing else StreamingModuleManager.State.Closed
+            appEntryToken == null -> if (transitionJob != null) StreamingModuleManager.State.Closing else StreamingModuleManager.State.Closed
             transitionJob != null -> StreamingModuleManager.State.Opening
             else -> currentInstance?.let { instance ->
                 when (val launch = instance.state) {
@@ -400,26 +408,17 @@ internal class StreamingModuleManagerImpl internal constructor(
         errorNotification.update(state)
     }
 
-    @Composable
-    override fun InstanceContent(
-        instanceId: StreamingModule.InstanceId,
-        fallback: @Composable () -> Unit,
-        layout: @Composable (StreamingModule.Ui) -> Unit,
-    ) {
-        // The collected controller and its composition belong to this launch.
-        key(instanceId) {
-            val owner = currentInstance?.takeIf { it.instanceId == instanceId }
-            val installed = owner?.controllerState?.collectAsStateWithLifecycle()?.value
-            if (installed != null && owner.isAdmitted()) installed.Content(layout) else fallback()
-        }
-    }
-
     /**
-     * Invokes the supplied startup block for the first admitted delivery of the current instance to
-     * its exact Service component. The Service requests waiting foreground before invoking its Controller
-     * factory. See [io.screenstream.core.module.StreamingModuleService] for the promotion contract.
-     * Delivery to another Service component fails the instance. A Service still hosting a controller
-     * keeps it, and the new instance fails.
+     * Ignore starts with an unexpected action, missing identity, invalid UUID, stale instance or closed
+     * admission. Ignore duplicates once controller setup has started.
+     *
+     * For an otherwise eligible start, report failure if [service] or the intent component does not match the
+     * registered Service. If [existingController] is present, leave it in place and report failure for the
+     * new instance.
+     *
+     * Recheck admission before starting setup. Invoke [createController] at most once per instance. The
+     * callback requests waiting foreground before creating the controller. See
+     * [io.screenstream.core.module.StreamingModuleService] for the promotion contract.
      */
     @MainThread
     internal fun onServiceStart(
@@ -430,11 +429,11 @@ internal class StreamingModuleManagerImpl internal constructor(
     ) {
         wakeTransitionWaiter()
         if (intent?.action != ACTION_START_MODULE) return
-        val module = intent.getStringExtra(EXTRA_MODULE) ?: return
-        val uuid = intent.getStringExtra(EXTRA_UUID) ?: return
-        val instanceId = runCatching { StreamingModule.InstanceId(StreamingModule.Id(module), Uuid.parse(uuid)) }.getOrNull() ?: return
+        val moduleId = intent.getStringExtra(EXTRA_MODULE_ID) ?: return
+        val instanceUuidText = intent.getStringExtra(EXTRA_INSTANCE_UUID) ?: return
+        val instanceId = runCatching { StreamingModule.InstanceId(StreamingModule.Id(moduleId), Uuid.parse(instanceUuidText)) }.getOrNull() ?: return
         val instance = currentInstance?.takeIf { it.instanceId == instanceId } ?: return
-        if (!instance.isAdmitted() || instance.startupReceived) return
+        if (!instance.isAdmitted() || instance.controllerSetupStarted) return
         if (!instance.serviceClass.isInstance(service) || intent.component != ComponentName(androidContext, instance.serviceClass)) {
             instance.reportFailure(null)
             return
@@ -460,26 +459,29 @@ internal class StreamingModuleManagerImpl internal constructor(
         }
     }
 
-    /** Logical launch facts only; its controller owns every Service and resource obligation. */
+    /** Tracks one launch and coordinates shutdown. The controller owns module resources and cleanup. */
     private inner class LaunchRecord(val instanceId: StreamingModule.InstanceId, val serviceClass: Class<out Service>) {
         private val gate = Any()
-        val dispatchDone = CompletableDeferred<Unit>()
+        val startDispatchDone = CompletableDeferred<Unit>()
+
+        // These signals end transition waits. Startup can fail and cleanup can remain unconfirmed.
         val startupSettled = CompletableDeferred<Unit>()
         val cleanupSettled = CompletableDeferred<Unit>()
         var firstStatusDeadlineElapsedMillis = Long.MAX_VALUE
-        private var controllerSetupCompletion = CompletableDeferred(Unit)
-        val controllerState = MutableStateFlow<StreamingModule.Controller?>(null)
-        private var controller: StreamingModule.Controller? = null
-        var startupReceived = false
             private set
-        private var cleanupFailed = false
-        private var pendingRunning: Report.Running? = null
+        private var controllerSetupCompletion: CompletableDeferred<Unit>? = null
+        val uiController = MutableStateFlow<StreamingModule.Controller?>(null)
+        private var controller: StreamingModule.Controller? = null
+        val controllerSetupStarted: Boolean
+            get() = controllerSetupCompletion != null
+        private var shutdownRequestFailed = false
+        private var pendingStatus: Report.Status? = null
         private var pendingFailure: Report.Failed? = null
         private var pendingFinished: Report.Finished? = null
         private var draining = false
 
         @Volatile
-        var failureQueued = false
+        var failureReportAccepted = false
             private set
 
         @Volatile
@@ -491,11 +493,11 @@ internal class StreamingModuleManagerImpl internal constructor(
             private set
 
         @Volatile
-        var shutdownDeadlineElapsedMillis: Long? = null
+        var cleanupWaitDeadlineElapsedMillis: Long? = null
             private set
 
         private var heartbeatCheck: Job? = null
-        var isFinishReported = false
+        var finishReportAccepted = false
             private set
         var isClosing = false
             private set
@@ -503,27 +505,33 @@ internal class StreamingModuleManagerImpl internal constructor(
         private val managerHandle = object : StreamingModule.Controller.ManagerHandle {
             override val instanceId: StreamingModule.InstanceId = this@LaunchRecord.instanceId
             override val foregroundSlot: StreamingModuleNotifications.ForegroundSlot = foregroundSlotByService.getValue(serviceClass)
-            override fun isCurrent(): Boolean = isAdmitted()
+            override fun isAdmitted(): Boolean = this@LaunchRecord.isAdmitted()
 
-            override fun reportRunning(status: StreamingModule.Status, heartbeatAtUptimeMillis: Long) {
+            override fun reportStatus(status: StreamingModule.Status, heartbeatAtUptimeMillis: Long) {
                 synchronized(gate) {
-                    if (!isAdmitted()) return
-                    val pendingHeartbeat = pendingRunning?.heartbeatAtUptimeMillis
+                    if (!this@LaunchRecord.isAdmitted()) return
+                    val attempt = status.captureAttempt
+                    if (status.isStreaming && attempt == null) return
+                    if (attempt != null && attempt.instanceId != instanceId) return
+                    val pendingHeartbeat = pendingStatus?.heartbeatAtUptimeMillis
                     if (pendingHeartbeat == null || heartbeatAtUptimeMillis >= pendingHeartbeat) {
-                        pendingRunning = Report.Running(status, heartbeatAtUptimeMillis)
+                        pendingStatus = Report.Status(status, heartbeatAtUptimeMillis)
                     }
                 }
-                scheduleReports()
+                scheduleReportDrain()
             }
 
-            override fun reportFailed(messageResource: Int?) = reportFailure(messageResource)
+            override fun reportTerminalFailure(messageResource: Int?) = reportFailure(messageResource)
         }
 
-        /** Adopt before accessing identity or starting; even a rejected late result is cleaned up. */
+        /**
+         * Retain the controller returned by [factory] before checking its identity so shutdown can reach even a
+         * rejected or late result. Publishing the controller can reenter shutdown. Recheck admission before
+         * starting it.
+         */
         fun installController(factory: (StreamingModule.Controller.ManagerHandle) -> StreamingModule.Controller) {
             val setup = synchronized(gate) {
-                if (!isAdmitted() || startupReceived) return
-                startupReceived = true
+                if (!isAdmitted() || controllerSetupStarted) return
                 CompletableDeferred<Unit>().also { controllerSetupCompletion = it }
             }
             try {
@@ -533,7 +541,7 @@ internal class StreamingModuleManagerImpl internal constructor(
                 if (!isAdmitted()) {
                     requestControllerShutdown(created); return
                 }
-                controllerState.value = created
+                uiController.value = created
                 if (isAdmitted()) created.startModule() else requestControllerShutdown(created)
             } catch (error: Throwable) {
                 log.e(
@@ -548,79 +556,81 @@ internal class StreamingModuleManagerImpl internal constructor(
             }
         }
 
-        fun controllerForCommands(): StreamingModule.Controller? = synchronized(gate) { controller?.takeIf { isAdmitted() } }
+        fun admittedController(): StreamingModule.Controller? = synchronized(gate) { controller?.takeIf { isAdmitted() } }
 
         fun reportFailure(messageResource: Int?) {
             synchronized(gate) {
-                if (shutdownRequested || failureQueued) return
-                recordShutdownDeadline()
-                failureQueued = true
+                if (cleanupWaitDeadlineElapsedMillis != null) return
+                recordCleanupWaitDeadline()
+                failureReportAccepted = true
                 pendingFailure = Report.Failed(messageResource)
             }
-            scheduleReports()
+            scheduleReportDrain()
             requestModuleShutdown()
         }
 
-        private fun requestControllerShutdown(current: StreamingModule.Controller) {
+        private fun requestControllerShutdown(targetController: StreamingModule.Controller) {
+            // Startup can expire during installation before Main processes the timeout.
+            synchronized(gate) { recordCleanupWaitDeadline() }
             try {
-                current.requestModuleShutdown()
+                targetController.requestModuleShutdown()
             } catch (error: Throwable) {
-                synchronized(gate) { cleanupFailed = true }
+                synchronized(gate) { shutdownRequestFailed = true }
                 log.e("Shutdown", "Module shutdown failed", error)
             }
         }
 
         /** Call under [gate] so concurrent requests keep the first deadline. */
-        private fun recordShutdownDeadline() {
-            if (shutdownDeadlineElapsedMillis == null) {
-                shutdownDeadlineElapsedMillis = SystemClock.elapsedRealtime() + SHUTDOWN_TIMEOUT.inWholeMilliseconds
+        private fun recordCleanupWaitDeadline() {
+            if (cleanupWaitDeadlineElapsedMillis == null) {
+                cleanupWaitDeadlineElapsedMillis = SystemClock.elapsedRealtime() + CLEANUP_WAIT_TIMEOUT.inWholeMilliseconds
             }
         }
 
         /**
-         * Closes admission once and requests controller shutdown. The cleanup wait has no deadline and
-         * outlives transition waits.
+         * Close admission and request shutdown of any controller already held. After dispatch and any setup
+         * finish, request shutdown on Main if a controller is present. This covers late creation and may repeat
+         * an earlier request. A single cleanup wait per launch continues independently of transition deadlines.
          */
         fun requestModuleShutdown() {
             synchronized(gate) {
                 if (shutdownRequested) return
-                recordShutdownDeadline()
+                recordCleanupWaitDeadline()
                 shutdownRequested = true
             }
             revokeAdmission()
             synchronized(gate) { controller }?.let(::requestControllerShutdown)
             scope.launch(Dispatchers.Default) {
-                dispatchDone.await()
-                synchronized(gate) { controllerSetupCompletion }.await()
+                startDispatchDone.await()
+                synchronized(gate) { controllerSetupCompletion }?.await()
                 val ownedController = synchronized(gate) { controller }
                 if (ownedController != null) withContext(dispatcher) { requestControllerShutdown(ownedController) }
-                val succeeded = ownedController == null || try {
+                val controllerCleanupConfirmed = ownedController == null || try {
                     ownedController.awaitCleanup()
                 } catch (error: Throwable) {
                     log.e("Cleanup", "Module cleanup failed", error)
                     false
                 }
-                synchronized(gate) { pendingFinished = Report.Finished(succeeded && !cleanupFailed) }
-                scheduleReports()
+                synchronized(gate) { pendingFinished = Report.Finished(controllerCleanupConfirmed && !shutdownRequestFailed) }
+                scheduleReportDrain()
             }
         }
 
         /**
-         * One slot per report kind, applied in order on [dispatcher]: the Running report with the greatest
-         * uptime timestamp, the first failure, then the cleanup outcome.
+         * Keep one slot per report kind. The greatest heartbeat timestamp wins among pending statuses, with the
+         * last report winning ties. On [dispatcher], process pending status before the first accepted failure,
+         * then the cleanup outcome. A pending status can affect which failure message is shown.
          */
-        private fun scheduleReports() {
-            val start = synchronized(gate) {
-                if (draining) false else {
-                    draining = true; true
-                }
+        private fun scheduleReportDrain() {
+            synchronized(gate) {
+                if (draining) return
+                draining = true
             }
-            if (!start) return
             scope.launch {
                 while (true) {
                     val report = synchronized(gate) {
                         when {
-                            pendingRunning != null -> pendingRunning.also { pendingRunning = null }
+                            pendingStatus != null -> pendingStatus.also { pendingStatus = null }
                             pendingFailure != null -> pendingFailure.also { pendingFailure = null }
                             pendingFinished != null -> pendingFinished.also { pendingFinished = null }
                             else -> {
@@ -631,22 +641,17 @@ internal class StreamingModuleManagerImpl internal constructor(
                     try {
                         wakeTransitionWaiter()
                         when (report) {
-                            is Report.Running -> handleRunningReport(this@LaunchRecord, report.status, report.heartbeatAtUptimeMillis)
+                            is Report.Status -> handleStatusReport(this@LaunchRecord, report.status, report.heartbeatAtUptimeMillis)
                             is Report.Failed -> handleFailureReport(this@LaunchRecord, report.messageResource)
-                            is Report.Finished -> handleFinishedReport(this@LaunchRecord, report.cleanupCompleted)
+                            is Report.Finished -> handleFinishedReport(this@LaunchRecord, report.cleanupConfirmed)
                         }
                     } catch (error: Exception) {
                         log.e("Report", "Failed to apply module report", error)
                     } finally {
                         if (report is Report.Finished) {
                             synchronized(gate) { controller = null }
-                            controllerState.value = null
-                            synchronized(gate) {
-                                pendingRunning = null
-                                pendingFailure = null
-                                pendingFinished = null
-                                draining = false
-                            }
+                            uiController.value = null
+                            synchronized(gate) { draining = false }
                             startupSettled.complete(Unit)
                             cleanupSettled.complete(Unit)
                         }
@@ -656,25 +661,41 @@ internal class StreamingModuleManagerImpl internal constructor(
             }
         }
 
-        fun admit(deadlineElapsedMillis: Long = Long.MAX_VALUE) {
-            admittedUntilElapsedMillis = deadlineElapsedMillis
+        fun admitStartup() {
+            firstStatusDeadlineElapsedMillis = SystemClock.elapsedRealtime() + FIRST_STATUS_TIMEOUT.inWholeMilliseconds
+            admittedUntilElapsedMillis = firstStatusDeadlineElapsedMillis
+        }
+
+        /**
+         * Returns `true` if the first status is checked at or before the deadline. A pending status may still
+         * count after a failure report. Extend admission only if it remains open. Hold [gate] across the check
+         * and extension so workers cannot observe a temporary expiry.
+         */
+        fun checkFirstStatusDeadline(): Boolean = synchronized(gate) {
+            if (SystemClock.elapsedRealtime() > firstStatusDeadlineElapsedMillis) return false
+            if (!isClosing && !shutdownRequested && !failureReportAccepted) admittedUntilElapsedMillis = Long.MAX_VALUE
+            true
         }
 
         private fun revokeAdmission() {
-            admittedUntilElapsedMillis = Long.MIN_VALUE
-            controllerState.value = null
+            // Record the deadline and revoke admission before clearing uiController. A collector can reenter shutdown.
+            synchronized(gate) {
+                recordCleanupWaitDeadline()
+                admittedUntilElapsedMillis = Long.MIN_VALUE
+            }
+            uiController.value = null
         }
 
         fun acceptStatus(status: StreamingModule.Status, heartbeatAtUptimeMillis: Long): Boolean {
-            if (isClosing || isFinishReported || state is LaunchState.Failed || state == LaunchState.Stopped) return false
+            if (isClosing || finishReportAccepted) return false
             val previousHeartbeat = when (val previous = state) {
                 is LaunchState.Running -> previous.heartbeatAtUptimeMillis
                 is LaunchState.Unresponsive -> previous.heartbeatAtUptimeMillis
-                else -> null
+                LaunchState.Starting -> null
+                is LaunchState.Failed, LaunchState.Stopped -> return false
             }
             if (previousHeartbeat != null && heartbeatAtUptimeMillis < previousHeartbeat) return false
 
-            if (!shutdownRequested) admit()
             val fresh = SystemClock.uptimeMillis() - heartbeatAtUptimeMillis <= HEARTBEAT_TIMEOUT.inWholeMilliseconds
             state = if (fresh) LaunchState.Running(status, heartbeatAtUptimeMillis)
             else LaunchState.Unresponsive(status, heartbeatAtUptimeMillis)
@@ -686,39 +707,34 @@ internal class StreamingModuleManagerImpl internal constructor(
             if (state is LaunchState.Failed) return false
             state = LaunchState.Failed(messageResource)
             revokeAdmission()
-            heartbeatCheck?.cancel()
-            heartbeatCheck = null
+            cancelHeartbeatCheck()
             return true
         }
 
         fun beginClosing() {
             isClosing = true
             revokeAdmission()
-            heartbeatCheck?.cancel()
-            heartbeatCheck = null
+            cancelHeartbeatCheck()
+            requestModuleShutdown()
         }
 
-        fun markFinished(cleanupCompleted: Boolean): Boolean {
-            if (isFinishReported) return false
+        fun markFinished(cleanupConfirmed: Boolean): Boolean {
+            if (finishReportAccepted) return false
             val previous = state
-            isFinishReported = true
+            finishReportAccepted = true
             revokeAdmission()
-            heartbeatCheck?.cancel()
-            heartbeatCheck = null
-            state = when {
-                previous is LaunchState.Failed -> previous
-                isClosing || shutdownDeadlineElapsedMillis != null -> LaunchState.Stopped
-                else -> LaunchState.Failed()
-            }
-            if (!cleanupCompleted) {
+            cancelHeartbeatCheck()
+            state = previous as? LaunchState.Failed ?: LaunchState.Stopped
+            if (!cleanupConfirmed) {
                 log.w("Finished", "Cleanup failed or unconfirmed for instance=$instanceId")
             }
             return true
         }
 
-        fun checkHeartbeat(): Boolean {
+        /** Returns true on transition to Unresponsive. A fresh heartbeat schedules another check. */
+        fun markUnresponsiveIfStale(): Boolean {
             val running = state as? LaunchState.Running ?: return false
-            if (isClosing || isFinishReported) return false
+            if (isClosing || finishReportAccepted) return false
             if (SystemClock.uptimeMillis() - running.heartbeatAtUptimeMillis > HEARTBEAT_TIMEOUT.inWholeMilliseconds) {
                 state = LaunchState.Unresponsive(running.status, running.heartbeatAtUptimeMillis)
                 return true
@@ -727,45 +743,53 @@ internal class StreamingModuleManagerImpl internal constructor(
             return false
         }
 
-        private fun scheduleHeartbeatCheck() {
+        private fun cancelHeartbeatCheck() {
             heartbeatCheck?.cancel()
             heartbeatCheck = null
+        }
+
+        private fun scheduleHeartbeatCheck() {
+            cancelHeartbeatCheck()
             val running = state as? LaunchState.Running ?: return
-            if (isClosing || isFinishReported) return
+            if (isClosing || finishReportAccepted) return
             heartbeatCheck = scope.launch {
                 val remainingMillis = running.heartbeatAtUptimeMillis + HEARTBEAT_TIMEOUT.inWholeMilliseconds - SystemClock.uptimeMillis()
                 delay((remainingMillis + 1L).coerceAtLeast(1L).milliseconds)
                 wakeTransitionWaiter()
-                handleHeartbeatTimeout(this@LaunchRecord)
+                handleHeartbeatCheck(this@LaunchRecord)
             }
         }
 
-        fun isAdmitted(): Boolean = !shutdownRequested && !failureQueued && SystemClock.elapsedRealtime() <= admittedUntilElapsedMillis
+        fun isAdmitted(): Boolean = synchronized(gate) {
+            !shutdownRequested && !failureReportAccepted && SystemClock.elapsedRealtime() <= admittedUntilElapsedMillis
+        }
 
-        fun hasLiveStatus(): Boolean = state is LaunchState.Running || state is LaunchState.Unresponsive
+        fun hasStatus(): Boolean = state is LaunchState.Running || state is LaunchState.Unresponsive
+
+        fun canBeReplaced(): Boolean = hasStatus() || state is LaunchState.Failed
 
     }
 
     private sealed interface Report {
-        class Running(val status: StreamingModule.Status, val heartbeatAtUptimeMillis: Long) : Report
+        class Status(val status: StreamingModule.Status, val heartbeatAtUptimeMillis: Long) : Report
         class Failed(val messageResource: Int?) : Report
-        class Finished(val cleanupCompleted: Boolean) : Report
+        class Finished(val cleanupConfirmed: Boolean) : Report
     }
 
     private sealed interface LaunchState {
         data object Starting : LaunchState
         class Running(val status: StreamingModule.Status, val heartbeatAtUptimeMillis: Long) : LaunchState
         class Unresponsive(val lastStatus: StreamingModule.Status, val heartbeatAtUptimeMillis: Long) : LaunchState
-        class Failed(@get:StringRes val messageResource: Int? = null) : LaunchState
+        class Failed(@get:StringRes val messageResource: Int?) : LaunchState
         data object Stopped : LaunchState
     }
 
     internal companion object {
         const val ACTION_START_MODULE = "io.screenstream.streaming.START_MODULE"
-        private const val EXTRA_MODULE = "io.screenstream.streaming.MODULE_ID"
-        private const val EXTRA_UUID = "io.screenstream.streaming.INSTANCE_UUID"
+        private const val EXTRA_MODULE_ID = "io.screenstream.streaming.MODULE_ID"
+        private const val EXTRA_INSTANCE_UUID = "io.screenstream.streaming.INSTANCE_UUID"
         private val HEARTBEAT_TIMEOUT = 3.seconds
         private val FIRST_STATUS_TIMEOUT = 3.seconds
-        private val SHUTDOWN_TIMEOUT = 3.seconds
+        private val CLEANUP_WAIT_TIMEOUT = 3.seconds
     }
 }

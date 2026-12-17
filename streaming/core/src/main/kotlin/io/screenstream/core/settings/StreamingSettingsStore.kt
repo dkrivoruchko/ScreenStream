@@ -18,8 +18,8 @@ import org.koin.core.component.inject
 import org.koin.core.parameter.parametersOf
 
 /**
- * Process-wide streaming settings in `streaming_settings.preferences_pb`, created when Koin starts.
- * Storage is accessed on demand by [read] and [updateData].
+ * Stores process-wide streaming settings in `streaming_settings.preferences_pb`. Koin creates the store at
+ * startup. [read] and [updateData] access storage on demand.
  */
 @Singleton(createdAtStart = true)
 internal class StreamingSettingsStore(
@@ -28,6 +28,14 @@ internal class StreamingSettingsStore(
 ) : KoinComponent {
     private val log: Logger by inject { parametersOf(this) }
 
+    /**
+     * A snapshot of streaming preferences.
+     *
+     * @property selectedModuleId Saved choice, possibly unregistered, or null when the snapshot has no
+     *     selection.
+     * @property screenCaptureEducationCompleted Whether the user accepted the screen capture explanation. This
+     *     flag can be set before Android asks for consent and does not imply successful capture.
+     */
     @Immutable
     @Serializable
     internal data class Data(
@@ -35,7 +43,7 @@ internal class StreamingSettingsStore(
         val screenCaptureEducationCompleted: Boolean = false,
     )
 
-    private val storage: JsonPreferencesStore<Data> = JsonPreferencesStore(
+    private val storage = JsonPreferencesStore(
         serializer = Data.serializer(),
         defaultValue = Data(),
         produceFile = { context.preferencesDataStoreFile("streaming_settings") },
@@ -50,15 +58,16 @@ internal class StreamingSettingsStore(
     internal suspend fun read(): Data = withContext(dispatcher) { storage.data.first() }
 
     /**
-     * Runs the admitted edit as an atomic read-modify-write independently of caller cancellation. A normal return
-     * means the edit is durable. A cancelled caller may receive cancellation after a successful commit. Transform
-     * and storage failures propagate to an active caller.
+     * Applies [transform] atomically to the latest settings. Once started, the edit runs independently of
+     * caller cancellation. A normal return means the edit is durable. A cancelled caller can still receive a
+     * cancellation exception after a successful commit. Transform and storage failures propagate to an active
+     * caller.
      */
     internal suspend fun updateData(transform: Data.() -> Data): Unit = withContext(NonCancellable + dispatcher) {
         storage.updateData(transform)
     }
 
-    internal suspend fun markEducationCompleted(): Unit = updateData {
+    internal suspend fun markScreenCaptureEducationCompleted(): Unit = updateData {
         copy(screenCaptureEducationCompleted = true)
     }
 }

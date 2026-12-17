@@ -1,5 +1,6 @@
 package io.screenstream.core
 
+import androidx.annotation.AnyThread
 import androidx.annotation.MainThread
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -9,37 +10,39 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlin.uuid.Uuid
 
 /**
- * Process-wide owner of streaming-module selection, instance lifecycle, and command routing.
+ * Manages module selection, instance lifecycles and commands for the process.
  *
- * At most one module instance is admitted to new work. Replacement and Exit close the current instance's
- * admission and wait a bounded time for its cleanup; cleanup itself continues independently, possibly
- * alongside a replacement. [State.Running] describes control progress; capture and network readiness
- * belong to the module.
+ * At most one instance can accept new work. Replacement and Exit close admission and wait until the manager
+ * observes the cleanup result or the deadline. Each instance has one cleanup wait deadline, three seconds of
+ * elapsed realtime after its first accepted failure or shutdown request. Scheduling can delay observing the
+ * deadline. Expiry does not confirm resource release. Cleanup may continue alongside a replacement even after
+ * the wait ends.
  *
- * Commands are requests. Stale, unknown, or ill-timed requests are ignored. Observe [state] for
- * lifecycle outcomes. A slow collector sees only the latest snapshot.
+ * The manager ignores stale, unknown or ill-timed requests. Exit applies to the whole app at delivery, even
+ * after a module change or with no open module. Observe [state] for outcomes. [State.Running] describes
+ * progress in the control loop. Each module determines capture and network readiness.
  */
 public interface StreamingModuleManager {
     /**
      * An unmodifiable snapshot of the registered definitions, ordered by descending [StreamingModule.priority]
-     * for the manager's lifetime. The order of equal-priority definitions is unspecified. Construction fails
-     * unless the list is nonempty, module IDs are nonblank and unique, and every
-     * [StreamingModule.foregroundSlot] is valid.
+     * for the manager's lifetime. Construction fails unless the list is nonempty, priorities are unique,
+     * module IDs are nonblank and unique, and every [StreamingModule.foregroundSlot] is valid.
      */
     public val modules: List<StreamingModule>
 
     /**
-     * The same view of the current process state is returned on each access. It is observable independently of any
-     * Activity. Collectors can skip intermediate states. An Exit without a remaining wait publishes [State.Closed]
-     * directly, and a later selection can replace [State.Closed] with [State.Opening] before a collector runs.
+     * The same process-wide [StateFlow] on every access, independent of any Activity. Slow collectors can
+     * skip intermediate states. For example, [exit] can publish [State.Closed] directly and [enterApp] can
+     * replace it with [State.NoModule] before a collector runs.
      */
     public val state: StateFlow<State>
 
     /**
-     * On each composition pass, composes [layout] with the installed controller's UI only if [instanceId]
-     * is the current admitted instance. Keep the supplied UI within that instance's layout composition.
-     * Composes [fallback] when that instance is unavailable. Collects controller changes while the local
-     * lifecycle is at least `STARTED`.
+     * Composes [layout] with the installed controller's UI if [instanceId] identifies the current instance
+     * and it still admits work when this function runs. Otherwise composes [fallback].
+     *
+     * Use the supplied UI only within that instance's layout composition. Controller changes are collected
+     * while the local lifecycle is at least `STARTED`. Visible content does not guarantee command admission.
      */
     @Composable
     public fun InstanceContent(
@@ -49,124 +52,148 @@ public interface StreamingModuleManager {
     )
 
     /**
-     * Selects [moduleId], or the remembered module when null, and opens it unless it is already the
-     * current instance. Selecting the current module keeps its instance, even after failure; use
-     * [restartModule] to replace it. Unknown IDs and requests during an active transition, including
-     * [State.Closing], are ignored. In [State.Closed], only a null request can open an instance.
-     * It uses the in-memory choice if an opening already claimed one, or resolves the first choice from
-     * settings and the catalog.
-     *
-     * A selection without an in-memory choice may suspend for its own settings read. Cancelling the caller
-     * abandons that request. Other reads and any claimed opening continue independently. On resumption, an
-     * active transition or an Exit accepted during the wait supersedes the request and it returns `false`,
-     * even when a later selection has reopened a module. An eligible request uses the current in-memory
-     * choice as its automatic target when available. An explicit [moduleId] remains the requested target.
-     * If it still needs settings and the read failed, the exception propagates without publishing
-     * [State.Failed].
-     *
-     * A null request uses the first entry of [modules] when the saved ID is missing or unregistered.
-     * Later null requests use the in-memory choice. A settings write is asynchronous and best effort.
-     *
-     * Returns `true` only when a null request claims the first opening and no ID is stored. Other
-     * selections return `false`, including accepted explicit selections and remembered choices.
-     * Observe [state] for the startup outcome.
-     *
-     * Opening starts the module's Service with ordinary `Context.startService`. The admitted Service then
-     * requests waiting foreground. Android can reject either step, for example after the app leaves the
-     * foreground during preparation. A null return from `startService`, or an exception it throws, publishes
-     * generic [State.Failed] without waiting for the first status. Opening also fails if the same Service
-     * component still hosts the previous controller when the new start is delivered. Failures before the first
-     * applied status, including a missing first status, use generic text. Call [restartModule] from foreground UI
-     * to retry.
+     * Moves [State.Closed] to [State.NoModule] without starting a Service. Other states are unchanged.
+     * Call only for a fresh app entry, never for Activity recreation or resume. The entry applies to
+     * the whole process and allows [openInitialModule] and [exit] again.
      */
     @MainThread
-    public suspend fun selectModule(moduleId: StreamingModule.Id? = null): Boolean
+    public fun enterApp()
+
+    /**
+     * Requests the initial module only in [State.NoModule]. Observe [state] for the startup outcome. Exit can
+     * supersede a claimed opening even before this call returns.
+     *
+     * Returns `true` only when this call claims the opening and its settings snapshot contains no module ID,
+     * including after restoring defaults. Returns `false` for an in-memory choice, any stored ID (even an
+     * unregistered one), or an ignored request.
+     *
+     * The manager reuses its in-memory choice. Otherwise each caller reads settings independently. A missing
+     * or unregistered ID selects the first entry in [modules]. Only a missing ID triggers a best-effort
+     * asynchronous save, conditional on the ID still being absent at write time.
+     *
+     * Another opening or an accepted Exit during the read supersedes this call, even if [enterApp] has since
+     * restored [State.NoModule]. A read failure propagates only while the result is still needed and never
+     * publishes [State.Failed]. Cancellation observed before claiming the opening propagates and abandons
+     * this request. Once claimed, the opening proceeds independently of the caller.
+     *
+     * The manager starts the module's Service with ordinary `Context.startService`. On an admitted start, the
+     * Service requests foreground status for the waiting phase before creating the controller. Android can
+     * reject either step, for example if the app leaves the foreground during preparation.
+     *
+     * If `startService` returns null or throws, startup fails without waiting for a status. Startup also
+     * fails if the same Service component still hosts the previous controller at delivery or the manager
+     * misses the [first status deadline][StreamingModule.Controller.ManagerHandle.reportStatus].
+     * The manager uses generic [State.Failed] text if no status has been applied when Main processes the
+     * failure or if the message resource is null. Call [restartModule] from foreground UI to retry.
+     */
+    @MainThread
+    public suspend fun openInitialModule(): Boolean
+
+    /**
+     * Switches to a different registered [moduleId] from [State.Running], [State.Unresponsive], or
+     * [State.Failed] when no transition is active. Other requests are ignored. Use [restartModule]
+     * to replace the current instance, including after failure. Opening follows [openInitialModule]'s
+     * Service startup rules. Saving the choice is asynchronous and best effort.
+     */
+    @MainThread
+    public fun selectModule(moduleId: StreamingModule.Id)
 
     /**
      * Replaces [expectedInstanceId] with a new instance of the same module. Applies only when no
      * transition is active and it is the current instance in [State.Running], [State.Unresponsive], or
-     * [State.Failed]; otherwise the request is ignored. The new opening follows [selectModule]'s startup
-     * rules; retry a failed restart with the new instance's identity.
+     * [State.Failed]. Other requests are ignored. The new opening follows [openInitialModule]'s startup
+     * rules. Retry a failed restart with the new instance's identity.
      */
     @MainThread
     public fun restartModule(expectedInstanceId: StreamingModule.InstanceId)
 
     /**
-     * Closes admission and starts process-owned shutdown, returning without waiting for cleanup. Unlike
-     * selection, Exit can supersede [State.Opening] and cancels its pending opening. It also supersedes
-     * selections waiting for settings. Null applies regardless of the current instance, including before
-     * any module has opened. A non-null [expectedInstanceId] applies only while it is the current admitted
-     * instance, including during startup; stale, replaced, closed, and failed instances are ignored.
+     * Requests app-wide shutdown at delivery, even if no module is open. Returns `true` only for the call
+     * that accepts Exit. Further calls return `false` until [enterApp] reopens [State.Closed].
      *
-     * Returns `true` only for the request that accepts Exit. Ignored exact requests and requests during
-     * [State.Closing] or [State.Closed] return `false` without accepting another Exit.
+     * The manager closes admission, cancels any pending opening, supersedes [openInitialModule] calls waiting
+     * for settings and requests shutdown of any current instance. The process owns shutdown. This call
+     * returns without waiting for cleanup. The host owns any UI or task changes after acceptance.
      *
-     * Without a current instance, after its cleanup is reported, or past its existing shutdown deadline,
-     * the manager publishes [State.Closed] before returning. Otherwise it publishes [State.Closing] until
-     * the manager observes cleanup settlement or the expired deadline, then [State.Closed]. Later requests don't
-     * extend the deadline, and cleanup can continue after the wait. The host owns any UI or task changes that
-     * follow an accepted Exit.
+     * The manager publishes [State.Closed] before returning if there is no current instance, it has received
+     * the cleanup result, or the cleanup wait deadline has been reached. Otherwise it publishes
+     * [State.Closing] and then [State.Closed] when it observes the cleanup result or deadline. Later requests
+     * never extend the deadline. Cleanup can continue after the wait.
      */
     @MainThread
-    public fun exit(expectedInstanceId: StreamingModule.InstanceId? = null): Boolean
+    public fun exit(): Boolean
 
     /**
-     * Asynchronously forwards Start to the controller when, at dispatch, [instanceId] is the current
-     * admitted instance in [State.Running] or [State.Unresponsive] and no transition is active. The
-     * controller decides readiness. Start may be requested from any thread and is dispatched on Main. For
-     * Start, Stop, and recovery, the manager catches an [Exception] thrown by the controller. The exception
-     * itself does not change manager state or disable later routing.
-     */
-    public fun requestStreamStart(instanceId: StreamingModule.InstanceId)
-
-    /**
-     * Synchronously forwards Stop for [attempt] under the same routing checks as [requestStreamStart].
-     * Reported status can lag behind the notification that offered Stop, so the controller, not the
-     * manager, validates [attempt]. [fromNotification] marks the notification action. The call returns
-     * without waiting for Stop processing or resource release.
+     * Synchronously forwards Stop for [attempt] only when its instance is current and admitted in
+     * [State.Running] or [State.Unresponsive] with no active transition.
+     * The notification offering Stop can precede the corresponding status report, so the controller validates
+     * [attempt]. Set [fromNotification] for the notification action. The call returns without waiting for
+     * Stop processing or resource release.
+     *
+     * The manager catches an [Exception] thrown by the controller. The exception itself does not
+     * change manager state or disable later routing.
      */
     @MainThread
     public fun requestStreamStop(attempt: StreamingModule.CaptureAttemptId, fromNotification: Boolean = false)
 
     /**
-     * Asynchronously forwards in-place recovery on Main under the same routing checks as [requestStreamStart].
-     * The controller validates [errorToken] against its current error episode. May be called from any thread.
+     * Requests in-place recovery from any thread. The manager dispatches the request asynchronously on Main.
+     * At dispatch, the manager forwards the request only if [instanceId] identifies the current admitted
+     * instance in [State.Running] or [State.Unresponsive] and no transition is active. Controllers that
+     * support recovery validate [errorToken] against the current error episode.
+     *
+     * The manager catches an [Exception] thrown by the controller. The exception itself does not
+     * change manager state or disable later routing.
      */
+    @AnyThread
     public fun requestRecovery(instanceId: StreamingModule.InstanceId, errorToken: Uuid)
 
     /** One complete, observable process state. */
     @Immutable
     public sealed interface State {
-        /** The instance ID reported by this state, including [Failed]. The manager checks admission separately. */
+        /**
+         * The instance ID in [Running], [Unresponsive], or [Failed], or null in all other states. The manager
+         * checks admission separately.
+         */
         public val instanceId: StreamingModule.InstanceId?
             get() = null
 
         /**
-         * No opening is claimed; the initial state, distinct from [Closed]. A first selection may already be
-         * waiting for settings.
+         * Whether this snapshot represents an accepted [StreamingModuleManager.exit], during or after its
+         * bounded wait.
+         */
+        public val isClosingOrClosed: Boolean
+            get() = this == Closing || this == Closed
+
+        /**
+         * No opening has been claimed. This is the initial state and the state after
+         * [StreamingModuleManager.enterApp] reopens [Closed]. A call to
+         * [StreamingModuleManager.openInitialModule] may already be waiting for settings.
          */
         @Immutable
         public data object NoModule : State
 
         /**
-         * A selection or restart has claimed an opening. It may be waiting for the previous instance's
-         * bounded shutdown or for the new instance's first status, and ends in [Running], [Unresponsive],
-         * or [Failed] unless Exit supersedes it. A terminal failure applied before the opening ends can
-         * lead directly to [Failed] even if the manager already applied the first status.
+         * An initial opening, module switch, or restart is in progress. The manager may be waiting for
+         * the previous instance's cleanup or its deadline, or for the new instance's first status.
+         * The opening ends in [Running], [Unresponsive], or [Failed] unless Exit supersedes it.
+         * A terminal failure applied before the opening ends can lead directly to [Failed] even if
+         * the manager already applied the first status.
          */
         @Immutable
         public data object Opening : State
 
         /**
-         * Exit has closed admission and is in the bounded cleanup wait described by [exit].
+         * Exit has closed admission and is in the bounded cleanup wait described by
+         * [StreamingModuleManager.exit].
          * Selection, restart, and commands are ignored.
          */
         @Immutable
         public data object Closing : State
 
         /**
-         * Exit has finished its bounded wait and no instance is current; earlier cleanup may continue.
-         * Remains until a null [selectModule] request opens a new instance.
+         * Exit has ended its bounded wait. No instance is current, though earlier cleanup may continue. This
+         * state lasts until [StreamingModuleManager.enterApp] admits a new entry.
          */
         @Immutable
         public data object Closed : State
@@ -181,7 +208,7 @@ public interface StreamingModuleManager {
             public val status: StreamingModule.Status,
         ) : State
 
-        /** The heartbeat is stale; [lastStatus] is the last accepted report. */
+        /** The heartbeat was stale at the last health check. [lastStatus] holds the latest applied status. */
         @Immutable
         public data class Unresponsive(
             override val instanceId: StreamingModule.InstanceId,
@@ -189,8 +216,8 @@ public interface StreamingModuleManager {
         ) : State
 
         /**
-         * Terminal failure; admission is closed and cleanup proceeds. Remains until another module is
-         * selected, the instance is restarted, or Exit. Null [messageResource] means generic error text.
+         * A terminal failure has closed admission. This state persists through cleanup until a module switch,
+         * restart or Exit. A null [messageResource] selects generic error text.
          */
         @Immutable
         public data class Failed(

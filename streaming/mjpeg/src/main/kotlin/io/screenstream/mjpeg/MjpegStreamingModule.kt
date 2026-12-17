@@ -28,7 +28,5 @@ internal class MjpegStreamingModule : StreamingModule {
         thingsToKnowRes = R.array.mjpeg_method_things_to_know,
     )
     override val serviceClass: Class<out StreamingModuleService> = MjpegStreamingModuleService::class.java
-    override val foregroundSlot: StreamingModuleNotifications.ForegroundSlot = object : StreamingModuleNotifications.ForegroundSlot {
-        override val id: Int = 400
-    }
+    override val foregroundSlot: StreamingModuleNotifications.ForegroundSlot = StreamingModuleNotifications.ForegroundSlot(400)
 }

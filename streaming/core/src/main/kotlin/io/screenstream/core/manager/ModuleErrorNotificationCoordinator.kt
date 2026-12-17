@@ -12,20 +12,24 @@ import org.koin.core.component.inject
 import org.koin.core.parameter.parametersOf
 
 /**
- * Manager policy for the generic problem notification of the current instance; [notifications] builds and
- * delivers it. An operation error or unresponsive health of one instance forms a single warning episode
- * with one delivery attempt; detail changes and re-enabled delivery do not repost it. The deduplication key
- * is the instance, terminal flag and message resource, or null for cancellation. The first target and each
- * change are attempted once, including when the provider throws.
+ * Coordinates the current instance's problem notification through [notifications]. An operation error and a
+ * stale heartbeat share a warning target for the same instance. Terminal failure has a separate target that
+ * includes the message resource. A null target requests cancellation.
+ *
+ * The coordinator attempts the first target and each change it observes once, even if the provider throws.
+ * Changes to warning details or delivery settings alone do not trigger another attempt.
  */
 internal class ModuleErrorNotificationCoordinator(private val notifications: StreamingModuleNotifications) : KoinComponent {
     private val log: Logger by inject { parametersOf(this) }
 
-    private var lastAttempt: Problem? = null
+    private var lastAttemptedTarget: Problem? = null
     private var hasAttemptedUpdate: Boolean = false
     private var isReconciling: Boolean = false
 
-    /** Always pass the same manager flow; reentrant publications are read after delivery completes. */
+    /**
+     * Always pass the same manager state flow as [states]. A reentrant update returns immediately. The outer
+     * call rereads the latest state after each delivery attempt, so intermediate states can be skipped.
+     */
     @MainThread
     internal fun update(states: StateFlow<StreamingModuleManager.State>) {
         if (isReconciling) return
@@ -38,8 +42,8 @@ internal class ModuleErrorNotificationCoordinator(private val notifications: Str
                     is StreamingModuleManager.State.Failed -> Problem(current.instanceId, isTerminal = true, messageResource = current.messageResource)
                     else -> null
                 }
-                if (hasAttemptedUpdate && lastAttempt == target) break
-                lastAttempt = target
+                if (hasAttemptedUpdate && lastAttemptedTarget == target) break
+                lastAttemptedTarget = target
                 hasAttemptedUpdate = true
                 try {
                     notifications.updateError(

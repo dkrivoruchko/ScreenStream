@@ -20,7 +20,5 @@ internal class WebRtcStreamingModule : StreamingModule {
         thingsToKnowRes = R.array.webrtc_method_things_to_know,
     )
     override val serviceClass: Class<out StreamingModuleService> = WebRtcModuleService::class.java
-    override val foregroundSlot: StreamingModuleNotifications.ForegroundSlot = object : StreamingModuleNotifications.ForegroundSlot {
-        override val id: Int = 200
-    }
+    override val foregroundSlot: StreamingModuleNotifications.ForegroundSlot = StreamingModuleNotifications.ForegroundSlot(200)
 }

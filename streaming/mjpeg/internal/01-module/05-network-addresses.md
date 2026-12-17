@@ -217,7 +217,7 @@ Closing has two phases: fencing, then cleanup.
 
 If observation fails on its own, it starts closing with that failure. Observers are then unregistered at the same time as the observation waits for any in-flight scan.
 
-Everyone waiting in `close()` receives the same result, and cancelling one waiter cancels only that wait. Cancelling a scan does not interrupt a blocking native call. A hung `NetworkInterface` call therefore keeps the close, and with it the module's cleanup result, pending. Core's manager limits how long it waits for that result; see [Closing a module instance](../../../core/docs/module-contract-and-manager.md#closing-a-module-instance).
+Everyone waiting in `close()` receives the same result, and cancelling one waiter cancels only that wait. Cancelling a scan does not interrupt a blocking native call. A hung `NetworkInterface` call therefore keeps the close, and with it the module's cleanup result, pending. Core’s manager [limits how long it waits for that result](../../../core/docs/module-contract-and-manager.md#close-and-replace-an-instance).
 
 ## Permissions and platform limits
 

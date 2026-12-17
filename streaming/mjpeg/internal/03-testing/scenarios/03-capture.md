@@ -221,7 +221,7 @@ Cleanup cancels the subscription and requests media stop before joining the subs
 4. offers consent for reuse if eligible
 5. releases the capture foreground, if media stopped and no cleanup step failed
 
-Cleanup runs without cancellation once it has started. In these scenarios, **foreground release** means `leaveCaptureForeground`: it ends this attempt's foreground ownership and restores waiting foreground for a surviving admitted instance. It never removes foreground ([CAP-13](#mjpeg-cap-13)).
+Cleanup runs without cancellation once it has started. In these scenarios, **foreground release** means `leaveCaptureForeground`. It starts only for the owning attempt while instance and foreground admission are open. A successful release restores waiting foreground. During shutdown, destruction clears any remaining ownership ([CAP-13](#mjpeg-cap-13)).
 
 <a id="mjpeg-cap-09"></a>
 

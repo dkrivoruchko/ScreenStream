@@ -1,147 +1,103 @@
-# Streaming Module Contract and Manager
+# Implement a streaming module
 
-[Core](../README.md)
+A [StreamingModule](../src/main/kotlin/io/screenstream/core/module/StreamingModule.kt) describes a mode. Its Service hosts a controller for one opening. The controller owns the mode’s work, UI, resources and cleanup. The [app](usage.md) selects modes and places their UI.
 
-`StreamingModule` describes a streaming module. `StreamingModuleManager`, an application-process singleton, selects registered modules, opens and replaces their instances, routes commands and publishes state.
+## Register a mode
 
-A **module instance** is one opening of a registered module. The manager admits at most one instance to new work at a time. Capture Start and a normal Stop happen inside an instance; restarting or reopening a module creates a new instance.
+Give every registered mode a distinct priority. The manager lists higher values first and uses the first mode as its fallback. Equal priorities make registration fail, so the default never depends on registration order.
 
-## Participants and relationships
+The manager validates the catalog at construction and exposes an unmodifiable snapshot through `modules`. Register at least one mode. Keep every descriptor property constant after registration.
 
-- **Manager.** Owns selection, opening, replacement, command routing, health observation and shutdown requests.
-- **Module definition.** The `StreamingModule` descriptor that the app registers. It names the module, its priority, the localized resources the app shows when choosing and describing a method, its `StreamingModuleService` subclass and that Service's foreground notification slot. One definition serves every opening. Declare its Service in the same Android process as the manager.
-- **Instance Service.** The module's `StreamingModuleService` subclass. It creates the module's Controller and hosts the instance's foreground notification. See [foreground presentation](notifications.md#foreground-presentation) for startup.
-- **Controller.** The module's `StreamingModule.Controller` for one instance. It executes commands and owns streaming, module UI, resources and cleanup. The manager installs and starts it, sends commands directly to it and requests its shutdown.
-- **ManagerHandle.** The instance's connection to the manager, shared by its Service and Controller. The manager creates it before the Service start is delivered. It carries the instance identity and foreground slot, answers admission checks and accepts status and failure reports.
-
-```mermaid
-flowchart LR
-    Manager[Manager]
-    Service[Instance Service]
-    Controller[Instance Controller]
-    ManagerHandle[Instance ManagerHandle]
-    Manager -->|Direct commands| Controller
-    Service -->|Creates and hosts| Controller
-    Service -->|Instance checks| ManagerHandle
-    Controller -->|Checks / reports| ManagerHandle
-    Manager <-->|Admission / reports| ManagerHandle
-```
-
-## How they collaborate
-
-1. **Opening.** The app selects a module. The manager resolves the choice, creates the instance identity and handle, and starts the Service with ordinary `Context.startService`.
-2. **Waiting foreground.** For an admitted start, the Service follows the [waiting foreground contract](notifications.md#foreground-presentation) before calling the Controller factory. If the instance is still admitted, the manager installs and starts the Controller. A first status applied by the startup deadline lets the opening complete.
-3. **Capture.** An accepted Start begins a **capture attempt**. The module checks [runtime permissions](runtime-permissions.md), follows the [capture sequence](screen-capture.md#how-they-collaborate) and [foreground contract](notifications.md#foreground-presentation), then prepares its media work and starts capture.
-4. **Stop or closure.** A normal Stop cleans up the attempt and returns the Service to waiting foreground for another Start. Replacement, restart, Exit and terminal failure close the instance to new work and request Controller shutdown.
-
-A start delivered after Exit, or after startup admission expired, creates no Controller; [foreground presentation](notifications.md#foreground-presentation) describes how that unowned Service stops without promotion. Android's [foreground-service launch sequence](https://developer.android.com/develop/background-work/services/fgs/launch) starts with `startForegroundService`. Core uses ordinary `startService` so a rejected delivery can stop without incurring a foreground-promotion obligation. Ordinary background-start restrictions still apply.
+1. Provide a nonblank unique `Id` and a `Description` with the mode icon and localized chooser and detail resources.
+2. Supply a concrete [StreamingModuleService](../src/main/kotlin/io/screenstream/core/module/StreamingModuleService.kt) class. In the merged app manifest declare it in the manager’s process with `android:exported="false"`. Declare `specialUse` and `mediaProjection`, adding `microphone` when used. Include the Service’s `android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE` property, `FOREGROUND_SERVICE` and the [applicable type permissions](https://developer.android.com/develop/background-work/services/fgs/service-types).
+3. Choose a stable `ForegroundSlot(id)` with a positive ID distinct from the manager’s 1000. Modes sharing a Service component must share its slot ID. Different components require different IDs. [Reserve error IDs](notifications.md#reserve-channels-and-ids) separately.
 
 ## Identities and lifetimes
 
-| Identity | Meaning |
+| Identity | Allocate it for |
 | --- | --- |
-| `StreamingModule.Id` | The registered module, stable across openings. Registered IDs are nonblank and unique. |
-| `StreamingModule.InstanceId` | One opening of that module. Restart and reopening create a new one. |
-| `StreamingModule.CaptureAttemptId` | One accepted Start within an instance. |
+| `StreamingModule.Id` | A registered mode across openings |
+| `InstanceId` | One opening, including a restart of the same mode |
+| `CaptureAttemptId` | One accepted Start in an instance |
 
-The Controller and handle retain their original instance identity through cleanup. The manager ignores new status reports once admission closes. A status already queued can still be applied before a queued terminal failure for that instance, subject to the startup deadline. See [Observable process and instance health](#observable-process-and-instance-health) for how an applied status affects failure text. After Exit or replacement, queued status and failure reports from the earlier instance do not change the published state. Its cleanup outcome can still settle its own wait.
+The manager creates the instance identity before Service delivery. Its `Controller.ManagerHandle` stays bound to that instance and its validated foreground slot through cleanup. Instance equality includes the mode ID and launch UUID. Attempt equality includes the instance ID and a fresh attempt UUID.
 
-The manager routes Start, but the Controller decides readiness and owns capture admission. The module decides how to serialize attempt work. The [Service foreground contract](notifications.md#foreground-presentation) governs foreground ownership.
+Only one instance can accept new work at a time. Older instances may still need to release resources. Use each instance’s original handle and Service for its entire lifetime.
 
-### Closing a module instance
+## Start the controller
 
-Closing stops new work and asks the Controller to clean up. Shutdown can be requested before `startModule` runs or while the control loop is stalled.
+Core uses `Context.startService`. An admitted Service requests waiting foreground before calling `createController` on Main. Return an inert controller with the handle’s instance ID. Start work only in `startModule` and recheck admission before acquiring resources. Shutdown can arrive first.
 
-The Controller finishes capture cleanup, then calls `stopAndAwaitDestruction` on its original Service. The Service notifies the same Controller on destruction, and the Controller closes admission and keeps cleanup ownership. See [foreground presentation](notifications.md#foreground-presentation) for the stop receipt and Service failures that request Controller shutdown.
+The Service is unbound and returns `START_NOT_STICKY`. Stale and duplicate deliveries cannot install another controller. An unowned Service requests a conditional stop so a newer pending start can still reach it. A new instance delivered to a component still hosting the previous controller fails. The previous controller keeps its Service.
 
-```mermaid
-sequenceDiagram
-    participant M as Manager
-    participant C as Instance Controller
-    participant S as Instance Service
-    M->>C: Close new work and request shutdown
-    Note over C: Cleanup has its own lifetime
-    M->>C: Wait for cleanup
-    Note over M: Bounded transition wait
-    C->>S: Stop Service after capture cleanup
-    S-->>C: Service destroyed
-    C-->>M: Cleanup outcome for the original instance
-```
+Preserve reference equality on the controller. The manager installs it before calling `startModule` on Main. Return promptly. A controller returned after shutdown can receive a shutdown request without ever starting.
 
-Replacement and Exit wait until the manager observes the previous instance's cleanup outcome or the shutdown deadline. Deep sleep counts toward the deadline. An already scheduled Android Main timeout uses uptime, so after waking the transition can remain pending until that timeout runs or another event wakes the waiter. An unsuccessful cleanup outcome ends the wait. A failed shutdown request on its own leaves the wait active. The manager records one shutdown deadline per instance, and later waits reuse it. Repeated requests therefore don't extend the wait, and restarting an instance that failed earlier may find its deadline already past. Its length is not part of the public contract. When the wait ends, the manager moves on: old cleanup can continue after `Closed` or alongside a replacement, and older resources may still be releasing. Cleanup completion follows the guarantees of the module's resource owners.
+A null or throwing Service dispatch fails startup without waiting for status. Waiting foreground, controller creation, identity validation and startup can also fail. The app can lose launch eligibility between a UI action and Service delivery. The manager uses generic text if no status has been applied when Main processes the failure or if the message resource is null. See [host retry](usage.md#switch-or-restart-a-module).
 
-A replacement can open through a different Service component while the previous Service is still alive. A replacement delivered to a Service that still hosts the previous Controller fails, and the previous Controller keeps its Service. See [foreground presentation](notifications.md#foreground-presentation) for later starts delivered to an unowned Service.
+## Report progress and failure
 
-## Manager commands
+Each `isAdmitted()` check describes only that instant. Once it returns `false`, admission never reopens for this instance. The first status must pass the manager’s Main check within three seconds inclusive of the elapsed-realtime sample before Service dispatch. Queueing alone is insufficient. Call `reportStatus` with nondecreasing uptime after completed control work. Aim for one heartbeat per second while progressing, even when idle. A heartbeat older than three seconds of uptime yields `Unresponsive` at the next check, even on the first status. Fresh progress can restore `Running`.
 
-Commands are requests. The manager drops unknown, stale and ill-timed requests. Observe `state` for lifecycle outcomes.
+Give each accepted Start a fresh attempt ID and retain it through cleanup, even after streaming stops. Consumer presence is independent. Before combining reports the manager drops streaming without an attempt and any report carrying another instance’s attempt. Neither refreshes the heartbeat. This protects pending valid progress without ending a stream for one bad report. A stale Stop can remain visible until recovery.
 
-### Selection and restart
+Use [Android clocks](https://developer.android.com/reference/android/os/SystemClock) consistently. Elapsed realtime includes deep sleep. Uptime pauses during deep sleep.
 
-`selectModule(id)` is a suspending main-thread call. An explicit registered ID selects that module. A first request without an ID uses the saved module if it is still registered, otherwise the highest-priority module. Later requests without an ID use the in-memory choice. The manager attempts to save the choice asynchronously on the first opening when no ID is stored and when an explicit selection changes the automatic choice. If the first opening uses the automatic target, its queued write preserves an ID already stored by the time the write runs. A write failure leaves the in-memory choice and opening unchanged.
-
-A selection without an in-memory choice may suspend for its own settings read. Cancelling the caller abandons that request. Other reads and any claimed opening continue independently. After a read succeeds or throws an ordinary exception, the request checks admission again. An active transition or an intervening accepted Exit supersedes the request and it returns `false`, even when a later selection has reopened a module. An eligible request uses the current in-memory choice as its automatic target when available. An explicit ID remains the requested target. If it still needs settings and the read failed, it throws without publishing `Failed`.
-
-The result only tells the app whether to offer its module chooser. It is `true` only when a request without an ID claims the first opening and there is no stored ID. A saved ID for an unavailable module still counts as a stored ID. Other selections return `false`, including accepted explicit choices, remembered choices, and ignored requests. The result doesn't report acceptance or startup, so observe `state` for those.
-
-Selecting the current module keeps its instance, even a failed one. `restartModule` replaces that exact instance with a new opening of the same module. An active transition, `Opening` or `Closing`, blocks selection and restart. In `Closed`, only a request without an ID can claim an opening. It uses the in-memory choice, including one from an opening Exit cancelled. If Exit came before any choice was made, the manager resolves the saved ID or default as it does for the first opening. Restart is ignored.
-
-Android can reject the ordinary Service start or the later waiting-foreground promotion, for example when the app leaves the foreground during preparation. A request from UI doesn't guarantee permission at either later call, and leaving the foreground doesn't always cause rejection. If `startService` throws or returns `null`, the manager publishes generic `Failed` without waiting for the first status. Startup failures also include a missing first status and delivery to a Service that still hosts the previous Controller. Failures before the first applied status use generic text. The manager doesn't retry. To retry this opening, return to foreground UI and restart that exact failed instance.
-
-### Capture Start, Stop, and recovery
-
-The manager forwards these commands only while the target is the current admitted instance, in `Running` or `Unresponsive`, and no transition is active.
-
-- **Start** is forwarded asynchronously. The Controller decides readiness and owns the attempt that follows.
-- **Stop** targets one capture attempt and is forwarded synchronously on the main thread. The Controller, not the manager, matches the attempt, because reported status can lag behind the notification that offered Stop. A normal Stop leaves the instance open.
-- **Recovery** is forwarded asynchronously on the main thread and asks the module to handle an operation error in place. The Controller validates the error token; a module without recovery ignores it.
-
-### Exit
-
-Exit closes new work, cancels a pending opening and returns while shutdown proceeds. It can also supersede a selection still waiting for settings. `exit()` applies regardless of the current instance, including before any module has opened. `exit(instanceId)` applies only while that instance is the current admitted instance, including during startup before its first status. Stale, replaced, closing and failed identities are ignored.
-
-`exit` returns `true` only for the request that accepts Exit. Ignored exact requests and any request during `Closing` or `Closed` return `false` without starting another Exit.
-
-When nothing remains to wait for, because no instance is current, its cleanup is already reported or its shutdown deadline has passed, the manager publishes `Closed` before `exit` returns, without `Closing`. Otherwise it publishes `Closing` until the [bounded shutdown wait](#closing-a-module-instance) ends, then `Closed`. Later requests don't extend that deadline. During `Closing`, selection, restart and commands are dropped. `Closed` means only that the bounded wait has ended and no instance is current. Cleanup can continue. `Closed` stays published until `selectModule()` without an ID claims `Opening`.
-
-The host app owns any UI or task changes that follow an accepted Exit. Task removal and media cleanup complete independently.
-
-## Observable process and instance health
-
-`StreamingModuleManager.state` publishes one snapshot of the manager lifecycle and the current instance's control health, in one of seven states.
-
-| State | Meaning |
+| Check | Sample and boundary |
 | --- | --- |
-| `NoModule` | No opening is claimed. This initial state differs from `Closed`. A first selection may already be waiting for settings. |
-| `Opening` | A selection or restart has claimed an opening. It may be waiting for the previous instance's bounded shutdown or the new instance's first status, and ends in `Running`, `Unresponsive` or `Failed` unless Exit supersedes it. |
-| `Running` | The manager found the current Controller's heartbeat fresh at its last health check. |
-| `Unresponsive` | Progress is stale; the last accepted status is retained. |
-| `Failed` | Terminal failure. Admission is closed and cleanup proceeds. Remains until another module is selected, a restart or Exit. |
-| `Closing` | Exit has closed admission and is in the [bounded shutdown wait](#closing-a-module-instance). |
-| `Closed` | Exit's bounded wait has ended and no instance is current. Earlier cleanup may continue. Remains until a selection without an ID claims `Opening`. |
+| First status | Main checks elapsed realtime at or before dispatch sample + 3 s. |
+| Heartbeat | Stale when the reported uptime is more than 3 s behind current uptime. |
+| [Cleanup wait](#close-and-replace-an-instance) | Ends at the observed outcome or when elapsed realtime reaches the shutdown sample + 3 s. |
 
-`Opening` and `Closing` are the active transitions, and at most one is active. Exit supersedes `Opening`. Nothing supersedes `Closing`, which always ends in `Closed`. Only Exit leads to `Closing` or `Closed`, and only `selectModule()` without an ID leaves `Closed`.
+Among pending reports the greatest heartbeat timestamp wins, with the last report winning ties. The manager ignores reports older than the last applied heartbeat. Send each complete `Status` from the control loop. A separate timer that keeps reporting while the loop stalls would mask unresponsiveness.
 
-The manager sets its internal transition before synchronous callbacks run, such as a Controller's shutdown request. Reentrant calls therefore follow that transition's admission rules even before the published snapshot changes.
+Use `Status.Error` for a current operation error that leaves the mode usable. Even a null message indicates an error. Call `reportTerminalFailure` for a terminal failure. **Release locks needed by shutdown before reporting.** The call can synchronously reenter `requestModuleShutdown` on the reporting thread.
 
-A successful opening publishes `Running` or `Unresponsive` according to the last health check. If the manager applies a terminal failure before the opening completes, it can publish `Failed` directly from `Opening`, even after applying the first status. A reported terminal failure can use its supplied message resource once a status has been applied.
+A pending status can still apply before a terminal failure and make its message resource eligible. It cannot restore admission. New reports after closure are ignored. Queued reports from an instance displaced by Exit or replacement cannot change the published state.
 
-Collectors see only the latest snapshot and can skip intermediate states. An Exit with nothing to wait for publishes `Closed` without `Closing`, and a selection can replace `Closed` with `Opening` before a collector runs.
+## Route stream commands
 
-Health tracks Controller progress, including idle control work. The Controller timestamps completed work with uptime, which pauses during deep sleep. The manager measures startup and shutdown deadlines with elapsed realtime, which includes deep sleep. Capture and network readiness belong to the module. `Running` and `Unresponsive` refer to the same instance, commands reach both, and a fresh report restores `Running`.
+Start streaming from the module’s own controls. The manager has no external Start command. It forwards Stop and recovery only to the current admitted instance in Running or Unresponsive outside a transition. Stop is forwarded synchronously on Main and can precede the matching status. Recovery is checked when dispatched asynchronously on Main. Recheck admission and validate the attempt or current error token in the controller so delayed commands cannot affect later work.
 
-Each report carries a `StreamingModule.Status`: whether capture is streaming, whether a consumer is present, the current capture attempt and any operation error. Streaming and consumer presence change independently. An operation error leaves the instance usable; terminal failure is reported separately through `reportFailed`.
+The manager’s `requestStreamStop` returns without waiting for processing or release. `fromNotification` identifies a [notification Stop](notifications.md#notification-actions). Call `requestRecovery` from any thread with the instance ID and error token. The default controller ignores recovery. An implementation that supports it should recover in place.
 
-## Module UI and notifications
+Controller command handlers must accept calls from any thread and return promptly. The manager catches an `Exception` from a handler. That exception by itself leaves manager state and subsequent routing intact.
 
-The Controller owns its module UI. `InstanceContent` supplies that UI, its sections and separate capture button, to the app's layout inside the current admitted Controller's composition. A composition pass for an unavailable instance renders the app's fallback. While lifecycle collection is paused, mounted content can remain until the next composition pass or until collection resumes. Rendering changes are independent of the Controller's work and cleanup.
+## Manage capture foreground
 
-Modules supply `Ui.sections` in display order and give each section a stable ID within its module instance. `Overview` covers connection details, operating mode, errors and statistics. `SettingsSearch` and `Settings` identify the search field and configuration sections.
+The Service keeps one [foreground notification](notifications.md#foreground-presentation) in the component’s slot. The controller serializes foreground work for the attempt.
 
-The host chooses how to place the sections and the separate capture button. Use section roles as placement hints and preserve their relative list order within each placement.
+1. **Waiting.** The initial request includes Exit. Through API 33 the Service requests untyped foreground and proceeds on normal return, which alone cannot confirm foreground status. From API 34 it verifies exactly `specialUse` before controller creation.
+2. **After consent.** In [foreground preparation](screen-capture.md#handle-the-result), recheck the attempt, admission and permissions on Main. Call `enterCaptureForeground(attempt, requiresMicrophoneType)` before projection acquisition. Capture uses untyped foreground through API 28, `mediaProjection` from API 29 and adds `microphone` from API 30 when required. A successful call verifies the exact mask from API 29. A runtime grant alone cannot ensure promotion. Android also applies [while-in-use restrictions](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start) to microphone access.
+3. **After confirmation.** Call `updateCaptureNotification(attempt, showStopAction = true)`. To restore Exit during attempt cleanup, pass `false`. The Service skips posting if either instance or foreground admission has closed. Either update changes content only. Keep the capture types until [release](#stop-or-roll-back-an-attempt).
 
-The app must wrap every pane that composes module sections in `Ui.ModalHost.Provide`. Section content reads that host through `Ui.ModalHost.current`, which requires a provider. The app supplies each modal window and its placement. `Modal` shows the title as an app-drawn heading and lets the app choose between a dialog and a sheet. `ContentDialog` always uses a dialog, and its content draws its own surface, such as a QR preview. The module owns the content, visibility and actions, including what to do when the user requests dismissal. Modal content receives bounded height and owns its own padding and scrolling. Removing modal content, including when its section leaves composition, does not invoke the dismissal callback.
+Entry returns `false` for a missing handle, wrong instance or closed admission. After those checks, any existing owner makes even a repeated entry throw. The Service reserves the attempt before building Exit. Loss of ownership or admission during construction prevents promotion. Construction can throw with ownership still reserved. Arrange rollback even if the attempt receives no grant.
 
-Keep drafts and scroll positions that must survive a switch between sheet and dialog in the `Modal` caller.
+Content updates check the owner, admission and requested change before building and again before posting. A build already in progress can still fail after closure. A failed update build propagates and can be retried while eligible. A failed promotion, type verification or content post closes foreground admission, reports terminal failure and requests shutdown of any attached controller. The manager catches initial waiting promotion failures during controller setup. Capture entry, content update and waiting restoration propagate failures to their callers. A Service timeout closes admission and requests the Service’s own stop before reporting failure and requesting shutdown.
 
-[Streaming Module Notifications](notifications.md) describes how the Service, the manager and the Controller each present their notifications through the app's provider.
+## Stop or roll back an attempt
+
+To keep the instance open, call `leaveCaptureForeground` only after successful media cleanup or rollback and before another Start. If required cleanup fails, capture termination is unconfirmed. Block consent reuse and another attempt, report terminal failure, skip release to waiting foreground and continue independent cleanup. During shutdown call `closeForegroundAdmission`, then `stopAndAwaitDestruction` on the original Service after capture cleanup. Destruction clears any remaining presentation ownership.
+
+An ordinary stream Stop leaves the instance open and starts no manager cleanup deadline. An [eligible consent save](screen-capture.md#reuse-and-invalidation) requires independent confirmation from the media owner.
+
+Release runs on Main even if the caller is cancelled. It starts only for the owning attempt with both instance and foreground admission open. After building Exit, the Service rechecks eligibility and restores waiting foreground. It verifies `NONE` on API 29–33 and `specialUse` on API 34+. Android can also report `NONE` outside foreground.
+
+Once release starts, it clears that attempt’s ownership even if restoration fails. An Exit build failure propagates and triggers terminal failure if the same owner is still admitted. A new owner installed during the build keeps its presentation. Closing foreground admission permanently blocks further promotions and posts while leaving the current Android foreground state unchanged.
+
+## Close and replace an instance
+
+To keep a stalled controller from blocking replacement or Exit indefinitely, the manager sets one cleanup deadline per instance. It starts when the first accepted shutdown request or failure revokes admission and lasts three seconds of elapsed realtime. The manager preserves an earlier failure and ignores failure reports once shutdown begins. Later transitions reuse the original deadline. The wait ends on any observed cleanup outcome or expiry. Expiry alone leaves resource release unconfirmed. Scheduling can delay detection of expiry. Cleanup can continue after Closed or alongside the next instance.
+
+Implement `requestModuleShutdown` as a prompt, idempotent operation that can start cleanup independently of a stalled control loop. The manager and Service can both call it, even before startup. Keep cleanup alive after Service destruction or replacement.
+
+A thrown shutdown request alone leaves the wait active. The manager can finish waiting when `awaitCleanup()` returns either value or throws. Cancelling a waiter abandons only its wait. Return `true` only when every required step is confirmed, including the [Service stop](#handle-service-destruction). Each resource owner defines what its confirmation establishes.
+
+## Handle Service destruction
+
+Destruction ends foreground ownership before the optional `onServiceDestroyed` hook. Core then reports terminal failure and requests shutdown of the original controller even if the hook throws. The manager ignores the failure once instance shutdown has begun. Stopping the Service alone can still fail a live instance, even with a positive stop receipt. The controller still owns cleanup.
+
+The hook runs on Main and must return promptly. See the [RTSP consent rule](screen-capture.md#reuse-and-invalidation). Even inside the hook, attempts to promote again, update content or release foreground have no effect.
+
+Call `stopAndAwaitDestruction()` once on the original Service after capture cleanup settles. It closes foreground admission synchronously. Core attempts the stop on Main even if the caller is cancelled. It skips that attempt only when destruction has already completed. Waiting for destruction is cancellable and has no timeout. Cancellation propagates even when the result is available.
+
+A `true` receipt requires a normal `stopSelf()` return and destruction that observed the cleanup stop request without a Service timeout. The hook has finished by then, even if it threw. If `stopSelf()` throws, the call still waits for destruction and returns `false` unless cancelled. The receipt establishes neither why the Service was destroyed nor whether media cleanup succeeded.

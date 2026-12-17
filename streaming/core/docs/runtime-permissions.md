@@ -1,55 +1,59 @@
-# Runtime Permissions
+# Check and request runtime permissions
 
-[Core](../README.md) · [Streaming Module Contract and Manager](module-contract-and-manager.md)
-
-Core defines the Android runtime permissions that modules use, with their checks, and provides Activity-root request UI through `RuntimePermissionHost`. Screen-sharing consent is separate and belongs to [Screen Capture Access](screen-capture.md).
-
-## Participants and relationships
-
-- **Permission definitions.** Each `RuntimePermission` names an Android permission and when its grant is required. Context-based checks work from UI, Services and process work.
-- **Activity permission host.** `RuntimePermissionHost` provides `RuntimePermissions` through `LocalRuntimePermissions` and owns explanations, Android launchers and local request state. Its lifetime follows the Activity root.
-- **Modules.** UI requests missing permissions; protected work checks current availability and decides whether an operation can proceed.
-
-## How they collaborate
-
-1. The module checks current availability before protected work.
-2. When a permission is missing, a user action in module UI calls `tryRequest`.
-3. If the host admits a request for a missing permission, it shows an explanation. On confirmation, the host rechecks availability and settles immediately if the permission is available. Otherwise, it requests the permission from Android or opens the app's settings.
-4. When the request ends, the host rechecks permissions the UI has observed and updates their state.
-5. The module checks availability again and decides whether the original action still applies.
-
-Admission to request UI, Android's approval and the module's readiness to act are separate outcomes. A `true` result from `tryRequest` isn't authorization.
-
-## Permission meanings
-
-| Entry | Android permission | Runtime grant required |
-| --- | --- | --- |
-| `Notifications` | `POST_NOTIFICATIONS` | On API 33+. Availability also requires notifications to be enabled app-wide, on every API. |
-| `LocalNetwork` | `ACCESS_LOCAL_NETWORK` | When both the device and the app's target SDK are API 37+. |
-| `RecordAudio`, `Microphone`, `DeviceAudio` | `RECORD_AUDIO` | Always. |
-
-The three audio entries differ only in their explanation; they share one grant, one `PermissionState` and one request. Checks cover the runtime grant, plus app-wide enablement for notifications. Channel settings, manifest declarations and other prerequisites aren't checked; channel-aware delivery belongs to [Streaming Module Notifications](notifications.md#delivery-and-permissions).
-
-## Current authorization versus UI state
-
-`isGranted` answers whether a permission is available now. Protected work needs this check, but it doesn't cover other prerequisites, and the module remains responsible if authority is lost after the check.
-
-`PermissionState` is the host's last-known UI hint: `Granted`, `Requestable`, `SettingsSuggested` or `Requesting`. The host initializes each hint on first observation and refreshes observed hints on Activity resume, after a successful `tryRequest` and when a request settles. An active request stays `Requesting` until it settles, even if `isGranted` already reports availability. `SettingsSuggested` can reflect disabled app-wide notifications when the runtime grant is held or unnecessary. For a required, denied permission, it can also reflect the disappearance of a previously recommended rationale. Rationale history can suggest permanent denial without establishing it.
-
-Android 17 can reset the request denial count for `ACCESS_LOCAL_NETWORK` after an earlier Nearby devices denial or a later revocation, giving the app further request opportunities. If saved rationale history outlasts such a reset, it can suggest Settings even when Android would allow another request. [Android local network permission guide](https://developer.android.com/privacy-and-security/local-network-permission#permission-reset-counter).
-
-## Request lifetime and outcomes
-
-`tryRequest` and confirmation of an open explanation require a resumed Activity. It returns true without opening UI when the permission is already available, even when the slot is occupied. For a missing permission, it admits an explanation only when the single request slot is free. Rejected requests aren't queued. An admitted request belongs to the Activity root, can outlive the requesting screen and keeps its slot through Android's dialog or a settings visit, across Activity recreation.
-
-The host settles when a permission result arrives, including cancellation. It also settles on return from settings, on explanation dismissal, after a caught launch failure, or when a live check finds the permission available on confirmation or on Activity resume with an open explanation. It then rechecks availability. A fresh host offers notifications when unavailable; restored state preserves the prior choice. Modules request the other permissions.
-
-On Android 13+, **Continue** can trigger the notification permission prompt only if the host app targets API 33 or higher. For hosts targeting API 32 or lower, Android controls when the compatibility prompt appears based on Activity launch and notification channel creation. **Continue** can settle without showing a prompt. Users can enable notifications in the app's notification settings. [Android notification permission guide](https://developer.android.com/develop/ui/compose/notifications/notification-permission#new-apps).
+Use [RuntimePermission](../src/main/kotlin/io/screenstream/core/permission/RuntimePermissions.kt) to check access where protected work begins. Request missing access from the Activity. [Screen sharing consent](screen-capture.md) follows a separate process.
 
 ## Host setup
 
-Mount one `RuntimePermissionHost` at the Activity root around content that reads `LocalRuntimePermissions`. Use the Activity's lifecycle and an Activity Result registry that restores in-flight results across Activity recreation. Declare the runtime permissions the app requests in its merged manifest. Supply loaded `initialRationaleHistory`: Android permission names for which a rationale was previously recommended, not grants. This seeds the host's local saveable history.
+[Mount RuntimePermissionHost](usage.md#mount-the-activity-hosts) once at the Activity root with a restoring result registry and the Activity’s lifecycle. Declare the permissions you request in the merged manifest. A fresh host offers notifications if unavailable. Restoring an active request or a dismissed offer preserves the user’s choice.
 
-The host updates that history before invoking `onRationaleObserved(permissionName, observed)`: `true` records a rationale recommendation; `false` removes the name after a runtime grant is confirmed. On Activity resume with no active request, it rechecks known permissions in the history and removes any whose required runtime grant is now held. The app owns persistence. An ordinary synchronous exception from the callback leaves the local update in effect and allows the request flow to continue.
+Inside the host, read `LocalRuntimePermissions.current` for the [RuntimePermissions](../src/main/kotlin/io/screenstream/core/permission/RuntimePermissions.kt) interface. Reading outside a provider throws. A replacement provider must preserve the same contract.
 
-The [host KDoc](../src/main/kotlin/io/screenstream/core/compose/RuntimePermissionHost.kt) defines seed and callback lifetime details. An app can instead provide another `RuntimePermissions` implementation through `LocalRuntimePermissions`; it must keep the interface KDoc contract.
+## Permission meanings
+
+| Entry | Core’s availability check |
+| --- | --- |
+| `Notifications` | App-wide notifications enabled on every API and `POST_NOTIFICATIONS` granted from API 33. |
+| `LocalNetwork` | Requires `ACCESS_LOCAL_NETWORK` only when both device and target SDK are 37 or higher. Otherwise Core returns `true`. |
+| `RecordAudio`, `Microphone`, `DeviceAudio` | `RECORD_AUDIO` granted. Select the explanation matching the requested feature. |
+
+Audio entries share the grant, one state flow and any active request within the host. The checks exclude manifest declarations, individual notification channels and other prerequisites. Use the provider’s [channel check](notifications.md#delivery-and-permissions) when delivery matters.
+
+## Check before acting
+
+In a Service or other non-UI code, use the permission’s `isGranted(context)`. In UI, check `permissions.isGranted(permission)` and whether the original action still applies. Recheck both after a request and handle loss of access during the operation.
+
+On Main, call `state(permission)` to obtain a flow of UI hints. The host initializes it on the first `state` call for that Android permission name. It refreshes observed states on resume, on successful `tryRequest` and when a request ends.
+
+1. `Granted` records the last successful check.
+2. `Requestable` lets the UI offer a request. The slot may be busy and Android can decline to show a prompt.
+3. `SettingsSuggested` points to [settings](#rationale-history-and-settings) based on current availability and history.
+4. `Requesting` covers explanation, Android dialog and settings. It lasts until settlement, even if a live check already finds access.
+
+## Request lifetime and outcomes
+
+From a user action on Main, call `tryRequest(permission)`. A true result means the permission is already available or the host accepted the request. Check live access before continuing.
+
+| Condition, in order | Result |
+| --- | --- |
+| Activity is below `RESUMED` | False |
+| Access is available | True, no new UI even if busy |
+| A request is active | False, even for the same missing permission |
+| Slot is free | True, show an explanation |
+
+Rejected requests are never queued. An accepted request belongs to the Activity root, so it can outlive its screen and survive recreation.
+
+Confirmation requires a resumed Activity. The host rechecks availability, then settles immediately if access is available. Otherwise it launches the system request or opens settings. Dismissing the explanation or a caught launch failure releases the slot.
+
+On resume the host settles a settings visit, or an explanation if access became available. A submitted system request waits for its result across recreation without relaunching. A cancelled result or one missing the requested name ends the request without updating rationale history.
+
+On API 33+, [notification prompt timing](https://developer.android.com/develop/ui/compose/notifications/notification-permission#new-apps) depends on the target SDK. Android controls timing for apps targeting API 32 or lower. Continuing can finish without showing a prompt.
+
+## Rationale history and settings
+
+Pass loaded Android permission names in `initialRationaleHistory`. This seeds saveable history once. Later argument changes leave the local history intact.
+
+The [host](../src/main/kotlin/io/screenstream/core/compose/RuntimePermissionHost.kt) updates local history before calling the latest `onRationaleHistoryUpdate(permissionName, inHistory)`. Persist membership in the app. Updates can repeat. A synchronous callback exception leaves the local change in place and the request can continue.
+
+1. The host records `true` before launching a system request or on a denial result if the permission is required, still denied and Android recommends a rationale. For a name already recorded, a later denial without a rationale recommendation suggests settings. A false recommendation alone cannot establish permanent denial. [Local network permission resets](https://developer.android.com/privacy-and-security/local-network-permission) can make a further request possible even with this history.
+2. Record `false` for a confirmed runtime grant. With no active request, the host checks recorded known permission names on resume and clears entries for confirmed required grants.
+3. Disabled app-wide notifications also suggest settings when the runtime grant is held or unnecessary. `openSettings(activity)` targets app notification settings for notifications on API 26+, otherwise app details. If launching directly, handle missing or refused destinations and recheck access after failure or return.

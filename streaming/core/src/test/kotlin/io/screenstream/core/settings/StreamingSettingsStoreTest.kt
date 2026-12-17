@@ -4,17 +4,15 @@ import androidx.datastore.preferences.core.PreferencesFileSerializer
 import androidx.datastore.preferences.preferencesDataStoreFile
 import io.screenstream.core.CoreKoinTestRule
 import io.screenstream.core.module.StreamingModule
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.yield
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -24,6 +22,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -40,29 +39,83 @@ internal class StreamingSettingsStoreTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
-    // Cases: CORE-SET-01
     @Test
-    fun cancellingOneReadLeavesAnotherReadIndependent(): Unit = runBlocking {
+    fun missingSettingsDefaultToNoSelectionAndIncompleteEducation(): Unit = runBlocking {
+        val settings = StreamingSettingsStore(context())
+        assertEquals(
+            StreamingSettingsStore.Data(selectedModuleId = null, screenCaptureEducationCompleted = false),
+            withTimeout(5.seconds) { settings.read() },
+        )
+    }
+
+    @Test
+    fun persistentDirectoryIoFailureYieldsDefaultsAndAFreshReadCanRecover(): Unit = runBlocking {
         withTimeout(5.seconds) {
             val context = context()
-            seedCoreSettings(context, """{"selectedModuleId":{"value":"saved"},"screenCaptureEducationCompleted":true}""")
-            val scheduler = TestCoroutineScheduler()
-            val settings = StreamingSettingsStore(context, StandardTestDispatcher(scheduler))
-            val cancelled = async(start = CoroutineStart.UNDISPATCHED) { settings.read() }
-            val survivor = async(start = CoroutineStart.UNDISPATCHED) { settings.read() }
-            assertFalse(cancelled.isCompleted)
-            assertFalse(survivor.isCompleted)
-            cancelled.cancel()
-            while (!survivor.isCompleted) {
-                scheduler.runCurrent()
-                yield()
+            seedCoreSettings(context, """{"selectedModuleId":{"value":"saved"}}""")
+            val accesses = AtomicInteger()
+            context.filesDirFailure = {
+                accesses.incrementAndGet()
+                IOException("Directory unavailable")
             }
-            assertEquals(StreamingSettingsStore.Data(StreamingModule.Id("saved"), true), survivor.await())
-            assertTrue(cancelled.isCancelled)
+            val settings = StreamingSettingsStore(context)
+            assertEquals(StreamingSettingsStore.Data(), settings.read())
+            assertTrue(accesses.get() > 0)
+            context.filesDirFailure = null
+            assertEquals(StreamingSettingsStore.Data(StreamingModule.Id("saved")), settings.read())
         }
     }
 
-    // Cases: CORE-SET-01
+    @Test
+    fun invalidJsonIsRepairedInsideValidPreferences() = checkJsonRepair(blockFirstRepair = false)
+
+    @Test
+    fun blockedJsonRepairReturnsDefaultsAndRetriesOnNextRead() = checkJsonRepair(blockFirstRepair = true)
+
+    private fun checkJsonRepair(blockFirstRepair: Boolean): Unit = runBlocking {
+        withTimeout(5.seconds) {
+            val context = context()
+            seedCoreSettings(context, "{")
+            val file = context.preferencesDataStoreFile("streaming_settings")
+            val original = file.readBytes()
+            val settings = StreamingSettingsStore(context)
+            if (blockFirstRepair) {
+                withBlockedWrite(file) {
+                    assertEquals(StreamingSettingsStore.Data(), settings.read())
+                    assertContentEquals(original, file.readBytes())
+                }
+            }
+            assertEquals(StreamingSettingsStore.Data(), settings.read())
+            assertTrue(file.inputStream().use { PreferencesFileSerializer.readFrom(it) }.asMap().isEmpty())
+            settings.markScreenCaptureEducationCompleted()
+            assertEquals(StreamingSettingsStore.Data(null, true), readCoreSettings(context))
+        }
+    }
+
+    @Test
+    fun cancellingOneReadLeavesAnotherReadIndependent() = runTest(timeout = 5.seconds) {
+        val context = context()
+        seedCoreSettings(context, """{"selectedModuleId":{"value":"saved"},"screenCaptureEducationCompleted":true}""")
+        val settings = StreamingSettingsStore(context, StandardTestDispatcher(testScheduler))
+        var cancellationObserved = false
+        val cancelled = async(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                settings.read()
+            } catch (failure: CancellationException) {
+                cancellationObserved = true
+                throw failure
+            }
+        }
+        val survivor = async(start = CoroutineStart.UNDISPATCHED) { settings.read() }
+        assertFalse(cancelled.isCompleted)
+        assertFalse(survivor.isCompleted)
+        cancelled.cancelAndJoin()
+        assertEquals(StreamingSettingsStore.Data(StreamingModule.Id("saved"), true), survivor.await())
+        assertTrue(cancellationObserved)
+        assertTrue(cancelled.isCancelled)
+        assertFailsWith<CancellationException> { cancelled.await() }
+    }
+
     @Test
     fun unrecoveredReadFailureReachesTheCallerAndLaterReadSucceeds(): Unit = runBlocking {
         withTimeout(5.seconds) {
@@ -79,14 +132,18 @@ internal class StreamingSettingsStoreTest {
         }
     }
 
-    // Cases: CORE-SET-02
     @Test
     fun selectionAndEducationEditsPreserveEachOtherAndReloadFromDurableBytes(): Unit = runBlocking {
         withTimeout(5.seconds) {
             val context = context()
             seedCoreSettings(context, """{"selectedModuleId":{"value":"before"}}""")
             val settings = StreamingSettingsStore(context)
-            settings.markEducationCompleted()
+            val initialModuleId = StreamingModule.Id("before")
+            assertEquals(StreamingSettingsStore.Data(initialModuleId, false), settings.read())
+            repeat(2) {
+                settings.markScreenCaptureEducationCompleted()
+                assertEquals(StreamingSettingsStore.Data(initialModuleId, true), readCoreSettings(context))
+            }
             settings.updateData { copy(selectedModuleId = StreamingModule.Id("after")) }
             val expected = StreamingSettingsStore.Data(StreamingModule.Id("after"), true)
             assertEquals(expected, settings.read())
@@ -102,48 +159,40 @@ internal class StreamingSettingsStoreTest {
         }
     }
 
-    // Cases: CORE-SET-03
     @Test
-    fun cancelledCallersKeepAdmittedEditsAndEachTransformUsesTheLatestValue(): Unit = runBlocking {
-        withTimeout(5.seconds) {
-            val context = context()
-            val scheduler = TestCoroutineScheduler()
-            val dispatcher = StandardTestDispatcher(scheduler)
-            val settings = StreamingSettingsStore(context, dispatcher)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-            try {
-                val inputs = mutableListOf<StreamingSettingsStore.Data>()
-                // UNDISPATCHED reaches withContext(NonCancellable + dispatcher) before cancellation.
-                val first = scope.async(start = CoroutineStart.UNDISPATCHED) {
-                    settings.updateData {
-                        inputs.add(this)
-                        copy(selectedModuleId = StreamingModule.Id("selected"))
-                    }
-                }
-                val second = scope.async(start = CoroutineStart.UNDISPATCHED) {
-                    settings.updateData {
-                        inputs.add(this)
-                        copy(screenCaptureEducationCompleted = true)
-                    }
-                }
-                first.cancel()
-                second.cancel()
-                while (!first.isCompleted || !second.isCompleted) {
-                    scheduler.runCurrent()
-                    yield()
-                }
-                val expected = StreamingSettingsStore.Data(StreamingModule.Id("selected"), true)
-                assertTrue(first.isCancelled)
-                assertTrue(second.isCancelled)
-                assertEquals(listOf(StreamingSettingsStore.Data(), StreamingSettingsStore.Data(StreamingModule.Id("selected"))), inputs)
-                assertEquals(expected, readCoreSettings(context))
-            } finally {
-                scope.cancel()
+    fun cancelledCallersKeepAdmittedEditsAndEachTransformUsesTheLatestValue() = runTest(timeout = 5.seconds) {
+        val context = context()
+        val settings = StreamingSettingsStore(context, StandardTestDispatcher(testScheduler))
+        val inputs = mutableListOf<Pair<String, StreamingSettingsStore.Data>>()
+        // UNDISPATCHED reaches withContext(NonCancellable + dispatcher) before cancellation.
+        val selectionEdit = backgroundScope.async(start = CoroutineStart.UNDISPATCHED) {
+            settings.updateData {
+                inputs.add("selection" to this)
+                copy(selectedModuleId = StreamingModule.Id("selected"))
             }
         }
+        val educationEdit = backgroundScope.async(start = CoroutineStart.UNDISPATCHED) {
+            settings.updateData {
+                inputs.add("education" to this)
+                copy(screenCaptureEducationCompleted = true)
+            }
+        }
+        assertFalse(selectionEdit.isCompleted)
+        assertFalse(educationEdit.isCompleted)
+        assertTrue(inputs.isEmpty())
+        selectionEdit.cancel()
+        educationEdit.cancel()
+        joinAll(selectionEdit, educationEdit)
+        val expected = StreamingSettingsStore.Data(StreamingModule.Id("selected"), true)
+        assertFailsWith<CancellationException> { selectionEdit.await() }
+        assertFailsWith<CancellationException> { educationEdit.await() }
+        val empty = StreamingSettingsStore.Data()
+        val selectionFirst = listOf("selection" to empty, "education" to empty.copy(selectedModuleId = expected.selectedModuleId))
+        val educationFirst = listOf("education" to empty, "selection" to empty.copy(screenCaptureEducationCompleted = true))
+        assertTrue(inputs == selectionFirst || inputs == educationFirst, "Non-serial transforms: $inputs")
+        assertEquals(expected, readCoreSettings(context))
     }
 
-    // Cases: CORE-SET-04
     @Test
     fun transformFailurePreservesDurableStateAndTheNextEditSucceeds(): Unit = runBlocking {
         withTimeout(5.seconds) {
@@ -156,12 +205,11 @@ internal class StreamingSettingsStoreTest {
             assertTrue(generateSequence<Throwable>(observed) { it.cause }.any { it === failure })
             assertContentEquals(before, context.preferencesDataStoreFile("streaming_settings").readBytes())
             assertEquals(StreamingSettingsStore.Data(StreamingModule.Id("before")), settings.read())
-            settings.markEducationCompleted()
+            settings.markScreenCaptureEducationCompleted()
             assertEquals(StreamingSettingsStore.Data(StreamingModule.Id("before"), true), readCoreSettings(context))
         }
     }
 
-    // Cases: CORE-SET-04
     @Test
     fun storageFailurePropagatesWithoutReplacingTheSnapshotAndLaterEditSucceeds(): Unit = runBlocking {
         withTimeout(5.seconds) {
@@ -169,23 +217,19 @@ internal class StreamingSettingsStoreTest {
             seedCoreSettings(context, """{"selectedModuleId":{"value":"before"}}""")
             val file = context.preferencesDataStoreFile("streaming_settings")
             val before = file.readBytes()
-            // Supplied FileStorage write fault, arranged before creating the single owner.
-            val scratch = File(file.path + ".tmp").apply { check(mkdir()) }
-            val blocker = File(scratch, "blocker").apply { writeText("fault") }
             val settings = StreamingSettingsStore(context)
-            assertFailsWith<IOException> { settings.markEducationCompleted() }
-            assertContentEquals(before, file.readBytes())
-            assertEquals(StreamingSettingsStore.Data(StreamingModule.Id("before")), settings.read())
-            check(blocker.delete())
-            check(scratch.delete())
-            settings.markEducationCompleted()
+            withBlockedWrite(file) {
+                assertFailsWith<IOException> { settings.markScreenCaptureEducationCompleted() }
+                assertContentEquals(before, file.readBytes())
+                assertEquals(StreamingSettingsStore.Data(StreamingModule.Id("before")), settings.read())
+            }
+            settings.markScreenCaptureEducationCompleted()
             val expected = StreamingSettingsStore.Data(StreamingModule.Id("before"), true)
             assertEquals(expected, readCoreSettings(context))
             assertEquals(expected, settings.read())
         }
     }
 
-    // Cases: CORE-SET-01
     @Test
     fun corruptPreferencesAreRepairedOnReadAndLaterEditSucceeds(): Unit = runBlocking {
         withTimeout(5.seconds) {
@@ -199,10 +243,22 @@ internal class StreamingSettingsStoreTest {
             val repaired = file.inputStream().use { PreferencesFileSerializer.readFrom(it) }
             assertTrue(repaired.asMap().isEmpty())
 
-            settings.markEducationCompleted()
+            settings.markScreenCaptureEducationCompleted()
             val expected = StreamingSettingsStore.Data(screenCaptureEducationCompleted = true)
             assertEquals(expected, readCoreSettings(context))
             assertEquals(expected, settings.read())
+        }
+    }
+
+    // FileStorage writes to a sibling .tmp path. A non-empty directory prevents both writing and unlinking it.
+    private inline fun withBlockedWrite(file: File, block: () -> Unit) {
+        val scratch = File(file.path + ".tmp").apply { check(mkdir()) }
+        val blocker = File(scratch, "blocker").apply { writeText("fault") }
+        try {
+            block()
+        } finally {
+            check(blocker.delete())
+            check(scratch.delete())
         }
     }
 

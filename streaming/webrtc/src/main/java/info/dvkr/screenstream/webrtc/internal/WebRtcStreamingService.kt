@@ -169,12 +169,12 @@ internal class WebRtcStreamingService(
     }
     private val heartbeat = object : Runnable {
         override fun run() {
-            if (destroyPending || !managerHandle.isCurrent()) return
+            if (destroyPending || !managerHandle.isAdmitted()) return
             runCatching {
                 publishState()
                 reportStatus()
             }.onFailure {
-                managerHandle.reportFailed()
+                managerHandle.reportTerminalFailure()
                 requestModuleShutdown()
             }
             if (!destroyPending) handler.postDelayed(this, 1_000L)
@@ -183,7 +183,7 @@ internal class WebRtcStreamingService(
 
     override fun startModule() {
         synchronized(ownerGate) {
-            if (destroyPending || started || !managerHandle.isCurrent()) {
+            if (destroyPending || started || !managerHandle.isAdmitted()) {
                 if (!started) startupSettled.complete(Unit)
                 return
             }
@@ -193,7 +193,7 @@ internal class WebRtcStreamingService(
             start()
         } catch (cause: Throwable) {
             try {
-                managerHandle.reportFailed()
+                managerHandle.reportTerminalFailure()
             } finally {
                 requestModuleShutdown()
             }
@@ -203,7 +203,7 @@ internal class WebRtcStreamingService(
         }
     }
 
-    override fun requestStreamStart() {
+    private fun requestStreamStart() {
         sendEvent(InternalEvent.StartStream(clearStartupPolicyError = true))
     }
 
@@ -242,14 +242,6 @@ internal class WebRtcStreamingService(
 
     override suspend fun awaitCleanup(): Boolean = cleanup.await()
 
-    override fun onServiceDestroyed() {
-        try {
-            managerHandle.reportFailed()
-        } finally {
-            requestModuleShutdown()
-        }
-    }
-
     @Composable
     override fun Content(layout: @Composable (StreamingModule.Ui) -> Unit) {
         WebRtcMainScreenUI(
@@ -269,7 +261,7 @@ internal class WebRtcStreamingService(
 
     private fun reportStatus() {
         if (destroyPending) return
-        managerHandle.reportRunning(
+        managerHandle.reportStatus(
             StreamingModule.Status(isStreaming(), clients.isNotEmpty(), captureAttempt?.id, error = null),
             SystemClock.uptimeMillis(),
         )
@@ -290,6 +282,7 @@ internal class WebRtcStreamingService(
         var mediaProjection: MediaProjection? = null
         var callback: MediaProjection.Callback? = null
         var started = false
+        var rollbackFailed = false
 
         @Volatile
         var revoked = false
@@ -679,7 +672,7 @@ internal class WebRtcStreamingService(
         expectedSignalingSocket: Any? = null,
     ) {
         if (!workerStarted || (destroyPending && event !is InternalEvent.Destroy) ||
-            (event !is InternalEvent.Destroy && !managerHandle.isCurrent())
+            (event !is InternalEvent.Destroy && !managerHandle.isAdmitted())
         ) return
         if (event is InternalEvent.Destroy) {
             handler.removeCallbacksAndMessages(null)
@@ -692,7 +685,7 @@ internal class WebRtcStreamingService(
         val event = queued.event
         if (queued.signalingEpoch != null && queued.signalingEpoch != signalingEpoch) return@runBlocking true
         if (queued.signalingSocket != null && queued.signalingSocket !== signalingSocket) return@runBlocking true
-        if (event !is InternalEvent.Destroy && (destroyPending || !managerHandle.isCurrent())) {
+        if (event !is InternalEvent.Destroy && (destroyPending || !managerHandle.isAdmitted())) {
             requestModuleShutdown()
             return@runBlocking true
         }
@@ -950,12 +943,12 @@ internal class WebRtcStreamingService(
                 require(event.streamId.isEmpty().not())
 
                 webRtcSettings.updateData { copy(lastStreamId = event.streamId.value) }
-                if (destroyPending || !managerHandle.isCurrent()) return
+                if (destroyPending || !managerHandle.isAdmitted()) return
 
                 if (currentStreamId.isEmpty().not()) {
                     if (currentStreamId != event.streamId) {
                         stopStream("StreamCreated: New StreamID")
-                        if (destroyPending || !managerHandle.isCurrent()) return
+                        if (destroyPending || !managerHandle.isAdmitted()) return
                         currentStreamPassword = StreamPassword.EMPTY
                     }
 
@@ -970,7 +963,7 @@ internal class WebRtcStreamingService(
                 currentStreamId = event.streamId
                 if (currentStreamPassword.isEmpty()) currentStreamPassword = StreamPassword.generateNew()
                 if (projection == null) {
-                    if (synchronized(ownerGate) { destroyPending || !managerHandle.isCurrent() }) return
+                    if (synchronized(ownerGate) { destroyPending || !managerHandle.isAdmitted() }) return
                     val created = try {
                         WebRtcProjection(service, handler, log = log)
                     } catch (cause: UnsatisfiedLinkError) {
@@ -983,7 +976,7 @@ internal class WebRtcStreamingService(
                         throw WebRtcError.IncompleteInstallation(cause)
                     }
                     val installed = synchronized(ownerGate) {
-                        if (destroyPending || !managerHandle.isCurrent() || projection != null) false else {
+                        if (destroyPending || !managerHandle.isAdmitted() || projection != null) false else {
                             projection = created
                             true
                         }
@@ -1148,7 +1141,7 @@ internal class WebRtcStreamingService(
                 try {
                     if (attempt.audioEnabled && !hasAudioPermission()) throw WebRtcError.AudioPermissionRequired()
                     // Store ownership before registration, suspension or the first fallible pipeline call.
-                    val rawProjection = captureAccess.createProjection(event.grant, retryAfterRecentForegroundStart = true)
+                    val rawProjection = captureAccess.createProjection(event.grant, retryAfterRecentForegroundPreparation = true)
                     attempt.mediaProjection = rawProjection
                     acquired = true
                     val callback = object : MediaProjection.Callback() {
@@ -1158,14 +1151,20 @@ internal class WebRtcStreamingService(
                         }
                     }
                     attempt.callback = callback
-                    rawProjection.registerCallback(callback, handler)
+                    // Clearing worker events before Destroy must preserve an already queued revocation.
+                    rawProjection.registerCallback(callback, Handler(handler.looper))
                     if (!isCurrent(attempt)) throw CancellationException("Capture startup was stopped")
                     var startupInvalidated = false
                     val pipelineStarted = media.start(
                         currentStreamId,
                         rawProjection,
-                        { cause -> sendEvent(InternalEvent.CaptureFatal(attempt.generation, cause)) },
-                        {
+                        onCaptureFatal = { cause ->
+                            // Shutdown can discard the event before the worker sees it.
+                            attempt.failed = true
+                            sendEvent(InternalEvent.CaptureFatal(attempt.generation, cause))
+                        },
+                        onRollbackFailed = { attempt.rollbackFailed = true },
+                        isStartupStillValid = {
                             val valid = isCurrent(attempt) && !attempt.revoked
                             if (!valid) startupInvalidated = true
                             valid
@@ -1218,7 +1217,6 @@ internal class WebRtcStreamingService(
                     return
                 }
                 if (captureAttempt?.generation != event.generation) return
-                captureAttempt?.failed = true
                 projection?.markCaptureFailed()
                 log.e("CaptureFatal", "Stopping stream", event.cause)
                 sendEvent(WebRtcEvent.StopStream("CaptureFatal:${event.cause.javaClass.simpleName}:${event.cause.message}", event.generation))
@@ -1260,7 +1258,7 @@ internal class WebRtcStreamingService(
             }
 
             is InternalEvent.StartStream -> {
-                if (destroyPending || !managerHandle.isCurrent()) return
+                if (destroyPending || !managerHandle.isAdmitted()) return
                 if (event.clearStartupPolicyError && currentError.get()?.isStartupPolicyError() == true) currentError.set(null)
                 if (captureAttempt != null) return
                 val settings = webRtcSettings.data.value
@@ -1274,7 +1272,7 @@ internal class WebRtcStreamingService(
                     (signaling?.socketId() == null && !networkRecovery.value)
                 ) return
                 val attempt = synchronized(ownerGate) {
-                    if (destroyPending || !managerHandle.isCurrent()) return
+                    if (destroyPending || !managerHandle.isAdmitted()) return
                     val accepted =
                         CaptureAttempt(StreamingModule.CaptureAttemptId(instanceId), ++captureGeneration, settings.enableMic, settings.enableDeviceAudio)
                     captureAnalytics = WebRtcSessionAnalytics(analyticsFactory, accepted.id, log)
@@ -1693,7 +1691,7 @@ internal class WebRtcStreamingService(
         ContextCompat.checkSelfPermission(service, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     private fun isCurrent(attempt: CaptureAttempt): Boolean =
-        !destroyPending && !attempt.stopRequested && captureAttempt === attempt && managerHandle.isCurrent()
+        !destroyPending && !attempt.stopRequested && captureAttempt === attempt && managerHandle.isAdmitted()
 
     private fun analyticsFor(attempt: CaptureAttempt): WebRtcSessionAnalytics? =
         captureAnalytics?.takeIf { it.belongsTo(attempt.id) }
@@ -1708,9 +1706,11 @@ internal class WebRtcStreamingService(
         val wasStreaming = isStreaming()
         val consumers = currentActiveConsumersCount()
         var succeeded = true
-        fun stop(action: () -> Unit) {
+        var mediaCleanupFailed = attempt?.rollbackFailed == true
+        fun stop(stopsMedia: Boolean = false, action: () -> Unit) {
             runCatching(action).onFailure { cause ->
                 succeeded = false
+                if (stopsMedia) mediaCleanupFailed = true
                 attempt?.failed = true
                 if (destroyPending) shutdownSucceeded = false
                 log.w("stopStream", "Best-effort media shutdown failed", cause)
@@ -1729,22 +1729,27 @@ internal class WebRtcStreamingService(
             stop { signaling?.sendStreamStop() }
             clients.values.forEach { session -> stop { session.client.stop() } }
         }
-        stop { projection?.stop() }
+        stop(stopsMedia = true) { projection?.stop() }
         if (attempt != null) {
             stop { attempt.callback?.let { attempt.mediaProjection?.unregisterCallback(it) } }
-            stop { attempt.mediaProjection?.stop() }
+            stop(stopsMedia = true) { attempt.mediaProjection?.stop() }
             stop { captureAccess.finishProjectionCreation(attempt.id) }
         }
         analytics?.stopped(stopReason, wasStreaming, consumers, SystemClock.elapsedRealtime())
         stop { wakeLock?.let { if (it.isHeld) it.release() } }
         wakeLock = null
-        if (attempt != null) {
-            try {
+        try {
+            if (mediaCleanupFailed) {
+                shutdownSucceeded = false
+                managerHandle.reportTerminalFailure()
+            } else if (attempt != null) {
                 service.leaveCaptureForeground(attempt.id)
                 if (reuseConsent && succeeded && attempt.started && !attempt.failed && !attempt.revoked) {
                     attempt.grant?.let { grant -> stop { captureAccess.saveConsentForReuse(grant) } }
                 }
-            } finally {
+            }
+        } finally {
+            if (attempt != null) {
                 synchronized(ownerGate) {
                     if (captureAttempt === attempt) {
                         captureAttempt = null

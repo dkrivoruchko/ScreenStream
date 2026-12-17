@@ -78,7 +78,7 @@ public class ScreenStreamApp : Application() {
         val activityManager = getSystemService(ActivityManager::class.java)
 
         streamingModuleManager.state
-            .map { state -> state == StreamingModuleManager.State.Closing || state == StreamingModuleManager.State.Closed }
+            .map { it.isClosingOrClosed }
             .distinctUntilChanged()
             .filter { it }
             .onEach {

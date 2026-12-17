@@ -28,19 +28,28 @@ import org.koin.android.ext.android.inject
 import org.koin.core.parameter.parametersOf
 
 /**
- * Base Android Service that hosts one module instance's controller and foreground notification.
+ * Hosts one module instance's controller and foreground notification.
  *
- * The manager starts it with ordinary `startService`. For an admitted start, the Service requests waiting
- * foreground with an Exit action and confirms the `specialUse` type on API 34+ before calling
- * [createController]. An unowned Service stops unless a newer start is pending. It ignores stale and
- * duplicate starts and rejects a new admitted instance while hosting a previous controller. The controller
- * owns module work and cleanup, which can outlive this Service, and ends it through [stopAndAwaitDestruction].
- * A foreground failure reports instance failure and requests controller shutdown; an Android Service timeout first
- * requests this Service's stop, then does the same.
- * Capture-foreground ownership covers only this Service's presentation, not media. Destruction ends it
- * before the controller is notified, so later or reentrant capture-foreground calls do nothing and
- * [enterCaptureForeground] returns false. If the controller's destruction callback throws an [Exception],
- * the Service reports instance failure and requests controller shutdown.
+ * The manager calls `startService` and ignores stale or duplicate starts. If this Service still hosts a
+ * controller, the manager rejects a new admitted instance. After a delivery leaves this Service without a
+ * controller, it calls `stopSelfResult(startId)` so a newer pending start can still reach it.
+ *
+ * For an admitted start, this Service requests foreground status with an Exit action while waiting for
+ * capture. On API 34+ it verifies the `specialUse` type before calling [createController]. On earlier
+ * versions, a normal return from the initial request does not confirm foreground status.
+ *
+ * The controller owns module work and cleanup, which may outlive this Service. It calls
+ * [stopAndAwaitDestruction] during cleanup. Capture foreground ownership covers only the Service's
+ * presentation. The controller remains responsible for media resources.
+ *
+ * If foreground promotion, type verification or posting an update from [updateCaptureNotification] fails,
+ * this Service reports terminal failure and requests shutdown of any installed controller. On timeout it
+ * first requests its own stop.
+ *
+ * Destruction ends capture foreground ownership before [StreamingModule.Controller.onServiceDestroyed].
+ * Later or reentrant capture foreground calls have no effect and [enterCaptureForeground] returns `false`.
+ * After the callback, even if it throws, this Service reports terminal failure and requests controller
+ * shutdown. The manager ignores the report once shutdown has begun.
  *
  * Declare the concrete Service in the manager's process with `android:exported="false"`.
  * Declare `specialUse` and `mediaProjection` foreground types, adding `microphone` when used.
@@ -50,11 +59,13 @@ import org.koin.core.parameter.parametersOf
  */
 public abstract class StreamingModuleService : Service() {
     /**
-     * Creates the inert controller for [managerHandle]'s instance on Main after the Service requests
-     * waiting foreground and, on API 34+, confirms the `specialUse` type. Defer module work and resource
-     * acquisition to [StreamingModule.Controller.startModule]. The manager verifies the controller's identity
-     * and starts it only if the instance is still admitted; otherwise it requests shutdown. A thrown
-     * exception fails the instance.
+     * Create an inert controller on Main for the instance identified by [managerHandle]. This Service has
+     * already requested waiting foreground and, on API 34+, verified the `specialUse` type. Defer work and
+     * resource acquisition to [StreamingModule.Controller.startModule].
+     *
+     * The manager verifies the controller's instance ID and starts it only while the instance remains
+     * admitted. If admission has closed, it requests shutdown. A factory exception or mismatched ID triggers
+     * a failure report.
      */
     protected abstract fun createController(managerHandle: StreamingModule.Controller.ManagerHandle): StreamingModule.Controller
 
@@ -65,12 +76,13 @@ public abstract class StreamingModuleService : Service() {
     private var controller: StreamingModule.Controller? = null
     private var managerHandle: StreamingModule.Controller.ManagerHandle? = null
     private var foregroundAdmissionClosed: Boolean = false
-    private var foregroundNotification: Notification? = null
+    private var cachedForegroundNotification: Notification? = null
 
-    // Main only: the attempt that owns capture foreground, and whether its notification shows Stop.
-    private var foregroundAttempt: StreamingModule.CaptureAttemptId? = null
-    private var showsCaptureStop: Boolean = false
-    private var terminalStopRequested: Boolean = false
+    // On Main, reserve capture foreground before promotion. Track the Stop action in the
+    // notification content independently of delivery.
+    private var captureForegroundOwner: StreamingModule.CaptureAttemptId? = null
+    private var hasStopAction: Boolean = false
+    private var cleanupStopRequested: Boolean = false
     private var timedOut: Boolean = false
     private val destruction: CompletableDeferred<Boolean> = CompletableDeferred()
     private val notificationHandler: Handler = Handler(Looper.getMainLooper())
@@ -85,8 +97,8 @@ public abstract class StreamingModuleService : Service() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             try {
-                val op = AppOpsManager.permissionToOp(Manifest.permission.POST_NOTIFICATIONS)
-                if (op != null) getSystemService(AppOpsManager::class.java).startWatchingMode(op, packageName, notificationPermissionListener)
+                val op = AppOpsManager.permissionToOp(Manifest.permission.POST_NOTIFICATIONS) ?: return
+                getSystemService(AppOpsManager::class.java).startWatchingMode(op, packageName, notificationPermissionListener)
             } catch (failure: RuntimeException) {
                 log.w("StreamingModuleService", "Could not watch notification permission", failure)
             }
@@ -96,10 +108,12 @@ public abstract class StreamingModuleService : Service() {
     final override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
             if (intent?.action == StreamingModuleManagerImpl.ACTION_START_MODULE) {
-                manager.onServiceStart(service = this, existingController = controller, intent = intent) { originalManagerHandle ->
-                    synchronized(gate) { managerHandle = originalManagerHandle }
+                manager.onServiceStart(service = this, existingController = controller, intent = intent) { handle ->
+                    synchronized(gate) { managerHandle = handle }
                     check(tryEnterWaitingForeground(initial = true)) { "Initial foreground promotion rejected" }
-                    createController(originalManagerHandle).also { created -> synchronized(gate) { controller = created } }
+                    val created = createController(handle)
+                    synchronized(gate) { controller = created }
+                    created
                 }
             }
         } finally {
@@ -114,9 +128,8 @@ public abstract class StreamingModuleService : Service() {
     /** Build an Exit presentation even when notification delivery is blocked. */
     @MainThread
     private fun buildExitNotification(): Notification {
-        val originalManagerHandle = synchronized(gate) { checkNotNull(managerHandle) }
-        val action = StreamingModuleActionReceiver.exitAction(this, originalManagerHandle.instanceId)
-        return notifications.buildForeground(StreamingModuleNotifications.ForegroundAction.Exit(action))
+        val pendingIntent = StreamingModuleActionReceiver.exitAction(this)
+        return notifications.buildForeground(StreamingModuleNotifications.ForegroundAction.Exit(pendingIntent))
     }
 
     @MainThread
@@ -135,31 +148,37 @@ public abstract class StreamingModuleService : Service() {
     }
 
     /**
-     * Promotes this Service to `mediaProjection` foreground (type on API 29+), adding `microphone` on
-     * API 30+ when [requiresMicrophoneType], after consent and before projection acquisition. Call on
-     * Main from the attempt's serialized foreground work after rechecking the attempt, admission, and
-     * permissions.
+     * Request capture foreground for [attempt] after consent and before acquiring the projection. Call on
+     * Main from the attempt's serialized foreground work after rechecking the attempt, instance admission
+     * and permissions. The Service requests `mediaProjection` on API 29+ and adds `microphone` on API 30+
+     * when [requiresMicrophoneType] is true.
      *
-     * Returns false without requesting an Android promotion if there is no instance handle, the attempt belongs
-     * to another instance, the instance is no longer current, foreground admission is closed, or the attempt
-     * lost ownership during notification construction. True means `startForeground` returned and, on API 29+,
-     * Android reported the exact requested type mask.
-     * Notification visibility follows delivery settings. Throws when capture foreground already has an
-     * owner, including a repeated call for the owning attempt. Notification construction failures propagate
-     * to the caller, which still owns rollback. A platform failure or type mismatch closes foreground
-     * admission and reports instance failure. The original platform failure is rethrown. A type mismatch
-     * throws [IllegalStateException]. Once [attempt] has called this, its rollback or cleanup must call
-     * [leaveCaptureForeground].
+     * Returns `false` without calling `startForeground` if the handle is missing, the attempt belongs to
+     * another instance, the manager no longer admits the instance, or foreground admission is closed. Once
+     * those checks pass, an existing owner causes [IllegalStateException], even for a repeat call by that
+     * owner.
+     *
+     * The Service reserves ownership before building the notification. It returns `false` if the attempt
+     * loses ownership or admission during construction. A construction failure propagates to the caller. A
+     * `true` result means `startForeground` returned and Android reported the exact requested type mask on
+     * API 29+. Notification visibility depends on delivery settings.
+     *
+     * A platform failure or type mismatch closes foreground admission, reports terminal failure and requests
+     * controller shutdown. The original exception propagates for a platform failure. A type mismatch throws
+     * [IllegalStateException].
+     *
+     * Complete rollback or cleanup after every entry attempt, even if no grant arrives. See
+     * [leaveCaptureForeground] for the release requirements.
      */
     @MainThread
     @SuppressLint("InlinedApi")
     public fun enterCaptureForeground(attempt: StreamingModule.CaptureAttemptId, requiresMicrophoneType: Boolean): Boolean {
         synchronized(gate) {
-            val original = managerHandle ?: return false
-            if (foregroundAdmissionClosed || original.instanceId != attempt.instanceId || !original.isCurrent()) return false
-            check(foregroundAttempt == null) { "Another capture owns foreground" }
-            foregroundAttempt = attempt
-            showsCaptureStop = false
+            val handle = managerHandle ?: return false
+            if (foregroundAdmissionClosed || handle.instanceId != attempt.instanceId || !handle.isAdmitted()) return false
+            check(captureForegroundOwner == null) { "Another capture owns foreground" }
+            captureForegroundOwner = attempt
+            hasStopAction = false
         }
         val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
                 if (requiresMicrophoneType && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
@@ -167,39 +186,50 @@ public abstract class StreamingModuleService : Service() {
     }
 
     /**
-     * Switches [attempt]'s foreground notification on Main: true shows Stop after capture is confirmed;
-     * false restores Exit. Returns early when [attempt] does not own capture foreground or the presentation
-     * is unchanged. Otherwise it builds the content first, then posts it under the same ID, keeping the
-     * foreground types. It skips the post if foreground admission closed, the instance is no longer current,
-     * the attempt lost ownership, or the requested presentation is already current when construction returns.
-     * Construction failures propagate even when posting would be skipped. A posting failure closes foreground
-     * admission, reports instance failure, requests controller shutdown, and rethrows the failure.
+     * Updates [attempt]'s foreground notification on Main without changing its ID or foreground types. Set
+     * [showStopAction] to `true` after capture is confirmed to offer Stop, or to `false` to restore Exit.
+     *
+     * Before building the notification and again before posting it, the Service checks that [attempt] owns
+     * capture foreground, the requested action differs from the current one, foreground admission is open,
+     * and the manager still admits the instance. If any check fails, the update ends. Posting also requires
+     * a cached foreground notification.
+     *
+     * Construction failures propagate even if posting would be skipped. A posting failure closes foreground
+     * admission, reports terminal failure, requests controller shutdown and propagates to the caller.
      */
-    public suspend fun updateCaptureNotification(attempt: StreamingModule.CaptureAttemptId, active: Boolean): Unit =
+    public suspend fun updateCaptureNotification(attempt: StreamingModule.CaptureAttemptId, showStopAction: Boolean): Unit =
         withContext(Dispatchers.Main.immediate) {
-            if (foregroundAttempt != attempt || showsCaptureStop == active) return@withContext
-            val notification = if (active) {
-                val action = StreamingModuleActionReceiver.stopAction(this@StreamingModuleService, attempt)
-                notifications.buildForeground(StreamingModuleNotifications.ForegroundAction.StopStream(action))
+            synchronized(gate) {
+                if (captureForegroundOwner != attempt || hasStopAction == showStopAction) return@withContext
+                if (foregroundAdmissionClosed || managerHandle?.isAdmitted() != true) return@withContext
+            }
+            val notification = if (showStopAction) {
+                val pendingIntent = StreamingModuleActionReceiver.stopAction(this@StreamingModuleService, attempt)
+                notifications.buildForeground(StreamingModuleNotifications.ForegroundAction.StopStream(pendingIntent))
             } else buildExitNotification()
-            updateForegroundNotification(attempt, active, notification)
+            updateForegroundNotification(attempt, showStopAction, notification)
         }
 
     /**
-     * Releases [attempt]'s capture foreground on Main after its media cleanup or rollback settles, even
-     * when the caller is cancelled. The controller must invoke the release, which still waits for Main.
-     * A release without a matching owner is ignored, including rollback for an attempt that never acquired
-     * ownership. The owning attempt builds Exit even if admission has closed. It restores waiting foreground
-     * only while both instance and foreground admission remain open. It verifies that Android reports
-     * `NONE` on API 29–33 and `specialUse` on API 34+. Android can also report `NONE` outside foreground.
+     * Releases [attempt]'s capture foreground on Main. To keep the module running, call this after
+     * successful media cleanup or rollback and before accepting another attempt. The release waits for Main
+     * even if the caller is cancelled.
      *
-     * If another attempt takes ownership during Exit construction, the earlier release leaves the new
-     * owner and its presentation intact even if construction fails.
+     * If required media cleanup or rollback fails, report terminal failure, skip this call and continue
+     * independent cleanup. During shutdown, call [closeForegroundAdmission] and then
+     * [stopAndAwaitDestruction] after cleanup. Destruction clears any remaining ownership.
      *
-     * Ownership is cleared even when restoration fails. An Exit construction failure while the same
-     * owner is still admitted closes foreground admission, reports instance failure and requests controller
-     * shutdown. The construction failure propagates even if admission has closed. A platform failure or
-     * type mismatch is handled as in [enterCaptureForeground].
+     * Release starts only if [attempt] owns capture foreground, foreground admission is open and the manager
+     * admits the instance. After building Exit, the Service rechecks ownership and admission before
+     * restoring waiting foreground. It verifies `NONE` on API 29–33 and `specialUse` on API 34+. Android can
+     * also report `NONE` outside foreground.
+     *
+     * Once release starts, it clears this attempt's ownership even if restoration fails. If another attempt
+     * takes over during construction, its ownership and presentation remain intact.
+     *
+     * Exit construction failures propagate even if admission has closed. If the same owner is still
+     * admitted, the Service also closes foreground admission, reports terminal failure and requests
+     * controller shutdown. Platform failures and type mismatches follow [enterCaptureForeground].
      */
     public suspend fun leaveCaptureForeground(attempt: StreamingModule.CaptureAttemptId): Unit = withContext(NonCancellable) {
         withContext(Dispatchers.Main.immediate) { releaseCaptureForeground(attempt) }
@@ -208,55 +238,59 @@ public abstract class StreamingModuleService : Service() {
     @MainThread
     private fun releaseCaptureForeground(attempt: StreamingModule.CaptureAttemptId) {
         val originalHandle = synchronized(gate) {
-            if (foregroundAttempt != attempt) return
-            managerHandle ?: return
+            if (captureForegroundOwner != attempt || foregroundAdmissionClosed) return
+            val handle = managerHandle ?: return
+            if (!handle.isAdmitted()) return
+            handle
         }
         try {
             val notification = try {
                 buildExitNotification()
             } catch (cause: Throwable) {
                 val originalController = synchronized(gate) {
-                    if (foregroundAttempt != attempt || managerHandle !== originalHandle || foregroundAdmissionClosed || !originalHandle.isCurrent()) throw cause
-                    foregroundAdmissionClosed = true
-                    foregroundNotification = null
-                    foregroundAttempt = null
-                    showsCaptureStop = false
+                    if (captureForegroundOwner != attempt || managerHandle !== originalHandle || foregroundAdmissionClosed || !originalHandle.isAdmitted()) throw cause
+                    closeForegroundAdmissionLocked()
+                    captureForegroundOwner = null
+                    hasStopAction = false
                     controller
                 }
                 reportServiceFailure(originalHandle, originalController)
                 throw cause
             }
             // The provider may have reentered and released this attempt while building Exit.
-            val stillOwnsForeground = synchronized(gate) { foregroundAttempt == attempt && managerHandle === originalHandle }
+            val stillOwnsForeground = synchronized(gate) { captureForegroundOwner == attempt && managerHandle === originalHandle }
             if (stillOwnsForeground) tryEnterWaitingForeground(notification = notification)
         } finally {
             synchronized(gate) {
-                if (foregroundAttempt == attempt && managerHandle === originalHandle) {
-                    foregroundAttempt = null
-                    showsCaptureStop = false
+                if (captureForegroundOwner == attempt && managerHandle === originalHandle) {
+                    captureForegroundOwner = null
+                    hasStopAction = false
                 }
             }
         }
     }
 
     /**
-     * Permanently blocks later Android foreground promotions and content posts and clears the refresh cache.
-     * An owning attempt can still reach notification construction. The current Android foreground state
-     * remains until the Service stops.
+     * Permanently blocks new foreground promotions and notification posts from this Service and clears the
+     * refresh cache. Notification construction that passed the admission check may still run and throw. This
+     * call leaves the current Android foreground state unchanged.
      */
     @AnyThread
     public fun closeForegroundAdmission() {
-        synchronized(gate) {
-            foregroundAdmissionClosed = true
-            foregroundNotification = null
-        }
+        synchronized(gate) { closeForegroundAdmissionLocked() }
+    }
+
+    private fun closeForegroundAdmissionLocked() {
+        foregroundAdmissionClosed = true
+        cachedForegroundNotification = null
     }
 
     /**
-     * Calls `startForeground` with the instance's slot ID while admission is open and the instance is
-     * current. False means Android was not called. Verifies the exact reported type mask on API 29+
-     * for capture promotion and waiting restoration and on API 34+ for the initial promotion.
-     * A platform failure or type mismatch closes admission, reports instance failure, and throws.
+     * Calls `startForeground` with the Service component's slot ID while foreground admission is open and
+     * the manager admits the instance. A `false` result means the Service skipped `startForeground`.
+     * Verifies the exact reported type mask on API 29+ for capture promotion and waiting restoration and on
+     * API 34+ for the initial promotion. A platform failure or type mismatch closes admission, reports
+     * instance failure, and throws.
      */
     @MainThread
     @SuppressLint("InlinedApi")
@@ -268,11 +302,11 @@ public abstract class StreamingModuleService : Service() {
     ): Boolean {
         var startForegroundReturned = false
         val failure = synchronized(gate) {
-            val originalManagerHandle = managerHandle ?: return false
-            if (captureAttempt != null && foregroundAttempt != captureAttempt) return false
-            if (foregroundAdmissionClosed || serviceTypes < 0 || !originalManagerHandle.isCurrent()) return false
+            val handle = managerHandle ?: return false
+            if (captureAttempt != null && captureForegroundOwner != captureAttempt) return false
+            if (foregroundAdmissionClosed || !handle.isAdmitted()) return false
             try {
-                ServiceCompat.startForeground(this, originalManagerHandle.foregroundSlot.id, notification, serviceTypes)
+                ServiceCompat.startForeground(this, handle.foregroundSlot.id, notification, serviceTypes)
                 startForegroundReturned = true
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                     (!initial || Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -281,16 +315,14 @@ public abstract class StreamingModuleService : Service() {
                         if (initial) "Initial foreground service type was not confirmed" else "Foreground service type was not confirmed"
                     }
                 }
-                foregroundNotification = notification
-                null
+                cachedForegroundNotification = notification
+                return true
             } catch (cause: Throwable) {
-                foregroundAdmissionClosed = true
-                foregroundNotification = null
+                closeForegroundAdmissionLocked()
                 cause
             }
         }
-        if (failure == null) return true
-        val attempt = foregroundAttempt
+        val attempt = captureForegroundOwner
         reportServiceFailure()
         if (!startForegroundReturned && attempt != null && (serviceTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) != 0) {
             log.e(
@@ -302,21 +334,20 @@ public abstract class StreamingModuleService : Service() {
         throw failure
     }
 
-    /** Content-only update using the existing foreground type mask. */
     @MainThread
     private fun updateForegroundNotification(
         attempt: StreamingModule.CaptureAttemptId,
-        active: Boolean,
+        showStopAction: Boolean,
         notification: Notification,
     ) {
         try {
             synchronized(gate) {
-                val original = managerHandle ?: return
-                if (foregroundAttempt != attempt || showsCaptureStop == active) return
-                if (foregroundAdmissionClosed || foregroundNotification == null || !original.isCurrent()) return
-                getSystemService(NotificationManager::class.java).notify(original.foregroundSlot.id, notification)
-                foregroundNotification = notification
-                showsCaptureStop = active
+                val handle = managerHandle ?: return
+                if (captureForegroundOwner != attempt || hasStopAction == showStopAction) return
+                if (foregroundAdmissionClosed || cachedForegroundNotification == null || !handle.isAdmitted()) return
+                getSystemService(NotificationManager::class.java).notify(handle.foregroundSlot.id, notification)
+                cachedForegroundNotification = notification
+                hasStopAction = showStopAction
             }
         } catch (failure: Throwable) {
             closeForegroundAdmission()
@@ -325,21 +356,24 @@ public abstract class StreamingModuleService : Service() {
         }
     }
 
-    /** Re-posts the current foreground notification after a notification-permission change; failures are logged. */
+    /**
+     * After a permission change, rechecks delivery and admission before reposting the latest cached
+     * notification. Failures are logged.
+     */
     @MainThread
     private fun refreshForegroundNotification() {
         try {
-            val original = synchronized(gate) {
-                val original = managerHandle ?: return
-                if (foregroundAdmissionClosed || foregroundNotification == null || !original.isCurrent()) return
-                original
+            val originalHandle = synchronized(gate) {
+                val handle = managerHandle ?: return
+                if (foregroundAdmissionClosed || cachedForegroundNotification == null || !handle.isAdmitted()) return
+                handle
             }
             if (!notifications.areNotificationsEnabled(StreamingModuleNotifications.Channel.Streaming)) return
             val notificationManager = getSystemService(NotificationManager::class.java)
-            val slotId = original.foregroundSlot.id
+            val slotId = originalHandle.foregroundSlot.id
             synchronized(gate) {
-                if (managerHandle !== original || foregroundAdmissionClosed || !original.isCurrent()) return
-                val notification = foregroundNotification ?: return
+                if (managerHandle !== originalHandle || foregroundAdmissionClosed || !originalHandle.isAdmitted()) return
+                val notification = cachedForegroundNotification ?: return
                 notificationManager.notify(slotId, notification)
             }
         } catch (failure: Exception) {
@@ -348,15 +382,18 @@ public abstract class StreamingModuleService : Service() {
     }
 
     /**
-     * Closes foreground admission synchronously, then calls `stopSelf` on Main unless destruction has
-     * already completed. Caller cancellation cannot skip this stop attempt. The subsequent wait for
-     * destruction has no timeout and is cancellable, including when the result is already available.
-     * Call once from the controller's cleanup, after capture cleanup settles.
+     * Call once during module shutdown after capture cleanup settles. The stop request itself does not revoke
+     * manager admission. This call closes foreground admission synchronously and requests a stop on Main with
+     * `stopSelf` unless destruction has already completed. Caller cancellation cannot skip the stop attempt.
      *
-     * Returns true after `stopSelf` returned normally, destruction recorded the stop request without
-     * a timeout, and the original controller's destruction callback exited, including by throwing.
-     * A thrown stop call still waits for destruction, then returns false. Android's reason for
-     * destroying the Service and final resource cleanup are outside the receipt's scope.
+     * The subsequent wait for destruction has no timeout. Cancellation propagates even if the result is
+     * already available. If `stopSelf` throws, the call still waits for destruction and returns `false`
+     * unless cancelled.
+     *
+     * Returns `true` only if `stopSelf` returned normally and [onDestroy] observed the cleanup stop request
+     * without a Service timeout. The original controller's destruction callback has finished by then, even
+     * if it threw. The result does not establish why Android destroyed the Service or whether resource
+     * cleanup finished.
      */
     @AnyThread
     public suspend fun stopAndAwaitDestruction(): Boolean {
@@ -366,7 +403,7 @@ public abstract class StreamingModuleService : Service() {
             withContext(NonCancellable) {
                 withContext(Dispatchers.Main.immediate) {
                     if (!destruction.isCompleted) {
-                        synchronized(gate) { terminalStopRequested = true }
+                        synchronized(gate) { cleanupStopRequested = true }
                         try {
                             stopSelf()
                         } catch (cause: Throwable) {
@@ -388,13 +425,12 @@ public abstract class StreamingModuleService : Service() {
 
     final override fun onDestroy() {
         val (originalHandle, originalController, expectedStop) = synchronized(gate) {
-            foregroundAdmissionClosed = true
-            foregroundNotification = null
-            foregroundAttempt = null
-            showsCaptureStop = false
-            val original = controller
+            closeForegroundAdmissionLocked()
+            captureForegroundOwner = null
+            hasStopAction = false
+            val hostedController = controller
             controller = null
-            Triple(managerHandle, original, terminalStopRequested && !timedOut)
+            Triple(managerHandle, hostedController, cleanupStopRequested && !timedOut)
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -411,10 +447,13 @@ public abstract class StreamingModuleService : Service() {
                     originalController?.onServiceDestroyed()
                 } catch (failure: Exception) {
                     log.e("StreamingModuleService", "Controller destruction callback failed", failure)
-                    reportServiceFailure(originalHandle, originalController)
                 } finally {
-                    synchronized(gate) { managerHandle = null }
-                    destruction.complete(expectedStop)
+                    try {
+                        if (originalController != null) reportServiceFailure(originalHandle, originalController)
+                    } finally {
+                        synchronized(gate) { managerHandle = null }
+                        destruction.complete(expectedStop)
+                    }
                 }
             }
         }
@@ -428,7 +467,7 @@ public abstract class StreamingModuleService : Service() {
         stopTimedOutService()
     }
 
-    /** Stop this exact platform Service before asking its controller to close ordinary work. */
+    /** Request a stop for this Service before reporting terminal failure and requesting controller shutdown. */
     private fun stopTimedOutService() {
         synchronized(gate) { timedOut = true }
         closeForegroundAdmission()
@@ -446,12 +485,16 @@ public abstract class StreamingModuleService : Service() {
         reportServiceFailure(originalHandle, originalController)
     }
 
+    /**
+     * Call outside `gate` with the original handle and controller. Reporting failure can synchronously
+     * reenter controller shutdown.
+     */
     private fun reportServiceFailure(
         originalHandle: StreamingModule.Controller.ManagerHandle?,
         originalController: StreamingModule.Controller?,
     ) {
         try {
-            originalHandle?.reportFailed()
+            originalHandle?.reportTerminalFailure()
         } catch (cause: Throwable) {
             log.e("StreamingModuleService", "Failed to report Service loss", cause)
         } finally {

@@ -37,7 +37,7 @@ MJPEG mode is built from three parts:
 
 | Component | Responsibility | Lifetime |
 | --- | --- | --- |
-| Mode manager (Core) | Opens and closes the mode, routes Start, Stop and Exit, and watches health | The app process |
+| Mode manager (Core) | Opens and closes the mode, forwards Stop, handles app-wide Exit and watches control progress | The app process |
 | MJPEG Service | The Android foreground Service that hosts one opening of the mode and creates its Controller | One opening of the mode |
 | Controller | Coordinates settings, addresses, capture, HTTP delivery and the mode's screen, and reports to the manager | One opening of the mode |
 | Capture attempt | Obtains screen-sharing consent, runs a Capture Engine session with a JPEG encoder, and copies borrowed JPEGs to HTTP delivery | One accepted Start, through its cleanup |
@@ -75,7 +75,7 @@ A **capture attempt** is one accepted Start inside the instance. It lasts from t
 | Select MJPEG mode | Created. HTTP delivery and address discovery start. | None | Can open the page once a listener is listening, and see the inactive stream image |
 | Start stream | Unchanged | Created: consent, then capture | Receive live images once the first JPEG arrives |
 | Stop stream | Unchanged. Listeners and credentials stay. | Cleaned up | Stay connected and see the inactive stream image |
-| Exit, Restart mode or another mode | Closed and cleaned up | Stopped and cleaned up | Disconnected. Old access links and viewing cookies stop working. |
+| Exit, Restart mode or another mode | Closed to new work. Cleanup can continue after the manager stops waiting. | Stop and cleanup requested | Disconnected when HTTP delivery shuts down. Old access links and viewing cookies then stop working. |
 
 ```mermaid
 flowchart LR
@@ -90,14 +90,14 @@ flowchart LR
 
 ### The Service
 
-When MJPEG mode is selected, Core's mode manager starts the mode's Android foreground Service. The Service creates the Controller for that instance, and the manager then starts the Controller and sends it commands. All three share the instance's identity, so a late report or command from an old instance never reaches its replacement. [Streaming Module Contract and Manager](../../core/docs/module-contract-and-manager.md) describes these roles.
+When Core opens MJPEG mode, it starts the Android Service. The Service requests waiting foreground before creating the Controller. The manager installs and [starts the Controller](../../core/docs/module-contract-and-manager.md#start-the-controller) while the instance is admitted. Start comes from MJPEG’s own controls. A late report or Stop cannot affect a replacement. [Exit](../../core/docs/usage.md#exit-the-app) applies to the whole app at delivery, even after a switch or fresh entry.
 
-The Service keeps the mode running in the foreground for as long as the mode is open. It does this in two phases:
+The Service manages two [foreground phases](../../core/docs/module-contract-and-manager.md#manage-capture-foreground).
 
 - **Waiting.** The foreground Service keeps the web server available and uses the `specialUse` type on Android 14 and later. Its notification content offers Exit.
 - **Capture.** After consent, the same Service enters capture foreground before acquiring the projection. Its notification content switches from Exit to Stop once the Controller processes confirmed capture. It can return to Exit while cleanup is still running. After successful cleanup, the Service returns to waiting while the mode remains open.
 
-[Streaming Module Notifications](../../core/docs/notifications.md#foreground-presentation) defines this foreground presentation and how notification actions reach their targets.
+Core defines the [foreground content](../../core/docs/notifications.md#foreground-presentation) and routes [notification actions](../../core/docs/notifications.md#notification-actions).
 
 ### The Controller
 
@@ -144,7 +144,7 @@ A Start is a request. When the Controller handles it, the mode must still be rea
 - **Screen access.** The attempt uses the grant to acquire a `MediaProjection` through Core. The attempt holds the projection until Capture Engine session creation succeeds. If creation fails, the attempt stops the projection itself.
 - **Engine session.** The attempt subscribes to JPEGs and starts the Engine with the latest image settings it has received, including changes made while consent was pending. Only `Ready` from the Engine's `start()` confirms startup. A `Stopped` result ends the attempt before confirmation. The Controller uses that confirmation to offer Stop in the app and notification until it processes an accepted Stop. The first JPEG can arrive before or after confirmation.
 
-If the user declines, the attempt ends without a capture error. A capture startup failure ends the attempt with an error. After successful cleanup, the same readiness rules govern Start. If Android refuses to let the Service enter its capture phase, the whole mode closes because its foreground host has failed. On Android 13 and earlier, Core can reuse the approval from a normally stopped capture, so the dialog may not appear ([legacy reuse](../../core/docs/screen-capture.md#legacy-reuse-and-cleanup)). Core's [projection handoff](../../core/docs/screen-capture.md#projection-creation-and-handoff) and the [Engine session contract](../../../capture/engine/docs/usage.md#run-a-capture-session) define the shared rules.
+If the user declines, the attempt ends without a capture error. A capture startup failure ends the attempt with an error. After successful cleanup, the same readiness rules govern Start. If Android refuses to let the Service enter its capture phase, the whole mode closes because its foreground host has failed. On Android 13 and earlier, Core can reuse the approval from a normally stopped capture, so the dialog may not appear ([consent reuse](../../core/docs/screen-capture.md#reuse-and-invalidation)). Core's [projection handoff](../../core/docs/screen-capture.md#projection-creation-and-handoff) and the [Engine session contract](../../../capture/engine/docs/usage.md#run-a-capture-session) define the shared rules.
 
 ## Delivering images
 
@@ -211,7 +211,7 @@ MJPEG mode distinguishes problems that a capture attempt can survive from proble
 | The Engine pauses output because the settings don't fit the capture area, the capture source is unavailable, or resources are insufficient | Continues, paused | Unchanged | The app shows the pause reason. Stop stays available after startup is confirmed. The button can still show progress while startup is pending. Viewers see the paused notice and the inactive stream image. |
 | Capture startup fails, the Engine fails, or a frame copy fails | Ends and cleans up | Stays open unless another failure or Exit closes it. Start returns after successful cleanup. | The app reports an error and offers **Restart mode**. A later successful Start clears it. |
 | Capture cleanup fails | Ends | Reports failure and shuts down | The app shows a mode failure and offers **Restart mode** |
-| HTTP delivery, address discovery or settings fail, Android refuses the Service's capture phase, or Android destroys the Service | Stopped | Reports failure and shuts down | Same as above |
+| HTTP delivery, address discovery or settings fail, Android refuses the Service's capture phase, or Android unexpectedly destroys the Service | Stopped | Reports failure and shuts down | Same as above |
 
 A paused capture can resume when capture conditions change or changed capture parameters reach the Engine. A change to JPEG quality alone leaves capture paused. The app does not retry on a timer. [Handle errors and recovery](../../../capture/engine/docs/settings.md#change-settings-and-recover) defines the Engine's pause categories, and [Streaming Module Notifications](../../core/docs/notifications.md#error-presentation) describes how Core presents operation errors and failures.
 
@@ -219,11 +219,11 @@ A paused capture can resume when capture conditions change or changed capture pa
 
 Exit (from the app or the notification), **Restart mode** and selecting a different mode all ask the manager to close the instance. The instance stops accepting work, stops any capture attempt, shuts down HTTP delivery (ending every viewer connection and discarding the token and viewing cookie) and closes address discovery. After capture cleanup, it stops the Service.
 
-The manager waits only for a limited time, so a replacement instance can open while the old one is still releasing resources. **Restart mode** opens a replacement that waits for a new Start, with a new token and viewing cookie when protection is on. [Closing a module instance](../../core/docs/module-contract-and-manager.md#closing-a-module-instance) describes the manager's side.
+The manager waits only for a limited time, so a replacement instance can open while the old one is still releasing resources. **Restart mode** opens a replacement that waits for a new Start, with a new token and viewing cookie when protection is on. [Closing and replacing an instance](../../core/docs/module-contract-and-manager.md#close-and-replace-an-instance) describes the manager's side.
 
 ## Status and statistics
 
-Core's manager tracks whether the instance's control work keeps making progress. Capture and network readiness are separate facts. When the instance is unresponsive or has failed, the app offers **Restart mode**. [Observable process and instance health](../../core/docs/module-contract-and-manager.md#observable-process-and-instance-health) defines these states.
+Core's manager tracks whether the instance's control work keeps making progress. Capture and network readiness are separate facts. When the instance is unresponsive or has failed, the app offers **Restart mode**. See [manager state](../../core/docs/usage.md#read-manager-state) for the meaning of each state.
 
 The mode's statistics use measurements from Capture Engine, JPEG and HTTP delivery.
 

@@ -6,39 +6,41 @@ import io.screenstream.core.module.StreamingModule
 import kotlinx.coroutines.Job
 
 /**
- * Process-wide coordinator for screen-capture consent and [MediaProjection] acquisition.
+ * Coordinates screen capture consent and [MediaProjection] creation across the process. All state, including
+ * saved consent, is process-local.
  *
- * It admits one consent request or projection creation at a time. A successful request yields a one-use
- * [Grant]; [createProjection] consumes it and holds a creation guard until [finishProjectionCreation]. The
- * caller owns the returned projection until its media owner accepts it; the media owner then governs its
- * lifetime and release. All state, including saved consent, is process-local.
+ * Core admits one consent request or projection creation at a time. [requestConsent] can issue a one-use
+ * [Grant]. [createProjection] consumes it on admission and holds a guard through media handoff or rollback.
  *
- * Attempt order: [requestConsent], [createProjection], media handoff or rollback,
- * [finishProjectionCreation], then optionally [saveConsentForReuse] after a normal stop.
+ * You own the returned projection until the media owner accepts responsibility for its lifetime and release.
+ * Call [finishProjectionCreation] after handoff or rollback. After a normal stop, you may call
+ * [saveConsentForReuse] if its conditions are met.
  */
 public interface ScreenCaptureAccess {
     /**
-     * Requests consent for [attempt] and, on success, runs [prepareForeground] before returning a grant.
-     * Switches to Main. Call from a coroutine under [attemptJob], the attempt's lifetime Job. A returned grant
-     * stays usable after the requesting child completes, for as long as that Job is active.
+     * Requests consent for [attempt]. Core switches to Main and runs [prepareForeground] before issuing a grant.
      *
-     * On SDK 24–33, consent saved by [saveConsentForReuse] is used without a host and consumed at once,
-     * even if later startup fails. Otherwise the selected resumed
-     * [ScreenCaptureConsentHost][io.screenstream.core.compose.ScreenCaptureConsentHost] handles any required
-     * education before launching Android's consent dialog. Once submitted, a request keeps its result
-     * association across host changes and Activity recreation. A request can stay pending if its host is lost
-     * without a result; cancelling the attempt ends it.
+     * Call from a coroutine under [attemptJob], the [Job] that owns the attempt. An unused grant survives
+     * completion of the requesting child and remains valid while [attemptJob] is active.
      *
-     * After successful consent, [prepareForeground] runs synchronously on Main, even while the Activity is
-     * paused. It must recheck the attempt, module admission, and permissions, and return true only after the
-     * foreground call completes. Cancellation can still win after it returns true, so the attempt's cleanup
-     * must undo foreground preparation even without a grant.
+     * On API 24–33, Core takes consent saved by [saveConsentForReuse] without a host. This consumes the saved
+     * consent even if startup later fails. Fresh consent requires a selected, resumed
+     * [ScreenCaptureConsentHost][io.screenstream.core.compose.ScreenCaptureConsentHost] to handle any education
+     * and launch Android's dialog. Once submitted, the request keeps its result association across host changes
+     * and Activity recreation within the same process. If the host disappears without a result, the request can
+     * remain pending until cancellation.
      *
-     * Normal outcomes are [ConsentResult]s; cancellation and technical failures throw. If reading saved
-     * education throws an ordinary exception for an eligible fresh request, it ends with that exception
-     * before launch. See [ConsentLaunchException] for launcher failures. A successful result without data,
-     * or a matching result before submission, throws [IllegalStateException]. Cancelling ends the wait but
-     * not Android's dialog, whose late result is ignored.
+     * After consent, [prepareForeground] runs synchronously on Main even if the Activity is paused. Recheck the
+     * attempt, module admission and permissions. Return true only after the capture foreground call succeeds.
+     * Cancellation can still prevent grant delivery. The attempt must clean up any foreground preparation even
+     * if it receives no grant.
+     *
+     * Returns a [ConsentResult] for normal outcomes. Cancellation and technical failures throw. Cancelling ends
+     * the wait. An open Android dialog can still return a late result, which Core ignores.
+     *
+     * If reading the saved education flag throws an ordinary exception while the fresh request is eligible, the
+     * request fails with that exception before launch. See [ConsentLaunchException] for launcher failures. A
+     * matching result before submission or a successful result without data causes [IllegalStateException].
      */
     public suspend fun requestConsent(
         attempt: StreamingModule.CaptureAttemptId,
@@ -46,24 +48,26 @@ public interface ScreenCaptureAccess {
         prepareForeground: () -> Boolean,
     ): ConsentResult
 
+    /** Normal outcome of [ScreenCaptureAccess.requestConsent]. Cancellation and technical failures throw. */
     public sealed interface ConsentResult {
-        /** Consent and foreground preparation succeeded; projection creation is still required. */
+        /** Consent and foreground preparation succeeded. Pass [grant] to [ScreenCaptureAccess.createProjection]. */
         public data class Granted(public val grant: Grant) : ConsentResult
 
-        /** Consent ended normally without a grant. */
+        /** [reason] explains why the request ended without a grant, including after Android approval. */
         public data class NotGranted(public val reason: NoGrantReason) : ConsentResult
     }
 
     public enum class NoGrantReason {
         /**
-         * Another consent request is pending, Core is notifying the saved-consent observer or preparing foreground,
-         * or a creation guard is held. Retry with a later request.
+         * Another request is pending, Core is notifying the saved-consent observer or preparing capture
+         * foreground, or a projection creation guard is still held. Retry with a later request.
          */
         Busy,
 
         /**
-         * No resumed host for fresh consent, a change of selected host before submission, or settlement through
-         * the finishing hook of [ScreenCaptureConsentHost][io.screenstream.core.compose.ScreenCaptureConsentHost].
+         * Fresh consent had no resumed host, the selected host changed before submission, or the
+         * [consent host][io.screenstream.core.compose.ScreenCaptureConsentHost] ended the submitted request
+         * as its Activity finished.
          */
         HostUnavailable,
 
@@ -78,37 +82,44 @@ public interface ScreenCaptureAccess {
     }
 
     /**
-     * Consumes [grant] and creates its projection, blocking the calling worker thread. An inactive attempt
-     * throws CancellationException. A foreign or consumed grant, pending consent, notification of the
-     * saved-consent observer, foreground preparation, or overlapping creation throws [IllegalStateException].
-     * Once admitted, the grant is consumed and the guard stays held until [finishProjectionCreation], even
-     * when the platform call fails.
+     * Creates a projection from [grant] and blocks the calling worker thread.
      *
-     * Cancellation during the platform call still leaves the caller responsible for any projection returned.
-     * Store it before any suspension or fallible work. A null platform result throws [IllegalStateException].
-     * Until a media owner accepts it, the caller must stop it after failure or cancellation, then call
-     * [finishProjectionCreation].
+     * Core rejects a foreign grant with [IllegalStateException]. It then checks that the attempt is active,
+     * throwing `CancellationException` otherwise. A consumed grant, pending consent, saved-consent
+     * notification, foreground preparation or an existing creation guard causes [IllegalStateException].
      *
-     * Below API 34, [retryAfterRecentForegroundStart] allows one retry of a [SecurityException] after
-     * a 100 ms uptime wait. Creation must have begun 0–1500 ms inclusive in elapsed realtime after
-     * foreground preparation succeeded.
+     * On admission, Core consumes the grant and holds the guard until [finishProjectionCreation], even if
+     * Android throws or returns null. A null result causes [IllegalStateException].
+     *
+     * Store the projection for cleanup on the worker before switching dispatchers, suspending or doing work
+     * that can fail. You own it even if cancellation occurred during the platform call. If startup fails or
+     * is cancelled before the media owner accepts it, stop the projection before calling [finishProjectionCreation].
+     *
+     * Below API 34, [retryAfterRecentForegroundPreparation] allows one retry after a [SecurityException].
+     * Creation must begin 0–1500 ms inclusive after `prepareForeground` succeeds, measured in elapsed realtime.
+     * Core checks that the attempt is active before and after waiting 100 ms of uptime.
      */
     @WorkerThread
-    public fun createProjection(grant: Grant, retryAfterRecentForegroundStart: Boolean = false): MediaProjection
+    public fun createProjection(grant: Grant, retryAfterRecentForegroundPreparation: Boolean = false): MediaProjection
 
     /**
-     * Releases [attempt]'s creation guard after media handoff or completed rollback. Idempotent; ignored for
-     * other attempts and while [createProjection] is still running, so call it after that call returns or throws.
+     * Releases the creation guard for [attempt]. Call after [createProjection] returns or throws and media
+     * handoff or rollback is complete. Repeated calls are harmless. Core ignores calls for other attempts and
+     * calls made while creation is still running.
      */
     public fun finishProjectionCreation(attempt: StreamingModule.CaptureAttemptId)
 
     /**
-     * Saves [grant]'s consent for the next request on SDK 24–33; API 34+ always needs fresh consent. Call
-     * only after successful startup, a requested stop, and confirmed media cleanup; failure, timeout,
-     * revocation, or an unconfirmed stop make the attempt ineligible. The coordinator trusts this
-     * certification. Only a consumed grant of the most recently admitted attempt is saved, at most once.
-     * Admission occurs when Core installs a fresh pending request or takes saved consent. The attempt Job may
-     * already be cancelled.
+     * On API 24–33, Core can keep one consent result from [grant] in memory for the next admitted attempt.
+     * It can currently survive a mode switch or Exit in the same process. Callers must be ready for a fresh
+     * prompt. Core always requires fresh consent on API 34+.
+     *
+     * Call only after successful startup, a requested stop and confirmed media cleanup. Failure, timeout,
+     * revocation or an unconfirmed stop rules out reuse. Core relies on the caller to verify these conditions.
+     * The attempt's Job may already be cancelled.
+     *
+     * Core accepts each consumed grant at most once and only if it issued the grant for the most recently
+     * admitted attempt. Admission occurs when Core installs a fresh pending request or takes saved consent.
      */
     public fun saveConsentForReuse(grant: Grant)
 
@@ -117,11 +128,11 @@ public interface ScreenCaptureAccess {
 }
 
 /**
- * Failure to launch Android's screen-capture consent dialog, surfaced by [ScreenCaptureAccess.requestConsent].
+ * [ScreenCaptureAccess.requestConsent] reports this exception when the host fails to launch Android's
+ * screen capture dialog.
  *
- * The consent host reports a failure thrown by its launcher; Core wraps it only for a matching, submitted
- * request that is still active. The original failure is retained as [cause]; cancellation is propagated
- * separately. This type lets callers distinguish a consent-launch failure from normal
- * [ScreenCaptureAccess.ConsentResult.NotGranted] outcomes and other capture-start failures.
+ * Core wraps the launcher's failure as [cause] only for a matching, submitted request that is still active.
+ * Cancellation propagates separately. Callers can distinguish launch failures from
+ * [ScreenCaptureAccess.ConsentResult.NotGranted] and other startup failures.
  */
 public class ConsentLaunchException(cause: Throwable) : RuntimeException("Could not launch screen capture consent", cause)

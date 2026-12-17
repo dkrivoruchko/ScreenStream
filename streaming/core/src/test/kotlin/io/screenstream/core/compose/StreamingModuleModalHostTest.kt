@@ -2,10 +2,7 @@ package io.screenstream.core.compose
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
-import androidx.compose.runtime.AbstractApplier
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Composition
-import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,8 +18,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "en")
@@ -35,44 +32,53 @@ internal class StreamingModuleModalHostTest {
 
     @After
     fun tearDown() {
-        scenario?.close()
-        CoreComposeTestActivity.content = null
-    }
-
-    // Cases: CORE-UI-13
-    @Test
-    fun readingCurrentOutsideAProviderFails() {
-        val recomposer = Recomposer(EmptyCoroutineContext)
-        val composition = Composition(object : AbstractApplier<Unit>(Unit) {
-            override fun insertTopDown(index: Int, instance: Unit) = Unit
-            override fun insertBottomUp(index: Int, instance: Unit) = Unit
-            override fun remove(index: Int, count: Int) = Unit
-            override fun move(from: Int, to: Int, count: Int) = Unit
-            override fun onClear() = Unit
-        }, recomposer)
         try {
-            assertFailsWith<IllegalStateException> {
-                composition.setContent { ModalHost.current }
-            }
+            scenario?.close()
         } finally {
-            composition.dispose()
-            recomposer.cancel()
+            CoreComposeTestActivity.content = null
         }
     }
 
-    // Cases: CORE-UI-13
     @Test
-    fun movingASectionKeepsItsModalOpenInTheDestinationHost() {
+    fun readingCurrentOutsideAProviderFails() {
+        val host = InlineModalHost("test")
+        withTestComposition { composition ->
+            composition.setContent {
+                ModalHost.Provide(host) { assertSame(host, ModalHost.current) }
+            }
+        }
+        withTestComposition { composition ->
+            assertFailsWith<IllegalStateException> { composition.setContent { ModalHost.current } }
+        }
+    }
+
+    @Test
+    fun nestedModalUsesNearestHostAndRestoresOuterProvider() {
+        val outer = InlineModalHost("outer")
+        val inner = InlineModalHost("inner")
+        scenario = launchCoreComposeHost {
+            ModalHost.Provide(outer) {
+                ModalHost.Provide(inner) {
+                    ModalHost.current.Modal("Nested", {}) { Text("inner content") }
+                }
+                ModalHost.current.Modal("Restored", {}) { Text("outer content") }
+            }
+        }
+        compose.onNodeWithText("inner Nested").assertExists()
+        compose.onNodeWithText("outer Restored").assertExists()
+        compose.onNodeWithText("inner content").assertExists()
+        compose.onNodeWithText("outer content").assertExists()
+    }
+
+    @Test
+    fun movingASectionRebindsItsContentDialogToTheDestinationHost() {
         val primary = InlineModalHost("primary pane")
         val secondary = InlineModalHost("secondary pane")
         val inSecondaryPane = mutableStateOf(false)
-        val visible = mutableStateOf(true)
         val section = Section("preview", Section.Role.Overview) {
-            if (visible.value) {
-                ModalHost.current.ContentDialog(onDismissRequest = { visible.value = false }) {
-                    Text("preview content")
-                }
-            }
+            val host = ModalHost.current
+            assertSame(primary, remember { host })
+            host.ContentDialog(onDismissRequest = {}) { Text("preview content") }
         }
 
         scenario = launchCoreComposeHost {
@@ -101,7 +107,9 @@ internal class StreamingModuleModalHostTest {
         }
 
         @Composable
-        override fun Modal(title: String, onDismissRequest: () -> Unit, content: @Composable () -> Unit) =
-            ContentDialog(onDismissRequest, content)
+        override fun Modal(title: String, onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+            Text("$label $title")
+            content()
+        }
     }
 }

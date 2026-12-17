@@ -37,7 +37,7 @@ The Controller coordinates the module. The capture session transfers the project
 | Component | Responsibility | Lifetime | Source entry point |
 | --- | --- | --- | --- |
 | Module descriptor | Registers the mode with Core: ID `MJPEG`, its Service class and its notification slot. Creates no resources. | App process | [MjpegStreamingModule](../src/main/kotlin/io/screenstream/mjpeg/MjpegStreamingModule.kt), [Koin module](../src/main/kotlin/io/screenstream/mjpeg/MjpegKoinModule.kt) |
-| Service | Core `StreamingModuleService` subclass. Keeps the instance in the foreground and creates its Controller. | One instance | [MjpegStreamingModuleService](../src/main/kotlin/io/screenstream/mjpeg/MjpegStreamingModuleService.kt) |
+| Service | Core `StreamingModuleService` subclass. Requests foreground status and creates the instance’s Controller. | One instance | [MjpegStreamingModuleService](../src/main/kotlin/io/screenstream/mjpeg/MjpegStreamingModuleService.kt) |
 | Controller | Handles commands, saved settings, discovery and capture observations in one event loop. Admits Start and Stop, decides readiness, runs automation, publishes screen state and manager reports, and begins terminal shutdown. | One instance | [MjpegStreamingModuleController](../src/main/kotlin/io/screenstream/mjpeg/MjpegStreamingModuleController.kt) |
 | Mode screen | Renders the Controller's published state and sends commands back. Settings screens save directly to preferences. | One instance | [MjpegUiController](../src/main/kotlin/io/screenstream/mjpeg/ui/MjpegUiController.kt) |
 | Settings | Saved preferences, validation and defaults | Across openings | [MjpegSettings](../src/main/kotlin/io/screenstream/mjpeg/settings/MjpegSettings.kt) |
@@ -72,7 +72,7 @@ Keep four boundaries apart for every operation: a request, its acceptance, its l
 
 Capture Stop and instance closure are different operations. Stop ends one exact attempt and keeps listeners, credentials, viewers and statistics history; its successful cleanup makes the controller idle and applies deferred setup. Closure retires the whole instance, including capture, HTTP delivery, discovery and the Service, and a replacement starts with fresh credentials. Exit, **Restart mode**, another mode, a terminal component failure, failed capture cleanup and Service destruction all close the instance.
 
-Closure has one terminal entry point. It closes admission before cancelling work, so cleanup can't miss an owner admitted at the same moment. Core's manager waits for the cleanup result only for a [bounded time](../../core/docs/module-contract-and-manager.md#closing-a-module-instance), so a replacement can open while the old instance is still releasing resources. [Controller shutdown](01-module/02-module-lifecycle.md#controller-shutdown-and-complete-module-cleanup) owns the order, and [Cleanup obligations](01-module/01-module-integration.md#cleanup-obligations) lists what the result covers.
+Closure has one terminal entry point. It closes admission before cancelling work, so cleanup can't miss an owner admitted at the same moment. Core's manager waits for the cleanup result only for a [bounded time](../../core/docs/module-contract-and-manager.md#close-and-replace-an-instance), so a replacement can open while the old instance is still releasing resources. [Controller shutdown](01-module/02-module-lifecycle.md#controller-shutdown-and-complete-module-cleanup) owns the order, and [Cleanup obligations](01-module/01-module-integration.md#cleanup-obligations) lists what the result covers.
 
 ## Rules that span several guides
 
@@ -93,7 +93,7 @@ Public pages own observable behavior, including technical contracts such as the 
 | How do controls, settings, permissions and recovery behave for users? | [Overview](../README.md) · [Usage](../docs/usage.md) | [Coordination](01-module/03-coordination.md), [Settings](01-module/04-settings.md), [Network addresses](01-module/05-network-addresses.md) |
 | Which component owns work, images and lifetimes? | [Architecture](../docs/architecture.md) | [Module integration](01-module/01-module-integration.md), [Capture lifecycle](01-module/02-module-lifecycle.md), [JPEG delivery](02-delivery/02-jpeg-delivery.md) |
 | What must an HTTP client send, and what does it receive? | [HTTP server](../docs/server.md) | [HTTP delivery](02-delivery/01-http-delivery.md), [Web client](02-delivery/03-web-client.md) |
-| How are instances, the Service, the manager and health defined? | [Streaming Module Contract and Manager](../../core/docs/module-contract-and-manager.md) | [Module integration](01-module/01-module-integration.md) |
+| How are instances, the Service, the manager and health defined? | [Module contract](../../core/docs/module-contract-and-manager.md) and [manager state](../../core/docs/usage.md#read-manager-state) | [Module integration](01-module/01-module-integration.md) |
 | How do consent, projection handoff and legacy consent reuse work? | [Screen Capture Access](../../core/docs/screen-capture.md) | [Module integration](01-module/01-module-integration.md), [Capture lifecycle](01-module/02-module-lifecycle.md) |
 | How is the local-network permission checked and requested? | [Runtime Permissions](../../core/docs/runtime-permissions.md) | [Coordination](01-module/03-coordination.md), [Network addresses](01-module/05-network-addresses.md) |
 | How are the foreground notification and errors presented? | [Streaming Module Notifications](../../core/docs/notifications.md) | [Module integration](01-module/01-module-integration.md) |
@@ -124,7 +124,7 @@ The guides are grouped in the order a newcomer usually needs them; jump straight
 - [Testing](03-testing/01-testing.md): verification scope, environments and Android version boundaries, how to run checks, harness fidelity traps and evidence rules.
 - [Verification scenarios](03-testing/02-verification-contracts.md): the index of required histories, mapping each area to its scenario page and representative test sources.
 - MJPEG verifies its capture adapter and HTTP and viewer behavior. The public [Capture Engine contract](../../../capture/engine/docs/usage.md#run-a-capture-session) defines projection and session ownership. The public [JPEG contract](../../../capture/encoder-jpeg/docs/usage.md#keep-a-frame) defines borrowed frames and subscriptions.
-- Core verifies its own manager and consent behavior; [Core internals](../../core/internal/README.md) owns that guide and catalogue.
+- The [Core testing guide](../../core/internal/06-testing.md#choose-a-check) covers manager and consent checks.
 
 ## Keep a change reviewable
 

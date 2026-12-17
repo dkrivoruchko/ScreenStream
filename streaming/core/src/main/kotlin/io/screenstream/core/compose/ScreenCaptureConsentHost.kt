@@ -34,111 +34,122 @@ import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 
 /**
- * Hosts capture education and the Android consent launcher for `ScreenCaptureAccess`. Mount once at the
- * Activity root, outside module screens. Use the Activity's lifecycle and provide an Activity Result registry
- * that restores its in-flight results across recreation. While resumed, the host is eligible for fresh
- * consent; a submitted request keeps its single launch and result association across pause and recreation.
+ * Mount once at the Activity root, outside module screens, to host screen capture education and Android's
+ * consent launcher. Use the Activity's lifecycle and an Activity Result registry that restores in-flight
+ * results across recreation. Use [RuntimePermissionHost] for runtime permissions.
  *
- * The host saves education acceptance independently of consent or capture success. A later request skips
- * education once acceptance is saved. A pending or failed save can lead to another prompt. See
- * [ScreenCaptureAccess.requestConsent][io.screenstream.core.capture.ScreenCaptureAccess.requestConsent] for read
- * failures. When the host's Activity owns the result registry, disposing the submitting launcher, including one
- * restored after recreation, while that Activity is finishing ends the request as HostUnavailable.
- * Other terminal losses, such as before the launcher mounts, are not detected; with a different registry,
- * a warning is logged and this hook is disabled. Runtime permission requests use [RuntimePermissionHost].
+ * A resumed host can handle fresh consent. Once submitted, a request keeps its result association across pause
+ * and Activity recreation in the same process without launching again.
+ *
+ * The host saves education acceptance independently of Android consent and capture startup. Later requests skip
+ * education when settings report completion. A pending or failed save or a read that returns defaults can show
+ * the prompt again. See
+ * [ScreenCaptureAccess.requestConsent][io.screenstream.core.capture.ScreenCaptureAccess.requestConsent]
+ * for read failures.
+ *
+ * If the Activity owns the result registry, disposing the submitting launcher while the Activity is finishing
+ * ends the matching submitted request with
+ * [HostUnavailable][io.screenstream.core.capture.ScreenCaptureAccess.NoGrantReason.HostUnavailable]. This
+ * includes a launcher restored after recreation. If the registry does not match, the host logs a warning and
+ * disables this check. Losing the Activity before the launcher mounts can leave the request pending.
  */
 @Composable
 public fun ScreenCaptureConsentHost() {
     val access: ScreenCaptureAccessImpl = koinInject()
     val log: Logger = koinInject(parametersHolder = remember(access) { parametersOf(access) })
     val request by access.currentRequest.collectAsStateWithLifecycle()
-    val token = remember { Any() }
+    val hostToken = remember { Any() }
     val activity = LocalActivity.current
     val registry = LocalActivityResultRegistryOwner.current?.activityResultRegistry
-    val resultActivity = activity?.takeIf {
+    val registryOwnerActivity = activity?.takeIf {
         registry != null && (it as? ActivityResultRegistryOwner)?.activityResultRegistry === registry
     }
     LaunchedEffect(access, activity, registry) {
-        if (resultActivity == null) {
+        if (registryOwnerActivity == null) {
             log.w(
                 "ScreenCaptureConsentHost",
                 "Terminal consent settlement unavailable: Activity and result registry do not match",
             )
         }
     }
-    LifecycleResumeEffect(access, token) {
-        access.onHostResumed(token)
+    LifecycleResumeEffect(access, hostToken) {
+        access.onHostResumed(hostToken)
         onPauseOrDispose {
-            access.onHostInactive(token)
+            access.onHostInactive(hostToken)
         }
     }
 
     request?.let { current ->
-        key(current.key) { ConsentRequestLauncher(access, token, current.key, current.submitted, resultActivity) }
+        key(current.key) { ConsentRequestLauncher(access, hostToken, current.key, current.submitted, registryOwnerActivity) }
     }
 }
 
 @Composable
 private fun ConsentRequestLauncher(
     access: ScreenCaptureAccessImpl,
-    token: Any,
+    hostToken: Any,
     requestKey: String,
     submitted: Boolean,
-    resultActivity: Activity?,
+    registryOwnerActivity: Activity?,
 ) {
     val contract = remember { ActivityResultContracts.StartActivityForResult() }
-    val launcher = rememberLauncherForActivityResult(contract) { result -> access.deliver(requestKey, result) }
-    val launchedHere = rememberSaveable(requestKey) { mutableStateOf(false) }
-    DisposableEffect(access, resultActivity, requestKey) {
+    val launcher = rememberLauncherForActivityResult(contract) { result -> access.deliverActivityResult(requestKey, result) }
+    // All hosts can see submission. Only the submitting launcher or its restored instance owns the finishing check.
+    val ownsLaunch = rememberSaveable(requestKey) { mutableStateOf(false) }
+    DisposableEffect(access, registryOwnerActivity, requestKey) {
         onDispose {
-            if (launchedHere.value && resultActivity?.isFinishing == true) access.abandonSubmitted(requestKey)
+            if (ownsLaunch.value && registryOwnerActivity?.isFinishing == true) access.abandonSubmittedRequest(requestKey)
         }
     }
 
     val settings: StreamingSettingsStore = koinInject()
     val log: Logger = koinInject(parametersHolder = remember(settings) { parametersOf(settings) })
     val persistenceScope = rememberCoroutineScope()
-    var educationGate: Boolean? by remember(requestKey) { mutableStateOf(null) }
-    var educationAccepted by remember(requestKey) { mutableStateOf(false) }
-    val educationGateOpen = submitted || educationGate == true
+    var educationCompleted: Boolean? by remember(requestKey) { mutableStateOf(null) }
+    var educationAcceptedThisRequest by remember(requestKey) { mutableStateOf(false) }
+    val educationGateOpen = submitted || educationCompleted == true
 
-    LaunchedEffect(settings, access, token, requestKey) {
-        if (submitted || educationGate != null || !access.canSubmit(requestKey, token)) return@LaunchedEffect
-        val completed = try {
+    LaunchedEffect(settings, access, hostToken, requestKey) {
+        if (submitted || educationCompleted != null || !access.canSubmit(requestKey, hostToken)) return@LaunchedEffect
+        val previouslyCompleted = try {
             settings.read().screenCaptureEducationCompleted
         } catch (cause: Exception) {
             if (cause is CancellationException) throw cause
             coroutineContext.ensureActive()
-            access.failEducationRead(requestKey, token, cause)
+            access.handleEducationReadFailure(requestKey, hostToken, cause)
             return@LaunchedEffect
         }
         coroutineContext.ensureActive()
-        if (educationGate == null && access.canSubmit(requestKey, token)) {
-            educationGate = completed
+        if (educationCompleted == null && access.canSubmit(requestKey, hostToken)) {
+            educationCompleted = previouslyCompleted
         }
     }
 
-    if (educationGate == false && !educationGateOpen) {
+    if (educationCompleted == false && !submitted) {
+        val onDismiss = { access.declineEducation(requestKey, hostToken) }
         AlertDialog(
-            onDismissRequest = { access.cancelBeforeSubmission(requestKey, token) },
+            onDismissRequest = onDismiss,
             confirmButton = {
-                TextButton(onClick = {
-                    if (educationGate == false && access.canSubmit(requestKey, token)) {
-                        educationAccepted = true
-                        educationGate = true
-                        persistenceScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                            try {
-                                settings.markEducationCompleted()
-                            } catch (cause: Exception) {
-                                if (cause is CancellationException) throw cause
-                                log.e("ScreenCaptureConsentHost", "Failed to save screen capture education", cause)
+                TextButton(
+                    onClick = {
+                        if (educationCompleted == false && access.canSubmit(requestKey, hostToken)) {
+                            educationAcceptedThisRequest = true
+                            educationCompleted = true
+                            // Start the non-cancellable settings edit before disposal can cancel this scope.
+                            persistenceScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                try {
+                                    settings.markScreenCaptureEducationCompleted()
+                                } catch (cause: Exception) {
+                                    if (cause is CancellationException) throw cause
+                                    log.e("ScreenCaptureConsentHost", "Failed to save screen capture education", cause)
+                                }
                             }
                         }
-                    }
-                }) { Text(stringResource(R.string.core_continue)) }
+                    },
+                ) { Text(stringResource(R.string.core_continue)) }
             },
             dismissButton = {
-                TextButton(onClick = { access.cancelBeforeSubmission(requestKey, token) }) {
+                TextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.core_cancel))
                 }
             },
@@ -147,16 +158,16 @@ private fun ConsentRequestLauncher(
         )
     }
 
-    LaunchedEffect(access, token, requestKey, launcher, educationGateOpen) {
+    LaunchedEffect(access, hostToken, requestKey, launcher, educationGateOpen) {
         if (!educationGateOpen) return@LaunchedEffect
         coroutineContext.ensureActive()
-        val intent = access.submit(requestKey, token, educationAccepted) ?: return@LaunchedEffect
-        launchedHere.value = true
+        val intent = access.submit(requestKey, hostToken, educationAcceptedThisRequest) ?: return@LaunchedEffect
+        ownsLaunch.value = true
         try {
             launcher.launch(intent)
         } catch (cause: Throwable) {
             // Cancellation or a synchronous result can settle the request before the launcher throws.
-            if (!access.failLaunch(requestKey, cause) && (cause is CancellationException || cause !is Exception)) {
+            if (!access.handleLaunchFailure(requestKey, cause) && (cause is CancellationException || cause !is Exception)) {
                 throw cause
             }
         }

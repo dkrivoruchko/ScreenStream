@@ -38,7 +38,7 @@ Each acquired item has exactly one owner at a time:
 | Item | Owner and transfer |
 | --- | --- |
 | Consent grant | Core delivers it to the attempt's Job after foreground preparation. The attempt keeps it for possible reuse at cleanup. |
-| Capture foreground | The original Service records the exact attempt when the foreground callback runs. The attempt owns demotion, even when cancellation prevents grant delivery. |
+| Capture foreground | The original Service reserves the admitted attempt before building the notification. The attempt owns rollback even if cancellation prevents grant delivery. |
 | Raw projection | The attempt holds it from the moment Core returns it and stops it during rollback if Engine creation never transferred ownership. |
 | Engine session | Successful creation transfers the projection to the engine. From then on, cleanup stops the engine session instead. |
 | JPEG subscription | The attempt owns the job that runs `consumeFrames` and joins it during cleanup. |
@@ -75,7 +75,7 @@ Each step has a stage tag that appears in logs when the step fails:
 | --- | --- | --- |
 | Consent | Core decides between saved consent and a fresh Android prompt. A `NotGranted` result, such as a declined prompt, ends the attempt with stop cause User and no capture failure. A technical consent failure is a capture failure. | `Startup.consent` |
 | Foreground | Core's preparation callback runs the Service's `enterCaptureForeground(attempt, requiresMicrophoneType = false)` synchronously on the main thread, before the grant is delivered. | `Startup.foreground` |
-| Projection | `createProjection(grant, retryAfterRecentForegroundStart = false)`. | `Startup.projection` |
+| Projection | `createProjection(grant, retryAfterRecentForegroundPreparation = false)`. | `Startup.projection` |
 | Engine session | MJPEG creates one `JpegEncoder(backendMode = backendMode)` for the attempt and passes it to `ScreenCaptureSession.create()`. Capture metrics follow the default display. | `Engine.creation` |
 | Handoff settled | `finishProjectionCreation(attempt)`. | `Startup.projectionHandoff` |
 | Consumer | MJPEG launches one `consumeFrames` subscription on that encoder before startup. A launch failure ends the attempt. | `Engine.registration` |
@@ -230,14 +230,14 @@ The cleanup rules are:
 - **Steps that can fail.** Media stop, the Core settlement, consent saving and foreground demotion are real fallible boundaries. After `requestStop()`, the engine's `awaitStopped()` reports shutdown failure as `ScreenCaptureShutdownException`. A raw projection stop is a direct platform call. Technical foreground failures throw. Their failures are recorded as `Cleanup.media`, `Cleanup.projectionCreation`, `Cleanup.consentReuse` and `Cleanup.foreground`.
 - **Consumer completion.** The subscription belongs to the attempt, outside the observer scope. This lets media stop proceed even if a selected callback is still copying or begins after cancellation. Cleanup joins the subscription in `NonCancellable`. A callback that never returns keeps cleanup pending ([MJPEG-CAP-10](../03-testing/scenarios/03-capture.md#mjpeg-cap-10)).
 - **Statistics at cleanup.** After media stop settles, cleanup reads the current Engine statistics and calls `snapshotStats()` directly, even if collection has stopped. It clears current FPS. In-flight JPEG work can still change later snapshots.
-- **Consent reuse.** Cleanup offers the grant to Core's [legacy reuse](../../../core/docs/screen-capture.md#legacy-reuse-and-cleanup) only when all of these hold:
+- **Consent reuse.** Cleanup offers the grant to Core for [reuse](../../../core/docs/screen-capture.md#reuse-and-invalidation) only when all of these hold:
   - startup was confirmed;
   - no capture or cleanup failure is retained;
   - the first Stop cause is User or Shutdown;
   - the engine reports `Stopped(Requested)`.
 
-  Core decides whether the running Android version keeps the grant. Reuse is offered before foreground demotion, so a later demotion failure can fail cleanup after consent was already saved.
-- **Foreground demotion.** MJPEG calls `leaveCaptureForeground(attempt)` when media stop returned normally and no cleanup failure is recorded. A failed raw-projection stop also blocks the call. Core releases capture foreground ownership for the matching attempt. It restores waiting foreground only while both instance and foreground admission remain open.
+  Core can save the latest eligible attempt’s consumed grant once on API 24–33. A later Start can still require a fresh prompt. Reuse is offered before foreground demotion, so a later demotion failure can fail cleanup after consent was already saved.
+- **Foreground demotion.** MJPEG calls `leaveCaptureForeground(attempt)` when media stop returned normally and no cleanup failure is recorded. A failed raw-projection stop also blocks the call. Core starts release only for the owning attempt while instance and foreground admission remain open. During shutdown, Service destruction clears any remaining foreground ownership.
 - **Outcome.** The cleanup outcome is true when every step that applied succeeded and no cleanup failure is recorded. A capture failure can coexist with a true outcome.
 - **Hangs.** No step has a timeout. A required operation that never returns, including a frame callback that never returns, keeps the outcome pending.
 
@@ -266,7 +266,7 @@ Module cleanup then starts three independent branches. A hanging capture cleanup
 
 Cleanup also joins the controller's job. That job includes the event loop, the input subscriptions, the capture coroutine and an entered open-time PIN save. The outcome is true only when every branch succeeded. The platform branch awaits capture before stopping the Service, so a hung capture cleanup keeps the Service alive and the whole outcome pending. The controller keeps the latest attempt after its cleanup, whatever the outcome, so this branch always has an owner to await.
 
-Core owns the manager's [bounded wait](../../../core/docs/module-contract-and-manager.md#closing-a-module-instance). MJPEG's outcome still requires every obligation after that wait has ended, and Service destruction settles its own part. [Module integration](01-module-integration.md#cleanup-obligations) lists everything the outcome covers.
+Core owns the manager's [bounded wait](../../../core/docs/module-contract-and-manager.md#close-and-replace-an-instance). MJPEG's outcome still requires every obligation after that wait has ended, and Service destruction settles its own part. [Module integration](01-module-integration.md#cleanup-obligations) lists everything the outcome covers.
 
 ## Verification
 

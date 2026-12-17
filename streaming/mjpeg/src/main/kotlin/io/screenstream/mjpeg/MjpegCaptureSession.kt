@@ -429,7 +429,7 @@ internal class MjpegCaptureSession(
             }
 
             failureStage = "Startup.projection"
-            projectionBeforeHandoff = captureAccess.createProjection(consent, retryAfterRecentForegroundStart = false)
+            projectionBeforeHandoff = captureAccess.createProjection(consent, retryAfterRecentForegroundPreparation = false)
             failureStage = "Engine.creation"
             val createdEngineSession = engineFactory.create(
                 context = context,

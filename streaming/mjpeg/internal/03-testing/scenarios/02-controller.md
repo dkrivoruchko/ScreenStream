@@ -13,7 +13,7 @@ Two facts about the controller shape most of these histories:
 
 Use L1, with the real controller and these controlled boundaries:
 
-- **Manager handle.** A `ManagerHandle` whose `isCurrent()` result the test controls, and which records reports.
+- **Manager handle.** A `ManagerHandle` whose `isAdmitted()` result the test controls, and which records reports.
 - **Service.** The concrete `MjpegStreamingModuleService` under Robolectric. This also runs Core's Service base class.
 - **Settings.** A real `MjpegSettings` on a temporary store.
 - **Discovery and HTTP.** Fake or real `NetworkAddressMonitor` and `HttpDelivery` implementations.
@@ -30,16 +30,16 @@ Use real CIO loopback for host socket evidence. Android capture, Android Toast p
 
 **History.**
 
-1. Construct a controller, then call `startModule()` repeatedly with a current handle.
-2. Start a second controller whose handle is no longer current.
-3. Let a current handle become non-current while the loop runs.
+1. Construct a controller, then call `startModule()` repeatedly while the handle admits work.
+2. Call `startModule()` directly on a second controller after admission closes.
+3. Revoke admission while the loop runs.
 
 **Expected.**
 
 - **Construction.** Construction reads the current local-network grant and opens nothing else. It doesn't collect settings, start discovery, start HTTP or register a receiver.
-- **Current start.** A current start runs one event loop, and repeated calls add nothing. The first settings observation then starts discovery and HTTP delivery once.
-- **Stale start.** A start with a stale handle requests module shutdown instead of running the loop, and cleanup follows.
-- **Handle goes stale.** If the handle stops being current while the loop runs, the loop ends and requests the same shutdown. It doesn't report a module failure.
+- **Admitted start.** Starting an admitted instance runs one event loop, and repeated calls add nothing. The first settings observation then starts discovery and HTTP delivery once.
+- **Admission already closed.** The direct start call requests shutdown without running the loop, and cleanup follows.
+- **Admission closes.** If the handle stops admitting work while the loop runs, the loop ends and requests the same shutdown. It doesn't report a module failure.
 
 <a id="mjpeg-ctl-12"></a>
 
@@ -72,19 +72,19 @@ Repeat the request, and submit Start, Stop and Retry afterwards.
 - HTTP start or configuration rejection, or an exception while configuring listeners
 - an HTTP fatal runtime cause
 - an uncaught controller exception
-- destruction of the original Service
+- unexpected destruction of the original Service
 
 Separately, inject controlled capture failures at startup, in the Engine or during output, and make screen-off registration fail. In another run, make the real Service's capture-foreground promotion fail at the platform call. Also hold the cleanup of an accepted Stop past three seconds, both with and without a retained failure.
 
 **Expected.**
 
-- **Module failures.** Each failure in the first list reports `reportFailed()` to the manager and starts terminal shutdown ([CTL-12](#mjpeg-ctl-12), [CTL-13](#mjpeg-ctl-13)). The controller never goes on presenting usable configuration. An HTTP fatal cause isn't logged a second time.
+- **Module failures.** Each failure in the first list triggers `reportTerminalFailure()` and module shutdown ([CTL-12](#mjpeg-ctl-12), [CTL-13](#mjpeg-ctl-13)). The controller never goes on presenting usable configuration. An HTTP fatal cause isn't logged a second time.
 - **Recoverable failures.** Controlled capture failures at startup, in the Engine or during output, and screen-off failures leave the module open while the instance is still admitting ordinary work:
   - The manager status carries a `Status.error` with no message. The app shows its generic error with **Restart mode**.
   - Start returns after successful cleanup, provided no terminal failure or shutdown has begun meanwhile.
   - A later attempt that confirms startup clears the error only if it is still the failure that existed before that attempt was admitted. A newer failure recorded during the attempt stays.
 - **Terminal failures win.** If a failure from the first list or any shutdown begins before the controller processes a successful capture cleanup, the instance closes and Start never returns in that lifetime.
-- **Foreground-host failure.** A platform failure while the real Service enters capture foreground is terminal. Core's Service closes foreground admission, reports `reportFailed()` and requests module shutdown. The attempt still cleans up. Start never becomes available again in that lifetime ([CTL-12](#mjpeg-ctl-12), [CTL-13](#mjpeg-ctl-13)).
+- **Foreground-host failure.** A platform failure while the real Service enters capture foreground is terminal. Core’s Service closes foreground admission, calls `reportTerminalFailure()` and requests module shutdown. The attempt still cleans up. Start never becomes available again in that lifetime ([CTL-12](#mjpeg-ctl-12), [CTL-13](#mjpeg-ctl-13)).
 - **Slow Stop.** Suppose an accepted Stop has waited three seconds without completed cleanup, and no retained failure is present. `Status.error` then carries the localized stop-delay message until cleanup completes. A retained capture or screen-off failure takes precedence, so the error stays generic. The attempt's cleanup receipt, not the message, is the evidence of cleanup progress.
 - **Structured fields.** Assert structured status fields and manager state. Localized text, card styling and the app's Restart presentation need their own UI checks ([Pauses and failures](../../../docs/architecture.md#pauses-and-failures)).
 
@@ -119,11 +119,11 @@ Also cancel one `awaitCleanup()` waiter, and hold a piece of controller work.
 
 ### MJPEG-CTL-02: Current Start readiness
 
-**History.** From a ready module, remove or make stale one input at a time, then restore it:
+**History.** From a ready module, remove or make stale one input at a time, then restore readiness. Use a fresh instance after admission closes.
 
 - the accepted settings
 - idle capture
-- the handle's `isCurrent()` result
+- the handle's `isAdmitted()` result
 - the monitor's current `Observed` state
 - a Listening server on the applied port
 - a matching address ID in both the current and the processed selection
@@ -135,7 +135,7 @@ Change one address's fresh interface type from Mobile or VPN to Wi-Fi while the 
 
 - **All checks pass at handling time.** Start creates an attempt only if all of these hold:
   - the controller has accepted settings and is idle
-  - the handle is current
+  - the handle admits work
   - a Listening server on the applied port matches an address ID that is in both the monitor's current selection and the controller's processed selection
   - both matching rows are eligible under the current grant
 - **Fresh classification counts.** If the fresh row now requires the grant, Start is rejected even though the older Mobile or VPN row didn't need it.

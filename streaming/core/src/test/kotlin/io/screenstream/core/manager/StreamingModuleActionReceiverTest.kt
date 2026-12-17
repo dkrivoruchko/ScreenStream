@@ -6,17 +6,18 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager.ComponentInfoFlags
+import android.net.Uri
 import android.os.Looper
 import androidx.compose.runtime.Composable
+import io.screenstream.core.CoreKoinTestRule
 import io.screenstream.core.StreamingModuleManager
 import io.screenstream.core.module.StreamingModule
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.koin.core.context.startKoin
-import org.koin.core.context.stopKoin
+import org.koin.core.context.loadKoinModules
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -41,38 +42,32 @@ internal class StreamingModuleActionReceiverTest {
     private val attempt = StreamingModule.CaptureAttemptId(instance, Uuid.parse("abcdefab-1234-1234-1234-123456789abc"))
     private val token = Uuid.parse("fedcbafe-1234-1234-1234-123456789abc")
 
+    @get:Rule
+    val koin = CoreKoinTestRule()
+
     @Before
     fun setUp() {
-        startKoin { modules(module { single<StreamingModuleManager> { manager } }) }
+        loadKoinModules(module { single<StreamingModuleManager> { manager } })
     }
 
-    @After
-    fun tearDown() {
-        stopKoin()
-    }
-
-    // Cases: CORE-ACT-01
     @Test
-    fun publicFactoriesRouteExactTargetsAndNotificationOrigin() {
-        actions().forEach { it.send() }
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(listOf(Action.Exit(instance), Action.Stop(attempt, true), Action.Recover(instance, token)), manager.commands)
-    }
+    fun acceptedExitOnlyDelegatesToTheManager() = assertExit(accepted = true)
 
-    // Cases: CORE-ACT-01
     @Test
-    fun rejectedExitDispatchesWithoutActivityOrServiceSideEffects() {
-        manager.acceptExit = false
+    fun rejectedExitOnlyDelegatesToTheManager() = assertExit(accepted = false)
+
+    private fun assertExit(accepted: Boolean) {
+        manager.acceptExit = accepted
         val application = RuntimeEnvironment.getApplication()
         val activityManager = checkNotNull(application.getSystemService(ActivityManager::class.java))
         val task = ShadowAppTask.newInstance()
         shadowOf(activityManager).setAppTasks(listOf(task))
         assertSame(task, activityManager.appTasks.single())
 
-        StreamingModuleActionReceiver.exitAction(application, instance).send()
+        StreamingModuleActionReceiver.exitAction(application).send()
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertEquals(listOf<Action>(Action.Exit(instance)), manager.commands)
+        assertEquals(listOf<Action>(Action.Exit), manager.commands)
         assertFalse(shadowOf(task).isFinishedAndRemoved)
         val appShadow = shadowOf(application)
         assertNull(appShadow.nextStartedActivity)
@@ -80,50 +75,60 @@ internal class StreamingModuleActionReceiverTest {
         assertNull(appShadow.nextStoppedService)
     }
 
-    // Cases: CORE-ACT-02
     @Test
-    fun immutableExplicitActionsReuseOnlyTheSameTarget() {
+    fun immutableExplicitActionsKeepTheirOriginalTargetsAfterNewFactoriesRun() {
         val original = actions()
-        val receiverComponent = ComponentName(context, StreamingModuleActionReceiver::class.java)
-        assertFalse(context.packageManager.getReceiverInfo(receiverComponent, ComponentInfoFlags.of(0)).exported)
+        val (exit, stop, recovery) = original
+        val component = ComponentName(context, StreamingModuleActionReceiver::class.java)
+        assertFalse(context.packageManager.getReceiverInfo(component, ComponentInfoFlags.of(0)).exported)
         assertEquals(original, actions())
-        for (action in original) {
+        original.forEach { action ->
             assertTrue(action.isImmutable)
-            assertEquals(receiverComponent, shadowOf(action).savedIntent.component)
+            assertEquals(component, shadowOf(action).savedIntent.component)
         }
         assertEquals(3, original.toSet().size)
-        val otherInstance = StreamingModule.InstanceId(instance.moduleId)
-        assertNotEquals(original[0], StreamingModuleActionReceiver.exitAction(context, otherInstance))
-        assertNotEquals(original[1], StreamingModuleActionReceiver.stopAction(context, StreamingModule.CaptureAttemptId(instance)))
-        assertNotEquals(original[1], StreamingModuleActionReceiver.stopAction(context, attempt.copy(instanceId = otherInstance)))
-        assertNotEquals(original[2], StreamingModuleActionReceiver.recoveryAction(context, instance, Uuid.random()))
-        assertNotEquals(original[2], StreamingModuleActionReceiver.recoveryAction(context, otherInstance, token))
-        // Creating newer actions never retargets the retained original ones.
+        assertNull(shadowOf(exit).savedIntent.data)
+        assertEquals(exit, StreamingModuleActionReceiver.exitAction(context))
+        for (other in listOf(StreamingModule.InstanceId(instance.moduleId), instance.copy(moduleId = StreamingModule.Id("other")))) {
+            assertNotEquals(stop, StreamingModuleActionReceiver.stopAction(context, attempt.copy(instanceId = other)))
+            assertNotEquals(recovery, StreamingModuleActionReceiver.recoveryAction(context, other, token))
+        }
+        assertNotEquals(stop, StreamingModuleActionReceiver.stopAction(context, StreamingModule.CaptureAttemptId(instance)))
+        assertNotEquals(recovery, StreamingModuleActionReceiver.recoveryAction(context, instance, Uuid.random()))
         original.forEach { it.send() }
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(listOf(Action.Exit(instance), Action.Stop(attempt, true), Action.Recover(instance, token)), manager.commands)
+        assertEquals(listOf(Action.Exit, Action.Stop(attempt, fromNotification = true), Action.Recover(instance, token)), manager.commands)
     }
 
-    // Cases: CORE-ACT-03
     @Test
-    fun nullUnknownAndMismatchedActionsDoNotDispatch() {
+    fun exitRejectsDataAndTargetedActionsRequireTheirOwnData() {
+        val (exit, stop, recovery) = actions().map { shadowOf(it).savedIntent }
+        val oldExit = Uri.Builder().scheme("screenstream").authority("module-exit")
+            .appendPath(instance.moduleId.value).appendPath(instance.uuid.toString()).build()
         receiver.onReceive(context, null)
-        val intents = actions().map { shadowOf(it).savedIntent }
-        intents.forEachIndexed { index, intent ->
+        receiver.onReceive(context, Intent())
+        for (intent in listOf(exit, stop, recovery)) {
             receiver.onReceive(context, Intent(intent).setAction("unknown"))
-            receiver.onReceive(context, Intent(intent).setAction(intents[(index + 1) % intents.size].action))
-            receiver.onReceive(context, Intent(intent).setData(null))
         }
+        for (data in listOf(oldExit, stop.data, recovery.data, Uri.EMPTY)) {
+            receiver.onReceive(context, Intent(exit).setData(data))
+        }
+        receiver.onReceive(context, Intent(stop).setData(null))
+        receiver.onReceive(context, Intent(recovery).setData(null))
+        receiver.onReceive(context, Intent(stop).setData(recovery.data))
+        receiver.onReceive(context, Intent(recovery).setData(stop.data))
         assertTrue(manager.commands.isEmpty())
+        receiver.onReceive(context, exit)
+        assertEquals(listOf<Action>(Action.Exit), manager.commands)
     }
 
-    // Cases: CORE-ACT-03
     @Test
     fun malformedAndNoncanonicalUrisNeverDispatch() {
-        for (action in actions()) {
+        for (action in actions().drop(1)) {
             val intent = shadowOf(action).savedIntent
             val uri = checkNotNull(intent.data)
             val encodedPath = checkNotNull(uri.encodedPath)
+            val target = uri.pathSegments.last()
             val mutations = listOf(
                 uri.buildUpon().scheme("other").build(),
                 uri.buildUpon().authority("other").build(),
@@ -132,30 +137,33 @@ internal class StreamingModuleActionReceiverTest {
                 uri.buildUpon().encodedQuery("x=1").build(),
                 uri.buildUpon().fragment("fragment").build(),
                 uri.buildUpon().encodedPath("/%20/" + encodedPath.split('/').drop(2).joinToString("/")).build(),
-                android.net.Uri.parse(uri.toString().replace(instance.uuid.toString(), "invalid")),
-                android.net.Uri.parse(uri.toString().replace(instance.uuid.toString(), instance.uuid.toString().uppercase())),
-                android.net.Uri.parse(uri.toString().replace(instance.uuid.toString(), "%31" + instance.uuid.toString().drop(1))),
+                uri.buildUpon().encodedPath(encodedPath + "/").build(),
+                uri.buildUpon().encodedPath(encodedPath.replaceFirst("/", "//")).build(),
+                Uri.parse(uri.toString().replace(instance.uuid.toString(), "invalid")),
+                Uri.parse(uri.toString().replace(instance.uuid.toString(), instance.uuid.toString().uppercase())),
+                Uri.parse(uri.toString().replace(instance.uuid.toString(), "%31" + instance.uuid.toString().drop(1))),
+                Uri.parse(uri.toString().replace(target, "invalid")),
+                Uri.parse(uri.toString().replace(target, target.uppercase())),
+                Uri.parse(uri.toString().replace(target, "%" + target.first().code.toString(16) + target.drop(1))),
             )
-            mutations.forEach { receiver.onReceive(context, Intent(intent).setData(it)) }
+            for (mutation in mutations) {
+                assertNotEquals(uri, mutation)
+                receiver.onReceive(context, Intent(intent).setData(mutation))
+                assertTrue(manager.commands.isEmpty(), "Unexpected dispatch for $mutation")
+            }
         }
-        for (action in actions().drop(1)) {
-            val intent = shadowOf(action).savedIntent
-            val uri = checkNotNull(intent.data)
-            val encodedPath = checkNotNull(uri.encodedPath)
-            val invalidToken = uri.buildUpon().encodedPath(encodedPath.substringBeforeLast('/') + "/invalid").build()
-            receiver.onReceive(context, Intent(intent).setData(invalidToken))
-        }
-        assertTrue(manager.commands.isEmpty())
+        actions().drop(1).forEach { receiver.onReceive(context, shadowOf(it).savedIntent) }
+        assertEquals(listOf(Action.Stop(attempt, fromNotification = true), Action.Recover(instance, token)), manager.commands)
     }
 
     private fun actions(): List<PendingIntent> = listOf(
-        StreamingModuleActionReceiver.exitAction(context, instance),
+        StreamingModuleActionReceiver.exitAction(context),
         StreamingModuleActionReceiver.stopAction(context, attempt),
         StreamingModuleActionReceiver.recoveryAction(context, instance, token),
     )
 
     private sealed interface Action {
-        data class Exit(val instance: StreamingModule.InstanceId?) : Action
+        data object Exit : Action
         data class Stop(val attempt: StreamingModule.CaptureAttemptId, val fromNotification: Boolean) : Action
         data class Recover(val instance: StreamingModule.InstanceId, val token: Uuid) : Action
     }
@@ -165,8 +173,8 @@ internal class StreamingModuleActionReceiverTest {
         var acceptExit = true
         override val modules = emptyList<StreamingModule>()
         override val state = MutableStateFlow<StreamingModuleManager.State>(StreamingModuleManager.State.NoModule)
-        override fun exit(expectedInstanceId: StreamingModule.InstanceId?): Boolean {
-            commands.add(Action.Exit(expectedInstanceId))
+        override fun exit(): Boolean {
+            commands.add(Action.Exit)
             return acceptExit
         }
 
@@ -178,9 +186,10 @@ internal class StreamingModuleActionReceiverTest {
             commands.add(Action.Recover(instanceId, errorToken))
         }
 
-        override suspend fun selectModule(moduleId: StreamingModule.Id?): Boolean = error("Unexpected selection")
+        override fun enterApp() = error("Unexpected entry")
+        override suspend fun openInitialModule(): Boolean = error("Unexpected opening")
+        override fun selectModule(moduleId: StreamingModule.Id) = error("Unexpected selection")
         override fun restartModule(expectedInstanceId: StreamingModule.InstanceId) = error("Unexpected restart")
-        override fun requestStreamStart(instanceId: StreamingModule.InstanceId) = error("Unexpected Start")
 
         @Composable
         override fun InstanceContent(

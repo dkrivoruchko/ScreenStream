@@ -1,71 +1,70 @@
-# Screen Capture Access
+# Request consent and hand off a projection
 
-[Core](../README.md) · [Streaming Module Contract and Manager](module-contract-and-manager.md)
+[ScreenCaptureAccess](../src/main/kotlin/io/screenstream/core/capture/ScreenCaptureAccess.kt) coordinates consent and projection creation across the process. The [controller](module-contract-and-manager.md#route-stream-commands) owns each capture attempt. The mode’s media component takes over the projection only when it accepts the handoff.
 
-`ScreenCaptureAccess` is the process-wide coordinator for screen-sharing consent and `MediaProjection` acquisition. Each [capture attempt](module-contract-and-manager.md#identities-and-lifetimes) requests consent, acquires a projection and hands it to the module's media owner. The [module guide](module-contract-and-manager.md) defines which instance may accept work.
+## Request consent
 
-## Participants and relationships
+1. Allocate a fresh `CaptureAttemptId` for the accepted Start and a `Job` that owns the attempt. Check [runtime permissions](runtime-permissions.md#check-before-acting) separately.
+2. From a coroutine under that job, call `requestConsent(attempt, attemptJob, prepareForeground)`. Core switches to Main. It can take [saved consent](#reuse-and-invalidation) without UI. Fresh consent needs the [Activity host](#host-and-request-ownership).
+3. Both paths run the same foreground preparation before issuing a one-use grant. Keep rollback available from the start. Cancellation can prevent grant delivery even after successful promotion.
 
-- **Coordinator.** `ScreenCaptureAccess` admits one consent request or projection acquisition at a time across the process, matches Activity results to the requesting attempt and issues one-use grants.
-- **Activity consent host.** Mount `ScreenCaptureConsentHost` once at the Activity root outside module screens, using the Activity lifecycle. Use an Activity Result registry that restores in-flight results across recreation. While resumed, the host can present capture education and Android's consent dialog.
-- **Capture attempt.** Owned by the module's Controller and bounded by its own coroutine `Job`. It prepares capture foreground on its instance's Service, holds the returned projection until handoff, and owns rollback.
-- **Instance Service.** Enters capture foreground after consent and before projection acquisition ([foreground presentation](notifications.md#foreground-presentation)).
-- **Media owner.** The module component that accepts the projection and performs capture. Acceptance transfers ownership; the media owner then handles the projection's operation, revocation and release.
-
-## How they collaborate
-
-```mermaid
-sequenceDiagram
-    participant A as Capture attempt
-    participant C as Coordinator
-    participant H as Activity consent host
-    participant S as Instance Service
-    A->>C: Request consent for this attempt
-    C->>H: Present education and Android consent
-    H-->>C: Matching successful result
-    C->>A: Prepare capture foreground
-    A->>S: Enter capture foreground
-    S-->>A: Foreground entered
-    C-->>A: Grant
-    A->>C: Acquire projection
-    C-->>A: MediaProjection
-    Note over A: Retain until media handoff or rollback
-```
-
-This order follows Android's prerequisites for the `mediaProjection` foreground-service type: consent first, then the foreground service, then `getMediaProjection` ([foreground service types](https://developer.android.com/develop/background-work/services/fgs/service-types#media-projection)). The attempt's foreground-preparation callback runs synchronously on the main thread after a successful result, even while the Activity is paused. It must recheck the attempt, module admission and permissions, and a grant is returned only when it succeeds. New consent requests return `Busy` during foreground preparation for both fresh and saved consent. While the saved-consent observer runs, the same admission restrictions apply as during foreground preparation.
-
-A request ends normally with `Granted` or with `NotGranted` and a reason: `Busy`, `HostUnavailable`, `EducationDeclined`, `Declined` or `ForegroundRejected`. Cancellation and technical failures propagate as exceptions. An ordinary launcher failure for an active, matching submission reaches the caller as `ConsentLaunchException`. A late ordinary launcher failure leaves an earlier cancellation or result in effect.
+Core admits one consent request or projection creation at a time. An unused grant can survive completion of the requesting child while the owning job is active. Holding a grant alone does not reserve the coordinator.
 
 ## Host and request ownership
 
-Fresh consent needs a resumed host. When several hosts are resumed, the most recently resumed one is selected; when it leaves, another resumed host becomes selectable.
+[Mount ScreenCaptureConsentHost](usage.md#mount-the-activity-hosts) once at each Activity root. The most recently resumed host handles fresh consent. If it leaves, another resumed host can handle the next request.
 
-- **Before submission**, the request belongs to the selected host. A change of selected host ends it as `HostUnavailable`, and dismissing education ends it as `EducationDeclined`.
-- **At submission**, the request is marked submitted before the launch is attempted, so a recreated host never launches it again.
-- **After submission**, the request keeps its result association across pause, host changes and recreation. A matching result settles it even with no resumed host. A restored host can handle that result without reading education settings.
+1. **Before submission**, changing the selected host ends the request. If education is required, accepting it starts a save independently of Android’s decision. A pending or failed save, or settings restored to defaults, can cause education to appear again. An ordinary read exception for a still-eligible request reaches the caller before launch.
+2. **At submission**, Core records the request before attempting launch. The launcher or its restored successor can receive the matching result across pause and recreation in the same process. A restored submission needs no new education read or launch.
+3. **After submission**, losing the Activity can leave the request pending indefinitely. With the Activity’s own result registry, disposing the submitting launcher or its restored successor while that Activity is finishing ends the request. A different registry disables this check.
 
-A submitted request can stay pending if its host is lost without a result. The host detects one such loss: when it uses its Activity's own result registry and the launcher that submitted the request, or its restored successor after recreation, is disposed while that Activity is finishing, the request ends as `HostUnavailable`. Only that launcher can settle its own request this way, and a result that arrived first is unaffected. Other losses go undetected, for example a recreated Activity that finishes before the host mounts, or a task removed while no host is mounted. If the result registry isn't the Activity's own, the host logs a warning and doesn't detect finishing. Core adds no timeout and never relaunches the dialog; cancelling the attempt, for example through Exit, ends a pending request.
+For example, if the Activity is recreated after launch and finishes before its new host mounts, no launcher may observe the finish. Core has no timeout and never relaunches that dialog. Cancelling the attempt ends the wait. The Android dialog can remain visible and a late result is ignored.
 
-Cancelling the attempt removes its request. Android's dialog may stay visible, and its late result is ignored. Cancellation can also win after foreground preparation succeeded but before the grant is delivered, so attempt cleanup must undo foreground preparation even without a grant.
+## Handle the result
 
-The host saves capture education acceptance independently of consent or capture success. A later request skips education when acceptance is already saved. It can show education again if a previous save failed or is still pending. If reading acceptance throws an ordinary exception for a fresh request that is still eligible to submit, that exception ends the request before Android consent launches. Each later fresh request reads again. Pending requests, grants and saved consent belong to the current process. For Android runtime permission checks and request UI, see [Runtime Permissions](runtime-permissions.md).
+After consent, `prepareForeground` runs synchronously on Main even if the Activity is paused. Recheck the attempt, instance admission and permissions. Return `true` only after the Service [enters capture foreground](module-contract-and-manager.md#manage-capture-foreground). A `Granted` result supplies the grant for projection creation.
+
+For `NotGranted`, use the reason to choose the next action.
+
+| Reason | What happened |
+| --- | --- |
+| `Busy` | Another request, saved-consent observation, foreground preparation or creation guard blocks admission. Try later. |
+| `HostUnavailable` | No resumed host was available, selection changed before submission or the finishing check ended the request. |
+| `EducationDeclined` | The user cancelled or dismissed education. |
+| `Declined` | Android returned a non-success result. |
+| `ForegroundRejected` | The callback returned false after consent. |
+
+Let cancellation propagate and handle technical failures separately. An ordinary launch failure for a matching active submission becomes `ConsentLaunchException` with the original cause. A late ordinary launcher failure leaves an earlier result or cancellation in effect. A matching result before submission or success without data raises `IllegalStateException`. Intent creation and foreground preparation can also throw. [Roll back](module-contract-and-manager.md#stop-or-roll-back-an-attempt) any reserved foreground ownership.
 
 ## Projection creation and handoff
 
-`createProjection` consumes a grant on a worker thread and holds a creation guard, even when the platform call fails, until `finishProjectionCreation` is called for the same attempt after `createProjection` has returned or thrown; an earlier call is ignored. While the guard is held, consent requests return `Busy`. Core rejects acquisition before consuming the supplied grant while consent is pending, foreground preparation is running or a creation guard is held. A grant works only with the coordinator that issued it and only while its attempt `Job` is active.
+Call `createProjection(grant)` on a worker thread. It blocks. A foreign grant raises `IllegalStateException`. Core then checks the attempt and throws `CancellationException` if it is inactive. A consumed grant or a busy coordinator raises `IllegalStateException`. A busy rejection leaves an unused grant intact. Admission consumes the grant and holds a creation guard, even if Android throws or returns null. A null result raises `IllegalStateException`.
 
-The returned projection belongs to the attempt until the module's media owner accepts it. If startup fails or is cancelled before handoff, the attempt stops the projection and then finishes creation. After handoff, the media owner governs the projection's lifetime and release under its own guarantees.
+1. **Store the returned projection for cleanup on the worker immediately**, before suspending or doing anything else that could fail. Cancellation can discard a [`withContext` result](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/with-context.html) during dispatch back to the caller.
+2. Pass the projection to the media owner. If startup fails or is cancelled before acceptance, stop it yourself. Once accepted, only the media owner controls its operation and release.
+3. After creation returns or throws and handoff or rollback is complete, call `finishProjectionCreation(attempt)` even on failure. A call during acquisition or for a different attempt leaves the guard held. Repeating the matching finish is harmless. The guard covers the transfer, and capture can continue after it ends.
 
-The media owner registers a `MediaProjection.Callback` before calling `createVirtualDisplay()` and releases the display, surface, and other capture resources in `onStop()`. On Android 14 (API 34) or later, apps targeting API 34 or later may call `createVirtualDisplay()` only once per projection. [MediaProjection callback reference](https://developer.android.com/reference/android/media/projection/MediaProjection#registerCallback(android.media.projection.MediaProjection.Callback,%20android.os.Handler)) · [Android 14 behavior change](https://developer.android.com/about/versions/14/behavior-changes-14#media-projection-consent)
+The media owner registers a [projection callback](https://developer.android.com/media/grow/media-projection) before creating the virtual display, handles system stop and releases display, surface and other capture resources. If a library takes ownership, follow its handoff and shutdown contract. Avoid acquiring a second projection from a standalone setup example.
 
-Below API 34, a caller can opt in to one retry of a `SecurityException` raised shortly after foreground preparation; `createProjection` defines the delay and window.
+## Reuse and invalidation
 
-## Legacy reuse and cleanup
+To reduce repeated prompts without changing capture quality, Core can keep one consent result in process memory on API 24–33. In the current implementation, a saved result can survive a mode change or Exit if the process stays alive. Be prepared for a fresh consent prompt. Do not rely on future versions retaining the result across either event.
 
-On SDK 24–33, the coordinator can keep one consent result in process memory for the next attempt. The module offers a grant through `saveConsentForReuse` only after successful startup, a normal requested stop and confirmed media cleanup. Failure, timeout, revocation or unconfirmed cleanup makes the attempt ineligible, and the coordinator trusts the module's judgment. Only a consumed grant of the most recently admitted attempt is saved. A new attempt supersedes the previous one when Core installs its fresh request as pending or takes saved consent for it.
+Offer the latest admitted attempt’s consumed grant once, only after successful startup, a requested stop and confirmed media cleanup. Failure, timeout, revocation or an unconfirmed stop rules out reuse. The caller verifies eligibility. The next admitted attempt takes the result without a host and consumes it even if startup fails. It still needs foreground preparation and its own projection. API 34+ always requires fresh consent.
 
-The next request takes saved consent without a host and consumes it immediately, even if that attempt later fails; only a new save makes consent available again. Reuse still runs foreground preparation and needs its own projection acquisition. From SDK 34, Core always requests fresh consent; Android 14 requires consent for each capture session in apps that target API 34 or higher ([behavior change](https://developer.android.com/about/versions/14/behavior-changes-14#media-projection-consent)).
+Call `saveConsentForReuse(grant)` only when eligible. The attempt job may already be cancelled. A newer attempt supersedes the previous save opportunity when Core installs a fresh pending request or takes a saved result. Failure before admission leaves that opportunity intact.
+
+RTSP must invalidate reuse in the [Service destruction hook](module-contract-and-manager.md#handle-service-destruction) before shutdown can save consent from the interrupted attempt.
+
+On API 24–33 RTSP and WebRTC may enable `retryAfterRecentForegroundPreparation` for one retry with the same input after `SecurityException` if creation began 0–1500 ms inclusive after successful foreground preparation in elapsed realtime. Core checks the attempt before and after waiting 100 ms of uptime. It never automatically launches a fresh prompt on failure.
+
+The retry is disabled by default. It repeats acquisition inside the same creation guard. [Android’s guidance](https://developer.android.com/media/grow/media-projection#user_consent) calls for consent per session. [Android 14 enforcement for apps targeting API 34+](https://developer.android.com/about/versions/14/behavior-changes-14#media-projection-consent) covers repeated use of the result and repeated display creation on a projection. Core’s legacy policy offers no guarantee that Android will accept a saved result.
 
 ## Consent observations
 
-The app's `ConsentRequestObserver` learns when saved consent is taken or when Core commits a request to launch Android's consent dialog. The submission observation includes whether the user accepted capture education for that request. Cancellation can still prevent the launch. Calls run synchronously on the main thread once the decision is committed; the coordinator logs and ignores observer exceptions. An observation doesn't imply approval, a grant or capture startup.
+Supply a [ConsentRequestObserver](../src/main/kotlin/io/screenstream/core/capture/ConsentRequestObserver.kt) that returns promptly on Main.
+
+1. `savedConsentTaken` reports consumption before foreground preparation.
+2. `systemConsentSubmitted` reports the decision to launch. Its `educationAccepted` flag refers only to acceptance during this request. Skipping previously completed education leaves it false.
+
+Core ignores observer failures, including cancellation exceptions. Cancellation of the attempt itself can still prevent launch or preparation. Neither observation confirms a grant or capture startup.

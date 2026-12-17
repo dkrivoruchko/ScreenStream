@@ -8,10 +8,13 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 
 private val silentLoggerModule: Module = module {
-    factory<Logger> { SilentLogger }
+    factory<Logger> { params ->
+        params.get<Any>()
+        SilentLogger
+    }
 }
 
-private object SilentLogger : Logger {
+internal object SilentLogger : Logger {
     override fun log(level: Logger.Level, tag: String, msg: String, cause: Throwable?) = Unit
 }
 

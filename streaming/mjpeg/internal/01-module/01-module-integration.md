@@ -32,7 +32,7 @@ The descriptor registers:
 - the Service class;
 - foreground notification slot 400.
 
-It is a process singleton and creates no controller, listener or capture resource. Selecting the mode creates a module instance under Core's [selection and restart](../../../core/docs/module-contract-and-manager.md#selection-and-restart) rules; capture waits for a separate Start.
+It is a process singleton and creates no controller, listener or capture resource. Core can open MJPEG as the [initial module](../../../core/docs/usage.md#open-the-initial-module) or on a [switch or restart](../../../core/docs/usage.md#switch-or-restart-a-module). Capture waits for a separate Start.
 
 ## The original Service and controller
 
@@ -40,7 +40,7 @@ It is a process singleton and creates no controller, listener or capture resourc
 
 The controller keeps both for its whole lifetime and takes its instance ID from the handle. Every later effect of the instance targets these **original owners**: status and failure reports, foreground changes, capture-notification updates and the final Service stop. A delayed report or cleanup step from an old instance therefore cannot reach a replacement. Use the retained references; never look up the "current" Service or handle at the time of the effect.
 
-Construction is inert. The controller creates its coroutine scope, screen-off observer and screen state, and reads the initial local-network grant. It does no other work until the manager calls `startModule()`. That call checks `managerHandle.isCurrent()`. If the handle is no longer current, the controller goes straight to shutdown. Otherwise the event loop starts and subscribes to settings, discovery and HTTP state. The loop also ends, and requests shutdown, whenever the handle stops being current.
+Construction is inert. The controller creates its coroutine scope, screen-off observer and screen state, and reads the initial local-network grant. It does no other work until the manager calls `startModule()`. That call checks `managerHandle.isAdmitted()`. If admission has closed, the controller goes straight to shutdown. Otherwise the event loop starts and subscribes to settings, discovery and HTTP state. The loop also ends, and requests shutdown, when the manager revokes admission.
 
 The [MJPEG Koin module](../../src/main/kotlin/io/screenstream/mjpeg/MjpegKoinModule.kt) uses the repository's annotation-based configuration with component scanning. Its scopes are:
 
@@ -48,7 +48,7 @@ The [MJPEG Koin module](../../src/main/kotlin/io/screenstream/mjpeg/MjpegKoinMod
 - **HTTP delivery and address discovery.** Also factories, so each controller receives its own and never shares listeners or discovery with a previous instance.
 - **Settings store.** A singleton.
 
-The host app supplies Core's providers and Activity hosts, as the [Core overview](../../../core/README.md) describes. When changing DI, keep the exact injected parameters and these per-instance scopes.
+The host app supplies Core's providers and Activity hosts, as the [Core integration guide](../../../core/docs/usage.md#configure-the-process) describes. When changing DI, keep the exact injected parameters and these per-instance scopes.
 
 The controller's UI supplies MJPEG's sections and capture button to the host layout. Keep section IDs stable when settings are filtered or panes change. The host moves each section with its composition, while MJPEG owns editor drafts, permission actions and capture commands. Folded settings and QR dialogs use the pane bounds supplied by the host.
 
@@ -71,14 +71,14 @@ MJPEG declares no broadcast receiver. Notification actions travel through Core's
 | Keep the screen awake when the user asks | The capture session holds an optional screen wake lock. Its failures are logged and never affect capture or cleanup results. |
 | Stop on screen off when the user asks | The controller registers a receiver for `ACTION_SCREEN_OFF` only while an attempt needs it. |
 
-Core owns [foreground admission and presentation](../../../core/docs/notifications.md#foreground-presentation). Its consent and permission hosts live at the Activity root, outside MJPEG's screen, so an admitted request keeps its host after navigation removes the screen that started it. Explanation UI and rationale history are host-app policies. Core's [Screen Capture Access](../../../core/docs/screen-capture.md) and [Runtime Permissions](../../../core/docs/runtime-permissions.md) define the reusable boundary.
+Core owns [foreground admission](../../../core/docs/module-contract-and-manager.md#manage-capture-foreground) and [notification content](../../../core/docs/notifications.md#foreground-presentation). Its consent and permission hosts live at the Activity root, outside MJPEG's screen, so an admitted request keeps its host after navigation removes the screen that started it. Core manages the permission explanation and local rationale history. The app [persists history updates](../../../core/docs/runtime-permissions.md#rationale-history-and-settings). Core's [Screen Capture Access](../../../core/docs/screen-capture.md) and [Runtime Permissions](../../../core/docs/runtime-permissions.md) define the reusable boundary.
 
 ## Capture handoff and readiness
 
 Each accepted Start creates one **capture attempt**, identified by a `StreamingModule.CaptureAttemptId`. The controller retains the attempt before it can acquire any resource ([attempt admission](02-module-lifecycle.md#attempt-admission-and-ownership)). Two choices shape how MJPEG uses Core's capture boundary:
 
-- **Consent.** The attempt passes Core its own Job and a foreground-preparation callback bound to the original Service. Core decides between saved consent and a fresh Android prompt ([legacy reuse](../../../core/docs/screen-capture.md#legacy-reuse-and-cleanup)).
-- **Projection.** MJPEG acquires the projection with `retryAfterRecentForegroundStart = false`, so it never asks Core for that optional retry.
+- **Consent.** The attempt passes Core its own Job and a foreground-preparation callback bound to the original Service. Core decides between saved consent and a fresh Android prompt ([consent reuse](../../../core/docs/screen-capture.md#reuse-and-invalidation)).
+- **Projection.** MJPEG acquires the projection with `retryAfterRecentForegroundPreparation = false`, so it never asks Core for that optional retry.
 
 MJPEG owns the returned `MediaProjection` until Capture Engine session creation succeeds, and it settles Core's projection guard right after the handoff and again during cleanup. [Capture lifecycle](02-module-lifecycle.md) owns the full sequence and its failure rules.
 
@@ -94,25 +94,24 @@ Core's `Running` state describes control progress only. Before admitting Start, 
 
 The controller reports through its original handle:
 
-- **Heartbeat.** When the event loop runs normally, it calls `reportRunning(status, uptime)` about once a second, including while capture is idle. It also reports at once when the status changes. Only the running loop reports, so a stalled loop shows up as `Unresponsive` in Core's health ([instance health](../../../core/docs/module-contract-and-manager.md#observable-process-and-instance-health)).
-- **Capture summary.** The summary has three fields, and each changes independently:
+- **Heartbeat.** When the event loop runs normally, it calls `reportStatus(status, uptime)` about once a second, including while capture is idle. It also reports at once when the status changes. Only the running loop reports, so a stalled loop shows up as `Unresponsive` in Core's health ([instance health](../../../core/docs/module-contract-and-manager.md#report-progress-and-failure)).
+- **Capture summary.** Three status fields describe capture and consumer presence. Streaming requires an attempt.
   - `isStreaming` is the processed confirmed-capture state of the attempt whose cleanup is pending.
   - `hasConsumer` is true when HTTP's latest sample contains an Active client row, including any grace period. [Client rows](../02-delivery/01-http-delivery.md#client-rows) defines when grace applies.
   - `captureAttempt` names the retained attempt until successful cleanup is processed. Failed cleanup reports terminal failure and begins shutdown before the loop can publish another capture summary.
 - **Operation error.** A retained capture, cleanup or screen-off failure produces a generic `Status.Error` without a message. The technical cause is logged with a stage tag. A retained failure always takes precedence. Only when no failure is retained does a Stop whose cleanup has not finished after three seconds produce an error with the localized "Still stopping the stream…" text. [Native state projection](03-coordination.md#statistics-and-native-state-projection) defines when each error clears.
-- **Terminal failure.** `reportFailed()` precedes shutdown in each of these cases:
+- **Terminal failure.** Call `reportTerminalFailure()` for these failures. Core can request shutdown synchronously during the call.
   - capture cleanup fails;
   - HTTP publishes a fatal cause;
   - discovery stops or fails while the mode is open;
   - the settings subscription fails;
-  - the controller itself fails;
-  - `onServiceDestroyed()` runs.
+  - the controller itself fails.
 
-  A handle that stops being current ends the instance without a failure report.
+  Loss of admission alone ends the instance without a new controller failure report.
 
 Core's manager owns freshness, the canonical manager state and bounded transition waits, and chooses the generic warning or failure from these reports; the host notification provider and the app screen present it ([error presentation](../../../core/docs/notifications.md#error-presentation)). MJPEG presents no detailed module errors and offers no in-place recovery: users recover with **Restart mode** or a new Start.
 
-`onServiceDestroyed()` reports failure and then requests shutdown, without distinguishing expected from unexpected destruction. The manager decides what a report from an instance that is already closing means.
+On [Service destruction](../../../core/docs/module-contract-and-manager.md#handle-service-destruction), Core clears foreground ownership before the optional `onServiceDestroyed()` hook. It then reports terminal failure and requests shutdown of the original controller. Unexpected destruction can fail a live instance. The manager ignores the report once shutdown has begun.
 
 ## Cleanup obligations
 
@@ -126,7 +125,7 @@ Shutdown has a single entry point, `requestModuleShutdown()`. The controller's c
 
 The outcome stays pending until every obligation settles, even after Core's bounded wait has ended and a replacement instance is running. The engine's physical resource release follows its [stop contract](../../../../capture/engine/docs/usage.md#check-shutdown). [Controller shutdown](02-module-lifecycle.md#controller-shutdown-and-complete-module-cleanup) defines the order.
 
-The cleanup coroutine is created lazily and started by the shutdown request. Awaiting a lazily started coroutine also starts it ([`async`](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/async.html)). A caller that awaited cleanup before requesting shutdown would therefore begin cleanup while admission was still open. Core's manager requests shutdown before it waits, as its [closing sequence](../../../core/docs/module-contract-and-manager.md#closing-a-module-instance) shows. Keep that order in any new caller.
+The cleanup coroutine is created lazily and started by the shutdown request. Awaiting a lazily started coroutine also starts it ([`async`](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/async.html)). A caller that awaited cleanup before requesting shutdown would therefore begin cleanup while admission was still open. Core's manager requests shutdown before it waits, as its [closing sequence](../../../core/docs/module-contract-and-manager.md#close-and-replace-an-instance) shows. Keep that order in any new caller.
 
 ## Verification
 

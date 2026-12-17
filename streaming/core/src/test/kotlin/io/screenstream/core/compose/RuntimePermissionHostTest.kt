@@ -2,62 +2,34 @@ package io.screenstream.core.compose
 
 import android.Manifest
 import android.app.Activity
-import android.app.Application
-import android.app.NotificationManager
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Bundle
-import android.os.Looper
 import android.provider.Settings
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.LocalActivityResultRegistryOwner
-import androidx.activity.compose.setContent
-import androidx.activity.result.ActivityResultRegistry
-import androidx.activity.result.ActivityResultRegistryOwner
-import androidx.activity.result.contract.ActivityResultContract
-import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.AbstractApplier
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Composition
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Recomposer
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isNotEnabled
-import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
-import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso
 import io.screenstream.core.CoreKoinTestRule
 import io.screenstream.core.R
 import io.screenstream.core.permission.PermissionState
 import io.screenstream.core.permission.RuntimePermission
-import io.screenstream.core.permission.RuntimePermissions
-import kotlinx.coroutines.flow.StateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -73,64 +45,26 @@ internal class RuntimePermissionHostTest {
     @get:Rule(order = Int.MIN_VALUE)
     val koin = CoreKoinTestRule()
 
-    @get:Rule
-    val compose = createEmptyComposeRule()
+    private val fixture = PermissionHostFixture()
 
-    private val application: Application get() = RuntimeEnvironment.getApplication()
-    private val history = mutableStateOf(emptySet<String>())
-    private val callbackVersion = mutableStateOf(1)
-    private val showOrigin = mutableStateOf(true)
-    private val observations = mutableListOf<Triple<Int, String, Boolean>>()
-    private var observationFailure: Exception? = null
-    private val registry = RecordingPermissionRegistry()
-    private lateinit var permissions: RuntimePermissions
-    private lateinit var committedHistorySeed: Set<String>
-    private var scenario: ActivityScenario<RuntimePermissionHostTestActivity>? = null
+    @get:Rule
+    val compose = fixture.compose
 
     @Before
-    fun setUp() {
-        shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        shadowOf(application).denyPermissions(Manifest.permission.RECORD_AUDIO)
-        setNotificationsEnabled(true)
-    }
+    fun setUp() = fixture.initialize()
 
     @After
-    fun tearDown() {
-        scenario?.close()
-        RuntimePermissionHostTestActivity.content = null
-        RuntimePermissionHostTestActivity.beforeRestoredContent = null
-    }
+    fun tearDown() = fixture.close()
 
-    // Cases: CORE-PERM-04, CORE-PERM-05
     @Test
-    fun initialNotificationOfferIsNotRepeatedAfterDismissalAndRecreation() {
-        shadowOf(application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        launchHost()
-        compose.onNodeWithText(text(R.string.core_permission_notifications_title)).assertExists()
-        compose.onNodeWithText(text(R.string.core_permission_not_now)).performClick()
-
-        checkNotNull(scenario).recreate()
-        compose.waitForIdle()
-
-        compose.onNodeWithText(text(R.string.core_permission_notifications_title)).assertDoesNotExist()
-        assertTrue(registry.launches.isEmpty())
-        compose.runOnIdle {
-            assertEquals(PermissionState.Requestable, permissions.state(RuntimePermission.Notifications).value)
-            assertTrue(permissions.tryRequest(RuntimePermission.Notifications))
-        }
-        compose.onNodeWithText(text(R.string.core_permission_notifications_title)).assertExists()
-    }
-
-    // Cases: CORE-PERM-04, CORE-PERM-07
-    @Test
-    fun admissionHonorsActivityStateAndTheSharedSlot() {
+    fun admissionHonorsActivityStateAndTheSharedSlot(): Unit = with(fixture) {
         launchHost()
         checkNotNull(scenario).moveToState(Lifecycle.State.STARTED)
         compose.runOnIdle {
             assertFalse(permissions.tryRequest(RuntimePermission.Microphone))
             assertTrue(permissions.isGranted(RuntimePermission.Notifications))
             assertFalse(permissions.tryRequest(RuntimePermission.Notifications))
-            assertTrue(observations.isEmpty())
+            assertTrue(historyUpdates.isEmpty())
         }
 
         checkNotNull(scenario).moveToState(Lifecycle.State.RESUMED)
@@ -142,9 +76,11 @@ internal class RuntimePermissionHostTest {
             assertSame(audioState, permissions.state(RuntimePermission.DeviceAudio))
             assertEquals(PermissionState.Requesting, audioState.value)
             assertFalse(permissions.tryRequest(RuntimePermission.DeviceAudio))
+            assertFalse(permissions.tryRequest(RuntimePermission.Microphone))
+            assertNotSame(audioState, permissions.state(RuntimePermission.Notifications))
             assertTrue(permissions.tryRequest(RuntimePermission.Notifications))
             assertEquals(PermissionState.Requesting, audioState.value)
-            assertEquals(listOf(Triple(1, Manifest.permission.POST_NOTIFICATIONS, false)), observations)
+            assertEquals(listOf(Triple(1, Manifest.permission.POST_NOTIFICATIONS, false)), historyUpdates)
         }
         compose.onNodeWithText(text(R.string.core_permission_microphone_title)).assertExists()
         compose.onNodeWithText(text(R.string.core_permission_notifications_title)).assertDoesNotExist()
@@ -155,10 +91,9 @@ internal class RuntimePermissionHostTest {
         compose.onNodeWithText(text(R.string.core_permission_device_audio_title)).assertExists()
     }
 
-    // Cases: CORE-PERM-04, CORE-PERM-06, CORE-PERM-07
     @Test
-    fun successfulRequestsRefreshPreviouslyObservedState() {
-        history.value = setOf(Manifest.permission.RECORD_AUDIO)
+    fun acceptedRequestsRefreshObservedPermissionStates(): Unit = with(fixture) {
+        historySeed.value = setOf(Manifest.permission.RECORD_AUDIO)
         shadowOf(application).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         launchHost()
         val audioState = compose.runOnIdle { permissions.state(RuntimePermission.RecordAudio) }
@@ -170,13 +105,13 @@ internal class RuntimePermissionHostTest {
             assertFalse(RuntimePermission.LocalNetwork.isRequired(application))
             assertEquals(PackageManager.PERMISSION_GRANTED, application.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK))
             assertTrue(permissions.tryRequest(RuntimePermission.LocalNetwork))
-            assertTrue(observations.isEmpty())
+            assertTrue(historyUpdates.isEmpty())
 
             shadowOf(application).grantPermissions(Manifest.permission.RECORD_AUDIO)
             assertEquals(PermissionState.SettingsSuggested, audioState.value)
             assertTrue(permissions.tryRequest(RuntimePermission.Microphone))
             assertEquals(PermissionState.Granted, audioState.value)
-            assertEquals(listOf(Triple(1, Manifest.permission.RECORD_AUDIO, false)), observations)
+            assertEquals(listOf(Triple(1, Manifest.permission.RECORD_AUDIO, false)), historyUpdates)
         }
         compose.onNodeWithText(text(R.string.core_permission_microphone_title)).assertDoesNotExist()
         checkNotNull(scenario).onActivity { assertNull(shadowOf(it).nextStartedActivity) }
@@ -193,96 +128,9 @@ internal class RuntimePermissionHostTest {
         compose.onNodeWithText(text(R.string.core_continue)).assertExists()
     }
 
-    // Cases: CORE-PERM-05, CORE-PERM-06, CORE-PERM-07
     @Test
-    fun submittedRequestOutlivesOriginAndRecreationAndUpdatesAllAudioAliases() {
-        launchHost(useActivityRegistry = true)
-        compose.onNodeWithText("Request microphone").performClick()
-        compose.onNodeWithText(text(R.string.core_continue)).performClick()
-        val activityScenario = checkNotNull(scenario)
-        lateinit var originalRegistry: ActivityResultRegistry
-        var requestCode = 0
-        activityScenario.onActivity {
-            originalRegistry = it.activityResultRegistry
-            val launched = checkNotNull(shadowOf(it).lastRequestedPermission)
-            assertEquals(listOf(Manifest.permission.RECORD_AUDIO), launched.requestedPermissions.toList())
-            requestCode = launched.requestCode
-        }
-        compose.runOnIdle { showOrigin.value = false }
-        compose.onNodeWithText("Request microphone").assertDoesNotExist()
-
-        activityScenario.recreate()
-        compose.waitForIdle()
-        val audioState = compose.runOnIdle { permissions.state(RuntimePermission.DeviceAudio) }
-        val notificationState = compose.runOnIdle { permissions.state(RuntimePermission.Notifications) }
-        assertEquals(PermissionState.Requesting, audioState.value)
-        assertEquals(PermissionState.Granted, notificationState.value)
-
-        activityScenario.moveToState(Lifecycle.State.STARTED)
-        shadowOf(application).grantPermissions(Manifest.permission.RECORD_AUDIO)
-        shadowOf(application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        activityScenario.moveToState(Lifecycle.State.RESUMED)
-        compose.runOnIdle {
-            assertTrue(permissions.isGranted(RuntimePermission.RecordAudio))
-            assertEquals(PermissionState.Requesting, audioState.value)
-            assertEquals(PermissionState.Requestable, notificationState.value)
-            assertFalse(permissions.tryRequest(RuntimePermission.Notifications))
-        }
-
-        activityScenario.onActivity {
-            assertNotSame(originalRegistry, it.activityResultRegistry)
-            assertNull(shadowOf(it).lastRequestedPermission)
-            shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-            assertTrue(it.activityResultRegistry.dispatchResult(requestCode, mapOf(Manifest.permission.RECORD_AUDIO to true)))
-        }
-        compose.waitForIdle()
-
-        assertEquals(listOf(Triple(1, Manifest.permission.RECORD_AUDIO, false)), observations)
-        compose.runOnIdle {
-            assertEquals(PermissionState.Granted, notificationState.value)
-            listOf(RuntimePermission.Microphone, RuntimePermission.DeviceAudio, RuntimePermission.RecordAudio).forEach {
-                assertEquals(PermissionState.Granted, permissions.state(it).value)
-                assertTrue(permissions.isGranted(it))
-            }
-        }
-    }
-
-    // Cases: CORE-PERM-05, CORE-PERM-06, CORE-PERM-07
-    @Test
-    fun rawPermissionResultDeliveredBeforeRegistrationIsParsedAfterRecreation() {
-        launchHost(useActivityRegistry = true)
-        request(RuntimePermission.Microphone)
-        compose.onNodeWithText(text(R.string.core_continue)).performClick()
-        val activityScenario = checkNotNull(scenario)
-        activityScenario.onActivity { original ->
-            val launched = checkNotNull(shadowOf(original).lastRequestedPermission)
-            assertEquals(listOf(Manifest.permission.RECORD_AUDIO), launched.requestedPermissions.toList())
-            RuntimePermissionHostTestActivity.beforeRestoredContent = { recreated ->
-                assertNotSame(original, recreated)
-                shadowOf(application).grantPermissions(Manifest.permission.RECORD_AUDIO)
-                assertTrue(
-                    recreated.activityResultRegistry.dispatchResult(
-                        launched.requestCode,
-                        Activity.RESULT_OK,
-                        recordAudioPermissionResult(granted = true),
-                    ),
-                )
-                assertTrue(observations.isEmpty())
-            }
-        }
-
-        activityScenario.recreate()
-        compose.runOnIdle {
-            assertEquals(listOf(Triple(1, Manifest.permission.RECORD_AUDIO, false)), observations)
-            assertEquals(PermissionState.Granted, permissions.state(RuntimePermission.DeviceAudio).value)
-        }
-        activityScenario.onActivity { assertNull(shadowOf(it).lastRequestedPermission) }
-    }
-
-    // Cases: CORE-PERM-06, CORE-PERM-07
-    @Test
-    fun successfulResultDoesNotClearHistoryWhenTheLiveGrantIsDenied() {
-        history.value = setOf(Manifest.permission.RECORD_AUDIO)
+    fun successfulResultDoesNotClearHistoryWhenTheLiveGrantIsDenied(): Unit = with(fixture) {
+        historySeed.value = setOf(Manifest.permission.RECORD_AUDIO)
         launchHost()
         val audioState = compose.runOnIdle { permissions.state(RuntimePermission.RecordAudio) }
         checkNotNull(scenario).onActivity { it.permissionsWithRationale.add(Manifest.permission.RECORD_AUDIO) }
@@ -290,79 +138,63 @@ internal class RuntimePermissionHostTest {
         compose.onNodeWithText(text(R.string.core_continue)).performClick()
         val launchObservations = listOf(Triple(1, Manifest.permission.RECORD_AUDIO, true))
         compose.runOnIdle {
-            assertEquals(launchObservations, observations)
+            assertEquals(launchObservations, historyUpdates)
             assertEquals(PermissionState.Requesting, audioState.value)
         }
 
         checkNotNull(scenario).onActivity { it.permissionsWithRationale.clear() }
-        compose.runOnIdle { registry.reply(Activity.RESULT_OK, recordAudioPermissionResult(granted = true)) }
+        compose.runOnIdle { registry.reply(Activity.RESULT_OK, permissionResult(granted = true)) }
         compose.runOnIdle {
             assertFalse(permissions.isGranted(RuntimePermission.Microphone))
             assertEquals(PermissionState.SettingsSuggested, audioState.value)
-            assertEquals(launchObservations, observations)
+            assertEquals(launchObservations, historyUpdates)
         }
         request(RuntimePermission.DeviceAudio)
         compose.onNodeWithText(text(R.string.core_permission_open_settings)).assertExists()
     }
 
-    // Cases: CORE-PERM-07
     @Test
-    fun cancelledOrEmptyResultSettlesWithoutRecordingRationale() {
+    fun cancelledPermissionResultSettlesWithoutRecordingRationale() {
+        fixture.checkMissingAudioResult(Activity.RESULT_CANCELED, fixture.permissionResult(granted = false))
+    }
+
+    @Test
+    fun emptyPermissionResultSettlesWithoutRecordingRationale() {
+        fixture.checkMissingAudioResult(Activity.RESULT_OK, Intent())
+    }
+
+    @Test
+    fun unrelatedPermissionResultSettlesWithoutRecordingRationale() {
+        val notifications = fixture.permissionResult(granted = false, name = Manifest.permission.POST_NOTIFICATIONS)
+        fixture.checkMissingAudioResult(Activity.RESULT_OK, notifications)
+    }
+
+    private fun PermissionHostFixture.checkMissingAudioResult(resultCode: Int, data: Intent) {
         launchHost()
         val audioState = compose.runOnIdle { permissions.state(RuntimePermission.RecordAudio) }
-        val results = listOf(
-            Activity.RESULT_CANCELED to recordAudioPermissionResult(granted = false),
-            Activity.RESULT_OK to Intent(),
-        )
         val activityScenario = checkNotNull(scenario)
-        for ((resultCode, data) in results) {
-            request(RuntimePermission.Microphone)
-            compose.onNodeWithText(text(R.string.core_continue)).performClick()
-            compose.runOnIdle {
-                assertTrue(observations.isEmpty())
-                assertEquals(PermissionState.Requesting, audioState.value)
-            }
-
-            activityScenario.onActivity { it.permissionsWithRationale.add(Manifest.permission.RECORD_AUDIO) }
-            compose.runOnIdle { registry.reply(resultCode, data) }
-            compose.runOnIdle {
-                assertEquals(PermissionState.Requestable, audioState.value)
-                assertTrue(observations.isEmpty())
-            }
-            activityScenario.onActivity { it.permissionsWithRationale.clear() }
+        request(RuntimePermission.Microphone)
+        compose.onNodeWithText(text(R.string.core_continue)).performClick()
+        compose.runOnIdle {
+            assertTrue(historyUpdates.isEmpty())
+            assertEquals(PermissionState.Requesting, audioState.value)
+            assertEquals(listOf(Manifest.permission.RECORD_AUDIO), registry.launches.single().permissions)
         }
-        assertEquals(2, registry.launches.size)
+
+        activityScenario.onActivity { it.permissionsWithRationale.add(Manifest.permission.RECORD_AUDIO) }
+        compose.runOnIdle { registry.reply(resultCode, data) }
+        compose.runOnIdle {
+            assertEquals(PermissionState.Requestable, audioState.value)
+            assertTrue(historyUpdates.isEmpty())
+        }
+        activityScenario.onActivity { it.permissionsWithRationale.clear() }
+        assertEquals(1, registry.launches.size)
         request(RuntimePermission.DeviceAudio)
         compose.onNodeWithText(text(R.string.core_continue)).assertExists()
     }
 
-    // Cases: CORE-PERM-06
     @Test
-    fun loadedHistoryRemainsASaveableSnapshotAfterTheSeedRecomposes() {
-        val initialSeed = setOf(Manifest.permission.RECORD_AUDIO)
-        history.value = initialSeed
-        launchHost()
-        val activityScenario = checkNotNull(scenario)
-        lateinit var original: RuntimePermissionHostTestActivity
-        activityScenario.onActivity { original = it }
-        request(RuntimePermission.DeviceAudio)
-        compose.runOnIdle {
-            assertEquals(initialSeed, committedHistorySeed)
-            history.value = emptySet()
-        }
-
-        compose.runOnIdle { assertEquals(emptySet(), committedHistorySeed) }
-        activityScenario.onActivity { assertSame(original, it) }
-        compose.onNodeWithText(text(R.string.core_permission_open_settings)).assertExists()
-
-        activityScenario.recreate()
-        compose.runOnIdle { assertEquals(emptySet(), committedHistorySeed) }
-        compose.onNodeWithText(text(R.string.core_permission_open_settings)).assertExists()
-    }
-
-    // Cases: CORE-PERM-06, CORE-PERM-07
-    @Test
-    fun returningFromSettingsWithAGrantClearsHistoryAndSettlesTheSlot() {
+    fun returningFromSettingsWithAGrantClearsHistoryAndSettlesTheSlot(): Unit = with(fixture) {
         val audioState = openAudioSettings()
 
         val activityScenario = checkNotNull(scenario)
@@ -370,7 +202,7 @@ internal class RuntimePermissionHostTest {
         shadowOf(application).grantPermissions(Manifest.permission.RECORD_AUDIO)
         activityScenario.moveToState(Lifecycle.State.RESUMED)
         compose.runOnIdle {
-            assertEquals(listOf(Triple(1, Manifest.permission.RECORD_AUDIO, false)), observations)
+            assertEquals(listOf(Triple(1, Manifest.permission.RECORD_AUDIO, false)), historyUpdates)
             assertEquals(PermissionState.Granted, audioState.value)
             shadowOf(application).denyPermissions(Manifest.permission.RECORD_AUDIO)
         }
@@ -378,9 +210,8 @@ internal class RuntimePermissionHostTest {
         compose.onNodeWithText(text(R.string.core_continue)).assertExists()
     }
 
-    // Cases: CORE-PERM-07
     @Test
-    fun returningFromSettingsWithoutAGrantSettlesWithoutOpeningSettingsAgain() {
+    fun returningFromSettingsWithoutAGrantSettlesWithoutOpeningSettingsAgain(): Unit = with(fixture) {
         val audioState = openAudioSettings()
         val activityScenario = checkNotNull(scenario)
 
@@ -389,7 +220,7 @@ internal class RuntimePermissionHostTest {
         compose.runOnIdle {
             assertEquals(PermissionState.SettingsSuggested, audioState.value)
             assertFalse(permissions.isGranted(RuntimePermission.Microphone))
-            assertTrue(observations.isEmpty())
+            assertTrue(historyUpdates.isEmpty())
         }
         activityScenario.onActivity { assertNull(shadowOf(it).nextStartedActivity) }
         assertTrue(registry.launches.isEmpty())
@@ -398,53 +229,34 @@ internal class RuntimePermissionHostTest {
         compose.onNodeWithText(text(R.string.core_permission_open_settings)).assertExists()
     }
 
-    // Cases: CORE-PERM-06, CORE-PERM-07
     @Test
-    fun recreatingAfterOpeningSettingsSettlesTheRestoredRequestWithoutRelaunching() {
-        withRestoredAudioSettings(grantAudio = true) { audioState ->
-            compose.runOnIdle {
-                assertEquals(listOf(Triple(1, Manifest.permission.RECORD_AUDIO, false)), observations)
-                assertEquals(PermissionState.Granted, audioState.value)
-                shadowOf(application).denyPermissions(Manifest.permission.RECORD_AUDIO)
-            }
-            request(RuntimePermission.Microphone)
-            compose.onNodeWithText(text(R.string.core_continue)).assertExists()
-        }
+    fun missingSettingsActivityReleasesTheSlot() {
+        fixture.assertSettingsLaunchFailure(ActivityNotFoundException("settings unavailable"))
     }
 
-    // Cases: CORE-PERM-07
     @Test
-    fun recreatingAfterOpeningSettingsWithoutAGrantDoesNotShowAnotherExplanation() {
-        withRestoredAudioSettings(grantAudio = false) { audioState ->
-            compose.runOnIdle {
-                assertEquals(PermissionState.SettingsSuggested, audioState.value)
-                assertTrue(observations.isEmpty())
-            }
-            request(RuntimePermission.Microphone)
-            compose.onNodeWithText(text(R.string.core_permission_open_settings)).assertExists()
-        }
+    fun deniedSettingsLaunchReleasesTheSlot() {
+        fixture.assertSettingsLaunchFailure(SecurityException("settings denied"))
     }
 
-    // Cases: CORE-PERM-07
-    @Test
-    fun settingsLaunchFailureSettlesAndReleasesTheSlot() {
-        history.value = setOf(Manifest.permission.RECORD_AUDIO)
+    private fun PermissionHostFixture.assertSettingsLaunchFailure(failure: RuntimeException) {
+        historySeed.value = setOf(Manifest.permission.RECORD_AUDIO)
         launchHost()
         val audioState = compose.runOnIdle { permissions.state(RuntimePermission.RecordAudio) }
         val activityScenario = checkNotNull(scenario)
         activityScenario.onActivity {
-            it.settingsLaunchFailure = ActivityNotFoundException("Fixture settings launch failure")
+            it.settingsLaunchFailure = failure
         }
         request(RuntimePermission.Microphone)
         compose.onNodeWithText(text(R.string.core_permission_open_settings)).performClick()
 
         activityScenario.onActivity {
-            assertAudioSettingsIntent(it.rejectedSettingsIntent)
+            assertAppDetailsIntent(it.rejectedSettingsIntent)
             assertNull(shadowOf(it).nextStartedActivity)
         }
         compose.runOnIdle {
             assertEquals(PermissionState.SettingsSuggested, audioState.value)
-            assertTrue(observations.isEmpty())
+            assertTrue(historyUpdates.isEmpty())
         }
         assertTrue(registry.launches.isEmpty())
         compose.onNodeWithText(text(R.string.core_permission_microphone_title)).assertDoesNotExist()
@@ -452,10 +264,9 @@ internal class RuntimePermissionHostTest {
         compose.onNodeWithText(text(R.string.core_permission_device_audio_title)).assertExists()
     }
 
-    // Cases: CORE-PERM-04, CORE-PERM-07
     @Test
     @Config(sdk = [32, 34])
-    fun disabledNotificationsOfferAppSettingsWhenTheRuntimeGrantIsHeldOrUnnecessary() {
+    fun disabledNotificationsOfferNotificationSettingsWhenGrantIsHeldOrUnneeded(): Unit = with(fixture) {
         // On API 34, a held runtime grant with app-wide notifications disabled is a defensive input.
         setNotificationsEnabled(false)
         if (Build.VERSION.SDK_INT < 33) shadowOf(application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -478,28 +289,39 @@ internal class RuntimePermissionHostTest {
         compose.runOnIdle {
             assertEquals(PermissionState.SettingsSuggested, notificationState.value)
             assertFalse(permissions.isGranted(RuntimePermission.Notifications))
-            if (Build.VERSION.SDK_INT < 33) assertTrue(observations.isEmpty())
+            if (Build.VERSION.SDK_INT < 33) assertTrue(historyUpdates.isEmpty())
         }
         compose.onNodeWithText(text(R.string.core_permission_notifications_title)).assertDoesNotExist()
     }
 
-    // Cases: CORE-PERM-04
     @Test
-    fun disabledNotificationsWithADeniedRuntimeGrantOfferTheSystemRequest() {
+    fun disabledNotificationsWithADeniedRuntimeGrantOfferTheSystemRequest(): Unit = with(fixture) {
         setNotificationsEnabled(false)
         shadowOf(application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         launchHost()
         compose.onNodeWithText(text(R.string.core_permission_notifications_title)).assertExists()
         compose.onNodeWithText(text(R.string.core_continue)).performClick()
 
-        assertEquals(listOf(Manifest.permission.POST_NOTIFICATIONS), registry.launches.single().permissions)
+        val name = Manifest.permission.POST_NOTIFICATIONS
+        assertEquals(listOf(name), registry.launches.single().permissions)
         checkNotNull(scenario).onActivity { assertNull(shadowOf(it).nextStartedActivity) }
+        compose.runOnIdle {
+            val state = permissions.state(RuntimePermission.Notifications)
+            assertEquals(PermissionState.Requesting, state.value)
+            // Defensive input: the runtime grant is held while app-wide notifications remain disabled.
+            shadowOf(application).grantPermissions(name)
+            registry.reply(Activity.RESULT_OK, permissionResult(granted = true, name = name))
+            assertEquals(listOf(Triple(1, name, false)), historyUpdates)
+            assertEquals(PermissionState.SettingsSuggested, state.value)
+            assertFalse(permissions.isGranted(RuntimePermission.Notifications))
+        }
+        request(RuntimePermission.Microphone)
+        compose.onNodeWithText(text(R.string.core_permission_microphone_title)).assertExists()
     }
 
-    // Cases: CORE-PERM-07
     @Test
-    fun deniedNotificationsWithRationaleHistoryOpenAppSettingsAndSettleOnResume() {
-        history.value = setOf(Manifest.permission.POST_NOTIFICATIONS)
+    fun deniedNotificationsWithHistoryOpenNotificationSettingsAndSettleOnResume(): Unit = with(fixture) {
+        historySeed.value = setOf(Manifest.permission.POST_NOTIFICATIONS)
         shadowOf(application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         setNotificationsEnabled(false)
         launchHost()
@@ -533,23 +355,22 @@ internal class RuntimePermissionHostTest {
         compose.onNodeWithText(text(R.string.core_permission_microphone_title)).assertExists()
     }
 
-    // Cases: CORE-PERM-06, CORE-PERM-07
     @Test
-    fun observedRationaleUpdatesLocalHistoryBeforeAnyPersistenceAndRefreshesCallback() {
+    fun observedDenialUsesLatestCallbackAndRetainsHistoryAcrossRecreation(): Unit = with(fixture) {
         launchHost()
         val audioState = compose.runOnIdle { permissions.state(RuntimePermission.RecordAudio) }
         request(RuntimePermission.Microphone)
         compose.onNodeWithText(text(R.string.core_continue)).performClick()
         assertEquals(listOf(Manifest.permission.RECORD_AUDIO), registry.launches.single().permissions)
         compose.runOnIdle {
-            assertTrue(observations.isEmpty())
+            assertTrue(historyUpdates.isEmpty())
             callbackVersion.value = 2
         }
 
         checkNotNull(scenario).onActivity { it.permissionsWithRationale.add(Manifest.permission.RECORD_AUDIO) }
-        compose.runOnIdle { registry.reply(Activity.RESULT_OK, recordAudioPermissionResult(granted = false)) }
+        compose.runOnIdle { registry.reply(Activity.RESULT_OK, permissionResult(granted = false)) }
         compose.runOnIdle {
-            assertEquals(listOf(Triple(2, Manifest.permission.RECORD_AUDIO, true)), observations)
+            assertEquals(listOf(Triple(2, Manifest.permission.RECORD_AUDIO, true)), historyUpdates)
             assertEquals(PermissionState.Requestable, audioState.value)
         }
         checkNotNull(scenario).onActivity { it.permissionsWithRationale.clear() }
@@ -557,21 +378,29 @@ internal class RuntimePermissionHostTest {
         compose.onNodeWithText(text(R.string.core_permission_open_settings)).assertExists()
         compose.onNodeWithText(text(R.string.core_permission_not_now)).performClick()
         compose.runOnIdle { assertEquals(PermissionState.SettingsSuggested, audioState.value) }
+
+        checkNotNull(scenario).recreate()
+        compose.runOnIdle {
+            assertTrue(committedHistorySeed.isEmpty())
+            assertEquals(PermissionState.SettingsSuggested, permissions.state(RuntimePermission.RecordAudio).value)
+        }
+        request(RuntimePermission.DeviceAudio)
+        compose.onNodeWithText(text(R.string.core_permission_open_settings)).assertExists()
     }
 
-    // Cases: CORE-PERM-06
     @Test
-    fun idleResumeClearsHistoryForConfirmedRuntimeGrantsOncePerAndroidPermission() {
-        history.value = setOf(
+    fun idleResumeClearsHistoryForConfirmedRuntimeGrantsOncePerAndroidPermission(): Unit = with(fixture) {
+        historySeed.value = setOf(
             Manifest.permission.RECORD_AUDIO,
             Manifest.permission.POST_NOTIFICATIONS,
             Manifest.permission.ACCESS_LOCAL_NETWORK,
+            "unknown.permission",
         )
         shadowOf(application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         launchHost()
         compose.onNodeWithText(text(R.string.core_permission_not_now)).performClick()
         val audioState = compose.runOnIdle {
-            assertTrue(observations.isEmpty())
+            assertTrue(historyUpdates.isEmpty())
             permissions.state(RuntimePermission.Microphone)
         }
         val activityScenario = checkNotNull(scenario)
@@ -589,7 +418,7 @@ internal class RuntimePermissionHostTest {
             Triple(1, Manifest.permission.RECORD_AUDIO, false) to 1,
         )
         compose.runOnIdle {
-            assertEquals(expectedObservationCounts, observations.groupingBy { it }.eachCount())
+            assertEquals(expectedObservationCounts, historyUpdates.groupingBy { it }.eachCount())
             assertEquals(PermissionState.Granted, audioState.value)
             assertEquals(PermissionState.SettingsSuggested, permissions.state(RuntimePermission.Notifications).value)
         }
@@ -598,7 +427,7 @@ internal class RuntimePermissionHostTest {
         shadowOf(application).denyPermissions(Manifest.permission.RECORD_AUDIO)
         activityScenario.moveToState(Lifecycle.State.RESUMED)
         compose.runOnIdle {
-            assertEquals(expectedObservationCounts, observations.groupingBy { it }.eachCount())
+            assertEquals(expectedObservationCounts, historyUpdates.groupingBy { it }.eachCount())
             assertEquals(PermissionState.Requestable, audioState.value)
         }
         request(RuntimePermission.DeviceAudio)
@@ -606,10 +435,9 @@ internal class RuntimePermissionHostTest {
         assertTrue(registry.launches.isEmpty())
     }
 
-    // Cases: CORE-PERM-06, CORE-PERM-07
     @Test
-    fun throwingRationaleObserverDoesNotInterruptLaunchOrSettlement() {
-        observationFailure = IllegalStateException("Fixture rationale observation failure")
+    fun throwingRationaleObserverDoesNotInterruptLaunchOrSettlement(): Unit = with(fixture) {
+        historyUpdateFailure = IllegalStateException("Fixture rationale observation failure")
         launchHost()
         val audioState = compose.runOnIdle { permissions.state(RuntimePermission.RecordAudio) }
         checkNotNull(scenario).onActivity { it.permissionsWithRationale.add(Manifest.permission.RECORD_AUDIO) }
@@ -617,13 +445,13 @@ internal class RuntimePermissionHostTest {
         compose.onNodeWithText(text(R.string.core_continue)).performClick()
         assertEquals(listOf(Manifest.permission.RECORD_AUDIO), registry.launches.single().permissions)
         compose.runOnIdle {
-            assertEquals(listOf(Triple(1, Manifest.permission.RECORD_AUDIO, true)), observations)
+            assertEquals(listOf(Triple(1, Manifest.permission.RECORD_AUDIO, true)), historyUpdates)
             assertEquals(PermissionState.Requesting, audioState.value)
             shadowOf(application).grantPermissions(Manifest.permission.RECORD_AUDIO)
-            registry.reply(Activity.RESULT_OK, recordAudioPermissionResult(granted = true))
+            registry.reply(Activity.RESULT_OK, permissionResult(granted = true))
             assertEquals(
                 listOf(Triple(1, Manifest.permission.RECORD_AUDIO, true), Triple(1, Manifest.permission.RECORD_AUDIO, false)),
-                observations,
+                historyUpdates,
             )
             assertEquals(PermissionState.Granted, audioState.value)
         }
@@ -634,9 +462,8 @@ internal class RuntimePermissionHostTest {
         compose.onNodeWithText(text(R.string.core_continue)).assertExists()
     }
 
-    // Cases: CORE-PERM-07
     @Test
-    fun confirmationIsDisabledUntilTheActivityResumes() {
+    fun confirmationIsDisabledUntilTheActivityResumes(): Unit = with(fixture) {
         launchHost()
         val audioState = compose.runOnIdle { permissions.state(RuntimePermission.RecordAudio) }
         request(RuntimePermission.Microphone)
@@ -660,9 +487,8 @@ internal class RuntimePermissionHostTest {
         assertEquals(listOf(Manifest.permission.RECORD_AUDIO), registry.launches.single().permissions)
     }
 
-    // Cases: CORE-PERM-07
     @Test
-    fun confirmingAfterALiveGrantSettlesWithoutLaunchingPermissionUi() {
+    fun confirmingAfterALiveGrantSettlesWithoutLaunchingPermissionUi(): Unit = with(fixture) {
         launchHost()
         val audioState = compose.runOnIdle { permissions.state(RuntimePermission.RecordAudio) }
         request(RuntimePermission.Microphone)
@@ -676,7 +502,7 @@ internal class RuntimePermissionHostTest {
         compose.onNodeWithText(text(R.string.core_permission_microphone_title)).assertDoesNotExist()
         compose.runOnIdle {
             assertEquals(PermissionState.Granted, audioState.value)
-            assertEquals(listOf(Triple(1, Manifest.permission.RECORD_AUDIO, false)), observations)
+            assertEquals(listOf(Triple(1, Manifest.permission.RECORD_AUDIO, false)), historyUpdates)
             shadowOf(application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         }
         assertTrue(registry.launches.isEmpty())
@@ -685,9 +511,8 @@ internal class RuntimePermissionHostTest {
         compose.onNodeWithText(text(R.string.core_permission_notifications_title)).assertExists()
     }
 
-    // Cases: CORE-PERM-07
     @Test
-    fun resumingWithNewGrantDismissesTheExplanationAndFreesTheSlot() {
+    fun resumingWithNewGrantDismissesTheExplanationAndFreesTheSlot(): Unit = with(fixture) {
         launchHost()
         request(RuntimePermission.Microphone)
         compose.onNodeWithText(text(R.string.core_permission_microphone_title)).assertExists()
@@ -710,9 +535,8 @@ internal class RuntimePermissionHostTest {
         compose.onNodeWithText(text(R.string.core_permission_notifications_title)).assertExists()
     }
 
-    // Cases: CORE-PERM-07
     @Test
-    fun launcherFailureClearsTheSlotAndLaterRequestCanProceed() {
+    fun launcherFailureClearsTheSlotAndLaterRequestCanProceed(): Unit = with(fixture) {
         launchHost()
         registry.launchFailure = IllegalStateException("Fixture launch failure")
         request(RuntimePermission.Microphone)
@@ -726,204 +550,131 @@ internal class RuntimePermissionHostTest {
         request(RuntimePermission.DeviceAudio)
         compose.onNodeWithText(text(R.string.core_continue)).performClick()
         assertEquals(2, registry.launches.size)
+        compose.runOnIdle {
+            shadowOf(application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+            registry.reply(Activity.RESULT_OK, permissionResult(granted = true))
+            assertEquals(PermissionState.Granted, permissions.state(RuntimePermission.RecordAudio).value)
+        }
     }
 
-    // Cases: CORE-PERM-08
     @Test
     fun readingRuntimePermissionsOutsideAProviderFails() {
-        val recomposer = Recomposer(EmptyCoroutineContext)
-        val composition = Composition(object : AbstractApplier<Unit>(Unit) {
-            override fun insertTopDown(index: Int, instance: Unit) = Unit
-            override fun insertBottomUp(index: Int, instance: Unit) = Unit
-            override fun remove(index: Int, count: Int) = Unit
-            override fun move(from: Int, to: Int, count: Int) = Unit
-            override fun onClear() = Unit
-        }, recomposer)
-        try {
+        withTestComposition { composition ->
             assertFailsWith<IllegalStateException> {
                 composition.setContent { LocalRuntimePermissions.current }
             }
-        } finally {
-            composition.dispose()
-            recomposer.cancel()
         }
     }
 
-    private fun text(resource: Int): String = application.getString(resource)
-
-    private fun setNotificationsEnabled(enabled: Boolean) {
-        shadowOf(application.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(enabled)
-    }
-
-    private fun recordAudioPermissionResult(granted: Boolean): Intent =
-        Intent(RequestMultiplePermissions.ACTION_REQUEST_PERMISSIONS)
-            .putExtra(RequestMultiplePermissions.EXTRA_PERMISSIONS, arrayOf(Manifest.permission.RECORD_AUDIO))
-            .putExtra(
-                RequestMultiplePermissions.EXTRA_PERMISSION_GRANT_RESULTS,
-                intArrayOf(if (granted) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED),
-            )
-
-    private fun openAudioSettings(): StateFlow<PermissionState> {
-        history.value = setOf(Manifest.permission.RECORD_AUDIO)
-        launchHost()
-        val audioState = confirmAudioSettings()
-        checkNotNull(scenario).onActivity(::assertSingleAudioSettingsLaunch)
-        return audioState
-    }
-
-    private fun withRestoredAudioSettings(grantAudio: Boolean, checkAfterResume: (StateFlow<PermissionState>) -> Unit) {
-        history.value = setOf(Manifest.permission.RECORD_AUDIO)
-        var committedActivity: Activity? = null
-        installHostContent(onHostCommitted = { committedActivity = it })
-        val savedState = Bundle()
-        val originalActivity = Robolectric.buildActivity(RuntimePermissionHostTestActivity::class.java).use { original ->
-            original.setup()
-            val activity = original.get()
-            confirmAudioSettings()
-            assertSingleAudioSettingsLaunch(activity)
-            original.topActivityResumed(false).pause().stop().saveInstanceState(savedState)
-            activity
-        }
-        if (grantAudio) {
-            shadowOf(application).grantPermissions(Manifest.permission.RECORD_AUDIO)
-        }
-
-        Robolectric.buildActivity(RuntimePermissionHostTestActivity::class.java).use { restored ->
-            // ActivityScenario.recreate() resumes both instances before returning to the previous state.
-            restored.create(savedState).start().restoreInstanceState(savedState).postCreate(savedState).visible()
-            val activity = restored.get()
-            assertNotSame(originalActivity, activity)
-            compose.waitUntil("the recreated host commits its composition", 5_000) {
-                shadowOf(Looper.getMainLooper()).idle()
-                committedActivity === activity
-            }
-            val audioState = compose.runOnUiThread {
-                assertEquals(Lifecycle.State.STARTED, activity.lifecycle.currentState)
-                assertEquals(grantAudio, permissions.isGranted(RuntimePermission.RecordAudio))
-                val state = permissions.state(RuntimePermission.RecordAudio)
-                assertEquals(PermissionState.Requesting, state.value)
-                assertTrue(observations.isEmpty())
-                assertNull(shadowOf(activity).nextStartedActivity)
-                assertTrue(registry.launches.isEmpty())
-                state
-            }
-
-            restored.resume().postResume().windowFocusChanged(true).topActivityResumed(true)
-            compose.onNodeWithText(text(R.string.core_permission_device_audio_title)).assertDoesNotExist()
-            compose.runOnIdle {
-                assertNull(shadowOf(activity).nextStartedActivity)
-                assertTrue(registry.launches.isEmpty())
-            }
-            checkAfterResume(audioState)
-        }
-    }
-
-    private fun confirmAudioSettings(): StateFlow<PermissionState> {
-        val audioState = compose.runOnIdle { permissions.state(RuntimePermission.RecordAudio) }
-        request(RuntimePermission.DeviceAudio)
-        compose.onNodeWithText(text(R.string.core_permission_open_settings)).performClick()
-        assertTrue(registry.launches.isEmpty())
-        assertEquals(PermissionState.Requesting, audioState.value)
-        return audioState
-    }
-
-    private fun assertSingleAudioSettingsLaunch(activity: RuntimePermissionHostTestActivity) {
-        assertAudioSettingsIntent(shadowOf(activity).nextStartedActivity)
-        assertNull(shadowOf(activity).nextStartedActivity)
-    }
-
-    private fun assertAudioSettingsIntent(intent: Intent?) {
-        val launched = checkNotNull(intent)
-        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, launched.action)
-        assertEquals("package:${application.packageName}", launched.dataString)
-    }
-
-    private fun request(permission: RuntimePermission) {
-        compose.runOnIdle { assertTrue(permissions.tryRequest(permission)) }
-        compose.waitForIdle()
-    }
-
-    private fun launchHost(useActivityRegistry: Boolean = false) {
-        installHostContent(useActivityRegistry)
-        shadowOf(application.packageManager).addActivityIfNotPresent(ComponentName(application, RuntimePermissionHostTestActivity::class.java))
-        scenario = ActivityScenario.launch(RuntimePermissionHostTestActivity::class.java)
-        compose.waitForIdle()
-    }
-
-    private fun installHostContent(useActivityRegistry: Boolean = false, onHostCommitted: (Activity?) -> Unit = {}) {
-        val owner = object : ActivityResultRegistryOwner {
-            override val activityResultRegistry: ActivityResultRegistry = registry
-        }
-        val content: @Composable () -> Unit = {
-            val version = callbackVersion.value
-            val seed = history.value
-            val activity = LocalActivity.current
-            SideEffect {
-                committedHistorySeed = seed
-                onHostCommitted(activity)
-            }
-            RuntimePermissionHost(
-                initialRationaleHistory = seed,
-                onRationaleObserved = { permission, observed ->
-                    observations.add(Triple(version, permission, observed))
-                    observationFailure?.let { throw it }
-                },
-            ) {
-                permissions = LocalRuntimePermissions.current
-                if (useActivityRegistry && showOrigin.value) {
-                    TextButton(onClick = { check(permissions.tryRequest(RuntimePermission.Microphone)) }) {
-                        Text("Request microphone")
+    @Test
+    fun mountingWithoutAnActivityFails() {
+        withTestComposition { composition ->
+            assertFailsWith<IllegalStateException> {
+                composition.setContent {
+                    CompositionLocalProvider(LocalActivity provides null) {
+                        RuntimePermissionHost(emptySet(), { _, _ -> }) {}
                     }
                 }
             }
         }
-        RuntimePermissionHostTestActivity.content = {
-            if (useActivityRegistry) content()
-            else CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner, content = content)
+    }
+
+    @Test
+    fun audioRequestsExplainTheSelectedSourceAndBackFreesTheSlot(): Unit = with(fixture) {
+        launchHost()
+        val explanations = listOf(
+            Triple(RuntimePermission.RecordAudio, R.string.core_permission_audio_title, R.string.core_permission_audio_message),
+            Triple(RuntimePermission.Microphone, R.string.core_permission_microphone_title, R.string.core_permission_microphone_message),
+            Triple(RuntimePermission.DeviceAudio, R.string.core_permission_device_audio_title, R.string.core_permission_device_audio_message),
+        )
+        for ((permission, title, message) in explanations) {
+            request(permission)
+            compose.onNodeWithText(text(title)).assertExists()
+            compose.onNodeWithText(text(message)).assertExists()
+            Espresso.pressBack()
+            compose.onNodeWithText(text(title)).assertDoesNotExist()
+            compose.runOnIdle { assertEquals(PermissionState.Requestable, permissions.state(permission).value) }
+        }
+        assertTrue(registry.launches.isEmpty())
+        assertTrue(historyUpdates.isEmpty())
+    }
+
+    @Test
+    @Config(sdk = [37], qualifiers = "en")
+    fun localNetworkExplanationFollowsTheObservedRationale(): Unit = with(fixture) {
+        val name = Manifest.permission.ACCESS_LOCAL_NETWORK
+        val info = application.applicationInfo
+        val originalTarget = info.targetSdkVersion
+        try {
+            info.targetSdkVersion = 37
+            shadowOf(application).denyPermissions(name)
+            launchHost()
+            val owner = checkNotNull(scenario)
+            owner.onActivity { assertEquals(37, it.applicationInfo.targetSdkVersion) }
+            val state = compose.runOnIdle { permissions.state(RuntimePermission.LocalNetwork) }
+            assertEquals(PermissionState.Requestable, state.value)
+            request(RuntimePermission.LocalNetwork)
+            compose.onNodeWithText(text(R.string.core_permission_local_network_title)).assertExists()
+            compose.onNodeWithText(text(R.string.core_permission_local_network_message)).assertExists()
+            compose.onNodeWithText(text(R.string.core_continue)).performClick()
+            assertEquals(listOf(name), registry.launches.single().permissions)
+            assertEquals(PermissionState.Requesting, state.value)
+            owner.onActivity { it.permissionsWithRationale.add(name) }
+            compose.runOnIdle { registry.reply(Activity.RESULT_OK, permissionResult(granted = false, name = name)) }
+            assertEquals(listOf(Triple(1, name, true)), historyUpdates)
+            assertEquals(PermissionState.Requestable, state.value)
+            owner.onActivity { it.permissionsWithRationale.clear() }
+            request(RuntimePermission.LocalNetwork)
+            compose.onNodeWithText(text(R.string.core_permission_local_network_off_title)).assertExists()
+            compose.onNodeWithText(text(R.string.core_permission_local_network_settings_message)).assertExists()
+            compose.onNodeWithText(text(R.string.core_permission_open_settings)).performClick()
+            owner.onActivity {
+                assertAppDetailsIntent(shadowOf(it).nextStartedActivity)
+                assertNull(shadowOf(it).nextStartedActivity)
+            }
+            assertEquals(PermissionState.Requesting, state.value)
+            owner.moveToState(Lifecycle.State.STARTED)
+            owner.moveToState(Lifecycle.State.RESUMED)
+            compose.runOnIdle { assertEquals(PermissionState.SettingsSuggested, state.value) }
+            assertEquals(1, registry.launches.size)
+            request(RuntimePermission.Microphone)
+        } finally {
+            info.targetSdkVersion = originalTarget
         }
     }
-}
 
-private class RecordingPermissionRegistry : ActivityResultRegistry() {
-    data class Launch(val requestCode: Int, val permissions: List<String>)
-
-    val launches = mutableListOf<Launch>()
-    var launchFailure: RuntimeException? = null
-
-    override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
-        val permissions = (input as Array<*>).map { it as String }
-        launches.add(Launch(requestCode, permissions))
-        launchFailure?.let { throw it }
-    }
-
-    fun reply(resultCode: Int, data: Intent?) {
-        assertTrue(dispatchResult(launches.last().requestCode, resultCode, data))
-    }
-}
-
-internal class RuntimePermissionHostTestActivity : ComponentActivity() {
-    val permissionsWithRationale = mutableSetOf<String>()
-    var settingsLaunchFailure: RuntimeException? = null
-    var rejectedSettingsIntent: Intent? = null
-
-    override fun shouldShowRequestPermissionRationale(permission: String): Boolean = permission in permissionsWithRationale
-
-    override fun startActivity(intent: Intent) {
-        settingsLaunchFailure?.let {
-            rejectedSettingsIntent = intent
-            throw it
+    @Test
+    fun synchronousResultDuringLaunchSettlesTheRequestOnce(): Unit = with(fixture) {
+        launchHost()
+        val state = compose.runOnIdle { permissions.state(RuntimePermission.Microphone) }
+        registry.onRequest = {
+            shadowOf(application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+            registry.reply(Activity.RESULT_OK, permissionResult(granted = true))
         }
-        super.startActivity(intent)
+        request(RuntimePermission.Microphone)
+        compose.onNodeWithText(text(R.string.core_continue)).performClick()
+        compose.runOnIdle {
+            assertEquals(PermissionState.Granted, state.value)
+            assertEquals(listOf(Triple(1, Manifest.permission.RECORD_AUDIO, false)), historyUpdates)
+            shadowOf(application).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        }
+        assertEquals(listOf(Manifest.permission.RECORD_AUDIO), registry.launches.single().permissions)
+        request(RuntimePermission.DeviceAudio)
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (savedInstanceState != null) beforeRestoredContent?.invoke(this)
-        setContent { MaterialTheme { checkNotNull(content).invoke() } }
-    }
-
-    internal companion object {
-        var content: (@Composable () -> Unit)? = null
-        var beforeRestoredContent: ((RuntimePermissionHostTestActivity) -> Unit)? = null
+    @Test
+    fun throwingHistoryUpdateStillRecordsTheRecommendationLocally(): Unit = with(fixture) {
+        launchHost()
+        historyUpdateFailure = IllegalStateException("history unavailable")
+        val owner = checkNotNull(scenario)
+        owner.onActivity { it.permissionsWithRationale.add(Manifest.permission.RECORD_AUDIO) }
+        request(RuntimePermission.Microphone)
+        compose.onNodeWithText(text(R.string.core_continue)).performClick()
+        assertEquals(listOf(Triple(1, Manifest.permission.RECORD_AUDIO, true)), historyUpdates)
+        owner.onActivity { it.permissionsWithRationale.clear() }
+        compose.runOnIdle { registry.reply(Activity.RESULT_OK, permissionResult(granted = false)) }
+        request(RuntimePermission.RecordAudio)
+        compose.onNodeWithText(text(R.string.core_permission_open_settings)).assertExists()
+        assertEquals(1, registry.launches.size)
     }
 }

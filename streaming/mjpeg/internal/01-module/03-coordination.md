@@ -58,9 +58,9 @@ Every turn rereads HTTP, so statistics refresh about once a second even without 
 
 JPEG data never enters this queue; it goes straight from the capture session to HTTP. The session also commits its publication decisions to HTTP directly, so queue delay never extends publication authority.
 
-An exception thrown anywhere in a turn is a controller failure. The controller reports terminal failure and starts shutdown. The same happens when HTTP publishes a fatal cause, when discovery reports `Closed` or `Failed` while the mode is open, or when a subscription fails. Whenever the loop exits, for any reason, it requests shutdown. That includes the handle no longer being current.
+An exception thrown anywhere in a turn is a controller failure. The controller reports terminal failure and starts shutdown. The same happens when HTTP publishes a fatal cause, when discovery reports `Closed` or `Failed` while the mode is open, or when a subscription fails. Whenever the loop exits, for any reason, it requests shutdown. That includes loss of admission.
 
-Shutdown does not go through the queue. `requestModuleShutdown()` closes admission and starts [independent cleanup](02-module-lifecycle.md#controller-shutdown-and-complete-module-cleanup) directly, so it works before the loop starts and while a turn is blocked. The controller drops new events once admission closes. After the event loop exits, the screen keeps its last published state. Core's manager owns health and transition deadlines ([instance health](../../../core/docs/module-contract-and-manager.md#observable-process-and-instance-health)).
+Shutdown does not go through the queue. `requestModuleShutdown()` closes admission and starts [independent cleanup](02-module-lifecycle.md#controller-shutdown-and-complete-module-cleanup) directly, so it works before the loop starts and while a turn is blocked. The controller drops new events once admission closes. After the event loop exits, the screen keeps its last published state. Core's manager owns health and transition deadlines ([instance health](../../../core/docs/module-contract-and-manager.md#report-progress-and-failure)).
 
 ## Capture availability and command admission
 
@@ -141,7 +141,7 @@ The **server plan** sent to HTTP is that selection without the addresses that ne
 
 **Start readiness** is a single decision, made when Start is handled. The screen's Start button evaluates the same check every turn. It requires all of these:
 
-- shutdown has not begun, and `managerHandle.isCurrent()` is true;
+- shutdown has not begun, and `managerHandle.isAdmitted()` is true;
 - the effective network settings exist;
 - a fresh `Observed` inventory is read directly from the monitor, not only the processed one;
 - a fresh HTTP snapshot contains a server Listening on the effective port whose address ID appears in both the fresh selection and the controller's retained selection. The address must be eligible in both selections under the last grant the controller read.
@@ -179,7 +179,7 @@ An address row shows the permission button only when the controller excluded tha
 - hides itself when a fresh grant check during composition succeeds;
 - uses the host's permission UI state only for its label and to disable itself while a request is in progress.
 
-A row whose listener was admitted but whose bind Android denied keeps its server UUID, and offers Retry instead. Requests always start from that explicit button. The app's Activity-root host owns explanations and rationale history. It also keeps an admitted request after the originating screen leaves ([request lifetime](../../../core/docs/runtime-permissions.md#request-lifetime-and-outcomes)).
+A row whose listener was admitted but whose bind Android denied keeps its server UUID, and offers Retry instead. Requests always start from that explicit button. Core's Activity-level permission host manages explanations and local rationale history. It keeps an [admitted request](../../../core/docs/runtime-permissions.md#request-lifetime-and-outcomes) after the originating screen leaves. The app persists the history.
 
 ## Screen-off and keep-awake ownership
 

@@ -32,9 +32,11 @@ android {
         unitTests.all {
             it.maxHeapSize = "2g"
             it.jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
-            it.javaLauncher.set(javaToolchains.launcherFor {
-                languageVersion = JavaLanguageVersion.of(21)
-            })
+            it.javaLauncher.set(
+                javaToolchains.launcherFor {
+                    languageVersion = JavaLanguageVersion.of(21)
+                },
+            )
         }
     }
 }
@@ -54,7 +56,7 @@ dependencies {
 
     api(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.serialization.core)
+    api(libs.kotlinx.serialization.core)
 
     api(libs.koin.core)
     implementation(libs.koin.android)

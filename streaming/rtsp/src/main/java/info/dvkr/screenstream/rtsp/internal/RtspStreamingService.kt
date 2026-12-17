@@ -139,13 +139,11 @@ internal class RtspStreamingService(
 
     override fun startModule() {
         synchronized(admissionGate) {
-            if (closing || !managerHandle.isCurrent() || workerStarted) return
+            if (closing || !managerHandle.isAdmitted() || workerStarted) return
             workerStarted = true
             start()
         }
     }
-
-    override fun requestStreamStart() = sendEvent(InternalEvent.StartStream())
 
     override fun requestStreamStop(attempt: StreamingModule.CaptureAttemptId, fromNotification: Boolean) {
         requestStreamStop(attempt, if (fromNotification) "User action: Notification" else "Coordinator Stop")
@@ -194,12 +192,8 @@ internal class RtspStreamingService(
     override suspend fun awaitCleanup(): Boolean = cleanupResult.await()
 
     override fun onServiceDestroyed() {
+        // Service loss must invalidate the active attempt before shutdown can save its consent.
         invalidateConsentReuse()
-        try {
-            managerHandle.reportFailed()
-        } finally {
-            requestModuleShutdown()
-        }
     }
 
     @Composable
@@ -224,7 +218,7 @@ internal class RtspStreamingService(
     }
 
     private fun isAttemptCurrent(attempt: CaptureAttempt): Boolean = synchronized(admissionGate) {
-        !closing && managerHandle.isCurrent() && captureAttempt === attempt && !attempt.stopRequested
+        !closing && managerHandle.isAdmitted() && captureAttempt === attempt && !attempt.stopRequested
     }
 
     private fun invalidateConsentReuse(attemptId: StreamingModule.CaptureAttemptId? = null) {
@@ -359,6 +353,7 @@ internal class RtspStreamingService(
         var preflightError: RtspError? = null
         var started = false
         var consentReuseIneligible = false
+        var mediaCleanupFailed = false
     }
 
     private data class DiscoveredBinding(val bindKey: String, val label: String, val fullAddress: String)
@@ -517,7 +512,7 @@ internal class RtspStreamingService(
                             }
 
                             synchronized(admissionGate) {
-                                if (closing || !managerHandle.isCurrent()) return@runCatching
+                                if (closing || !managerHandle.isAdmitted()) return@runCatching
                                 val admittedGeneration = ++serverGeneration
                                 generation = admittedGeneration
                                 server = RtspServer(
@@ -534,7 +529,7 @@ internal class RtspStreamingService(
                                         sendEvent(it)
                                     },
                                     onRequestKeyFrame = {
-                                        if (!closing && managerHandle.isCurrent() && generation == admittedGeneration) {
+                                        if (!closing && managerHandle.isAdmitted() && generation == admittedGeneration) {
                                             projectionState.active?.videoEncoder?.requestKeyFrame()
                                         }
                                     }
@@ -555,13 +550,13 @@ internal class RtspStreamingService(
                         }
                     }.onFailure {
                         log.w("DiscoverAddress", "Address discovery failed", it)
-                        stopStream(true)
+                        stopStream(stopServer = true, handlingFailure = true)
                         currentError = RtspError.UnknownError(it)
                     }
                 }
 
                 is InternalEvent.RtspServer.OnStart -> {
-                    if (closing || !managerHandle.isCurrent()) return
+                    if (closing || !managerHandle.isAdmitted()) return
                     isActive = true
                     currentError = null
                     onvifServer = OnvifServer(
@@ -691,7 +686,7 @@ internal class RtspStreamingService(
                     if (generation == admittedGeneration && (event is InternalEvent.Error || event is InternalEvent.RtspClient.OnError)) {
                         invalidateConsentReuse(attempt.id)
                     }
-                    if (!closing && managerHandle.isCurrent() && generation == admittedGeneration) {
+                    if (!closing && managerHandle.isAdmitted() && generation == admittedGeneration) {
                         log.d("RtspClient.sendEvent", event.javaClass.simpleName)
                         sendEvent(if (event is InternalEvent.Error) event.copy(attempt = attempt.id) else event)
                     }
@@ -1048,7 +1043,7 @@ internal class RtspStreamingService(
             sessionAnalytics.workerFailed(captureAttempt?.id)
             projectionState.pendingStartAttemptId = null
             projectionState.waitingForPermission = false
-            stopStream(stopServer = true, stopReason = "HandleMessageException")
+            stopStream(stopServer = true, stopReason = "HandleMessageException", handlingFailure = true)
 
             currentError = cause as? RtspError ?: RtspError.UnknownError(cause)
             if ((initializedMode ?: rtspSettings.data.value.mode) == RtspSettings.Values.Mode.SERVER) {
@@ -1062,8 +1057,8 @@ internal class RtspStreamingService(
 
             publishError()
             mutableRtspStateFlow.value = buildViewState()
-            if (!closing && managerHandle.isCurrent()) {
-                managerHandle.reportRunning(
+            if (!closing && managerHandle.isAdmitted()) {
+                managerHandle.reportStatus(
                     StreamingModule.Status(
                         isStreaming = captureAttempt?.let { it.started && !it.stopRequested } == true,
                         hasConsumer = currentActiveConsumersCount() > 0,
@@ -1080,7 +1075,7 @@ internal class RtspStreamingService(
 
     // On RTSP-HT only
     private suspend fun processEvent(event: RtspEvent) {
-        if ((closing || !managerHandle.isCurrent()) && event !is InternalEvent.Destroy) return
+        if ((closing || !managerHandle.isAdmitted()) && event !is InternalEvent.Destroy) return
         if (event is RtspEvent.StopStream && event.expectedAttempt != null && event.expectedAttempt != captureAttempt?.id) return
         if (event is RtspEvent.RecoverError && event.errorToken != null && event.errorToken != errorToken) return
         val observationAttempt = when (event) {
@@ -1186,7 +1181,7 @@ internal class RtspStreamingService(
                 selectedVideoEncoderInfo = videoEncoder
                 selectedAudioEncoderInfo = audioEncoder
                 val attempt = synchronized(admissionGate) {
-                    if (closing || !managerHandle.isCurrent() || captureAttempt != null) return
+                    if (closing || !managerHandle.isAdmitted() || captureAttempt != null) return
                     CaptureAttempt(
                         id = StreamingModule.CaptureAttemptId(instanceId),
                         settings = settings,
@@ -1325,7 +1320,7 @@ internal class RtspStreamingService(
                 projectionState.waitingForPermission = false
                 activeH264ProfileIdc = null
                 try {
-                    val mediaProjection = captureAccess.createProjection(event.grant, retryAfterRecentForegroundStart = true)
+                    val mediaProjection = captureAccess.createProjection(event.grant, retryAfterRecentForegroundPreparation = true)
                     attempt.projection = mediaProjection
                     check(isAttemptCurrent(attempt)) { "Capture admission closed during projection acquisition" }
                     captureAccess.finishProjectionCreation(attempt.id)
@@ -1385,6 +1380,7 @@ internal class RtspStreamingService(
                                     failure.cause,
                                 )
                                 if (failure.cleanupFailed) {
+                                    attempt.mediaCleanupFailed = true
                                     cleanupFailed = true
                                     invalidateConsentReuse(attempt.id)
                                 }
@@ -1536,6 +1532,7 @@ internal class RtspStreamingService(
                         if (!committed) {
                             runCatching { ActiveProjection.releaseMedia(virtualDisplay, captureSurface, preparedVideoEncoder, audioEncoder) }
                                 .onFailure { cleanupFailure ->
+                                    attempt.mediaCleanupFailed = true
                                     cleanupFailed = true
                                     invalidateConsentReuse(attempt.id)
                                     if (cause !== cleanupFailure) cause.addSuppressed(cleanupFailure)
@@ -1549,7 +1546,7 @@ internal class RtspStreamingService(
                     }
                     attempt.started = true
                     withContext(Dispatchers.Main.immediate) {
-                        if (isAttemptCurrent(attempt)) service.updateCaptureNotification(attempt.id, active = true)
+                        if (isAttemptCurrent(attempt)) service.updateCaptureNotification(attempt.id, showStopAction = true)
                     }
                     if (!isAttemptCurrent(attempt)) {
                         sessionAnalytics.aborted(attempt.id)
@@ -1578,11 +1575,11 @@ internal class RtspStreamingService(
                 } catch (cause: Throwable) {
                     if (attempt.stopRequested || closing) {
                         sessionAnalytics.aborted(attempt.id)
-                        stopStream(stopServer = false)
+                        stopStream(stopServer = false, handlingFailure = true)
                         return
                     }
                     sessionAnalytics.projectionFailed(attempt.id, cause)
-                    stopStream(stopServer = false)
+                    stopStream(stopServer = false, handlingFailure = true)
                     currentError = when (cause) {
                         is RtspError -> cause
                         is SecurityException -> RtspError.ProjectionAcquireRejected(cause)
@@ -1704,13 +1701,22 @@ internal class RtspStreamingService(
     }
 
     /** Retains the existing best-effort media shutdown; completion does not prove physical release. */
-    private suspend fun stopStream(stopServer: Boolean, stopReason: String? = null) {
+    private suspend fun stopStream(stopServer: Boolean, stopReason: String? = null, handlingFailure: Boolean = false) {
         val attempt = captureAttempt
         val wasStreaming = attempt?.started == true
+        var updateFailure: Throwable? = null
         if (attempt != null && !wasStreaming) sessionAnalytics.aborted(attempt.id)
         if (attempt != null) {
             requestAttemptStop(attempt)
-            if (!closing) service.updateCaptureNotification(attempt.id, active = false)
+            if (!closing) {
+                try {
+                    service.updateCaptureNotification(attempt.id, showStopAction = false)
+                } catch (cause: Throwable) {
+                    invalidateConsentReuse(attempt.id)
+                    // Finish teardown before propagating the error, keeping any original handler failure.
+                    if (!handlingFailure) updateFailure = cause
+                }
+            }
         }
         val activeConsumersAtStop = currentActiveConsumersCount()
         resizeActor?.close()
@@ -1719,9 +1725,10 @@ internal class RtspStreamingService(
             attempt?.componentCallback?.let { callback -> runCatching { service.unregisterComponentCallbacks(callback) } }
         }
         var succeeded = true
-        fun bestEffort(action: () -> Unit) {
+        fun bestEffort(stopsMedia: Boolean = false, action: () -> Unit) {
             runCatching(action).onFailure {
                 succeeded = false
+                if (stopsMedia) attempt?.mediaCleanupFailed = true
                 attempt?.let { invalidateConsentReuse(it.id) }
                 log.w("stopStream", "Best-effort cleanup failed", it)
             }
@@ -1738,26 +1745,37 @@ internal class RtspStreamingService(
             attempt.projectionState.waitingForPermission = false
             val projection = attempt.projection
             val callback = attempt.callback
-            bestEffort { attempt.projectionState.active?.stop() }
+            bestEffort(stopsMedia = true) { attempt.projectionState.active?.stop() }
             if (callback != null && projection != null) bestEffort { projection.unregisterCallback(callback) }
-            bestEffort { projection?.stop() }
+            bestEffort(stopsMedia = true) { projection?.stop() }
             bestEffort { captureAccess.finishProjectionCreation(attempt.id) }
             attempt.projectionState.active = null
             attempt.projectionState.lastVideoParams = null
             attempt.projectionState.lastAudioParams = null
             if (wasStreaming) sessionAnalytics.ended(attempt.id, stopReason, activeConsumersAtStop, SystemClock.elapsedRealtime())
-            val requestedStop = stopReason?.contains("User action") == true || stopReason == "Coordinator Stop" ||
-                    stopReason == "Destroy" || stopReason == "ModeChanged"
-            bestEffort {
-                synchronized(admissionGate) {
-                    if (captureAttempt === attempt && succeeded && attempt.started && requestedStop && !attempt.consentReuseIneligible) {
-                        attempt.grant?.let { captureAccess.saveConsentForReuse(it) }
+            try {
+                if (attempt.mediaCleanupFailed) {
+                    cleanupFailed = true
+                    managerHandle.reportTerminalFailure()
+                } else {
+                    val requestedStop = stopReason?.contains("User action") == true || stopReason == "Coordinator Stop" ||
+                            stopReason == "Destroy" || stopReason == "ModeChanged"
+                    bestEffort {
+                        synchronized(admissionGate) {
+                            if (captureAttempt === attempt && succeeded && attempt.started && requestedStop && !attempt.consentReuseIneligible) {
+                                attempt.grant?.let { captureAccess.saveConsentForReuse(it) }
+                            }
+                        }
                     }
+                    if (!closing) service.leaveCaptureForeground(attempt.id)
                 }
+            } catch (cause: Throwable) {
+                val first = updateFailure ?: throw cause
+                if (first !== cause) first.addSuppressed(cause)
+            } finally {
+                synchronized(admissionGate) { if (captureAttempt === attempt) captureAttempt = null }
             }
-            if (!closing) service.leaveCaptureForeground(attempt.id)
-            synchronized(admissionGate) { if (captureAttempt === attempt) captureAttempt = null }
-            if (!closing) {
+            if (!closing && updateFailure == null) {
                 val settings = rtspSettings.data.value
                 selectedVideoEncoderInfo = resolveVideoEncoder(settings.videoCodec.takeUnless { settings.videoCodecAutoSelect })
                 selectedAudioEncoderInfo = resolveAudioEncoder(
@@ -1769,6 +1787,7 @@ internal class RtspStreamingService(
         audioCaptureDisabled = false
         audioIssueToastShown = false
         activeH264ProfileIdc = null
+        updateFailure?.let { throw it }
     }
 
     private fun resolveVideoEncoder(name: String?): VideoCodecInfo {
@@ -1785,7 +1804,7 @@ internal class RtspStreamingService(
 
     private fun publishError() {
         synchronized(errorGate) {
-            if (errorNotificationsClosed || closing || !managerHandle.isCurrent() || previousError === currentError) return
+            if (errorNotificationsClosed || closing || !managerHandle.isAdmitted() || previousError === currentError) return
             previousError = currentError
             errorToken = currentError?.let { Uuid.random() }
             val error = currentError?.takeUnless {
@@ -1813,7 +1832,7 @@ internal class RtspStreamingService(
         audioIssueToastShown = true
         val attempt = captureAttempt?.id
         mainHandler.post {
-            if (!closing && managerHandle.isCurrent() && captureAttempt?.id == attempt) {
+            if (!closing && managerHandle.isAdmitted() && captureAttempt?.id == attempt) {
                 Toast.makeText(service, R.string.rtsp_audio_capture_issue_detected, Toast.LENGTH_LONG).show()
             }
         }

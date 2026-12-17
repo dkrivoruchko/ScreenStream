@@ -44,7 +44,7 @@ The local suites check MJPEG declarations and a supplied module graph. Existing 
 - **Per-instance owners.** Each module instance therefore gets its own HTTP delivery and discovery, and all instances share one saved-settings store.
 - **Exact handle and Service.** The Service passes its exact handle and itself, and the controller's `instanceId` equals the handle's.
 - **Inert construction.** Construction stays inert until `startModule()` ([CTL-01](02-controller.md#mjpeg-ctl-01)).
-- **Retained targets.** Commands, status reports, failure reports and cleanup all target that original handle and Service, including after the handle stops being current.
+- **Retained targets.** The manager routes instance commands to the admitted controller. Reports stay bound to its original handle and cleanup targets its original Service even after admission closes.
 
 **Evidence boundary.** The [generated-graph test](../../../src/test/kotlin/io/screenstream/mjpeg/MjpegKoinGraphTest.kt) resolves controllers directly with supplied handles and Service instances. The [Service adapter tests](../../../src/test/kotlin/io/screenstream/mjpeg/MjpegStreamingModuleServiceTest.kt) drive actual Service creation with a supplied controller factory. The shipped application graph requires separate evidence.
 

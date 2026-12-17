@@ -146,11 +146,7 @@ internal class MjpegStreamingModuleController(
     }
 
     override fun startModule() {
-        if (!managerHandle.isCurrent()) requestModuleShutdown() else eventLoopJob.start()
-    }
-
-    override fun requestStreamStart() {
-        enqueue(Event.UiCommand(UiController.Command.Start))
+        if (!managerHandle.isAdmitted()) requestModuleShutdown() else eventLoopJob.start()
     }
 
     override fun requestStreamStop(attempt: StreamingModule.CaptureAttemptId, fromNotification: Boolean) {
@@ -184,14 +180,6 @@ internal class MjpegStreamingModuleController(
     @Composable
     override fun Content(layout: @Composable (StreamingModule.Ui) -> Unit) {
         uiController.Content(layout)
-    }
-
-    override fun onServiceDestroyed() {
-        try {
-            managerHandle.reportFailed()
-        } finally {
-            requestModuleShutdown()
-        }
     }
 
     private fun enqueue(event: Event) {
@@ -231,7 +219,7 @@ internal class MjpegStreamingModuleController(
             observeInputs()
 
             var nextHeartbeatAtUptimeMillis = SystemClock.uptimeMillis()
-            while (!shutdownRequested.isCompleted && managerHandle.isCurrent()) {
+            while (!shutdownRequested.isCompleted && managerHandle.isAdmitted()) {
                 currentCoroutineContext().ensureActive()
 
                 val now = SystemClock.uptimeMillis()
@@ -248,7 +236,7 @@ internal class MjpegStreamingModuleController(
                     eventQueue.onReceive { it }
                     onTimeout(waitMillis.milliseconds) { null }
                 }
-                if (shutdownRequested.isCompleted || !managerHandle.isCurrent()) break
+                if (shutdownRequested.isCompleted || !managerHandle.isAdmitted()) break
 
                 handleEvent(event)
 
@@ -391,8 +379,9 @@ internal class MjpegStreamingModuleController(
         if (latestState.cleanupSucceeded != null) capture.addressLoss = null
         capture.processedState = latestState
 
-        if (latestState.cleanupSucceeded == false) {
-            managerHandle.reportFailed()
+        // Media stop can fail before the JPEG subscription finishes.
+        if (latestState.cleanupFailure != null || latestState.cleanupSucceeded == false) {
+            managerHandle.reportTerminalFailure()
             requestModuleShutdown()
             return
         }
@@ -563,7 +552,7 @@ internal class MjpegStreamingModuleController(
         val network = effectiveSettings?.network ?: return false
         val observed = addressMonitor.state.value as? NetworkAddressMonitor.State.Observed ?: return false
         val addresses = observed.inventory.select(network.filter)
-        return !shutdownRequested.isCompleted && managerHandle.isCurrent() &&
+        return !shutdownRequested.isCompleted && managerHandle.isAdmitted() &&
                 delivery.servers.any { listener ->
                     listener.state == HttpDelivery.ServerState.Listening && listener.port == network.httpPort &&
                             addresses.any { address ->
@@ -722,7 +711,7 @@ internal class MjpegStreamingModuleController(
     }
 
     private fun reportStatus(heartbeatAtUptimeMillis: Long, status: StreamingModule.Status = moduleStatus()) {
-        managerHandle.reportRunning(status, heartbeatAtUptimeMillis)
+        managerHandle.reportStatus(status, heartbeatAtUptimeMillis)
         reportedStatus = status
     }
 
@@ -779,7 +768,7 @@ internal class MjpegStreamingModuleController(
         if (shutdownRequested.isCompleted) return
         if (cause !== http.info.value.fatalCause) log.e("fail", "Controller failed: $source", cause)
         try {
-            managerHandle.reportFailed()
+            managerHandle.reportTerminalFailure()
         } finally {
             requestModuleShutdown()
         }

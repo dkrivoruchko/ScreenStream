@@ -24,6 +24,7 @@ import io.screenstream.core.compose.RuntimePermissionHost
 import io.screenstream.core.compose.ScreenCaptureConsentHost
 import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -48,12 +49,15 @@ public class SingleActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val streamingModuleManager = get<StreamingModuleManager>()
-        val moduleStateAtEntry = streamingModuleManager.state.value
-        if (moduleStateAtEntry == StreamingModuleManager.State.Closing ||
-            (moduleStateAtEntry == StreamingModuleManager.State.Closed && savedInstanceState != null)
-        ) {
-            if (isTaskRoot) finishAndRemoveTask() else finish()
+        if (savedInstanceState == null) streamingModuleManager.enterApp()
+        if (streamingModuleManager.state.value.isClosingOrClosed) {
+            finish()
             return
+        }
+        // An exported Activity can be hosted in another app's task, outside our appTasks.
+        lifecycleScope.launch {
+            streamingModuleManager.state.first { it.isClosingOrClosed }
+            finish()
         }
 
         WindowCompat.enableEdgeToEdge(window)
@@ -69,6 +73,7 @@ public class SingleActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 appSettings.initialize()
+                if (isFinishing || streamingModuleManager.state.value.isClosingOrClosed) return@launch
                 applyNightMode(appSettings.data.value.nightMode)
             } finally {
                 waitingForSettings = false
@@ -81,9 +86,9 @@ public class SingleActivity : AppCompatActivity() {
                 AppTheme(appSettings = appSettings) {
                     RuntimePermissionHost(
                         initialRationaleHistory = initialRationaleHistory,
-                        onRationaleObserved = appSettings::setPermissionRationaleObserved,
+                        onRationaleHistoryUpdate = appSettings::setPermissionRationaleObserved,
                     ) {
-                        AppScreen(streamingModuleManager, appUpdate, moduleStateAtEntry)
+                        AppScreen(streamingModuleManager, appUpdate)
                     }
 
                     ScreenCaptureConsentHost()
