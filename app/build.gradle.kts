@@ -168,6 +168,10 @@ dependencies {
             because("The Ads SDK requests WorkManager 2.7.0 for offline pings. " +
                 "WorkManager 2.11.2 includes background networking fixes for Android 15 and later.")
         }
+        addProvider("PlayStoreImplementation", libs.play.services.basement) {
+            because("Play Services Basement 18.12.1 fixes NoClassDefFoundError " +
+                "and VerifyError crashes on older devices.")
+        }
     }
     "PlayStoreImplementation"(platform(libs.firebase.bom))
     "PlayStoreImplementation"(libs.firebase.analytics)

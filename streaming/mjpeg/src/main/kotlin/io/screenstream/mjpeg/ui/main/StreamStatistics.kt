@@ -574,8 +574,7 @@ private fun EngineStatisticsEditor(statistics: SessionStatistics, integerFormat:
                 fontWeight = FontWeight.Bold,
             )
             StatisticsRow(stringResource(R.string.mjpeg_stats_encoded), integerFormat.format(jpeg.encodedFrameCount))
-            StatisticsRow(stringResource(R.string.mjpeg_stats_produced), integerFormat.format(jpeg.committedFrameCount))
-            StatisticsRow(stringResource(R.string.mjpeg_stats_mean_fps), decimalFormat.format(jpeg.averageCommittedFps))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_produced), integerFormat.format(jpeg.publishedFrameCount))
             Text(
                 stringResource(R.string.mjpeg_stats_processing),
                 Modifier.padding(top = 8.dp),
@@ -592,15 +591,14 @@ private fun EngineStatisticsEditor(statistics: SessionStatistics, integerFormat:
             )
             StatisticsRow(
                 stringResource(R.string.mjpeg_stats_mean_encode),
-                stringResource(R.string.mjpeg_stats_ms_value, decimalFormat.format(jpeg.averageEncodingDuration.toDouble(DurationUnit.MILLISECONDS))),
+                stringResource(
+                    R.string.mjpeg_stats_ms_value,
+                    decimalFormat.format((jpeg.averageEncodingDuration ?: Duration.ZERO).toDouble(DurationUnit.MILLISECONDS))
+                ),
             )
             StatisticsRow(
                 stringResource(R.string.mjpeg_stats_last_jpeg),
-                stringResource(R.string.mjpeg_stats_kb_value, decimalFormat.format(jpeg.lastEncodedByteCount / 1_000.0)),
-            )
-            StatisticsRow(
-                stringResource(R.string.mjpeg_stats_mean_jpeg),
-                stringResource(R.string.mjpeg_stats_kb_value, decimalFormat.format(jpeg.averageEncodedByteCount / 1_000.0)),
+                stringResource(R.string.mjpeg_stats_kb_value, decimalFormat.format((jpeg.lastEncodedByteCount ?: 0) / 1_000.0)),
             )
             Text(
                 stringResource(R.string.mjpeg_stats_skipped_frames),
@@ -612,9 +610,7 @@ private fun EngineStatisticsEditor(statistics: SessionStatistics, integerFormat:
             StatisticsRow(stringResource(R.string.mjpeg_stats_production_stale), integerFormat.format(statistics.staleProductionReasons))
             StatisticsRow(stringResource(R.string.mjpeg_stats_production_failed), integerFormat.format(statistics.failedProductionReasons))
             StatisticsRow(stringResource(R.string.mjpeg_stats_production_total), integerFormat.format(statistics.totalProductionReasons))
-            StatisticsRow(stringResource(R.string.mjpeg_stats_delivery_busy), integerFormat.format(jpeg.droppedDeliveries.byHandoffBusy))
-            StatisticsRow(stringResource(R.string.mjpeg_stats_delivery_errors), integerFormat.format(jpeg.droppedDeliveries.byCallbackFailure))
-            StatisticsRow(stringResource(R.string.mjpeg_stats_delivery_total), integerFormat.format(jpeg.droppedDeliveries.total))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_delivery_errors), integerFormat.format(jpeg.callbackFailureCount))
         }
     }
 }

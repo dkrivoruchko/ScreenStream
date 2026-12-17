@@ -2,16 +2,19 @@ package io.screenstream.mjpeg
 
 import android.media.projection.MediaProjection
 import io.screenstream.capture.ScreenCaptureParameters
+import io.screenstream.capture.ScreenCaptureStart
 import io.screenstream.capture.ScreenCaptureStats
 import io.screenstream.capture.jpeg.JpegBackendMode
 import io.screenstream.capture.jpeg.JpegEncoder
-import io.screenstream.capture.jpeg.JpegOptions
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.shadow.api.Shadow
@@ -23,8 +26,18 @@ internal fun initialEngineStatistics(): ScreenCaptureStats {
         RuntimeEnvironment.getApplication(), Shadow.newInstanceOf(MediaProjection::class.java), JpegBackendMode.Auto,
     )
     val statistics = engine.captureStats.value
-    runBlocking(Dispatchers.Default) { withTimeout(5.seconds) { engine.stop() } }
+    engine.requestStop()
+    runBlocking(Dispatchers.Default) { withTimeout(5.seconds) { engine.awaitStopped() } }
     return statistics
+}
+
+// A selected callback can keep consumeFrames suspended after its Job is cancelled.
+internal suspend fun holdSubscription(onCancel: suspend () -> Unit) {
+    try {
+        awaitCancellation()
+    } finally {
+        withContext(NonCancellable) { onCancel() }
+    }
 }
 
 internal class ControlledMjpegEngineSession(
@@ -37,7 +50,8 @@ internal class ControlledMjpegEngineSession(
         private set
     override val states: Flow<MjpegEngineState> = observations
     override val captureStats = MutableStateFlow(initialEngineStatistics())
-    override val jpegStats = MutableStateFlow(JpegEncoder().stats.value)
+    var jpegStats = JpegEncoder().snapshotStats()
+    override fun snapshotStats() = jpegStats
     val startEntered = CompletableDeferred<Unit>()
     val allowStartToReturn = CompletableDeferred<Unit>().also { if (!holdStart) it.complete(Unit) }
     val stopEntered = CompletableDeferred<Unit>()
@@ -47,45 +61,50 @@ internal class ControlledMjpegEngineSession(
     var startFailure: Throwable? = null
     var stopFailure: Throwable? = null
     var updateFailure: Throwable? = null
-    var registerFailure: Throwable? = null
     var initialParameters: ScreenCaptureParameters? = null
     val parameterUpdates = CopyOnWriteArrayList<ScreenCaptureParameters>()
-    val jpegOptionsUpdates = CopyOnWriteArrayList<JpegOptions>()
+    val qualityUpdates = CopyOnWriteArrayList<Int>()
     private var consumer: ((MjpegBorrowedJpeg) -> Unit)? = null
 
     init {
         observations.tryEmit(currentState)
     }
 
-    override suspend fun start(parameters: ScreenCaptureParameters) {
+    override suspend fun start(parameters: ScreenCaptureParameters): ScreenCaptureStart {
         initialParameters = parameters
         startEntered.complete(Unit)
         startFailure?.let { throw it }
         publish(MjpegEngineState(MjpegEngineState.Phase.Active))
         allowStartToReturn.await()
+        return ScreenCaptureStart.Ready
     }
 
-    override fun updateParameters(parameters: ScreenCaptureParameters) {
+    override fun tryUpdate(parameters: ScreenCaptureParameters): Boolean {
         updateFailure?.let { throw it }
         parameterUpdates += parameters
+        return true
     }
 
-    override fun updateJpegOptions(options: JpegOptions) {
-        jpegOptionsUpdates += options
+    override fun tryUpdateQuality(quality: Int): Boolean {
+        qualityUpdates += quality
+        return true
     }
 
-    override fun registerFrameConsumer(consumer: (MjpegBorrowedJpeg) -> Unit): MjpegFrameRegistration {
-        registerFailure?.let { throw it }
+    override suspend fun consumeFrames(consumer: (MjpegBorrowedJpeg) -> Unit) {
         this.consumer = consumer
-        return MjpegFrameRegistration {
+        holdSubscription {
             this.consumer = null
             consumerUnregisterEntered.complete(Unit)
             allowConsumerUnregisterToReturn.await()
         }
     }
 
-    override suspend fun stop() {
+    override fun requestStop() {
         stopEntered.complete(Unit)
+    }
+
+    override suspend fun awaitStopped() {
+        stopEntered.await()
         allowStopToReturn.await()
         stopFailure?.let { throw it }
         if (currentState.phase != MjpegEngineState.Phase.Failed && currentState.phase != MjpegEngineState.Phase.Stopped) {

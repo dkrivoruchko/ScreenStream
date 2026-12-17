@@ -1,9 +1,9 @@
 package io.screenstream.mjpeg
 
 import io.screenstream.capture.ScreenCaptureParameters
+import io.screenstream.capture.ScreenCaptureStart
 import io.screenstream.capture.ScreenCaptureStats
 import io.screenstream.capture.ScreenCaptureStopReason
-import io.screenstream.capture.jpeg.JpegOptions
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -391,29 +391,33 @@ internal class MjpegCaptureSessionFramesTest {
 
         override val states: Flow<MjpegEngineState> = observedState
         override val captureStats: kotlinx.coroutines.flow.StateFlow<ScreenCaptureStats> = MutableStateFlow(initialEngineStatistics())
-        override val jpegStats = MutableStateFlow(io.screenstream.capture.jpeg.JpegEncoder().stats.value)
+        private val jpegStats = io.screenstream.capture.jpeg.JpegEncoder().snapshotStats()
+        override fun snapshotStats() = jpegStats
 
-        override suspend fun start(parameters: ScreenCaptureParameters) {
+        override suspend fun start(parameters: ScreenCaptureParameters): ScreenCaptureStart {
             observedState.value = MjpegEngineState(MjpegEngineState.Phase.Active)
             onStart()
+            return ScreenCaptureStart.Ready
         }
 
-        override fun updateParameters(parameters: ScreenCaptureParameters) = Unit
+        override fun tryUpdate(parameters: ScreenCaptureParameters): Boolean = true
 
-        override fun updateJpegOptions(options: JpegOptions) = Unit
+        override fun tryUpdateQuality(quality: Int): Boolean = true
 
-        override fun registerFrameConsumer(consumer: (MjpegBorrowedJpeg) -> Unit): MjpegFrameRegistration {
+        override suspend fun consumeFrames(consumer: (MjpegBorrowedJpeg) -> Unit) {
             this.consumer = consumer
-            return MjpegFrameRegistration {
+            holdSubscription {
                 this.consumer = null
                 onUnregister()
             }
         }
 
-        override suspend fun stop() {
+        override fun requestStop() {
             observedState.value = MjpegEngineState(MjpegEngineState.Phase.Stopped, stopReason = ScreenCaptureStopReason.Requested)
             mediaStopped.complete(Unit)
         }
+
+        override suspend fun awaitStopped() = mediaStopped.await()
 
         fun deliver(frame: BorrowedJpegInput) {
             val callback = checkNotNull(consumer)

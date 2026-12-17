@@ -68,19 +68,15 @@
     <string name="mjpeg_stats_frames">Кадры</string>
     <string name="mjpeg_stats_encoded">Закодировано</string>
     <string name="mjpeg_stats_produced">Создано</string>
-    <string name="mjpeg_stats_mean_fps">Средняя частота, кадр/с</string>
     <string name="mjpeg_stats_processing">Обработка</string>
     <string name="mjpeg_stats_mean_read">Среднее время чтения кадра</string>
     <string name="mjpeg_stats_mean_encode">Среднее время кодирования</string>
     <string name="mjpeg_stats_last_jpeg">Размер последнего JPEG</string>
-    <string name="mjpeg_stats_mean_jpeg">Средний размер JPEG</string>
     <string name="mjpeg_stats_skipped_frames">Отброшенные кадры</string>
     <string name="mjpeg_stats_production_stale">Создание · устаревшие</string>
     <string name="mjpeg_stats_production_failed">Создание · ошибки</string>
     <string name="mjpeg_stats_production_total">Создание · всего</string>
-    <string name="mjpeg_stats_delivery_busy">Передача · получатель занят</string>
     <string name="mjpeg_stats_delivery_errors">Передача · ошибки</string>
-    <string name="mjpeg_stats_delivery_total">Передача · всего</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>

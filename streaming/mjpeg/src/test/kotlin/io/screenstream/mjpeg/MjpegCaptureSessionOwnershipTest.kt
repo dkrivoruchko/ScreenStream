@@ -4,10 +4,11 @@ import android.media.projection.MediaProjection
 import io.screenstream.capture.ScreenCaptureException
 import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureProblem
+import io.screenstream.capture.ScreenCaptureShutdownException
+import io.screenstream.capture.ScreenCaptureStart
 import io.screenstream.capture.ScreenCaptureStats
 import io.screenstream.capture.ScreenCaptureStopReason
 import io.screenstream.capture.jpeg.JpegBackendMode
-import io.screenstream.capture.jpeg.JpegOptions
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -164,6 +165,30 @@ internal class MjpegCaptureSessionOwnershipTest {
         } finally {
             releaseGatesAndAwaitCleanup(session, engine, ownerJob)
         }
+    }
+
+    // Cases: MJPEG-CAP-09, MJPEG-CAP-10
+    @Test
+    @Config(shadows = [ProjectionStopFailureShadow::class])
+    fun shutdownFailureEndsPendingStartupEvenWithoutATerminalStateNotification() = runTest {
+        val failure = createProjectionStopFailure()
+        val base = ControlledMjpegEngineSession(holdStart = true)
+        val engine = object : MjpegEngineSession by base {
+            override suspend fun awaitStopped() {
+                base.startEntered.await()
+                throw failure
+            }
+        }
+        val inputs = MjpegCaptureSessionInputs()
+        val session = inputs.createSession(backgroundScope, { _, _, _ -> engine })
+        session.start()
+        runCurrent()
+        assertTrue(base.stopEntered.isCompleted)
+        assertFalse(awaitCleanup(session))
+        assertCleanupFailure(session, "Cleanup.media", failure)
+        assertFalse(session.state.value.startSucceeded)
+        assertEquals(listOf("enterForeground"), inputs.foregroundEvents)
+        assertTrue(inputs.savedConsents.isEmpty())
     }
 
     // Cases: MJPEG-CAP-09, MJPEG-CAP-10, MJPEG-CAP-11
@@ -439,7 +464,7 @@ internal class MjpegCaptureSessionOwnershipTest {
 
     private suspend fun awaitCleanup(session: MjpegCaptureSession): Boolean = withTimeout(5.seconds) { session.awaitCleanup() }
 
-    private suspend fun createProjectionStopFailure(): ScreenCaptureException {
+    private suspend fun createProjectionStopFailure(): ScreenCaptureShutdownException {
         // Obtain the public Engine exception rather than inventing its inaccessible constructor or exception policy.
         val inputs = MjpegCaptureSessionInputs()
         val platformCause = IllegalStateException("Projection stop failed")
@@ -447,11 +472,12 @@ internal class MjpegCaptureSessionOwnershipTest {
         val engine = DefaultMjpegEngineFactory.create(inputs.context, inputs.projection, JpegBackendMode.Auto)
         // This real Engine operation uses its worker thread; keep the timeout on wall-clock time.
         val failure = withContext(Dispatchers.Default) {
-            runCatching { withTimeout(5.seconds) { engine.stop() } }.exceptionOrNull()
+            engine.requestStop()
+            runCatching { withTimeout(5.seconds) { engine.awaitStopped() } }.exceptionOrNull()
         }
-        val captureException = assertIs<ScreenCaptureException>(failure, "Expected the public projection-stop failure, got $failure")
-        assertEquals(ScreenCaptureProblem.InternalFailure, captureException.problem)
-        return captureException
+        val shutdown = assertIs<ScreenCaptureShutdownException>(failure, "Expected the public projection-stop failure, got $failure")
+        assertEquals(ScreenCaptureProblem.InternalFailure, assertIs<ScreenCaptureException>(shutdown.cause).problem)
+        return shutdown
     }
 
     @Implements(MediaProjection::class)
@@ -499,33 +525,36 @@ internal class MjpegCaptureSessionOwnershipTest {
         val registrationCloseEntered = CompletableDeferred<Unit>()
         val registrationRetired = CompletableDeferred<Unit>()
 
-        // A held completion represents the Engine's legal unresolved exact registration; it asserts no callback deadline.
-        private val registration = MjpegFrameRegistration {
+        override val currentState: MjpegEngineState
+            get() = observedState.value
+        override val states: Flow<MjpegEngineState> = observedState
+        override val captureStats: kotlinx.coroutines.flow.StateFlow<ScreenCaptureStats> = MutableStateFlow(initialEngineStatistics())
+        private val jpegStats = io.screenstream.capture.jpeg.JpegEncoder().snapshotStats()
+        override fun snapshotStats() = jpegStats
+
+        override suspend fun start(parameters: ScreenCaptureParameters): ScreenCaptureStart {
+            observedState.value = MjpegEngineState(MjpegEngineState.Phase.Active)
+            startEntered.complete(Unit)
+            allowStartToReturn.await()
+            return ScreenCaptureStart.Ready
+        }
+
+        override fun tryUpdate(parameters: ScreenCaptureParameters): Boolean = error("No parameter update is expected in this history")
+
+        override fun tryUpdateQuality(quality: Int): Boolean = true
+
+        override suspend fun consumeFrames(consumer: (MjpegBorrowedJpeg) -> Unit) = holdSubscription {
             registrationCloseEntered.complete(Unit)
             allowUnregisterToReturn.await()
             registrationRetired.complete(Unit)
         }
 
-        override val currentState: MjpegEngineState
-            get() = observedState.value
-        override val states: Flow<MjpegEngineState> = observedState
-        override val captureStats: kotlinx.coroutines.flow.StateFlow<ScreenCaptureStats> = MutableStateFlow(initialEngineStatistics())
-        override val jpegStats = MutableStateFlow(io.screenstream.capture.jpeg.JpegEncoder().stats.value)
-
-        override suspend fun start(parameters: ScreenCaptureParameters) {
-            observedState.value = MjpegEngineState(MjpegEngineState.Phase.Active)
-            startEntered.complete(Unit)
-            allowStartToReturn.await()
+        override fun requestStop() {
+            mediaStopEntered.complete(Unit)
         }
 
-        override fun updateParameters(parameters: ScreenCaptureParameters): Unit = error("No parameter update is expected in this history")
-
-        override fun updateJpegOptions(options: JpegOptions) = Unit
-
-        override fun registerFrameConsumer(consumer: (MjpegBorrowedJpeg) -> Unit): MjpegFrameRegistration = registration
-
-        override suspend fun stop() {
-            mediaStopEntered.complete(Unit)
+        override suspend fun awaitStopped() {
+            mediaStopEntered.await()
             allowMediaStopToReturn.await()
             mediaFailure?.let { throw it }
             observedState.value = stoppedState

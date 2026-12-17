@@ -32,7 +32,7 @@ This guide explains which component owns each kind of work, how long each one li
 MJPEG mode is built from three parts:
 
 - [Core](../../core/README.md) opens the mode and hosts it in an Android Service. It also coordinates screen-sharing consent, runtime permissions and notifications.
-- [Capture Engine](../../../capture/engine/README.md) captures and transforms pixels. The same per-run [JPEG encoder](../../../capture/encoder-jpeg/README.md) supplies the Engine input and owns committed JPEGs.
+- [Capture Engine](../../../capture/engine/README.md) captures and transforms pixels. The same per-run [JPEG encoder](../../../capture/encoder-jpeg/README.md) supplies the Engine input and caches the latest compatible JPEG.
 - MJPEG mode supplies everything needed to serve those images over HTTP from the device's own network addresses.
 
 | Component | Responsibility | Lifetime |
@@ -42,7 +42,7 @@ MJPEG mode is built from three parts:
 | Controller | Coordinates settings, addresses, capture, HTTP delivery and the mode's screen, and reports to the manager | One opening of the mode |
 | Capture attempt | Obtains screen-sharing consent, runs a Capture Engine session with a JPEG encoder, and copies borrowed JPEGs to HTTP delivery | One accepted Start, through its cleanup |
 | Capture Engine session | Projects the shared screen or app, applies capture settings, and fills the encoder's RGBA input | One capture attempt |
-| JPEG encoder | Encodes inputs, commits JPEGs, and delivers borrowed frames to the capture attempt | One capture attempt |
+| JPEG encoder | Encodes inputs, publishes JPEGs, and delivers borrowed frames to the capture attempt | One capture attempt |
 | HTTP delivery | Owns the planned servers and their HTTP listeners, one per selected and permitted device address on the configured port. It also enforces viewing access, holds the shared current image, and serves the viewer page and its state | One opening of the mode |
 | Address discovery | Watches the device's network interfaces and addresses | One opening of the mode |
 | Settings | Saved image, connection, access, web page and automation preferences | Kept across openings |
@@ -142,7 +142,7 @@ A Start is a request. When the Controller handles it, the mode must still be rea
 
 - **Consent.** Core obtains screen-sharing approval. If it needs a new approval, the app may show an explanation before Android's screen-sharing dialog, and viewers see that the device is waiting for permission. The original Service enters its capture phase before Core delivers the grant.
 - **Screen access.** The attempt uses the grant to acquire a `MediaProjection` through Core. The attempt holds the projection until Capture Engine session creation succeeds. If creation fails, the attempt stops the projection itself.
-- **Engine session.** The attempt registers its JPEG callback and starts the Engine with the latest image settings it has received, including changes made while consent was pending. A normal return from the Engine's `start()` confirms startup. The Controller uses that confirmation to offer Stop in the app and notification until it processes an accepted Stop. The first JPEG can arrive before or after confirmation.
+- **Engine session.** The attempt subscribes to JPEGs and starts the Engine with the latest image settings it has received, including changes made while consent was pending. Only `Ready` from the Engine's `start()` confirms startup. A `Stopped` result ends the attempt before confirmation. The Controller uses that confirmation to offer Stop in the app and notification until it processes an accepted Stop. The first JPEG can arrive before or after confirmation.
 
 If the user declines, the attempt ends without a capture error. A capture startup failure ends the attempt with an error. After successful cleanup, the same readiness rules govern Start. If Android refuses to let the Service enter its capture phase, the whole mode closes because its foreground host has failed. On Android 13 and earlier, Core can reuse the approval from a normally stopped capture, so the dialog may not appear ([legacy reuse](../../core/docs/screen-capture.md#legacy-reuse-and-cleanup)). Core's [projection handoff](../../core/docs/screen-capture.md#projection-creation-and-handoff) and the [Engine session contract](../../../capture/engine/docs/usage.md#run-a-capture-session) define the shared rules.
 
@@ -150,7 +150,7 @@ If the user declines, the attempt ends without a capture error. A capture startu
 
 ### From Engine frame to shared image
 
-The JPEG encoder lends each JPEG for the duration of one callback. On the callback thread, the attempt offers a synchronous copy into storage owned by HTTP delivery. The JPEG encoder skips later offers while its delivery slot is occupied. HTTP delivery keeps the latest accepted JPEG. It can publish before startup confirmation. A pause or Stop revokes the current publication generation, so an in-flight copy from that generation is discarded when it finishes. [Handle JPEG frames](../../../capture/encoder-jpeg/docs/usage.md#handle-jpeg-frames) defines the borrowing rules.
+The JPEG encoder lends each JPEG for the duration of one callback. On the callback thread, the attempt offers a synchronous copy into storage owned by HTTP delivery. The encoder can publish more JPEGs during a callback. When the callback returns, the subscriber can skip intermediate images and receive the latest compatible one. HTTP delivery keeps the latest accepted JPEG. It can publish before startup confirmation. A pause or Stop revokes the current publication generation, so an in-flight copy from that generation is discarded when it finishes. [Handle JPEG frames](../../../capture/encoder-jpeg/docs/usage.md#keep-a-frame) defines the borrowing rules.
 
 HTTP delivery holds one selected image for all viewers. Each response keeps the image it is writing valid until that write completes, so replacing the image never disturbs a transfer in progress. MJPEG readers always advance to the newest image and skip any images they missed. When capture is quiet, the unchanged image is repeated periodically. The server keeps no backlog of old frames for a slow reader; each client handles its own buffering and display. Each viewer receives its own HTTP transfer, so outgoing data grows with the number of viewers.
 
@@ -198,7 +198,7 @@ A Stop can come from **Stop stream** in the app, Stop in the notification, Andro
 
 Each Stop targets one capture attempt, so a delayed Stop for an earlier attempt cannot end a newer one.
 
-When Stop is accepted, the attempt revokes publication at once and HTTP selects the inactive stream image with the stopped notice. Cleanup stops the Engine session or, if the Engine never acquired it, any raw projection the attempt still holds. It independently unregisters the exact JPEG consumer and settles the projection handoff with Core. Successful Engine stop confirms logical shutdown and a normally returned projection-stop call. Successful unregistration confirms that any callback claimed by that registration has returned. When every step succeeds and the mode remains open, the Service returns to its waiting phase. The [Engine stop contract](../../../capture/engine/docs/usage.md#stop-a-capture-run) and [JPEG consumer removal](../../../capture/encoder-jpeg/docs/usage.md#replace-or-remove-the-consumer) define these waits and the remaining boundaries for physical resource release.
+When Stop is accepted, the attempt revokes publication at once and HTTP selects the inactive stream image with the stopped notice. Cleanup stops the Engine session or, if the Engine never acquired it, any raw projection the attempt still holds. It independently cancels and joins the JPEG subscription and settles the projection handoff with Core. A successful `awaitStopped()` confirms logical shutdown and a normally returned projection-stop call. Subscription completion confirms that any selected callback has returned. When every step succeeds and the mode remains open, the Service returns to its waiting phase. The [Engine stop contract](../../../capture/engine/docs/usage.md#check-shutdown) and [JPEG subscription cancellation](../../../capture/encoder-jpeg/docs/usage.md#replace-a-subscriber) define these waits and the remaining boundaries for physical resource release.
 
 After successful cleanup, setup settings saved in the meantime take effect, and Start can become available under the same readiness rules. If cleanup is slow, the app reports "Still stopping the stream…" and offers **Restart mode**. If cleanup fails, the whole mode closes ([Pauses and failures](#pauses-and-failures)).
 
@@ -213,7 +213,7 @@ MJPEG mode distinguishes problems that a capture attempt can survive from proble
 | Capture cleanup fails | Ends | Reports failure and shuts down | The app shows a mode failure and offers **Restart mode** |
 | HTTP delivery, address discovery or settings fail, Android refuses the Service's capture phase, or Android destroys the Service | Stopped | Reports failure and shuts down | Same as above |
 
-A paused capture can resume when capture conditions change or changed capture parameters reach the Engine. A change to JPEG quality alone leaves capture paused. The app does not retry on a timer. [Handle errors and recovery](../../../capture/engine/docs/usage.md#handle-errors-and-recovery) defines the Engine's pause categories, and [Streaming Module Notifications](../../core/docs/notifications.md#error-presentation) describes how Core presents operation errors and failures.
+A paused capture can resume when capture conditions change or changed capture parameters reach the Engine. A change to JPEG quality alone leaves capture paused. The app does not retry on a timer. [Handle errors and recovery](../../../capture/engine/docs/settings.md#change-settings-and-recover) defines the Engine's pause categories, and [Streaming Module Notifications](../../core/docs/notifications.md#error-presentation) describes how Core presents operation errors and failures.
 
 ### Closing the mode
 
@@ -229,10 +229,10 @@ The mode's statistics use measurements from Capture Engine, JPEG and HTTP delive
 
 | Figure | Source | Meaning |
 | --- | --- | --- |
-| Frame rate | JPEG statistics receipts | Estimated rate from fresh JPEG commits between samples received by the attempt. Shown while capture is Active |
+| Frame rate | JPEG statistics sampled about once a second | Estimated rate of JPEG publications between samples. Shown while capture is Active |
 | Outgoing traffic and per-client rate | HTTP delivery samples | Rate of completed JPEG payload bytes written between samples, including repeated images |
 | Clients | HTTP delivery samples | One row per server and peer IP/port pair, kept briefly after the last media response ends |
 | Slow reader | HTTP delivery | An MJPEG response marked slow after skipping enough JPEGs published by HTTP in the current capture generation |
-| Capture and JPEG statistics | Separate Capture Engine and JPEG snapshots | Readback and input drops from Capture Engine, encoding, byte counts and output drops from JPEG |
+| Capture and JPEG statistics | Separate Capture Engine and JPEG snapshots | Readback and input drops from Capture Engine, encoding time, last JPEG size, publication counts, stale frames and failures from JPEG |
 
 The one-minute history belongs to the instance. It survives Stop and Start and resets when the mode reopens. With **Warn about skipped frames** enabled, a sampled slow MJPEG connection can trigger a "Frames skipped" warning during confirmed Active capture. The figures describe production and completed writes on the device. [Reading the statistics](usage.md#reading-the-statistics) explains how to use them, and [Statistics and native state projection](../internal/01-module/03-coordination.md#statistics-and-native-state-projection) defines the calculations.

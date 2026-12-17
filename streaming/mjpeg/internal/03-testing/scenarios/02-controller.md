@@ -169,7 +169,7 @@ Change one address's fresh interface type from Mobile or VPN to Wi-Fi while the 
 
 **Expected.**
 
-- **`isStreaming`** is true from confirmed startup until Stop is accepted, including while capture is Suspended. Confirmed startup means the Engine's `start()` has returned.
+- **`isStreaming`** is true from confirmed startup until Stop is accepted, including while capture is Suspended. Startup is confirmed only if the Engine's `start()` returns `ScreenCaptureStart.Ready` before Stop is accepted. A `ScreenCaptureStart.Stopped` result leaves `isStreaming` false.
 - **`hasConsumer`** follows HTTP's sampled media rows, independently of capture.
 - **`captureAttempt`** names the attempt from admission until its cleanup succeeds.
 - **Heartbeat.** While the loop's turns progress, it reports on a roughly one-second heartbeat, whether or not capture is active. A blocked or delayed turn delays the heartbeat. A status change is reported in the same turn.
@@ -396,15 +396,15 @@ Separately, keep the selection nonempty while denying the grant or failing every
 
 **History.**
 
-1. Supply JPEG commit statistics while the session moves between Active, Reconfiguring, Suspended and Stopped, across Stop and Start in one module. Supply a capture-only update between JPEG receipts. Then create a fresh module.
+1. Supply JPEG publication counts while the session moves between Active, Reconfiguring, Suspended and Stopped, across Stop and Start in one module. Supply a capture-only update between JPEG receipts. Then create a fresh module.
 2. Advance elapsed time across second boundaries and past 60 seconds.
 3. Keep capture Active without new statistics.
 
 **Expected.**
 
-- **Frame rate.** The session computes the current frame rate from fresh JPEG commit deltas over the elapsed time between JPEG statistics receipts in the same attempt. It needs a prior JPEG sample, a count that didn't decrease and a positive interval. A capture-only update refreshes capture totals and leaves the FPS value and its baseline intact.
+- **Frame rate.** The session computes the current frame rate from changes in JPEG publication counts over the elapsed time between periodic JPEG samples in the same attempt. It needs a prior JPEG sample, a count that didn't decrease and a positive interval. A capture-only update refreshes capture totals and leaves the FPS value and its baseline intact.
 - **Shown only while Active.** The frame rate is shown only while the session is freshly Active. While Active, the last value stays until another sample arrives, with no expiry timer.
-- **Attempt statistics.** Cleanup reads the latest published capture and JPEG statistics directly, even after the statistics collector has stopped. Those values stay visible after Stop until a new attempt replaces them. Stop clears current frame rate.
+- **Attempt statistics.** Cleanup reads the latest capture statistics and samples JPEG directly, even after the statistics collector has stopped. Those values stay visible after Stop until a new attempt replaces them. Stop clears current frame rate.
 - **History points.** History keeps at most one point per elapsed second, replacing it when the values change within that second. Each update removes points at least 60 seconds old and keeps at most 60 points. A delayed loop skips seconds.
 - **History lifetime.** History spans capture restarts within one module and starts empty in a new module.
 

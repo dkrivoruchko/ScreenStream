@@ -68,19 +68,15 @@
     <string name="mjpeg_stats_frames">კადრები</string>
     <string name="mjpeg_stats_encoded">კოდირებული</string>
     <string name="mjpeg_stats_produced">წარმოებული</string>
-    <string name="mjpeg_stats_mean_fps">საშუალო FPS</string>
     <string name="mjpeg_stats_processing">დამუშავება</string>
     <string name="mjpeg_stats_mean_read">კადრის წაკითხვის საშუალო დრო</string>
     <string name="mjpeg_stats_mean_encode">კოდირების საშუალო დრო</string>
     <string name="mjpeg_stats_last_jpeg">ბოლო JPEG-ის ზომა</string>
-    <string name="mjpeg_stats_mean_jpeg">JPEG-ის საშუალო ზომა</string>
     <string name="mjpeg_stats_skipped_frames">დაკარგული კადრები</string>
     <string name="mjpeg_stats_production_stale">წარმოება · მოძველებული</string>
     <string name="mjpeg_stats_production_failed">წარმოება · შეცდომა</string>
     <string name="mjpeg_stats_production_total">წარმოება · სულ</string>
-    <string name="mjpeg_stats_delivery_busy">მიწოდება · დაკავებულია</string>
     <string name="mjpeg_stats_delivery_errors">მიწოდება · შეცდომები</string>
-    <string name="mjpeg_stats_delivery_total">მიწოდება · სულ</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>

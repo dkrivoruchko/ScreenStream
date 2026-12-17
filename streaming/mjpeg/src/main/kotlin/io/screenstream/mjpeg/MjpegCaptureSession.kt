@@ -11,11 +11,13 @@ import io.screenstream.capture.CropInsetsPx
 import io.screenstream.capture.OutputSize
 import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureProblem
+import io.screenstream.capture.ScreenCaptureShutdownException
+import io.screenstream.capture.ScreenCaptureStart
+import io.screenstream.capture.ScreenCaptureState
 import io.screenstream.capture.ScreenCaptureStats
 import io.screenstream.capture.ScreenCaptureStopReason
 import io.screenstream.capture.jpeg.JpegBackendMode
-import io.screenstream.capture.jpeg.JpegEncoderStats
-import io.screenstream.capture.jpeg.JpegOptions
+import io.screenstream.capture.jpeg.JpegStats
 import io.screenstream.core.capture.ScreenCaptureAccess
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.mjpeg.MjpegCaptureSession.State.Failure
@@ -26,20 +28,22 @@ import io.screenstream.mjpeg.settings.ImageSettings
 import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -80,9 +84,9 @@ internal class MjpegCaptureSession(
 ) : KoinComponent {
     private val log: Logger by inject { parametersOf(this) }
 
-    class SessionStatistics(val captureStats: ScreenCaptureStats, val jpegStats: JpegEncoderStats, val currentFps: Double?) {
-        val staleProductionReasons: Long get() = saturatingSum(captureStats.staleInputDropCount, jpegStats.frameProductionDrops.byStaleWork)
-        val failedProductionReasons: Long get() = saturatingSum(captureStats.failedInputDropCount, jpegStats.frameProductionDrops.byFailure)
+    class SessionStatistics(val captureStats: ScreenCaptureStats, val jpegStats: JpegStats, val currentFps: Double?) {
+        val staleProductionReasons: Long get() = saturatingSum(captureStats.staleInputDropCount, jpegStats.staleFrameCount)
+        val failedProductionReasons: Long get() = saturatingSum(captureStats.failedInputDropCount, jpegStats.encodingFailureCount)
         val totalProductionReasons: Long get() = saturatingSum(staleProductionReasons, failedProductionReasons)
 
         private fun saturatingSum(left: Long, right: Long): Long = left + minOf(right, Long.MAX_VALUE - left)
@@ -321,6 +325,15 @@ internal class MjpegCaptureSession(
         }
     }
 
+    private fun failMediaStop(cause: Throwable) {
+        // A failed terminal publication can leave the selected failure out of the state flow.
+        val outcome = (cause as? ScreenCaptureShutdownException)?.outcome
+        if (outcome is ScreenCaptureState.Failed) {
+            failCapture("Engine.state", IllegalStateException("Engine capture failed: ${outcome.problem}"))
+        }
+        failCleanup("Cleanup.media", cause)
+    }
+
     private fun completeCleanup(succeeded: Boolean) {
         synchronized(stateGate) {
             val snapshot = state.value
@@ -387,11 +400,11 @@ internal class MjpegCaptureSession(
      */
     suspend fun awaitCleanup(): Boolean = checkNotNull(state.first { it.cleanupSucceeded != null }.cleanupSucceeded)
 
-    private suspend fun runCaptureAttempt() {
+    private suspend fun CoroutineScope.runCaptureAttempt() {
         var consent: ScreenCaptureAccess.Grant? = null
         var projectionBeforeHandoff: MediaProjection? = null
         var engineSession: MjpegEngineSession? = null
-        var jpegRegistration: MjpegFrameRegistration? = null
+        var jpegSubscription: Job? = null
         var failureStage = "Startup.consent"
         try {
             synchronized(stateGate) {
@@ -430,27 +443,26 @@ internal class MjpegCaptureSession(
             captureAccess.finishProjectionCreation(id)
 
             failureStage = "Engine.registration"
-            val captureContext = currentCoroutineContext()
-            jpegRegistration = createdEngineSession.registerFrameConsumer { frame ->
-                runCatching {
-                    val captureGeneration = synchronized(stateGate) {
-                        refreshEngineStateLocked(createdEngineSession)
-                        state.value.captureGeneration
+            // Keep delivery outside the Engine observer scope. A pending callback must not delay requestStop.
+            jpegSubscription = launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    createdEngineSession.consumeFrames { frame ->
+                        offerFrame(createdEngineSession, frame)
+                        if (state.value.isStopRequested) attemptJob.cancel()
                     }
-                    if (captureGeneration != null) {
-                        val byteCount = frame.byteCount
-                        http.offerJpeg(captureGeneration, byteCount) { bytes ->
-                            check(frame.copyTo(bytes) == byteCount) { "Incomplete JPEG copy" }
-                        }
-                    }
-                }.onFailure { cause ->
-                    failCapture("Output.frame", cause)
+                } catch (cause: CancellationException) {
+                    throw cause
+                } catch (cause: Throwable) {
+                    failCapture("Engine.registration", cause)
+                    attemptJob.cancel()
                 }
-                if (state.value.isStopRequested) captureContext.cancel()
             }
+            ensureActive()
 
             failureStage = "Engine.start"
             runEngineSession(createdEngineSession)
+        } catch (cause: ScreenCaptureShutdownException) {
+            failMediaStop(cause)
         } catch (_: CancellationException) {
             synchronized(stateGate) {
                 val engineStateAtCancellation = engineSession?.currentState
@@ -478,15 +490,32 @@ internal class MjpegCaptureSession(
         } finally {
             analytics?.startupFinished(state.value.captureFailure)
             acceptStop(StopReason.System)
-            cleanupCaptureAttempt(consent, projectionBeforeHandoff, engineSession, jpegRegistration)
+            cleanupCaptureAttempt(consent, projectionBeforeHandoff, engineSession, jpegSubscription)
         }
     }
 
-    private suspend fun runEngineSession(engineSession: MjpegEngineSession): Nothing = coroutineScope {
+    private fun offerFrame(engineSession: MjpegEngineSession, frame: MjpegBorrowedJpeg) {
+        runCatching {
+            val captureGeneration = synchronized(stateGate) {
+                refreshEngineStateLocked(engineSession)
+                state.value.captureGeneration
+            }
+            if (captureGeneration != null) {
+                val byteCount = frame.byteCount
+                http.offerJpeg(captureGeneration, byteCount) { bytes ->
+                    check(frame.copyTo(bytes) == byteCount) { "Incomplete JPEG copy" }
+                }
+            }
+        }.onFailure { cause ->
+            failCapture("Output.frame", cause)
+        }
+    }
+
+    private suspend fun runEngineSession(engineSession: MjpegEngineSession): Unit = coroutineScope {
         val initialSettings = desiredImageSettings.value
         val initialParameters = initialSettings.captureParameters()
-        val initialJpegOptions = JpegOptions(initialSettings.jpegQuality)
-        engineSession.updateJpegOptions(initialJpegOptions)
+        val initialQuality = initialSettings.jpegQuality
+        if (!engineSession.tryUpdateQuality(initialQuality)) return@coroutineScope
         analytics?.observeConsumers({ http.info }, this)
         // Parameter submission must not backpressure terminal-state handling.
         engineSession.states.onEach {
@@ -502,13 +531,12 @@ internal class MjpegCaptureSession(
         }.launchIn(this)
 
         var lastSubmittedParameters = initialParameters
-        var lastSubmittedJpegOptions = initialJpegOptions
+        var lastSubmittedQuality = initialQuality
         combine(desiredImageSettings, state) { settings, captureState ->
             if (state.value.isStopRequested) return@combine
-            val jpegOptions = JpegOptions(settings.jpegQuality)
-            if (jpegOptions != lastSubmittedJpegOptions) {
-                engineSession.updateJpegOptions(jpegOptions)
-                lastSubmittedJpegOptions = jpegOptions
+            val quality = settings.jpegQuality
+            if (quality != lastSubmittedQuality && engineSession.tryUpdateQuality(quality)) {
+                lastSubmittedQuality = quality
             }
             val canSubmitParameters = when (captureState.status) {
                 Status.Active, Status.Reconfiguring, Status.Suspended -> true
@@ -517,10 +545,9 @@ internal class MjpegCaptureSession(
             if (!canSubmitParameters || state.value.isStopRequested) return@combine
             val parameters = settings.captureParameters()
             if (parameters == lastSubmittedParameters) return@combine
-            try {
-                engineSession.updateParameters(parameters)
+            if (engineSession.tryUpdate(parameters)) {
                 lastSubmittedParameters = parameters
-            } catch (_: IllegalStateException) {
+            } else {
                 log.d("Engine.imageUpdate", "Parameter update admission closed")
             }
         }.launchIn(this)
@@ -533,33 +560,51 @@ internal class MjpegCaptureSession(
                 log.w(
                     "Engine.terminalFailure",
                     "Engine terminal failure: attemptId=${id.uuid}, causeType=${cause?.javaClass?.name ?: "none"}, " +
-                            "framesProduced=${engineSession.jpegStats.value.committedFrameCount}",
+                            "framesProduced=${engineSession.snapshotStats().publishedFrameCount}",
                 )
             }
         }.launchIn(this)
 
-        engineSession.start(initialParameters)
-        synchronized(stateGate) {
-            commitCaptureStateLocked(state.value.copy(startSucceeded = true))
-            analytics?.started({ countActiveConsumers() }, SystemClock.elapsedRealtime())
+        // A failed shutdown dispatch can leave both start and the state observer waiting.
+        launch {
+            engineSession.awaitStopped()
+            synchronized(stateGate) { refreshEngineStateLocked(engineSession) }
+            this@coroutineScope.cancel()
+        }
+        when (engineSession.start(initialParameters)) {
+            ScreenCaptureStart.Ready -> synchronized(stateGate) {
+                if (!state.value.isStopRequested) {
+                    commitCaptureStateLocked(state.value.copy(startSucceeded = true))
+                    analytics?.started({ countActiveConsumers() }, SystemClock.elapsedRealtime())
+                }
+            }
+
+            ScreenCaptureStart.Stopped -> {
+                acceptStop(StopReason.System)
+                cancel()
+            }
         }
         awaitCancellation()
     }
 
     private fun launchStatisticsCollection(engineSession: MjpegEngineSession, scope: CoroutineScope) {
-        var previousCommittedFrameCount: Long? = null
-        var previousReceivedAtMillis = 0L
-        val jpegStatsWithFps = engineSession.jpegStats.map { jpegStats ->
-            val receivedAtMillis = SystemClock.elapsedRealtime()
-            val currentFps = calculateMjpegCurrentFps(
-                previousCommittedFrameCount,
-                jpegStats.committedFrameCount,
-                receivedAtMillis - previousReceivedAtMillis,
-            )
-            previousCommittedFrameCount = jpegStats.committedFrameCount
-            previousReceivedAtMillis = receivedAtMillis
-            log.v("Engine.stats", "frames=${jpegStats.committedFrameCount}, fps=${jpegStats.averageCommittedFps}")
-            jpegStats to currentFps
+        val jpegStatsWithFps = flow {
+            var previousPublishedFrameCount: Long? = null
+            var previousReceivedAtMillis = 0L
+            while (true) {
+                val jpegStats = engineSession.snapshotStats()
+                val receivedAtMillis = SystemClock.elapsedRealtime()
+                val currentFps = calculateMjpegCurrentFps(
+                    previousPublishedFrameCount,
+                    jpegStats.publishedFrameCount,
+                    receivedAtMillis - previousReceivedAtMillis,
+                )
+                previousPublishedFrameCount = jpegStats.publishedFrameCount
+                previousReceivedAtMillis = receivedAtMillis
+                log.v("Engine.stats", "frames=${jpegStats.publishedFrameCount}, currentFps=$currentFps")
+                emit(jpegStats to currentFps)
+                delay(1_000)
+            }
         }
         combine(engineSession.captureStats, jpegStatsWithFps) { captureStats, (jpegStats, currentFps) ->
             publishSessionStatistics(captureStats, jpegStats, currentFps)
@@ -568,62 +613,62 @@ internal class MjpegCaptureSession(
         }.launchIn(scope)
     }
 
-    private fun publishSessionStatistics(captureStats: ScreenCaptureStats, jpegStats: JpegEncoderStats, currentFps: Double? = null) {
+    private fun publishSessionStatistics(captureStats: ScreenCaptureStats, jpegStats: JpegStats, currentFps: Double? = null) {
         sessionStatistics = SessionStatistics(captureStats, jpegStats, currentFps)
         onStatisticsChanged()
     }
 
     private fun countActiveConsumers(): Int = http.info.value.clients.count { it.state == HttpDelivery.ClientInfo.State.Active }
 
-    /** Stop media and unregister the JPEG consumer independently; foreground release follows the media result. */
+    /** Stop media without waiting for a selected JPEG callback. Foreground release requires both completions. */
     private suspend fun cleanupCaptureAttempt(
         consent: ScreenCaptureAccess.Grant?,
         projectionBeforeHandoff: MediaProjection?,
         engineSession: MjpegEngineSession?,
-        jpegRegistration: MjpegFrameRegistration?,
+        jpegSubscription: Job?,
     ): Unit = withContext(NonCancellable) {
         var cleanupSucceeded = false
         try {
-            coroutineScope {
-                val consumerUnregistration = async<Unit> {
-                    runCatching { jpegRegistration?.unregister() }
-                        .onFailure { cause ->
-                            failCleanup("Cleanup.consumer", cause)
-                        }
-                }
-                val mediaStopResult = runCatching { if (engineSession != null) engineSession.stop() else projectionBeforeHandoff?.stop() }
-                analytics?.mediaStopped(SystemClock.elapsedRealtime())
-                val mediaStopSucceeded = mediaStopResult.onFailure { cause ->
-                    failCleanup("Cleanup.media", cause)
-                }.isSuccess
+            jpegSubscription?.cancel()
+            val mediaStopResult = runCatching {
                 if (engineSession != null) {
-                    // Statistics collection can already be cancelled, and JPEG publishes its terminal snapshot independently.
-                    publishSessionStatistics(engineSession.captureStats.value, engineSession.jpegStats.value)
+                    engineSession.requestStop()
+                    engineSession.awaitStopped()
+                } else {
+                    projectionBeforeHandoff?.stop()
+                }
+            }
+            analytics?.mediaStopped(SystemClock.elapsedRealtime())
+            val mediaStopSucceeded = mediaStopResult.onFailure(::failMediaStop).isSuccess
+            try {
+                if (engineSession != null) {
+                    // In-flight encoding can still affect later JPEG snapshots.
+                    publishSessionStatistics(engineSession.captureStats.value, engineSession.snapshotStats())
                     synchronized(stateGate) { refreshEngineStateLocked(engineSession) }
                 }
-
+            } finally {
                 runCatching { captureAccess.finishProjectionCreation(id) }
                     .onFailure { cause ->
                         failCleanup("Cleanup.projectionCreation", cause)
                     }
-                consumerUnregistration.await()
+                jpegSubscription?.join()
+            }
 
-                val snapshot = state.value
-                val canReuseConsent = snapshot.cleanupFailure == null && snapshot.startSucceeded && snapshot.captureFailure == null &&
-                        (snapshot.stopReason == StopReason.User || snapshot.stopReason == StopReason.Shutdown) &&
-                        snapshot.engineState?.phase == Phase.Stopped && snapshot.engineState.stopReason == ScreenCaptureStopReason.Requested
-                if (canReuseConsent && consent != null) {
-                    runCatching { captureAccess.saveConsentForReuse(consent) }
-                        .onFailure { cause ->
-                            failCleanup("Cleanup.consentReuse", cause)
-                        }
-                }
-                if (mediaStopSucceeded && state.value.cleanupFailure == null) {
-                    runCatching { leaveForeground() }
-                        .onFailure { cause ->
-                            failCleanup("Cleanup.foreground", cause)
-                        }
-                }
+            val snapshot = state.value
+            val canReuseConsent = snapshot.cleanupFailure == null && snapshot.startSucceeded && snapshot.captureFailure == null &&
+                    (snapshot.stopReason == StopReason.User || snapshot.stopReason == StopReason.Shutdown) &&
+                    snapshot.engineState?.phase == Phase.Stopped && snapshot.engineState.stopReason == ScreenCaptureStopReason.Requested
+            if (canReuseConsent && consent != null) {
+                runCatching { captureAccess.saveConsentForReuse(consent) }
+                    .onFailure { cause ->
+                        failCleanup("Cleanup.consentReuse", cause)
+                    }
+            }
+            if (mediaStopSucceeded && state.value.cleanupFailure == null) {
+                runCatching { leaveForeground() }
+                    .onFailure { cause ->
+                        failCleanup("Cleanup.foreground", cause)
+                    }
             }
             cleanupSucceeded = state.value.cleanupFailure == null
         } catch (cause: Throwable) {
@@ -649,9 +694,9 @@ internal class MjpegCaptureSession(
 
 @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
 internal fun calculateMjpegCurrentFps(
-    previousCommittedFrameCount: Long?,
-    committedFrameCount: Long,
+    previousPublishedFrameCount: Long?,
+    publishedFrameCount: Long,
     receiptIntervalMillis: Long,
-): Double? = if (previousCommittedFrameCount != null && committedFrameCount >= previousCommittedFrameCount && receiptIntervalMillis > 0L) {
-    (committedFrameCount - previousCommittedFrameCount).toDouble() / receiptIntervalMillis.milliseconds.toDouble(DurationUnit.SECONDS)
+): Double? = if (previousPublishedFrameCount != null && publishedFrameCount >= previousPublishedFrameCount && receiptIntervalMillis > 0L) {
+    (publishedFrameCount - previousPublishedFrameCount).toDouble() / receiptIntervalMillis.milliseconds.toDouble(DurationUnit.SECONDS)
 } else null

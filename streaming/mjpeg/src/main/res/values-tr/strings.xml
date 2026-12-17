@@ -68,19 +68,15 @@
     <string name="mjpeg_stats_frames">Kareler</string>
     <string name="mjpeg_stats_encoded">Kodlanan</string>
     <string name="mjpeg_stats_produced">Üretilen</string>
-    <string name="mjpeg_stats_mean_fps">Ortalama FPS</string>
     <string name="mjpeg_stats_processing">İşleme</string>
     <string name="mjpeg_stats_mean_read">Ortalama kare okuma süresi</string>
     <string name="mjpeg_stats_mean_encode">Ortalama kodlama süresi</string>
     <string name="mjpeg_stats_last_jpeg">Son JPEG boyutu</string>
-    <string name="mjpeg_stats_mean_jpeg">Ortalama JPEG boyutu</string>
     <string name="mjpeg_stats_skipped_frames">Düşürülen kareler</string>
     <string name="mjpeg_stats_production_stale">Üretim · eski</string>
     <string name="mjpeg_stats_production_failed">Üretim · başarısız</string>
     <string name="mjpeg_stats_production_total">Üretim · toplam</string>
-    <string name="mjpeg_stats_delivery_busy">Teslimat · meşgul</string>
     <string name="mjpeg_stats_delivery_errors">Teslimat · hatalar</string>
-    <string name="mjpeg_stats_delivery_total">Teslimat · toplam</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>

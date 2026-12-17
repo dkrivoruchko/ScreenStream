@@ -68,19 +68,15 @@
     <string name="mjpeg_stats_frames">Fotogramas</string>
     <string name="mjpeg_stats_encoded">Codificados</string>
     <string name="mjpeg_stats_produced">Producidos</string>
-    <string name="mjpeg_stats_mean_fps">FPS medios</string>
     <string name="mjpeg_stats_processing">Procesamiento</string>
     <string name="mjpeg_stats_mean_read">Tiempo medio de lectura de fotogramas</string>
     <string name="mjpeg_stats_mean_encode">Tiempo medio de codificación</string>
     <string name="mjpeg_stats_last_jpeg">Tamaño del último JPEG</string>
-    <string name="mjpeg_stats_mean_jpeg">Tamaño JPEG medio</string>
     <string name="mjpeg_stats_skipped_frames">Fotogramas descartados</string>
     <string name="mjpeg_stats_production_stale">Producción · obsoleta</string>
     <string name="mjpeg_stats_production_failed">Producción · fallida</string>
     <string name="mjpeg_stats_production_total">Producción · total</string>
-    <string name="mjpeg_stats_delivery_busy">Entrega · ocupada</string>
     <string name="mjpeg_stats_delivery_errors">Entrega · errores</string>
-    <string name="mjpeg_stats_delivery_total">Entrega · total</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>

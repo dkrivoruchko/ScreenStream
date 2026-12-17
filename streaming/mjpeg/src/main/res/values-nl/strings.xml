@@ -68,19 +68,15 @@
     <string name="mjpeg_stats_frames">Frames</string>
     <string name="mjpeg_stats_encoded">Gecodeerd</string>
     <string name="mjpeg_stats_produced">Geproduceerd</string>
-    <string name="mjpeg_stats_mean_fps">Gemiddelde FPS</string>
     <string name="mjpeg_stats_processing">Verwerking</string>
     <string name="mjpeg_stats_mean_read">Gemiddelde leestijd per frame</string>
     <string name="mjpeg_stats_mean_encode">Gemiddelde coderingstijd</string>
     <string name="mjpeg_stats_last_jpeg">Grootte laatste JPEG</string>
-    <string name="mjpeg_stats_mean_jpeg">Gemiddelde JPEG-grootte</string>
     <string name="mjpeg_stats_skipped_frames">Weggevallen frames</string>
     <string name="mjpeg_stats_production_stale">Productie · verouderd</string>
     <string name="mjpeg_stats_production_failed">Productie · mislukt</string>
     <string name="mjpeg_stats_production_total">Productie · totaal</string>
-    <string name="mjpeg_stats_delivery_busy">Levering · bezet</string>
     <string name="mjpeg_stats_delivery_errors">Levering · fouten</string>
-    <string name="mjpeg_stats_delivery_total">Levering · totaal</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>

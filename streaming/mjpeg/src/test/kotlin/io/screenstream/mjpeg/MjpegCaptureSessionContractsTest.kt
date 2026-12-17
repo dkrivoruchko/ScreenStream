@@ -3,9 +3,9 @@ package io.screenstream.mjpeg
 import io.screenstream.capture.Rotation
 import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureProblem
+import io.screenstream.capture.ScreenCaptureStart
 import io.screenstream.capture.ScreenCaptureStats
-import io.screenstream.capture.jpeg.JpegEncoder
-import io.screenstream.capture.jpeg.JpegEncoderStats
+import io.screenstream.capture.jpeg.JpegStats
 import io.screenstream.core.capture.ScreenCaptureAccess
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.mjpeg.MjpegCaptureSession.State.Status
@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -67,7 +68,8 @@ internal class MjpegCaptureSessionContractsTest {
             session.start()
             runCurrent()
             ShadowSystemClock.advanceBy(Duration.ofSeconds(1L))
-            engine.jpegStats.value = jpegStatsWithCommits(10L)
+            engine.jpegStats = jpegStatsWithPublications(10L)
+            advanceTimeBy(1.seconds)
             runCurrent()
             assertEquals(10.0, checkNotNull(session.sessionStatistics).currentFps)
 
@@ -81,7 +83,8 @@ internal class MjpegCaptureSessionContractsTest {
             assertEquals(10.0, checkNotNull(session.sessionStatistics).currentFps)
 
             ShadowSystemClock.advanceBy(Duration.ofMillis(500L))
-            engine.jpegStats.value = jpegStatsWithCommits(14L)
+            engine.jpegStats = jpegStatsWithPublications(14L)
+            advanceTimeBy(1.seconds)
             runCurrent()
             assertEquals(4.0, checkNotNull(session.sessionStatistics).currentFps)
         } finally {
@@ -99,16 +102,17 @@ internal class MjpegCaptureSessionContractsTest {
         try {
             session.start()
             runCurrent()
-            val live = jpegStatsWithCommits(2L)
-            val latest = jpegStatsWithCommits(5L)
-            engine.jpegStats.value = live
+            val live = jpegStatsWithPublications(2L)
+            val latest = jpegStatsWithPublications(5L)
+            engine.jpegStats = live
+            advanceTimeBy(1.seconds)
             runCurrent()
             assertSame(live, checkNotNull(session.sessionStatistics).jpegStats)
 
             session.requestStop(MjpegCaptureSession.StopReason.User)
             runCurrent()
             assertTrue(engine.stopEntered.isCompleted)
-            engine.jpegStats.value = latest
+            engine.jpegStats = latest
             runCurrent()
             assertSame(live, checkNotNull(session.sessionStatistics).jpegStats)
 
@@ -126,11 +130,11 @@ internal class MjpegCaptureSessionContractsTest {
         }
     }
 
-    private fun jpegStatsWithCommits(count: Long): JpegEncoderStats {
-        val empty = JpegEncoder().stats.value
-        return JpegEncoderStats::class.java.declaredConstructors.single { it.parameterCount == 8 }.apply {
+    private fun jpegStatsWithPublications(count: Long): JpegStats {
+        // Keep encode count and window FPS distinct from the publication count used by the chart.
+        return JpegStats::class.java.declaredConstructors.single { it.parameterCount == 9 }.apply {
             isAccessible = true
-        }.newInstance(count, count, 0.0, 0L, 1, 1, empty.frameProductionDrops, empty.droppedDeliveries) as JpegEncoderStats
+        }.newInstance(count * 2, 0L, 0L, 0L, 0L, count, 99.0, null, null) as JpegStats
     }
 
     // Cases: MJPEG-CAP-07, MJPEG-CAP-08
@@ -262,8 +266,8 @@ internal class MjpegCaptureSessionContractsTest {
         val engine = ControlledMjpegEngineSession(holdConsumer = true)
         val mediaStopped = CompletableDeferred<Unit>()
         val sessionEngine = object : MjpegEngineSession by engine {
-            override suspend fun stop() {
-                engine.stop()
+            override suspend fun awaitStopped() {
+                engine.awaitStopped()
                 mediaStopped.complete(Unit)
             }
         }
@@ -333,6 +337,46 @@ internal class MjpegCaptureSessionContractsTest {
                 }
             }
         }
+    }
+
+    // Cases: MJPEG-CAP-04, MJPEG-CAP-07
+    @Test
+    fun stoppedStartupSettlesWithoutWaitingForAStateNotification() = runTest {
+        val base = ControlledMjpegEngineSession()
+        val engine = object : MjpegEngineSession by base {
+            override suspend fun start(parameters: ScreenCaptureParameters): ScreenCaptureStart {
+                val terminal = MjpegEngineState(Phase.Stopped, stopReason = io.screenstream.capture.ScreenCaptureStopReason.ProjectionStopped)
+                base.publish(terminal, announce = false)
+                return ScreenCaptureStart.Stopped
+            }
+        }
+        val inputs = MjpegCaptureSessionInputs()
+        val session = inputs.createSession(backgroundScope, { _, _, _ -> engine })
+        session.start()
+        runCurrent()
+        assertTrue(base.stopEntered.isCompleted)
+        assertTrue(session.awaitCleanup())
+        assertFalse(session.state.value.startSucceeded)
+        assertNull(session.state.value.captureFailure)
+        assertTrue(inputs.savedConsents.isEmpty())
+    }
+
+    // Cases: MJPEG-CAP-04
+    @Test
+    fun subscriptionStartupFailureStopsTheOwnedSessionBeforeCaptureStarts() = runTest {
+        val base = ControlledMjpegEngineSession()
+        val failure = IllegalStateException("Delivery thread failed to start")
+        val engine = object : MjpegEngineSession by base {
+            override suspend fun consumeFrames(consumer: (MjpegBorrowedJpeg) -> Unit): Unit = throw failure
+        }
+        val session = MjpegCaptureSessionInputs().createSession(backgroundScope, { _, _, _ -> engine })
+        session.start()
+        runCurrent()
+        assertTrue(session.awaitCleanup())
+        assertFalse(base.startEntered.isCompleted)
+        assertTrue(base.stopEntered.isCompleted)
+        assertEquals("Engine.registration", session.state.value.captureFailure?.stage)
+        assertSame(failure, session.state.value.captureFailure?.cause)
     }
 
     // Cases: MJPEG-CAP-14, MJPEG-CAP-09
@@ -477,10 +521,10 @@ internal class MjpegCaptureSessionContractsTest {
         val allowParameterUpdateToReturn = java.util.concurrent.CountDownLatch(1)
         val ownerJob = SupervisorJob()
         val engine = object : MjpegEngineSession by baseEngine {
-            override fun updateParameters(parameters: ScreenCaptureParameters) {
+            override fun tryUpdate(parameters: ScreenCaptureParameters): Boolean {
                 parameterUpdateEntered.complete(Unit)
                 check(allowParameterUpdateToReturn.await(20, java.util.concurrent.TimeUnit.SECONDS))
-                throw IllegalStateException("Engine parameter admission closed while submission was pending")
+                return false
             }
         }
         val session = MjpegCaptureSessionInputs().createSession(CoroutineScope(ownerJob + Dispatchers.Default), { _, _, _ -> engine })

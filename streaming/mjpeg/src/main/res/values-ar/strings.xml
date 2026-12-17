@@ -68,19 +68,15 @@
     <string name="mjpeg_stats_frames">الإطارات</string>
     <string name="mjpeg_stats_encoded">المرمّزة</string>
     <string name="mjpeg_stats_produced">المنتَجة</string>
-    <string name="mjpeg_stats_mean_fps">متوسط الإطارات/ث</string>
     <string name="mjpeg_stats_processing">المعالجة</string>
     <string name="mjpeg_stats_mean_read">متوسط وقت قراءة الإطار</string>
     <string name="mjpeg_stats_mean_encode">متوسط وقت الترميز</string>
     <string name="mjpeg_stats_last_jpeg">حجم آخر JPEG</string>
-    <string name="mjpeg_stats_mean_jpeg">متوسط حجم JPEG</string>
     <string name="mjpeg_stats_skipped_frames">الإطارات المُسقَطة</string>
     <string name="mjpeg_stats_production_stale">الإنتاج · متقادم</string>
     <string name="mjpeg_stats_production_failed">الإنتاج · فشل</string>
     <string name="mjpeg_stats_production_total">الإنتاج · الإجمالي</string>
-    <string name="mjpeg_stats_delivery_busy">التسليم · مشغول</string>
     <string name="mjpeg_stats_delivery_errors">التسليم · أخطاء</string>
-    <string name="mjpeg_stats_delivery_total">التسليم · الإجمالي</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>

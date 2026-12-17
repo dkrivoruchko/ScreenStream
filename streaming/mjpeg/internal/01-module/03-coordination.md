@@ -106,7 +106,7 @@ The screen's main button follows the same facts:
 | Capture confirmed and no Stop accepted, including while Reconfiguring or Suspended | Stop |
 | Before settings are accepted, and during consent, unconfirmed startup and stopping | Busy |
 
-While startup is pending, the button stays Busy even if the Engine reports Active and then Suspended. [Engine startup](../../../../capture/engine/docs/usage.md#startup-details)
+While startup is pending, the button stays Busy even if the Engine reports Active and then Suspended. [Engine startup](../../../../capture/engine/docs/usage.md#startup-and-cancellation)
 
 Failed cleanup has no button of its own. The turn that processes it requests shutdown, and the loop exits without publishing, so the screen keeps its last published button, as for any [shutdown](#serialized-work-and-independent-shutdown).
 
@@ -223,8 +223,8 @@ The episode is marked as warned before the controller switches to the main threa
 
 [Reading the statistics](../../docs/usage.md#reading-the-statistics) explains the figures to users. The capture attempt combines Engine and JPEG statistics, and the controller computes HTTP rates and history.
 
-- **Frame rate.** The attempt computes current FPS from the change in fresh JPEG commits divided by the elapsed-realtime interval between JPEG statistics receipts in the same attempt. Its first receipt, a decreasing count or a nonpositive interval yields no rate. Receipts can arrive late, close together or stop arriving, so the rate approximates FPS over receipt intervals. The last value persists until the next receipt. Capture-only updates preserve the rate and its receipt baseline. The controller shows FPS only while the session is Active. Cleanup rereads the latest published capture and JPEG totals and clears current FPS. [JPEG statistics](../../../../capture/encoder-jpeg/docs/usage.md#statistics)
-- **Production and delivery.** The production rows sum the Engine's input drop reasons and JPEG's production drop reasons, with saturation. A stale input followed by a failed discard can contribute two reasons. The delivery rows report JPEG's handoff-busy and callback-failure drop counts separately.
+- **Frame rate.** The attempt computes current FPS from the change in JPEG publications divided by the elapsed-realtime interval between JPEG samples in the same attempt. Its first sample, a decreasing count or a nonpositive interval yields no rate. The attempt samples immediately and then about once a second. A sample with no new publications gives zero FPS. The last value persists until the next sample. Capture-only updates preserve the rate and its receipt baseline. The controller shows FPS only while the session is Active. Cleanup rereads the latest published capture and JPEG totals and clears current FPS. [JPEG statistics](../../../../capture/encoder-jpeg/docs/usage.md#read-jpeg-statistics)
+- **Production and delivery.** The production rows sum the Engine's input drop reasons and JPEG's stale-frame and encoding failure counts, with saturation. A stale input followed by a failed discard can contribute two reasons. The delivery error row shows `callbackFailureCount`. Skipped deliveries cannot be inferred by subtracting callback counts from publication counts.
 - **Outgoing and per-client rates.** The controller computes these from completed JPEG payload bytes, repeats included, between successive HTTP samples with distinct positive timestamps. A nonpositive timestamp or one matching the previous sample leaves the rates and baseline as they were. A first sample or a client with no previous sample yields no rate. A decreasing byte count or a nonpositive interval also yields no rate. Stop and Start keep HTTP's totals and the previous sample.
 - **History.**
   - Each one-second bucket holds at most one point, which is replaced when its FPS or outgoing rate changes.

@@ -3,19 +3,17 @@ package io.screenstream.mjpeg
 import android.content.Context
 import android.media.projection.MediaProjection
 import io.screenstream.capture.ScreenCaptureDiagnosticEvent
-import io.screenstream.capture.ScreenCaptureEngine
 import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureProblem
 import io.screenstream.capture.ScreenCaptureSession
+import io.screenstream.capture.ScreenCaptureStart
 import io.screenstream.capture.ScreenCaptureState
 import io.screenstream.capture.ScreenCaptureStats
 import io.screenstream.capture.ScreenCaptureStopReason
-import io.screenstream.capture.jpeg.EncodedJpegFrame
 import io.screenstream.capture.jpeg.JpegBackendMode
 import io.screenstream.capture.jpeg.JpegEncoder
-import io.screenstream.capture.jpeg.JpegEncoderStats
-import io.screenstream.capture.jpeg.JpegFrameRegistration
-import io.screenstream.capture.jpeg.JpegOptions
+import io.screenstream.capture.jpeg.JpegFrame
+import io.screenstream.capture.jpeg.JpegStats
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -47,15 +45,16 @@ internal interface MjpegEngineSession {
     val currentState: MjpegEngineState
     val states: Flow<MjpegEngineState>
     val captureStats: StateFlow<ScreenCaptureStats>
-    val jpegStats: StateFlow<JpegEncoderStats>
     val diagnosticEvents: Flow<ScreenCaptureDiagnosticEvent>
         get() = emptyFlow()
 
-    suspend fun start(parameters: ScreenCaptureParameters)
-    fun updateParameters(parameters: ScreenCaptureParameters)
-    fun updateJpegOptions(options: JpegOptions)
-    fun registerFrameConsumer(consumer: (MjpegBorrowedJpeg) -> Unit): MjpegFrameRegistration
-    suspend fun stop()
+    suspend fun start(parameters: ScreenCaptureParameters): ScreenCaptureStart
+    fun tryUpdate(parameters: ScreenCaptureParameters): Boolean
+    fun tryUpdateQuality(quality: Int): Boolean
+    fun snapshotStats(): JpegStats
+    suspend fun consumeFrames(consumer: (MjpegBorrowedJpeg) -> Unit)
+    fun requestStop()
+    suspend fun awaitStopped()
 }
 
 /** Access is borrowed for the receiving callback body on its thread; never retain this frame. */
@@ -64,17 +63,12 @@ internal interface MjpegBorrowedJpeg {
     fun copyTo(destination: ByteArray): Int
 }
 
-/** Await exact consumer completion independently of media stop. */
-internal fun interface MjpegFrameRegistration {
-    suspend fun unregister()
-}
-
 internal object DefaultMjpegEngineFactory : MjpegEngineFactory {
     override fun create(context: Context, mediaProjection: MediaProjection, backendMode: JpegBackendMode): MjpegEngineSession {
         // Allocate the forwarding session and its Flow before the Engine adopts the projection.
         val jpegEncoder = JpegEncoder(backendMode = backendMode)
         val session = EngineJpegSessionAdapter(jpegEncoder)
-        session.captureSession = ScreenCaptureEngine.createSession(context, mediaProjection, encoder = jpegEncoder)
+        session.captureSession = ScreenCaptureSession.create(context, mediaProjection, sink = jpegEncoder)
         return session
     }
 }
@@ -92,37 +86,29 @@ private class EngineJpegSessionAdapter(private val jpegEncoder: JpegEncoder) : M
     override val captureStats: StateFlow<ScreenCaptureStats>
         get() = captureSession.stats
 
-    override val jpegStats: StateFlow<JpegEncoderStats>
-        get() = jpegEncoder.stats
-
     override val diagnosticEvents: Flow<ScreenCaptureDiagnosticEvent>
         get() = captureSession.diagnosticEvents
 
-    override suspend fun start(parameters: ScreenCaptureParameters): Unit = captureSession.start(parameters)
+    override suspend fun start(parameters: ScreenCaptureParameters): ScreenCaptureStart = captureSession.start(parameters)
 
-    override fun updateParameters(parameters: ScreenCaptureParameters): Unit = captureSession.updateParameters(parameters)
+    override fun tryUpdate(parameters: ScreenCaptureParameters): Boolean = captureSession.tryUpdate(parameters)
 
-    override fun updateJpegOptions(options: JpegOptions): Unit = jpegEncoder.updateOptions(options)
+    override fun tryUpdateQuality(quality: Int): Boolean = jpegEncoder.tryUpdateQuality(quality)
 
-    override fun registerFrameConsumer(consumer: (MjpegBorrowedJpeg) -> Unit): MjpegFrameRegistration {
-        // Retain the exact registration without allocating another handle after registration succeeds.
-        val registration = JpegRegistrationAdapter()
-        registration.jpegRegistration = jpegEncoder.registerFrameConsumer { frame ->
-            consumer(BorrowedJpegAdapter(frame))
-        }
-        return registration
+    override fun snapshotStats(): JpegStats = jpegEncoder.snapshotStats()
+
+    override suspend fun consumeFrames(consumer: (MjpegBorrowedJpeg) -> Unit) {
+        jpegEncoder.consumeFrames { frame -> consumer(BorrowedJpegAdapter(frame)) }
     }
 
-    override suspend fun stop(): Unit = captureSession.stop()
+    override fun requestStop(): Unit = captureSession.requestStop()
+
+    override suspend fun awaitStopped() {
+        captureSession.awaitStopped()
+    }
 }
 
-private class JpegRegistrationAdapter : MjpegFrameRegistration {
-    lateinit var jpegRegistration: JpegFrameRegistration
-
-    override suspend fun unregister(): Unit = jpegRegistration.unregister()
-}
-
-private class BorrowedJpegAdapter(private val frame: EncodedJpegFrame) : MjpegBorrowedJpeg {
+private class BorrowedJpegAdapter(private val frame: JpegFrame) : MjpegBorrowedJpeg {
     override val byteCount: Int
         get() = frame.byteCount
 

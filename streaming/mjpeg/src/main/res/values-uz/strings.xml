@@ -68,19 +68,15 @@
     <string name="mjpeg_stats_frames">Kadrlar</string>
     <string name="mjpeg_stats_encoded">Kodlangan</string>
     <string name="mjpeg_stats_produced">Yaratilgan</string>
-    <string name="mjpeg_stats_mean_fps">Oʻrtacha FPS</string>
     <string name="mjpeg_stats_processing">Qayta ishlash</string>
     <string name="mjpeg_stats_mean_read">Kadrni oʻqishning oʻrtacha vaqti</string>
     <string name="mjpeg_stats_mean_encode">Kodlashning oʻrtacha vaqti</string>
     <string name="mjpeg_stats_last_jpeg">Oxirgi JPEG oʻlchami</string>
-    <string name="mjpeg_stats_mean_jpeg">Oʻrtacha JPEG oʻlchami</string>
     <string name="mjpeg_stats_skipped_frames">Tashlab yuborilgan kadrlar</string>
     <string name="mjpeg_stats_production_stale">Yaratish · eskirgan</string>
     <string name="mjpeg_stats_production_failed">Yaratish · xato</string>
     <string name="mjpeg_stats_production_total">Yaratish · jami</string>
-    <string name="mjpeg_stats_delivery_busy">Yetkazish · band</string>
     <string name="mjpeg_stats_delivery_errors">Yetkazish · xatolar</string>
-    <string name="mjpeg_stats_delivery_total">Yetkazish · jami</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>

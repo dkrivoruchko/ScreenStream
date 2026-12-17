@@ -68,19 +68,15 @@
     <string name="mjpeg_stats_frames">帧</string>
     <string name="mjpeg_stats_encoded">已编码</string>
     <string name="mjpeg_stats_produced">已生成</string>
-    <string name="mjpeg_stats_mean_fps">平均 FPS</string>
     <string name="mjpeg_stats_processing">处理</string>
     <string name="mjpeg_stats_mean_read">平均帧读取时间</string>
     <string name="mjpeg_stats_mean_encode">平均编码时间</string>
     <string name="mjpeg_stats_last_jpeg">上一个 JPEG 的大小</string>
-    <string name="mjpeg_stats_mean_jpeg">平均 JPEG 大小</string>
     <string name="mjpeg_stats_skipped_frames">丢弃的帧</string>
     <string name="mjpeg_stats_production_stale">生成 · 已过期</string>
     <string name="mjpeg_stats_production_failed">生成 · 失败</string>
     <string name="mjpeg_stats_production_total">生成 · 总计</string>
-    <string name="mjpeg_stats_delivery_busy">交付 · 繁忙</string>
     <string name="mjpeg_stats_delivery_errors">交付 · 错误</string>
-    <string name="mjpeg_stats_delivery_total">交付 · 总计</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>

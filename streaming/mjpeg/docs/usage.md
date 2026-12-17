@@ -123,12 +123,12 @@ These settings decide what part of the screen viewers see, how sharp it looks an
 | Mirror | Flips the picture **Horizontal** or **Vertical**. The flip is applied after rotation. | None |
 | Grayscale | Shows the picture in shades of gray. | Off |
 | JPEG quality | A scale from 0 to 100. Higher gives crisper detail but larger pictures; lower saves data. | 80 |
-| Frame rate | **Auto:** follows available screen images as the phone can process them.<br>**FPS limit:** at most 1–120 new pictures per second.<br>**Interval:** choose a minimum gap of 1–3600 seconds between fresh captures, for screens that change slowly. | Auto |
+| Frame rate | **Auto:** follows available screen images as the phone can process them.<br>**FPS limit:** choose a maximum of 1–120 screen capture attempts per second.<br>**Interval:** choose a minimum gap of 1–3600 seconds between capture attempts for screens that change slowly. | Auto |
 | JPEG encoder | **Auto:** optimized encoding when the device supports it.<br>**Standard:** Android's built-in encoder, worth trying if you suspect the optimized one causes problems. | Auto |
 
 - To make small text readable, raise **Image size** or **JPEG quality**. To save data or help a weak network, lower them or set an **FPS limit**.
 - The Image size editor shows an estimate of the result. A shared app can turn out a different size. Going above 100% adds no detail and can slow streaming down.
-- Frame rate choices are limits. The actual rate can be lower. An MJPEG connection can repeat the current picture between fresh updates.
+- **FPS limit** and **Interval** control how often the phone tries to capture the screen. Actual capture can be slower. An MJPEG connection can repeat the current picture between fresh updates.
 - When cropping, always leave part of the image visible, or no new pictures can be captured. Crop is for framing, not a way to hide private information.
 
 ### Automation
@@ -194,8 +194,8 @@ Tap **Statistics** under Stream addresses for a live view. While it's collapsed,
 
 - **Is anyone watching, and who?** The **Viewer connections** list shows each connection's network address, how much the app has sent to it and its current data rate. An address you don't recognize is a reason to [change the PIN](#decide-who-can-watch). One row can cover several picture requests from the same connection endpoint. A browser waiting at the PIN screen has no row, and reconnecting can briefly give the same viewer two rows. Recently disconnected rows remain visible for a short time.
 - **How much data am I using?** **Outgoing traffic** shows the sampled rate of completed JPEG payloads across all viewers, in Mbps. Its chart covers the last minute. Use it to judge whether to lower the image size or quality, especially on metered networks.
-- **Is it smooth?** The **Frame rate** chart estimates how often the encoder produces a new JPEG. **Falling behind** means an MJPEG connection has skipped enough pictures published during the current live capture to be marked slow.
-- **Which settings cost the most?** **Engine statistics** shows capture readback, JPEG size and encoding time. Production totals count reasons from capture input and JPEG output. Compare them before and after a change.
+- **Is it smooth?** The **Frame rate** chart estimates how many JPEGs the encoder publishes per second. Changing **JPEG quality** can publish a new JPEG from the same pixels without another screen capture. Repeating a JPEG for a viewer does not increase this count. **Falling behind** means an MJPEG connection has skipped enough pictures published during the current live capture to be marked slow.
+- **Which settings cost the most?** **Engine statistics** shows average readback and encoding times and the size of the last encoded JPEG. Production totals count reasons from capture input and JPEG output. Compare them before and after a change.
 
 These figures come from your phone. To confirm what a viewer sees, look at their screen.
 

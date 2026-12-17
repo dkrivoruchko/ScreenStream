@@ -2,7 +2,7 @@
 
 [Internals](../README.md) · [HTTP delivery](01-http-delivery.md) · [Web client](03-web-client.md)
 
-JPEG delivery turns the JPEGs that the concrete encoder lends to the capture attempt into images that many HTTP responses can read at the same time. It decides which single image every viewer gets, keeps that image's bytes valid while responses write them, and writes the single-JPEG and MJPEG responses. [Architecture](../../docs/architecture.md#from-engine-frame-to-shared-image) describes the ownership boundary and [what viewers receive](../../docs/architecture.md#what-viewers-receive). The [HTTP server guide](../../docs/server.md#images) defines the wire format. The JPEG encoder's [frame contract](../../../../capture/encoder-jpeg/docs/usage.md#handle-jpeg-frames) defines the borrowed frame that all of this starts from.
+JPEG delivery turns the JPEGs that the concrete encoder lends to the capture attempt into images that many HTTP responses can read at the same time. It decides which single image every viewer gets, keeps that image's bytes valid while responses write them, and writes the single-JPEG and MJPEG responses. [Architecture](../../docs/architecture.md#from-engine-frame-to-shared-image) describes the ownership boundary and [what viewers receive](../../docs/architecture.md#what-viewers-receive). The [HTTP server guide](../../docs/server.md#images) defines the wire format. The JPEG encoder's [frame contract](../../../../capture/encoder-jpeg/docs/usage.md#keep-a-frame) defines the borrowed frame that all of this starts from.
 
 This guide is for maintainers who change copying, image selection, reader leases, response writing or slow-reader detection.
 
@@ -43,11 +43,11 @@ The store has one monitor, innermost in the [module lock order](01-http-delivery
 - **Byte copy.** The producer's copy body runs while none of the three locks is held. The reservation before it and the commit after it each take the store monitor briefly.
 - **Writer wake-ups.** The store increments its change revision after leaving its own monitor, because a resumed writer may enter HTTP code. The caller can still hold an outer lock at that point: registration, status, configuration and disposal updates arrive under the HTTP control monitor, and status commits also hold the session's state gate.
 
-The store assumes one serialized producer, which the JPEG encoder provides because callbacks for one registration do not overlap. It allows any number of readers.
+The store assumes one serialized producer, which the JPEG encoder provides because callbacks for one subscription do not overlap. It allows any number of readers.
 
 ## Copying and publication authority
 
-The JPEG encoder lends each JPEG as an `EncodedJpegFrame` that is valid only on the callback thread until the callback returns. The capture session's callback moves its bytes into the store in six steps:
+The JPEG encoder lends each JPEG as an `JpegFrame` that is valid only on the callback thread until the callback returns. The capture session's callback moves its bytes into the store in six steps:
 
 1. **Authority.** Under its state gate, the session reads fresh Engine state and the committed capture generation. If the generation is null, it drops the frame.
 2. **Offer.** Outside the gate, it calls `offerJpeg(generation, byteCount, copyTo)` on HTTP delivery, which passes the offer straight to the store without the control monitor.
@@ -60,7 +60,7 @@ A delayed callback keeps the generation it read in step 1 for the whole offer, s
 
 If allocation or the copy throws, the store returns the reserved or newly allocated buffer to the spare slot, if that slot is empty, and rethrows. It does the same when an admitted offer has a non-positive `byteCount`. The session records the exception as a capture failure at stage `Output.frame`, and the attempt ends. Disposal of the store prevents a late copy from publishing or from refilling the spare slot.
 
-The borrowed frame and the copier stay within the callback. The [JPEG encoder owns its cached payload and commit identity](../../../../capture/encoder-jpeg/docs/architecture.md#frame-ownership-and-bounded-delivery). Any cached payload offered to MJPEG follows the same borrow and copy path. HTTP assigns its own publication version when the copied frame is accepted, and multipart repeats reuse the selected HTTP publication.
+The borrowed frame and the copier stay within the callback. The [JPEG encoder owns its cached payload and publication selection](../../../../capture/encoder-jpeg/docs/architecture.md#where-frames-can-be-skipped). Any cached payload offered to MJPEG follows the same borrow and copy path. HTTP assigns its own publication version when the copied frame is accepted, and multipart repeats reuse the selected HTTP publication.
 
 ```mermaid
 sequenceDiagram
@@ -87,7 +87,7 @@ The capture session decides the generation, and the store applies it and enforce
 
 Before an attempt starts, the Controller creates its initial generation and registers it through HTTP delivery. The store records the attempt and the generation and sets the status to Starting. It keeps the latest real frame and doesn't disturb readers. That frame belongs to an older generation, so selection follows the inactive-image policy until a frame of the new generation arrives.
 
-During ordinary startup, the initial generation stays in force through consent and Engine startup. If the session observes a suspension while startup is still pending, it revokes the generation. A normal return from [`ScreenCaptureSession.start()`](../../../../capture/engine/docs/usage.md#startup-details) confirms that the Engine settled startup with a usable configuration. The first JPEG callback can arrive before the caller resumes or later. It can publish only while its offer's generation is current.
+During ordinary startup, the initial generation stays in force through consent and Engine startup. If the session observes a suspension while startup is still pending, it revokes the generation. A `Ready` result from [`ScreenCaptureSession.start()`](../../../../capture/engine/docs/usage.md#startup-and-cancellation) confirms that the Engine settled startup with a usable configuration. The first JPEG callback can arrive before the caller resumes or later. It can publish only while its offer's generation is current.
 
 ### Status and generation
 

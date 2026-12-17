@@ -52,7 +52,7 @@ Editors also have **seed values** for modes that have no saved value yet:
 
 Seeds only fill a draft. Saved data changes only when the user closes the editor with a valid draft that differs from the value the editor opened with.
 
-Some saved values are dormant. The crop insets stay saved while crop is off, and the unselected choice of scale or target size stays saved too, so the user can switch back without retyping. A capture attempt sends `CropInsetsPx.ZERO` when crop is off and sends only the selected output-size variant. The JPEG backend is read once, when the attempt is admitted, and passed to `JpegEncoder()`. Capture transforms and timing go to the Engine. The encoder applies JPEG quality independently of the Engine's capture revision. [Capture parameters](../../../../capture/engine/docs/usage.md#change-capture-parameters) · [JPEG quality](../../../../capture/encoder-jpeg/docs/usage.md#jpeg-encoding)
+Some saved values are dormant. The crop insets stay saved while crop is off, and the unselected choice of scale or target size stays saved too, so the user can switch back without retyping. A capture attempt sends `CropInsetsPx.ZERO` when crop is off and sends only the selected output-size variant. The JPEG backend is read once, when the attempt is admitted, and passed to `JpegEncoder()`. Capture transforms and timing go to the Engine. The encoder applies JPEG quality independently of the Engine's capture revision. [Capture parameters](../../../../capture/engine/docs/settings.md#change-settings-and-recover) · [JPEG quality](../../../../capture/encoder-jpeg/docs/usage.md#change-settings-and-check-progress)
 
 ## Validation
 
@@ -73,7 +73,7 @@ Validation happens at three levels, each of which can catch different problems:
    - **Before the first `Active` assignment.** If the geometry rejection wins terminal selection, startup fails and the attempt ends with an error. Successful cleanup returns the open module to idle, where Start requires a ready listener.
    - **After the first `Active` assignment.** A recoverable geometry problem can suspend output while `start()` is still pending and the button shows Busy. A confirmed attempt keeps its Stop action during suspension. Capture conditions or a changed capture request can let output resume. A persistent problem can suspend the same settings again. MJPEG sends only unequal capture parameters and schedules no retries. A quality-only edit leaves the capture paused.
 
-   See [Image and geometry](../../../../capture/engine/docs/usage.md#image-and-geometry) and [Handle errors and recovery](../../../../capture/engine/docs/usage.md#handle-errors-and-recovery).
+   See [Image and geometry](../../../../capture/engine/docs/settings.md#size-and-transform-the-image) and [Handle errors and recovery](../../../../capture/engine/docs/settings.md#change-settings-and-recover).
 
 The size editor's estimate is based on the device's maximum window size and is only guidance. Sharing a single app or rotating the device can produce a different result.
 

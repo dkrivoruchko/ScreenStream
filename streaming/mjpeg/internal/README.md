@@ -32,7 +32,7 @@ flowchart TB
     HTTP <-->|"HTTP, WebSocket"| Viewers
 ```
 
-The Controller coordinates the module. The capture session transfers the projection to Engine and observes its state and capture statistics. It retains the same JPEG encoder it supplied to Engine, observes its output statistics and copies each borrowed JPEG directly into HTTP-owned storage.
+The Controller coordinates the module. The capture session transfers the projection to Engine and observes its state and capture statistics. It retains the same JPEG encoder it supplied to Engine, samples its output statistics and copies each borrowed JPEG directly into HTTP-owned storage.
 
 | Component | Responsibility | Lifetime | Source entry point |
 | --- | --- | --- | --- |
@@ -67,8 +67,8 @@ Much MJPEG work finishes after the situation that started it has changed. A cons
 
 Keep four boundaries apart for every operation: a request, its acceptance, its logical completion and the physical release of its resources.
 
-- **Start.** A tap sends a request, and the event loop decides it at handling time. Capture is confirmed when the Engine's `start()` returns, but frame callbacks can begin earlier, so publication authority exists from admission. The first JPEG can arrive after confirmation.
-- **Stop.** An accepted Stop revokes publication at once. Cleanup awaits Engine stop and `unregister()` on the exact JPEG consumer registration, when acquired, and settles the attempt's Core obligations. Physical release requires its own evidence. [Stop and capture cleanup](01-module/02-module-lifecycle.md#stop-and-capture-cleanup) owns the order.
+- **Start.** A tap sends a request, and the event loop decides it at handling time. Capture is confirmed when the Engine's `start()` returns `Ready`, but frame callbacks can begin earlier, so publication authority exists from admission. The first JPEG can arrive after confirmation.
+- **Stop.** An accepted Stop revokes publication at once. Cleanup waits for Engine shutdown and the JPEG subscription job, when present, and settles the attempt's Core obligations. Physical release requires its own evidence. [Stop and capture cleanup](01-module/02-module-lifecycle.md#stop-and-capture-cleanup) owns the order.
 
 Capture Stop and instance closure are different operations. Stop ends one exact attempt and keeps listeners, credentials, viewers and statistics history; its successful cleanup makes the controller idle and applies deferred setup. Closure retires the whole instance, including capture, HTTP delivery, discovery and the Service, and a replacement starts with fresh credentials. Exit, **Restart mode**, another mode, a terminal component failure, failed capture cleanup and Service destruction all close the instance.
 
@@ -98,7 +98,7 @@ Public pages own observable behavior, including technical contracts such as the 
 | How is the local-network permission checked and requested? | [Runtime Permissions](../../core/docs/runtime-permissions.md) | [Coordination](01-module/03-coordination.md), [Network addresses](01-module/05-network-addresses.md) |
 | How are the foreground notification and errors presented? | [Streaming Module Notifications](../../core/docs/notifications.md) | [Module integration](01-module/01-module-integration.md) |
 | What do Engine sessions, capture settings, statistics and stop guarantee? | [Capture Engine usage](../../../capture/engine/docs/usage.md) | [Capture lifecycle](01-module/02-module-lifecycle.md) |
-| How do borrowed JPEGs, registration and JPEG statistics work? | [JPEG usage](../../../capture/encoder-jpeg/docs/usage.md) | [Capture lifecycle](01-module/02-module-lifecycle.md), [JPEG delivery](02-delivery/02-jpeg-delivery.md) |
+| How do borrowed JPEGs, subscriptions and JPEG statistics work? | [JPEG usage](../../../capture/encoder-jpeg/docs/usage.md) | [Capture lifecycle](01-module/02-module-lifecycle.md), [JPEG delivery](02-delivery/02-jpeg-delivery.md) |
 | How is the viewer page built and previewed? | [Web client tools](../tools/web-client/README.md) | [Web client](02-delivery/03-web-client.md) |
 
 ## Reading path
@@ -123,7 +123,7 @@ The guides are grouped in the order a newcomer usually needs them; jump straight
 
 - [Testing](03-testing/01-testing.md): verification scope, environments and Android version boundaries, how to run checks, harness fidelity traps and evidence rules.
 - [Verification scenarios](03-testing/02-verification-contracts.md): the index of required histories, mapping each area to its scenario page and representative test sources.
-- MJPEG verifies its capture adapter and HTTP and viewer behavior. The public [Capture Engine contract](../../../capture/engine/docs/usage.md#run-a-capture-session) defines projection and session ownership. The public [JPEG contract](../../../capture/encoder-jpeg/docs/usage.md#handle-jpeg-frames) defines borrowed frames and consumer registration.
+- MJPEG verifies its capture adapter and HTTP and viewer behavior. The public [Capture Engine contract](../../../capture/engine/docs/usage.md#run-a-capture-session) defines projection and session ownership. The public [JPEG contract](../../../capture/encoder-jpeg/docs/usage.md#keep-a-frame) defines borrowed frames and subscriptions.
 - Core verifies its own manager and consent behavior; [Core internals](../../core/internal/README.md) owns that guide and catalogue.
 
 ## Keep a change reviewable

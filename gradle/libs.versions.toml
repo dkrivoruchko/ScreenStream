@@ -11,7 +11,7 @@ kotlin = "2.4.21"
 androidx-activity = "1.13.0"
 androidx-annotation = "1.11.0"
 androidx-appcompat = "1.8.0"
-androidx-core = "1.19.1"
+androidx-core = "1.20.0"
 androidx-core-splashscreen = "1.2.0"
 androidx-datastore = "1.3.0"
 androidx-lifecycle = "2.11.1"
@@ -40,12 +40,13 @@ kermit = "2.2.1"
 ads-mobile-sdk = "1.7.0"
 play-app-review = "2.0.2"
 play-app-update = "2.1.0"
-play-integrity = "1.6.0"
+play-integrity = "1.7.0"
 play-services-base = "18.11.1"
+play-services-basement = "18.12.1"
 user-messaging-platform = "4.0.0"
 
 # Firebase
-firebase-bom = "35.2.0"
+firebase-bom = "35.3.0"
 
 # Networking
 okhttp = "5.5.1"
@@ -125,6 +126,7 @@ play-app-review = { module = "com.google.android.play:review-ktx", version.ref =
 play-app-update = { module = "com.google.android.play:app-update", version.ref = "play-app-update" }
 play-integrity = { module = "com.google.android.play:integrity", version.ref = "play-integrity" }
 play-services-base = { module = "com.google.android.gms:play-services-base", version.ref = "play-services-base" }
+play-services-basement = { module = "com.google.android.gms:play-services-basement", version.ref = "play-services-basement" }
 user-messaging-platform = { module = "com.google.android.ump:user-messaging-platform", version.ref = "user-messaging-platform" }
 
 # Firebase

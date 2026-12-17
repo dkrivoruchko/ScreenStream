@@ -68,19 +68,15 @@
     <string name="mjpeg_stats_frames">Frame</string>
     <string name="mjpeg_stats_encoded">Dienkode</string>
     <string name="mjpeg_stats_produced">Dihasilkan</string>
-    <string name="mjpeg_stats_mean_fps">Rata-rata FPS</string>
     <string name="mjpeg_stats_processing">Pemrosesan</string>
     <string name="mjpeg_stats_mean_read">Rata-rata waktu baca frame</string>
     <string name="mjpeg_stats_mean_encode">Rata-rata waktu encoding</string>
     <string name="mjpeg_stats_last_jpeg">Ukuran JPEG terakhir</string>
-    <string name="mjpeg_stats_mean_jpeg">Rata-rata ukuran JPEG</string>
     <string name="mjpeg_stats_skipped_frames">Frame yang dibuang</string>
     <string name="mjpeg_stats_production_stale">Produksi · usang</string>
     <string name="mjpeg_stats_production_failed">Produksi · gagal</string>
     <string name="mjpeg_stats_production_total">Produksi · total</string>
-    <string name="mjpeg_stats_delivery_busy">Penyerahan · sibuk</string>
     <string name="mjpeg_stats_delivery_errors">Penyerahan · error</string>
-    <string name="mjpeg_stats_delivery_total">Penyerahan · total</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>

@@ -4,7 +4,7 @@
 
 Test histories that follow captured JPEG bytes from the capture side's offer, through the one image selected for every viewer, to the bytes a `/jpeg` or `/mjpeg` response writes. The public [HTTP server guide](../../../docs/server.md#images) defines what image clients receive, and [Usage](../../../docs/usage.md#automation) defines **Inactive stream image**. [JPEG delivery](../../02-delivery/02-jpeg-delivery.md) owns selection, leases, pooling and writing; [HTTP delivery](../../02-delivery/01-http-delivery.md) owns admission, cancellation and totals.
 
-MJPEG's copying of borrowed JPEGs belongs to [CAP-08](03-capture.md#mjpeg-cap-08). The [JPEG encoder contract](../../../../../capture/encoder-jpeg/docs/usage.md#handle-jpeg-frames) defines the borrow itself. Rotation during output belongs to [ACC-09](06-access.md#mjpeg-acc-09), and client rows and totals to the [HTTP runtime scenarios](05-http-runtime.md).
+MJPEG's copying of borrowed JPEGs belongs to [CAP-08](03-capture.md#mjpeg-cap-08). The [JPEG encoder contract](../../../../../capture/encoder-jpeg/docs/usage.md#keep-a-frame) defines the borrow itself. Rotation during output belongs to [ACC-09](06-access.md#mjpeg-acc-09), and client rows and totals to the [HTTP runtime scenarios](05-http-runtime.md).
 
 ## Terms and evidence layers
 

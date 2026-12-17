@@ -9,12 +9,12 @@
 Use L1 with a real session. A test controls these inputs:
 
 - **Consent and projection.** A `ScreenCaptureAccess` that controls consent results, the projection, finishing projection creation, and saving consent for reuse.
-- **Capture and encoding adapter.** A factory that returns a controllable `MjpegEngineSession`. This interface forwards Engine state, capture parameters, statistics, start and stop, and separately forwards JPEG options, statistics and consumer registration.
+- **Capture and encoding adapter.** A factory that returns a controllable `MjpegEngineSession`. This interface forwards Engine state, capture parameters, statistics, start and stop, and separately forwards JPEG quality, statistics and subscription startup.
 - **HTTP.** A fake or real `HttpDelivery`.
 - **Foreground.** The two foreground callbacks.
 - **Scope.** The scope that hosts the attempt.
 
-The [device sources](09-integration.md#mjpeg-cfg-04) exercise real projection and lifecycle behavior. Local fixtures verify MJPEG's handoff and responses at the [Engine session](../../../../../capture/engine/docs/usage.md#run-a-capture-session) and [JPEG consumer](../../../../../capture/encoder-jpeg/docs/usage.md#handle-jpeg-frames) boundaries. Android admission and revocation require platform evidence.
+The [device sources](09-integration.md#mjpeg-cfg-04) exercise real projection and lifecycle behavior. Local fixtures verify MJPEG's handoff and responses at the [Engine session](../../../../../capture/engine/docs/usage.md#run-a-capture-session) and [JPEG consumer](../../../../../capture/encoder-jpeg/docs/usage.md#keep-a-frame) boundaries. Android admission and revocation require platform evidence.
 
 The session keeps its first capture failure and its first cleanup failure as diagnostic stages, which tests assert at the session boundary. The manager only sees a generic error.
 
@@ -25,12 +25,12 @@ The session keeps its first capture failure and its first cleanup failure as dia
 | `Startup.projection` | Projection acquisition fails |
 | `Engine.creation` | The engine factory throws. The raw projection is still MJPEG's. |
 | `Startup.projectionHandoff` | Finishing Core's projection creation fails after handoff |
-| `Engine.registration` | Registering the JPEG consumer fails |
+| `Engine.registration` | Starting the JPEG subscription fails |
 | `Engine.start` | Engine startup fails |
 | `Engine.state` | The Engine reports Failed |
 | `Engine.stateObservation` | Collecting Engine state throws |
 | `Output.frame` | Reading, offering or copying a borrowed JPEG fails |
-| `Cleanup.consumer`, `Cleanup.media`, `Cleanup.projectionCreation`, `Cleanup.consentReuse`, `Cleanup.foreground` | The matching cleanup step fails |
+| `Cleanup.media`, `Cleanup.projectionCreation`, `Cleanup.consentReuse`, `Cleanup.foreground` | The matching cleanup step fails |
 | `Cleanup.capture` | Cleanup throws unexpectedly, or the capture coroutine ends without a cleanup outcome |
 
 ## Startup
@@ -97,7 +97,7 @@ The session keeps its first capture failure and its first cleanup failure as dia
 - projection acquisition
 - the engine factory
 - finishing projection creation at handoff
-- consumer registration
+- subscription startup
 - Engine start
 
 Then race Stop against each of them.
@@ -109,13 +109,13 @@ Then race Stop against each of them.
 | Projection acquisition | `Startup.projection` | Nothing reached MJPEG; cleanup still finishes Core's projection creation |
 | Engine factory | `Engine.creation` | MJPEG stops the raw projection |
 | Finishing creation at handoff | `Startup.projectionHandoff` | The Engine session (MJPEG stops it) |
-| Consumer registration | `Engine.registration` | The Engine session; no consumer to remove |
+| Subscription startup | `Engine.registration` | The Engine session and the failed subscription job |
 | Engine start, genuine failure | `Engine.start` | The Engine session |
 
-- **Normal stop during startup.** When Engine start ends with cancellation because of a normal stop, such as the projection stopping, no failure is recorded. The exception is an Engine already in Failed at that moment, which records `Engine.state`.
+- **Normal stop during startup.** A `Stopped` result or cancellation before readiness ends the attempt without confirming startup. A closed encoder can return normally from `consumeFrames` and refuse the initial quality. In either case, check that media cleanup runs and no consent is saved.
 - **Projection returned after Stop.** A projection that Core returns after Stop is still handed off and then stopped through the Engine session. Every owner that was acquired is settled.
 
-**Evidence boundary.** A registration rejection supplied by a test doesn't prove Android revocation.
+**Evidence boundary.** A supplied subscription failure does not prove Android revocation.
 
 ## Parameters and state
 
@@ -123,7 +123,7 @@ Then race Stop against each of them.
 
 ### MJPEG-CAP-05: Initial image mapping
 
-**History.** Supply independently chosen image settings and compare the initial Engine parameters, JPEG options and session configuration.
+**History.** Supply independently chosen image settings and compare the initial Engine parameters, JPEG quality and session configuration.
 
 **Expected.**
 
@@ -144,14 +144,14 @@ Then race Stop against each of them.
 - Hold Engine `start()` and change settings while it is held.
 - Change settings during reconfiguration and suspension.
 - Hold a parameter submission while the Engine publishes a terminal state.
-- Make a submission throw `IllegalStateException`.
+- Make `tryUpdate` return false.
 
 **Expected.**
 
-- **Initial settings.** After consumer registration and before launching observers, the session reads the latest image settings and sends quality directly to JPEG. Engine `start()` receives the capture fields. Both receive edits saved during consent and earlier startup steps.
+- **Initial settings.** After launching the subscription and before launching observers, the session reads the latest image settings and sends quality directly to JPEG. Engine `start()` receives the capture fields. Both receive edits saved during consent and earlier startup steps.
 - **Edits while start is held.** A JPEG quality edit reaches JPEG even in Starting. Changed capture fields remain desired until the status is Active, Reconfiguring or Suspended. Engine may reach a running phase before `start()` returns.
 - **Submission rules.** Each destination receives only changed values. A quality-only change issues no Engine update and leaves the capture phase unchanged.
-- **No equal resubmission.** Equal values are never resubmitted, so MJPEG never triggers the Engine's equal-value retry. The encoder stays fixed.
+- **No equal resubmission.** Already accepted values are skipped. MJPEG does not call `tryRetrySuspended`. The encoder stays fixed.
 - **Stop is final.** After Stop is accepted, updates are ignored and can't revive capture.
 - **Independent state collection.** A held submission doesn't block the separate state collector, which still accepts the terminal state and begins cleanup.
 - **Closed admission.** A submission rejected because Engine admission has closed is logged. It leaves the attempt unchanged, the value stays unsubmitted, and MJPEG adds no retry loop.
@@ -176,7 +176,7 @@ Then race Stop against each of them.
 
 - **Suspended problems.** Suspended reports `InvalidRequest`, `CaptureUnavailable` and `ResourceExhausted` as separate problems.
 - **Engine failure.** An Engine Failed records `Engine.state`. Later successful cleanup keeps the status Failed.
-- **Confirmed startup.** Streaming requires a returned Engine start and no accepted Stop. An Active state seen before start returned isn't enough, and a confirmed session stays streaming while Suspended.
+- **Confirmed startup.** Streaming requires a `Ready` result from Engine start and no accepted Stop. An Active state seen before start returned isn't enough, and a confirmed session stays streaming while Suspended.
 - **First image is separate.** Confirmed startup can come before the first JPEG, so check image availability separately.
 
 ## Borrowed output
@@ -204,7 +204,7 @@ Then race Stop against each of them.
 - **Pairing.** The copied JPEG stays paired with the generation that admitted it.
 - **Stale offers.** No offer is made without a generation. A stale offer never invokes the copier and can't revive output.
 - **Callback lifetime.** All access to the borrowed frame happens on the callback's thread, within that callback.
-- **Copy failure.** Inject an exception after the copier is entered with sufficient destination capacity. No owned output is published. The session retains the exact cause at `Output.frame`, requests an Error Stop and still cleans up successfully. The capture failure remains observable. HTTP owns destination storage and checks publication admission. The [JPEG copy contract](../../../../../capture/encoder-jpeg/docs/usage.md#reuse-app-storage) defines destination validation.
+- **Copy failure.** Inject an exception after the copier is entered with sufficient destination capacity. No owned output is published. The session retains the exact cause at `Output.frame`, requests an Error Stop and still cleans up successfully. The capture failure remains observable. HTTP owns destination storage and checks publication admission. The [JPEG copy contract](../../../../../capture/encoder-jpeg/docs/usage.md#keep-a-frame) defines destination validation.
 
 **Defensive inputs.** A conforming JPEG encoder and HTTP store never produce these, so label them as defensive:
 
@@ -213,9 +213,9 @@ Then race Stop against each of them.
 
 ## Cleanup
 
-Cleanup starts unregistering the consumer and stopping media together. It then:
+Cleanup cancels the subscription and requests media stop before joining the subscription job. It then:
 
-1. reads the current Engine and JPEG statistics flow values directly, clears current FPS and refreshes Engine state. The [JPEG statistics contract](../../../../../capture/encoder-jpeg/docs/usage.md#statistics) allows final publication to be pending or rejected at that read.
+1. reads the current Engine statistics, samples JPEG with `snapshotStats()`, clears current FPS and refreshes Engine state. Later JPEG work can still change the [counters](../../../../../capture/encoder-jpeg/docs/usage.md#read-jpeg-statistics).
 2. finishes Core's projection creation
 3. waits for the consumer to complete
 4. offers consent for reuse if eligible
@@ -231,6 +231,7 @@ Cleanup runs without cancellation once it has started. In these scenarios, **for
 
 **Expected.**
 
+- **Pending startup.** A shutdown failure can arrive before the state observer sees a terminal state. The passive wait must end the attempt and record a media cleanup failure.
 - **Both kept.** The first capture failure and the first cleanup failure both stay observable, and successful cleanup doesn't erase a capture failure.
 - **Any required failure counts.** A failed required cleanup step makes cleanup unsuccessful.
 - **Module consequence.** The controller turns unsuccessful cleanup into terminal module shutdown ([CTL-05](02-controller.md#mjpeg-ctl-05)).
@@ -243,10 +244,10 @@ Cleanup runs without cancellation once it has started. In these scenarios, **for
 
 **Expected.**
 
-- **Both receipts.** Cleanup waits independently for [Engine `stop()`](../../../../../capture/engine/docs/usage.md#stop-a-capture-run) and the exact [JPEG registration's `unregister()`](../../../../../capture/encoder-jpeg/docs/usage.md#replace-or-remove-the-consumer). Foreground release waits for the consumer and depends on the media result.
+- **Both receipts.** Cleanup waits independently for [Engine `awaitStopped()`](../../../../../capture/engine/docs/usage.md#check-shutdown) and the exact [JPEG subscription job](../../../../../capture/encoder-jpeg/docs/usage.md#replace-a-subscriber). Foreground release waits for the consumer and depends on the media result.
 - **No substitutes.** A cancelled waiter or a terminal Engine state can't stand in for consumer completion.
-- **Unregister waits.** An ordinary unregister is a wait, not a step that normally fails.
-- **Evidence boundary.** Supplied Engine stop and registration receipts establish the adapter's cleanup ordering. Physical resource release requires separate evidence.
+- **Callback wait.** Cancellation can precede the start of a selected callback. The subscription job must wait for that callback to finish.
+- **Evidence boundary.** Supplied Engine stop and subscription receipts establish the adapter's cleanup ordering. Physical resource release requires separate evidence.
 
 <a id="mjpeg-cap-11"></a>
 

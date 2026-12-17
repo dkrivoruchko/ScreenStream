@@ -68,19 +68,15 @@
     <string name="mjpeg_stats_frames">Кадри</string>
     <string name="mjpeg_stats_encoded">Закодовано</string>
     <string name="mjpeg_stats_produced">Створено</string>
-    <string name="mjpeg_stats_mean_fps">Середня частота, кадр/с</string>
     <string name="mjpeg_stats_processing">Обробка</string>
     <string name="mjpeg_stats_mean_read">Середній час зчитування кадру</string>
     <string name="mjpeg_stats_mean_encode">Середній час кодування</string>
     <string name="mjpeg_stats_last_jpeg">Розмір останнього JPEG</string>
-    <string name="mjpeg_stats_mean_jpeg">Середній розмір JPEG</string>
     <string name="mjpeg_stats_skipped_frames">Відкинуті кадри</string>
     <string name="mjpeg_stats_production_stale">Створення · застарілі</string>
     <string name="mjpeg_stats_production_failed">Створення · помилки</string>
     <string name="mjpeg_stats_production_total">Створення · усього</string>
-    <string name="mjpeg_stats_delivery_busy">Передавання · отримувач зайнятий</string>
     <string name="mjpeg_stats_delivery_errors">Передавання · помилки</string>
-    <string name="mjpeg_stats_delivery_total">Передавання · усього</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>

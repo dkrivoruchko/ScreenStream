@@ -68,19 +68,15 @@
     <string name="mjpeg_stats_frames">ፍሬሞች</string>
     <string name="mjpeg_stats_encoded">ኢንኮድ የተደረጉ</string>
     <string name="mjpeg_stats_produced">የተመረቱ</string>
-    <string name="mjpeg_stats_mean_fps">አማካይ FPS</string>
     <string name="mjpeg_stats_processing">ማቀናበር</string>
     <string name="mjpeg_stats_mean_read">አማካይ የፍሬም ንባብ ጊዜ</string>
     <string name="mjpeg_stats_mean_encode">አማካይ የኢንኮዲንግ ጊዜ</string>
     <string name="mjpeg_stats_last_jpeg">የመጨረሻው JPEG መጠን</string>
-    <string name="mjpeg_stats_mean_jpeg">አማካይ የJPEG መጠን</string>
     <string name="mjpeg_stats_skipped_frames">የተጣሉ ፍሬሞች</string>
     <string name="mjpeg_stats_production_stale">ምርት · ጊዜው ያለፈበት</string>
     <string name="mjpeg_stats_production_failed">ምርት · ያልተሳካ</string>
     <string name="mjpeg_stats_production_total">ምርት · ጠቅላላ</string>
-    <string name="mjpeg_stats_delivery_busy">ማስረከብ · ተጠምዷል</string>
     <string name="mjpeg_stats_delivery_errors">ማስረከብ · ስህተቶች</string>
-    <string name="mjpeg_stats_delivery_total">ማስረከብ · ጠቅላላ</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>

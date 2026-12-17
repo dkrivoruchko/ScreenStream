@@ -158,7 +158,7 @@ internal class MjpegControllerCaptureContractsTest {
                     access = access.copy(pinEnabled = true, pin = io.screenstream.mjpeg.settings.SecretValue("123456")),
                 )
             }
-            withTimeout(5.seconds) { while (firstEngine.jpegOptionsUpdates.none { it.quality == 45 }) yield() }
+            withTimeout(5.seconds) { while (firstEngine.qualityUpdates.none { it == 45 }) yield() }
             assertTrue(firstEngine.parameterUpdates.isEmpty())
             assertEquals(JpegBackendMode.Auto, backendModes.single())
             assertEquals(8080, host.http.plan.value!!.port)
@@ -173,7 +173,7 @@ internal class MjpegControllerCaptureContractsTest {
                     access = access.copy(pin = io.screenstream.mjpeg.settings.SecretValue("654321"))
                 )
             }
-            assertTrue(firstEngine.jpegOptionsUpdates.none { it.quality == 71 })
+            assertTrue(firstEngine.qualityUpdates.none { it == 71 })
             assertEquals(8080, host.http.plan.value!!.port)
             firstEngine.allowStopToReturn.complete(Unit)
             awaitCaptureIdle(host)
@@ -186,7 +186,7 @@ internal class MjpegControllerCaptureContractsTest {
             withTimeout(5.seconds) { host.controller.state.first { it.action == UiController.Action.Start(true) } }
             startCaptureAndAwaitAttempt(host)
             withTimeout(5.seconds) { secondEngine.startEntered.await() }
-            assertEquals(71, secondEngine.jpegOptionsUpdates.single().quality)
+            assertEquals(71, secondEngine.qualityUpdates.single())
             assertEquals(JpegBackendMode.FrameworkOnly, backendModes.last())
         } finally {
             firstEngine.releaseAllGates()
@@ -557,10 +557,11 @@ internal class MjpegControllerCaptureContractsTest {
             val during = withTimeout(5.seconds) { host.controller.state.first { it.statistics.sessionStatistics != null } }.statistics
             val statistics = checkNotNull(during.sessionStatistics)
             assertEquals(engine.captureStats.value, statistics.captureStats)
-            assertEquals(engine.jpegStats.value, statistics.jpegStats)
-            assertEquals(0L, statistics.jpegStats.committedFrameCount)
+            assertEquals(engine.jpegStats, statistics.jpegStats)
+            assertEquals(0L, statistics.jpegStats.publishedFrameCount)
             assertEquals(0L, statistics.jpegStats.encodedFrameCount)
-            assertEquals(0.0, statistics.jpegStats.averageCommittedFps, 0.0)
+            assertNull(statistics.jpegStats.averageEncodingDuration)
+            assertNull(statistics.jpegStats.lastEncodedByteCount)
             assertNull(during.currentFps)
             host.controller.requestStreamStop(attempt, fromNotification = false)
             awaitCaptureIdle(host)
