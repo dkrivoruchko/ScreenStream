@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">موسَّع</string>
     <string name="mjpeg_collapsed">مطويّ</string>
 
-    <string name="mjpeg_action_close">إغلاق</string>
-
     <string name="mjpeg_pref_value_on">مفعّل</string>
     <string name="mjpeg_pref_value_off">غير مفعّل</string>
     <string name="mjpeg_pref_value_automatic">تلقائي</string>
     <string name="mjpeg_pref_value_not_set">غير محدّد</string>
-    <string name="mjpeg_pref_value_unavailable">غير متاح بعد</string>
     <string name="mjpeg_pref_default_option">%1$s (افتراضي)</string>
     <string name="mjpeg_pref_default_value">الافتراضي: %1$s</string>
     <string name="mjpeg_pref_setup_locked">متاح بعد توقف البث تمامًا</string>
@@ -50,11 +47,10 @@
     <string name="mjpeg_stats_engine_title">إحصاءات المحرّك</string>
     <string name="mjpeg_stats_frame_rate">معدّل الإطارات</string>
     <string name="mjpeg_stats_recently_disconnected">منقطعة مؤخرًا: %1$s</string>
-    <string name="mjpeg_stats_no_clients">لا توجد اتصالات مشاهدين</string>
     <string name="mjpeg_stats_slow_reader">متأخر</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s إطار/ث</string>
-    <string name="mjpeg_stats_mbps_value">%1$s ميغابت/ث</string>
+    <string name="mjpeg_stats_mbps_value">%1$s\u00A0ميغابت/\u2060ث</string>
     <string name="mjpeg_stats_sent_value">المُرسَل: %1$s MB</string>
     <string name="mjpeg_stats_client_current_value">حاليًا: %1$s</string>
     <string name="mjpeg_stats_chart_title">%1$s: %2$s</string>
@@ -72,7 +68,7 @@
     <string name="mjpeg_stats_mean_read">متوسط وقت قراءة الإطار</string>
     <string name="mjpeg_stats_mean_encode">متوسط وقت الترميز</string>
     <string name="mjpeg_stats_last_jpeg">حجم آخر JPEG</string>
-    <string name="mjpeg_stats_skipped_frames">الإطارات المُسقَطة</string>
+    <string name="mjpeg_stats_skipped_frames">إطارات متخطاة وأخطاء</string>
     <string name="mjpeg_stats_production_stale">الإنتاج · متقادم</string>
     <string name="mjpeg_stats_production_failed">الإنتاج · فشل</string>
     <string name="mjpeg_stats_production_total">الإنتاج · الإجمالي</string>
@@ -94,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">إيقاف البث</string>
     <string name="mjpeg_stream_skipped_frames_warning">تم تخطّي إطارات</string>
     <string name="mjpeg_stream_stop_delayed">لا يزال إيقاف البث جاريًا…</string>
-    <string name="mjpeg_capture_error">تعذّر التقاط الشاشة</string>
+    <string name="mjpeg_error_start_invalid_request">تحقّق من إعدادات الصورة وابدأ البث من جديد.</string>
     <string name="mjpeg_error_suspension_invalid_request">البث متوقف مؤقتًا: إعدادات الصورة لا تناسب ما تتم مشاركته</string>
     <string name="mjpeg_error_suspension_unavailable">البث متوقف مؤقتًا: التقاط الشاشة غير متاح حاليًا</string>
     <string name="mjpeg_error_suspension_resources">البث متوقف مؤقتًا: موارد الجهاز غير كافية. جرّب حجم صورة أصغر.</string>
@@ -109,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">IPv4 غير خاص</string>
     <string name="mjpeg_address_non_private_ipv6">IPv6 غير خاص</string>
 
-    <string name="mjpeg_address_open">فتح</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">فتح %1$s</string>
     <string name="mjpeg_address_copy_url">نسخ الرابط</string>
     <string name="mjpeg_address_copied">تم نسخ الرابط</string>
     <string name="mjpeg_address_copy_description">نسخ رابط %1$s</string>
@@ -121,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">نسخ رابط الصورة (JPEG)</string>
     <string name="mjpeg_address_share">مشاركة</string>
     <string name="mjpeg_address_share_description">مشاركة رابط %1$s</string>
-    <string name="mjpeg_address_qr_code">عرض رمز QR</string>
     <string name="mjpeg_address_qr_code_description">عرض رمز QR لعنوان %1$s</string>
     <string name="mjpeg_address_qr_image_description">رمز QR لفتح البث</string>
 
@@ -139,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">تم رفض الإذن</string>
     <string name="mjpeg_server_io_failure">الخادم غير متاح</string>
     <string name="mjpeg_server_unknown_failure">تعطّل الخادم</string>
-    <string name="mjpeg_server_retry">إعادة المحاولة</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">إعادة محاولة تشغيل الخادم على %1$s</string>
 
@@ -221,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">يحاول الحفاظ على أعلى معدّل إطارات</string>
 
     <string name="mjpeg_pref_image_rate_fps">حدّ FPS</string>
-    <string name="mjpeg_pref_image_rate_fps_description">يحدّ عدد الإطارات في الثانية</string>
+    <string name="mjpeg_pref_image_rate_fps_description">يحد من عدد الإطارات الملتقطة في الثانية</string>
     <string name="mjpeg_pref_image_rate_fps_value">حتى %1$d إطار/ث</string>
     <string name="mjpeg_pref_image_rate_fps_label">إطارات/ثانية (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">أدخل عددًا صحيحًا من 1 إلى 120</string>
@@ -251,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">التأخير (10–1800 ثانية)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">الافتراضي: %1$s ثانية</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">أدخل عددًا صحيحًا من 10 إلى 1800</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">إذا عاد عنوان قبل انتهاء المهلة، يُلغى هذا الإيقاف التلقائي.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">إذا اكتشف التطبيق في الوقت المناسب عنوانًا يطابق الفلتر، يُلغى الإيقاف التلقائي.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">صورة البث غير النشط</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">ما يراه المشاهدون عند عدم وجود صورة مباشرة</string>
@@ -261,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">إبقاء الشاشة مضاءة</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">إبقاء الشاشة مضاءة أثناء البث، إن أمكن</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">الإيقاف عند انطفاء الشاشة</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">إيقاف البث عند انطفاء الشاشة</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">إيقاف البث عند دخول الجهاز في وضع السكون</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">قد يوقف Android التقاط الشاشة عند قفلها حتى إذا كان هذا الخيار معطلاً.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">التحذير من الإطارات المتخطّاة</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">عرض رسالة عندما يتأخر أحد المشاهدين</string>
@@ -306,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">اسم البث</string>
     <string name="mjpeg_pref_web_stream_name_summary">حدّد الاسم الذي يظهر للمشاهدين</string>
     <string name="mjpeg_pref_web_stream_name_label">اسم البث (حتى 64 حرفًا)</string>
-    <string name="mjpeg_pref_web_stream_name_error">الحد الأقصى للأحرف: %1$d</string>
     <string name="mjpeg_pref_web_stream_name_help">يُستخدم أيضًا عنوانًا لعلامة تبويب المتصفح، حتى عند إخفاء الاسم</string>
     <string name="mjpeg_pref_web_stream_name_enabled">عرض اسم البث</string>
     <string name="mjpeg_pref_web_stream_name_empty">بلا اسم</string>

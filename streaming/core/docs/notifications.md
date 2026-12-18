@@ -27,7 +27,7 @@ The Service handles [promotion, type checks and failures](module-contract-and-ma
 
 The Service supplies immutable Exit and Stop actions from [StreamingModuleActionReceiver](../src/main/kotlin/io/screenstream/core/manager/StreamingModuleActionReceiver.kt). Attach the supplied `pendingIntent` unchanged. The receiver routes each action to the manager.
 
-1. **[Exit](usage.md#exit-the-app)** uses `exitAction(context)` and applies to the whole app at delivery, even after replacement. The receiver ignores Exit with data. The host owns UI and task changes.
+1. **[Exit](../README.md#exit-the-app)** uses `exitAction(context)` and applies to the whole app at delivery, even after replacement. The receiver ignores Exit with data. The host owns UI and task changes.
 2. **Stop** uses `stopAction(context, attempt)`. The manager forwards it with `fromNotification = true` when eligible.
 3. **Recovery** uses `recoveryAction(context, instanceId, errorToken)`. Supply a token for the current error episode. The controller validates it when handling [stream commands](module-contract-and-manager.md#route-stream-commands).
 
@@ -35,7 +35,7 @@ Only Stop and recovery use canonical target URIs. Different targets keep distinc
 
 ## Clear errors at process startup
 
-The host owns this step during [process setup](usage.md#configure-the-process).
+The host owns this step during [process setup](../README.md#configure-the-process).
 
 At each new ScreenStream process startup, clear error notifications 1000 (Core), 310 (RTSP) and 210 (WebRTC) before controllers publish. These notifications describe instances of the previous process. Any recovery action belongs to that process. Activity recreation alone must leave current errors intact.
 

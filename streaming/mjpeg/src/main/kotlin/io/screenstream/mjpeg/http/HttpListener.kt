@@ -34,30 +34,39 @@ internal class CioHttpListener(
 ) : HttpListener {
     private val engineJob = SupervisorJob(parentJob)
 
-    private val ktorServer = embeddedServer(
-        factory = CIO,
-        rootConfig = serverConfig {
-            parentCoroutineContext = engineJob + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }
-            module {
-                install(HttpRequestLifecycle) { cancelCallOnClose = true }
-                configureApplication(this@CioHttpListener)
-            }
-        },
-        configure = {
-            connector {
-                this.host = this@CioHttpListener.host
-                this.port = this@CioHttpListener.port
-            }
-            reuseAddress = false
-        },
-    )
+    private val ktorServer = try {
+        embeddedServer(
+            factory = CIO,
+            rootConfig = serverConfig {
+                // Nonempty watch paths make Ktor create a WatchService during shutdown even without auto-reload.
+                watchPaths = emptyList()
+                parentCoroutineContext = engineJob + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }
+                module {
+                    install(HttpRequestLifecycle) { cancelCallOnClose = true }
+                    configureApplication(this@CioHttpListener)
+                }
+            },
+            configure = {
+                connector {
+                    this.host = this@CioHttpListener.host
+                    this.port = this@CioHttpListener.port
+                }
+                reuseAddress = false
+            },
+        )
+    } catch (cause: Throwable) {
+        // The socket owner cannot clean up a listener whose construction failed.
+        engineJob.cancel()
+        throw cause
+    }
 
     override suspend fun startListening() {
-        ktorServer.startSuspend(false)
+        ktorServer.startSuspend(wait = false)
     }
 
     override suspend fun awaitTermination() {
-        ktorServer.engine.startSuspend(true)
+        // CIO 3.6.3 reuses serverJob and raises ServerReady again before joining it.
+        ktorServer.engine.startSuspend(wait = true)
     }
 
     override fun requestStop() {
@@ -69,7 +78,7 @@ internal class CioHttpListener(
         try {
             engineJob.join()
         } finally {
-            ktorServer.stopSuspend(0, 0)
+            ktorServer.stopSuspend(gracePeriodMillis = 0, timeoutMillis = 0)
         }
     }
 }

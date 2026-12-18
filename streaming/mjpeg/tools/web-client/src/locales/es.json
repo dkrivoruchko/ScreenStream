@@ -11,7 +11,7 @@
     "mediaFailed": "Imagen no disponible",
     "viewing": "Mostrada",
     "pinTitle": "Introducir PIN",
-    "pinRequired": "Introduce el PIN de seis dígitos que aparece en el dispositivo emisor:",
+    "pinRequired": "Introduce el PIN de seis dígitos del dispositivo emisor:",
     "pinBlockedTitle": "Introducción del PIN bloqueada temporalmente",
     "pinBlocked": "Vuelve a intentarlo cuando termine la cuenta atrás.",
     "pinBlockedAnnouncementSecond": "La introducción del PIN está bloqueada temporalmente. Vuelve a intentarlo en 1 segundo.",

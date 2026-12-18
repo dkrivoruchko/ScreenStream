@@ -4,7 +4,7 @@ Use [RuntimePermission](../src/main/kotlin/io/screenstream/core/permission/Runti
 
 ## Host setup
 
-[Mount RuntimePermissionHost](usage.md#mount-the-activity-hosts) once at the Activity root with a restoring result registry and the Activity’s lifecycle. Declare the permissions you request in the merged manifest. A fresh host offers notifications if unavailable. Restoring an active request or a dismissed offer preserves the user’s choice.
+[Mount RuntimePermissionHost](../README.md#mount-the-activity-hosts) once at the Activity root with a restoring result registry and the Activity’s lifecycle. Declare the permissions you request in the merged manifest. A fresh host offers notifications if unavailable. Restoring an active request or a dismissed offer preserves the user’s choice.
 
 Inside the host, read `LocalRuntimePermissions.current` for the [RuntimePermissions](../src/main/kotlin/io/screenstream/core/permission/RuntimePermissions.kt) interface. Reading outside a provider throws. A replacement provider must preserve the same contract.
 

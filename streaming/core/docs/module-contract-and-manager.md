@@ -1,6 +1,6 @@
 # Implement a streaming module
 
-A [StreamingModule](../src/main/kotlin/io/screenstream/core/module/StreamingModule.kt) describes a mode. Its Service hosts a controller for one opening. The controller owns the mode’s work, UI, resources and cleanup. The [app](usage.md) selects modes and places their UI.
+A [StreamingModule](../src/main/kotlin/io/screenstream/core/module/StreamingModule.kt) describes a mode. Its Service hosts a controller for one opening. The controller owns the mode’s work, UI, resources and cleanup. The [app](../README.md#integrate-core-into-the-app) selects modes and places their UI.
 
 ## Register a mode
 
@@ -32,7 +32,7 @@ The Service is unbound and returns `START_NOT_STICKY`. Stale and duplicate deliv
 
 Preserve reference equality on the controller. The manager installs it before calling `startModule` on Main. Return promptly. A controller returned after shutdown can receive a shutdown request without ever starting.
 
-A null or throwing Service dispatch fails startup without waiting for status. Waiting foreground, controller creation, identity validation and startup can also fail. The app can lose launch eligibility between a UI action and Service delivery. The manager uses generic text if no status has been applied when Main processes the failure or if the message resource is null. See [host retry](usage.md#switch-or-restart-a-module).
+A null or throwing Service dispatch fails startup without waiting for status. Waiting foreground, controller creation, identity validation and startup can also fail. The app can lose launch eligibility between a UI action and Service delivery. The manager uses generic text if no status has been applied when Main processes the failure or if the message resource is null. See [host retry](../README.md#switch-or-restart-a-module).
 
 ## Report progress and failure
 

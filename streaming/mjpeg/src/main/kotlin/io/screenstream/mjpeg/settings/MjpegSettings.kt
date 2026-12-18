@@ -20,7 +20,9 @@ import org.koin.core.parameter.parametersOf
 
 /**
  * Saved preferences in `mjpeg.preferences_pb`; saving does not confirm application to the stream.
- * Supported read/decode failures return defaults. Legacy preferences are imported once before access.
+ * The data flow attempts recovery for supported read/decode failures and may emit defaults.
+ * A failed startup update terminates module activation.
+ * Before first access, migration checks for a legacy file and preserves an existing destination payload.
  */
 @Singleton
 internal class MjpegSettings(
@@ -31,7 +33,7 @@ internal class MjpegSettings(
 
     /**
      * Groups update atomically; URL tokens, viewing cookies, applied state, discovery and statistics are runtime-only.
-     * [web] is required so the initial device title is saved rather than recalculated on later launches.
+     * [web] is required so normal writes always include the page settings.
      */
     @Immutable
     @Serializable
@@ -44,8 +46,10 @@ internal class MjpegSettings(
     )
 
     /**
-     * Runtime edit policy, never saved. UI rejects forbidden deltas; [effective] preserves running setup
-     * while accepting live values. LiveOnly covers consent through cleanup, including failed cleanup;
+     * Runtime edit policy, never saved. [resolveUiEdit] checks the entire edit against the latest stored
+     * settings and rejects it as a whole if restricted values change under LiveOnly. [resolveForStream]
+     * applies live changes while retaining the active setup under LiveOnly.
+     * LiveOnly covers consent through cleanup, including failed cleanup;
      * successful cleanup permits All even without a listening server.
      */
     internal enum class EditPolicy {
@@ -56,10 +60,11 @@ internal class MjpegSettings(
 
         val canEditStreamSetup: Boolean get() = this == All
 
-        /** Validate the proposed delta, allowing unchanged restricted values in live-only transactions. */
-        fun allows(current: Data, proposed: Data): Boolean = effective(current, proposed) == proposed
+        /** An unchanged restricted value does not block an edit. */
+        fun resolveUiEdit(current: Data, proposed: Data): Data =
+            if (resolveForStream(current, proposed) == proposed) proposed else current
 
-        fun effective(current: Data, proposed: Data): Data = when (this) {
+        fun resolveForStream(current: Data, proposed: Data): Data = when (this) {
             All -> proposed
             LiveOnly -> proposed.copy(
                 image = proposed.image.copy(jpegBackendMode = current.image.jpegBackendMode),

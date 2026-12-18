@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">پھیلایا گیا</string>
     <string name="mjpeg_collapsed">سکیڑا گیا</string>
 
-    <string name="mjpeg_action_close">بند کریں</string>
-
     <string name="mjpeg_pref_value_on">آن</string>
     <string name="mjpeg_pref_value_off">آف</string>
     <string name="mjpeg_pref_value_automatic">خودکار</string>
     <string name="mjpeg_pref_value_not_set">سیٹ نہیں</string>
-    <string name="mjpeg_pref_value_unavailable">ابھی دستیاب نہیں</string>
     <string name="mjpeg_pref_default_option">%1$s (ڈیفالٹ)</string>
     <string name="mjpeg_pref_default_value">ڈیفالٹ: %1$s</string>
     <string name="mjpeg_pref_setup_locked">اسٹریم مکمل طور پر رکنے کے بعد دستیاب</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">انجن کے اعداد و شمار</string>
     <string name="mjpeg_stats_frame_rate">فریم ریٹ</string>
     <string name="mjpeg_stats_recently_disconnected">حال ہی میں منقطع: %1$s</string>
-    <string name="mjpeg_stats_no_clients">ناظرین کا کوئی کنکشن نہیں</string>
     <string name="mjpeg_stats_slow_reader">پیچھے رہ رہا ہے</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -72,7 +68,7 @@
     <string name="mjpeg_stats_mean_read">فریم پڑھنے کا اوسط وقت</string>
     <string name="mjpeg_stats_mean_encode">انکوڈنگ کا اوسط وقت</string>
     <string name="mjpeg_stats_last_jpeg">آخری JPEG کا سائز</string>
-    <string name="mjpeg_stats_skipped_frames">ضائع شدہ فریم</string>
+    <string name="mjpeg_stats_skipped_frames">ضائع شدہ فریم اور خرابیاں</string>
     <string name="mjpeg_stats_production_stale">پیداوار · پرانا</string>
     <string name="mjpeg_stats_production_failed">پیداوار · ناکام</string>
     <string name="mjpeg_stats_production_total">پیداوار · کل</string>
@@ -94,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">اسٹریم روکیں</string>
     <string name="mjpeg_stream_skipped_frames_warning">فریم چھوڑ دیے گئے</string>
     <string name="mjpeg_stream_stop_delayed">اسٹریم ابھی تک روکا جا رہا ہے…</string>
-    <string name="mjpeg_capture_error">اسکرین کیپچر ناکام ہوا</string>
+    <string name="mjpeg_error_start_invalid_request">تصویر کی ترتیبات چیک کریں اور اسٹریم دوبارہ شروع کریں۔</string>
     <string name="mjpeg_error_suspension_invalid_request">اسٹریمنگ موقوف ہے: تصویر کی ترتیبات شیئر کیے جانے والے مواد سے مطابقت نہیں رکھتیں</string>
     <string name="mjpeg_error_suspension_unavailable">اسٹریمنگ موقوف ہے: اسکرین کیپچر فی الحال دستیاب نہیں</string>
     <string name="mjpeg_error_suspension_resources">اسٹریمنگ موقوف ہے: آلے کے وسائل ناکافی ہیں۔ تصویر کا چھوٹا سائز آزمائیں۔</string>
@@ -109,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">غیر نجی IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">غیر نجی IPv6</string>
 
-    <string name="mjpeg_address_open">کھولیں</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">%1$s کھولیں</string>
     <string name="mjpeg_address_copy_url">لنک کاپی کریں</string>
     <string name="mjpeg_address_copied">لنک کاپی ہو گیا</string>
     <string name="mjpeg_address_copy_description">%1$s کا لنک کاپی کریں</string>
@@ -121,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">تصویر کا لنک کاپی کریں (JPEG)</string>
     <string name="mjpeg_address_share">شیئر کریں</string>
     <string name="mjpeg_address_share_description">%1$s کا لنک شیئر کریں</string>
-    <string name="mjpeg_address_qr_code">QR کوڈ دکھائیں</string>
     <string name="mjpeg_address_qr_code_description">%1$s کا QR کوڈ دکھائیں</string>
     <string name="mjpeg_address_qr_image_description">اسٹریم کھولنے کا QR کوڈ</string>
 
@@ -139,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">اجازت مسترد</string>
     <string name="mjpeg_server_io_failure">سرور دستیاب نہیں</string>
     <string name="mjpeg_server_unknown_failure">سرور میں خرابی</string>
-    <string name="mjpeg_server_retry">دوبارہ کوشش کریں</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">%1$s پر سرور کے لیے دوبارہ کوشش کریں</string>
 
@@ -221,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">سب سے زیادہ فریم ریٹ برقرار رکھنے کی کوشش کرتا ہے</string>
 
     <string name="mjpeg_pref_image_rate_fps">FPS کی حد</string>
-    <string name="mjpeg_pref_image_rate_fps_description">فی سیکنڈ فریم محدود کرتا ہے</string>
+    <string name="mjpeg_pref_image_rate_fps_description">ہر سیکنڈ میں اسکرین سے کیپچر کیے جانے والے نئے فریموں کی تعداد محدود کرتا ہے</string>
     <string name="mjpeg_pref_image_rate_fps_value">زیادہ سے زیادہ %1$d FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">فریم فی سیکنڈ (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">1 سے 120 تک صحیح عدد درج کریں</string>
@@ -251,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">تاخیر (10–1800 سیکنڈ)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">ڈیفالٹ: %1$s سیکنڈ</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">10 سے 1800 تک صحیح عدد درج کریں</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">اگر کوئی پتہ وقت پر واپس آ جائے تو یہ خودکار طور پر رکنا منسوخ ہو جاتا ہے۔</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">اگر وقت پر نیٹ ورک فلٹر سے مطابقت رکھنے والا کوئی بھی پتہ مل جائے تو اسٹریم کو خودکار طور پر روکنے کا عمل منسوخ ہو جاتا ہے۔</string>
 
     <string name="mjpeg_pref_automation_inactive_image">غیر فعال اسٹریم کی تصویر</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">لائیو تصویر نہ ہونے پر ناظرین کیا دیکھتے ہیں</string>
@@ -261,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">اسکرین آن رکھیں</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">ممکن ہو تو اسٹریمنگ کے دوران اسکرین آن رکھیں</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">اسکرین بند ہونے پر روکیں</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">اسکرین بند ہونے پر اسٹریم روکیں</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">آلے کے سلیپ موڈ میں جانے پر اسٹریم روکیں</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">یہ آپشن بند ہو تب بھی اسکرین لاک ہونے پر Android اسکرین کیپچر روک سکتا ہے۔</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">چھوڑے گئے فریموں کی وارننگ دیں</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">جب کوئی ناظر پیچھے رہ جائے تو پیغام دکھائیں</string>
@@ -306,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">اسٹریم کا نام</string>
     <string name="mjpeg_pref_web_stream_name_summary">ناظرین کو دکھایا جانے والا نام سیٹ کریں</string>
     <string name="mjpeg_pref_web_stream_name_label">اسٹریم کا نام (زیادہ سے زیادہ 64 حروف)</string>
-    <string name="mjpeg_pref_web_stream_name_error">زیادہ سے زیادہ %1$d حروف استعمال کریں</string>
     <string name="mjpeg_pref_web_stream_name_help">نام چھپا ہونے پر بھی براؤزر ٹیب کے عنوان کے طور پر استعمال ہوتا ہے</string>
     <string name="mjpeg_pref_web_stream_name_enabled">اسٹریم کا نام دکھائیں</string>
     <string name="mjpeg_pref_web_stream_name_empty">بے نام</string>

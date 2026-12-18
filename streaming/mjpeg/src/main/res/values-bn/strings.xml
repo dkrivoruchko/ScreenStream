@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">বড় করা হয়েছে</string>
     <string name="mjpeg_collapsed">আড়াল করা হয়েছে</string>
 
-    <string name="mjpeg_action_close">বন্ধ করুন</string>
-
     <string name="mjpeg_pref_value_on">চালু</string>
     <string name="mjpeg_pref_value_off">বন্ধ</string>
     <string name="mjpeg_pref_value_automatic">অটো</string>
     <string name="mjpeg_pref_value_not_set">সেট করা নেই</string>
-    <string name="mjpeg_pref_value_unavailable">এখনও উপলভ্য নয়</string>
     <string name="mjpeg_pref_default_option">%1$s (ডিফল্ট)</string>
     <string name="mjpeg_pref_default_value">ডিফল্ট: %1$s</string>
     <string name="mjpeg_pref_setup_locked">স্ট্রিম পুরোপুরি বন্ধ হওয়ার পর উপলভ্য</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">ইঞ্জিনের পরিসংখ্যান</string>
     <string name="mjpeg_stats_frame_rate">ফ্রেম রেট</string>
     <string name="mjpeg_stats_recently_disconnected">সম্প্রতি সংযোগ বিচ্ছিন্ন: %1$s</string>
-    <string name="mjpeg_stats_no_clients">কোনও দর্শক কানেকশন নেই</string>
     <string name="mjpeg_stats_slow_reader">পিছিয়ে পড়ছে</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -72,7 +68,7 @@
     <string name="mjpeg_stats_mean_read">ফ্রেম পড়ার গড় সময়</string>
     <string name="mjpeg_stats_mean_encode">এনকোডিংয়ের গড় সময়</string>
     <string name="mjpeg_stats_last_jpeg">শেষ JPEG-এর আকার</string>
-    <string name="mjpeg_stats_skipped_frames">বাদ পড়া ফ্রেম</string>
+    <string name="mjpeg_stats_skipped_frames">বাদ পড়া ফ্রেম ও ত্রুটি</string>
     <string name="mjpeg_stats_production_stale">উৎপাদন · পুরোনো</string>
     <string name="mjpeg_stats_production_failed">উৎপাদন · ব্যর্থ</string>
     <string name="mjpeg_stats_production_total">উৎপাদন · মোট</string>
@@ -94,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">স্ট্রিম বন্ধ করুন</string>
     <string name="mjpeg_stream_skipped_frames_warning">ফ্রেম বাদ পড়েছে</string>
     <string name="mjpeg_stream_stop_delayed">স্ট্রিম এখনও বন্ধ হচ্ছে…</string>
-    <string name="mjpeg_capture_error">স্ক্রিন ক্যাপচার ব্যর্থ হয়েছে</string>
+    <string name="mjpeg_error_start_invalid_request">ছবির সেটিংস পরীক্ষা করে আবার স্ট্রিম শুরু করুন।</string>
     <string name="mjpeg_error_suspension_invalid_request">স্ট্রিমিং পজ করা আছে: ছবির সেটিংস শেয়ার করা বিষয়বস্তুর সাথে মানানসই নয়</string>
     <string name="mjpeg_error_suspension_unavailable">স্ট্রিমিং পজ করা আছে: স্ক্রিন ক্যাপচার এখন উপলভ্য নয়</string>
     <string name="mjpeg_error_suspension_resources">স্ট্রিমিং পজ করা আছে: ডিভাইসের পর্যাপ্ত রিসোর্স নেই। ছবির আকার ছোট করে দেখুন।</string>
@@ -109,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">নন-প্রাইভেট IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">নন-প্রাইভেট IPv6</string>
 
-    <string name="mjpeg_address_open">খুলুন</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">%1$s খুলুন</string>
     <string name="mjpeg_address_copy_url">লিঙ্ক কপি করুন</string>
     <string name="mjpeg_address_copied">লিঙ্ক কপি করা হয়েছে</string>
     <string name="mjpeg_address_copy_description">%1$s-এর লিঙ্ক কপি করুন</string>
@@ -121,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">ছবির লিঙ্ক কপি করুন (JPEG)</string>
     <string name="mjpeg_address_share">শেয়ার করুন</string>
     <string name="mjpeg_address_share_description">%1$s-এর লিঙ্ক শেয়ার করুন</string>
-    <string name="mjpeg_address_qr_code">QR কোড দেখান</string>
     <string name="mjpeg_address_qr_code_description">%1$s-এর QR কোড দেখান</string>
     <string name="mjpeg_address_qr_image_description">স্ট্রিম খোলার QR কোড</string>
 
@@ -139,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">অনুমতি দেওয়া হয়নি</string>
     <string name="mjpeg_server_io_failure">সার্ভার উপলভ্য নয়</string>
     <string name="mjpeg_server_unknown_failure">সার্ভারে সমস্যা হয়েছে</string>
-    <string name="mjpeg_server_retry">আবার চেষ্টা করুন</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">%1$s-এ সার্ভারের জন্য আবার চেষ্টা করুন</string>
 
@@ -221,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">সর্বোচ্চ ফ্রেম রেট বজায় রাখার চেষ্টা করে</string>
 
     <string name="mjpeg_pref_image_rate_fps">FPS সীমা</string>
-    <string name="mjpeg_pref_image_rate_fps_description">প্রতি সেকেন্ডে ফ্রেমের সংখ্যা সীমিত করে</string>
+    <string name="mjpeg_pref_image_rate_fps_description">প্রতি সেকেন্ডে কতটি ফ্রেম ক্যাপচার করা যাবে তা সীমিত করে</string>
     <string name="mjpeg_pref_image_rate_fps_value">সর্বোচ্চ %1$d FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">ফ্রেম/সেকেন্ড (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">1 থেকে 120 পর্যন্ত একটি পূর্ণসংখ্যা লিখুন</string>
@@ -251,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">দেরি (10–1800 সেকেন্ড)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">ডিফল্ট: %1$s সেকেন্ড</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">10 থেকে 1800 পর্যন্ত একটি পূর্ণসংখ্যা লিখুন</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">সময় শেষ হওয়ার আগে কোনও ঠিকানা ফিরে এলে এই স্বয়ংক্রিয় বন্ধ বাতিল হয়।</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">অ্যাপ সময়মতো ফিল্টারের সঙ্গে মেলে এমন কোনও ঠিকানা খুঁজে পেলে স্ট্রিম আর স্বয়ংক্রিয়ভাবে বন্ধ হবে না।</string>
 
     <string name="mjpeg_pref_automation_inactive_image">নিষ্ক্রিয় স্ট্রিমের ছবি</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">লাইভ ছবি না থাকলে দর্শকরা যা দেখেন</string>
@@ -261,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">স্ক্রিন চালু রাখুন</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">সম্ভব হলে স্ট্রিমিংয়ের সময় স্ক্রিন চালু রাখুন</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">স্ক্রিন বন্ধ হলে থামান</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">স্ক্রিন বন্ধ হলে স্ট্রিম বন্ধ করুন</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">ডিভাইস স্লিপ মোডে গেলে স্ট্রিম বন্ধ করুন</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">এই বিকল্পটি বন্ধ থাকলেও স্ক্রিন লক হলে Android স্ক্রিন ক্যাপচার বন্ধ করতে পারে।</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">বাদ পড়া ফ্রেম সম্পর্কে সতর্ক করুন</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">কোনও দর্শক পিছিয়ে পড়লে বার্তা দেখান</string>
@@ -306,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">স্ট্রিমের নাম</string>
     <string name="mjpeg_pref_web_stream_name_summary">দর্শকদের দেখানো নাম সেট করুন</string>
     <string name="mjpeg_pref_web_stream_name_label">স্ট্রিমের নাম (সর্বোচ্চ 64টি অক্ষর)</string>
-    <string name="mjpeg_pref_web_stream_name_error">সর্বোচ্চ %1$dটি অক্ষর ব্যবহার করুন</string>
     <string name="mjpeg_pref_web_stream_name_help">নাম লুকানো থাকলেও ব্রাউজার ট্যাবের শিরোনাম হিসেবে ব্যবহৃত হয়</string>
     <string name="mjpeg_pref_web_stream_name_enabled">স্ট্রিমের নাম দেখান</string>
     <string name="mjpeg_pref_web_stream_name_empty">নাম নেই</string>

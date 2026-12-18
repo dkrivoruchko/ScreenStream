@@ -4,6 +4,8 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -17,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
@@ -224,7 +227,7 @@ public fun RuntimePermissionHost(
 }
 
 @Composable
-private fun PermissionExplanationDialog(
+internal fun PermissionExplanationDialog(
     permission: RuntimePermission,
     opensSettings: Boolean,
     canConfirm: Boolean,
@@ -255,7 +258,11 @@ private fun PermissionExplanationDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(titleResId)) },
-        text = { Text(stringResource(messageResId)) },
+        text = {
+            key(permission, opensSettings) {
+                Text(stringResource(messageResId), modifier = Modifier.verticalScroll(rememberScrollState()))
+            }
+        },
         icon = { Icon(painter = painterResource(iconResId), contentDescription = null) },
         confirmButton = {
             TextButton(

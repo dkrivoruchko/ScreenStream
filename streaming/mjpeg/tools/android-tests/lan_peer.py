@@ -27,9 +27,10 @@ import uuid
 from email.message import Message
 
 LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
-LAN_TEST_CLASS = "io.screenstream.mjpeg.device.MjpegLanPermissionTest"
+LAN_TEST_CLASS = "io.screenstream.mjpeg.MjpegStreamingModuleControllerLanPermissionTest"
 MAX_JPEG_BYTES = 8 * 1024 * 1024
 PROBE_PHASE_TIMEOUT_SECONDS = 30
+RECEIPT_TIMEOUT_SECONDS = 10
 CONSOLE_RESPONSE_TIMEOUT_SECONDS = 5
 CONSOLE_CLEANUP_TIMEOUT_SECONDS = 5
 
@@ -37,6 +38,10 @@ CONSOLE_CLEANUP_TIMEOUT_SECONDS = 5
 def require(condition, message):
     if not condition:
         raise AssertionError(message)
+
+
+class ConsoleCommandRejected(RuntimeError):
+    pass
 
 
 class EmulatorConsole:
@@ -81,7 +86,7 @@ class EmulatorConsole:
             if text == "OK":
                 return "\n".join(lines)
             if text.startswith("KO"):
-                raise RuntimeError("Emulator console rejected redirection/authentication")
+                raise ConsoleCommandRejected("Emulator console rejected redirection/authentication")
         raise RuntimeError("Unterminated emulator console response")
 
     def send_command(self, command_text, deadline):
@@ -136,10 +141,8 @@ def fetch_multipart(host, port, probe_request):
         require(isinstance(boundary, str) and 0 < len(boundary) <= 200, "Missing multipart boundary")
         boundary_bytes = boundary.encode("ascii")
         require(b"\r" not in boundary_bytes and b"\n" not in boundary_bytes, "Invalid boundary")
-        line = read_crlf_line(response)
-        if not line:
-            line = read_crlf_line(response)
-        require(line == b"--" + boundary_bytes, "Multipart boundary differs from its header")
+        marker = b"--" + boundary_bytes
+        require(read_crlf_line(response) == marker, "Multipart boundary differs from its header")
         headers = {}
         total_header_bytes = 0
         while True:
@@ -157,21 +160,22 @@ def fetch_multipart(host, port, probe_request):
         require(headers.get("content-length") == str(probe_request["expectedBytes"]), "Wrong multipart Content-Length")
         body = response.read(probe_request["expectedBytes"])
         require(response.read(2) == b"\r\n", "Missing multipart payload terminator")
+        require(read_crlf_line(response) == marker, "Missing or incorrect next multipart boundary")
         return len(body), check_jpeg(body, probe_request)
     finally:
         connection.close()
 
 
 def probe_denied(host, port, probe_request):
-    connection = http.client.HTTPConnection(host, port, timeout=3)
+    authority = f"{probe_request['deviceAddress']}:{probe_request['devicePort']}"
     try:
-        connection.request("GET", "/jpeg", headers={"Host": f"{probe_request['deviceAddress']}:{probe_request['devicePort']}"})
-        response = connection.getresponse()
-        raise AssertionError(f"Denied LAN endpoint answered HTTP {response.status}")
-    except (ConnectionError, TimeoutError, http.client.RemoteDisconnected) as failure:
+        with socket.create_connection((host, port), timeout=3) as connection:
+            connection.sendall(f"GET /jpeg HTTP/1.1\r\nHost: {authority}\r\nAccept-Encoding: identity\r\n\r\n".encode("ascii"))
+            # Parsing headers can time out after a status line has already proved reachability.
+            require(not connection.recv(1), "Denied LAN endpoint returned response bytes")
+            return "RemoteDisconnected"
+    except (ConnectionError, TimeoutError) as failure:
         return type(failure).__name__
-    finally:
-        connection.close()
 
 
 def probe_endpoint(host, port, probe_request):
@@ -221,10 +225,17 @@ def run_lan_test(args):
         try:
             for line in process.stdout:
                 instrumentation_lines.put(line)
+        except Exception as failure:
+            instrumentation_lines.put(failure)
         finally:
+            try:
+                process.stdout.close()
+            except Exception as failure:
+                instrumentation_lines.put(failure)
             instrumentation_lines.put(None)
 
-    threading.Thread(target=read_instrumentation_output, daemon=True).start()
+    reader = threading.Thread(target=read_instrumentation_output, daemon=True)
+    reader.start()
     console = None
     host_port = None
     redirection_added = False
@@ -232,7 +243,8 @@ def run_lan_test(args):
     denied_seen = False
     completed_phases = []
     instrumentation_status = {}
-    class_passed = False
+    started_method = None
+    method_passed = False
     runner_finished = False
     successful = False
     deadline = time.monotonic() + 180
@@ -246,17 +258,29 @@ def run_lan_test(args):
                     continue
                 if line is None:
                     break
+                if isinstance(line, Exception):
+                    raise line
                 log.write(line)
                 log.flush()
                 print(line, end="", flush=True)
-                if line.strip() == "INSTRUMENTATION_CODE: -1":
+                if line.startswith("INSTRUMENTATION_CODE:"):
+                    require(method_passed and not runner_finished and line.strip() == "INSTRUMENTATION_CODE: -1",
+                            "Unexpected instrumentation result")
                     runner_finished = True
                 if line.startswith("INSTRUMENTATION_STATUS_CODE:"):
                     code = int(line.split(":", 1)[1])
-                    if instrumentation_status.get("class") == LAN_TEST_CLASS and instrumentation_status.get("test"):
+                    # Peer messages also have status code 0, but carry no test identity.
+                    if instrumentation_status.get("class") == LAN_TEST_CLASS:
+                        method = instrumentation_status.get("test")
+                        require(method, "Missing LAN test method")
                         require(code >= 0, "The LAN instrumentation test failed or was skipped")
-                        if code == 0:
-                            class_passed = True
+                        if code == 1:
+                            require(started_method is None, "Duplicate LAN test start")
+                            started_method = method
+                        elif code == 0:
+                            require(method == started_method and not method_passed, "Unexpected LAN test completion")
+                            require(completed_phases == ["denied", "granted"], "LAN test completed before both peer phases")
+                            method_passed = True
                     instrumentation_status.clear()
                 elif line.startswith("INSTRUMENTATION_STATUS: "):
                     key, separator, value = line[len("INSTRUMENTATION_STATUS: "):].strip().partition("=")
@@ -265,6 +289,11 @@ def run_lan_test(args):
                 peer_status_prefix = "INSTRUMENTATION_STATUS: mjpegLanPeer="
                 if not line.startswith(peer_status_prefix):
                     continue
+                require(started_method is not None and not method_passed and not runner_finished,
+                        "Peer request outside the running LAN test")
+                # The device waits 45 s. Share 30 s between console setup and HTTP, reserving
+                # 10 s for receipt delivery and leaving 5 s for status propagation and scheduling.
+                probe_deadline = min(deadline - RECEIPT_TIMEOUT_SECONDS, time.monotonic() + PROBE_PHASE_TIMEOUT_SECONDS)
                 probe_request = json.loads(line[len(peer_status_prefix):])
                 phase = probe_request["phase"]
                 require(probe_request["version"] == 1 and probe_request["runId"] == run_id, "Stale peer request")
@@ -283,11 +312,17 @@ def run_lan_test(args):
                     denied_seen = True
                     if args.topology == "emulator-console":
                         require(str(device_address) == "10.0.2.15", "Console route only qualifies the discovered 10.0.2.15 Ethernet endpoint")
-                        console = EmulatorConsole(args.console_port, deadline)
+                        console = EmulatorConsole(args.console_port, probe_deadline)
                         with socket.socket() as reservation:
                             reservation.bind(("127.0.0.1", 0))
                             host_port = reservation.getsockname()[1]
-                        console.send_command(f"redir add tcp:{host_port}:{probe_request['devicePort']}", deadline)
+                        # A lost reply leaves ownership unknown. Never delete an unconfirmed mapping.
+                        redirection_added = None
+                        try:
+                            console.send_command(f"redir add tcp:{host_port}:{probe_request['devicePort']}", probe_deadline)
+                        except ConsoleCommandRejected:
+                            redirection_added = False
+                            raise
                         redirection_added = True
                     else:
                         host_port = probe_request["devicePort"]
@@ -298,8 +333,8 @@ def run_lan_test(args):
                 receipt.update(hostAddress=host, hostPort=host_port, interfaceName=args.interface,
                               physicalLan=False, probePerformed=False, passed=False)
                 try:
+                    receipt.update(run_probe_with_deadline(host, host_port, probe_request, probe_deadline))
                     receipt["probePerformed"] = True
-                    receipt.update(run_probe_with_deadline(host, host_port, probe_request, deadline))
                     receipt["passed"] = True
                 except Exception as failure:
                     receipt["error"] = f"{type(failure).__name__}: {failure}"
@@ -308,13 +343,14 @@ def run_lan_test(args):
                 (run_directory / f"{phase}-peer.json").write_text(json.dumps(receipt, indent=2) + "\n")
                 temporary_receipt_path = receipt_path + ".tmp"
                 receipt_write_command = f"cat > {shlex.quote(temporary_receipt_path)} && mv {shlex.quote(temporary_receipt_path)} {shlex.quote(receipt_path)}"
-                remaining = deadline - time.monotonic()
+                remaining = probe_deadline + RECEIPT_TIMEOUT_SECONDS - time.monotonic()
                 require(remaining > 0, "Instrumentation/peer coordination timed out before the receipt")
-                subprocess.run(adb + ["shell", "run-as", test_package, "sh", "-c", shlex.quote(receipt_write_command)], input=encoded_receipt, text=True, check=True, timeout=min(10, remaining))
+                subprocess.run(adb + ["shell", "run-as", test_package, "sh", "-c", shlex.quote(receipt_write_command)],
+                               input=encoded_receipt, text=True, check=True, timeout=min(RECEIPT_TIMEOUT_SECONDS, remaining))
                 require(receipt["passed"], receipt.get("error", "Peer assertion failed"))
                 completed_phases.append(phase)
         process.wait(timeout=10)
-        require(process.returncode == 0 and runner_finished and class_passed and completed_phases == ["denied", "granted"], "LAN instrumentation did not complete both peer phases successfully")
+        require(process.returncode == 0 and runner_finished and method_passed and completed_phases == ["denied", "granted"], "LAN instrumentation did not complete both peer phases successfully")
         summary = {"runId": run_id, "topology": args.topology, "physicalLan": False,
                    "result": "denied/granted permission UI and external JPEG/multipart reachability; no independent kernel-blocking claim"}
         successful = True
@@ -333,8 +369,13 @@ def run_lan_test(args):
                 subprocess.run(adb + ["shell", "am", "force-stop", test_package], check=True, timeout=10)
         except Exception as failure:
             cleanup_errors.append(f"test process: {failure}")
+        reader.join(timeout=5)
+        if reader.is_alive():
+            cleanup_errors.append("instrumentation output reader did not terminate")
         try:
-            if console is not None and redirection_added:
+            if redirection_added is None:
+                cleanup_errors.append(f"console redirection: unresolved ownership of tcp:{host_port}:{expected_endpoint[1]}")
+            elif redirection_added:
                 console.send_command(f"redir del tcp:{host_port}", time.monotonic() + CONSOLE_CLEANUP_TIMEOUT_SECONDS)
         except Exception as failure:
             cleanup_errors.append(f"console redirection: {failure}")
@@ -348,7 +389,10 @@ def run_lan_test(args):
                 subprocess.run(adb + ["shell", "pm", "revoke", test_package, LOCAL_NETWORK_PERMISSION], check=True, timeout=10)
         except Exception as failure:
             cleanup_errors.append(f"LAN grant restoration: {failure}")
-        (run_directory / "cleanup.json").write_text(json.dumps({"errors": cleanup_errors, "initialDeniedRestorationRequested": denied_seen}, indent=2) + "\n")
+        try:
+            (run_directory / "cleanup.json").write_text(json.dumps({"errors": cleanup_errors, "initialDeniedRestorationRequested": denied_seen}, indent=2) + "\n")
+        except OSError as failure:
+            cleanup_errors.append(f"cleanup report: {failure}")
         if cleanup_errors:
             message = "Cleanup failed: " + "; ".join(cleanup_errors)
             if original_failure is not None:

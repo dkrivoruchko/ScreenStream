@@ -5,7 +5,7 @@
 
     <application android:usesCleartextTraffic="true">
         <activity
-            android:name="io.screenstream.mjpeg.device.MjpegCaptureTestActivity"
+            android:name="io.screenstream.mjpeg.MjpegCaptureTestActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
     </application>

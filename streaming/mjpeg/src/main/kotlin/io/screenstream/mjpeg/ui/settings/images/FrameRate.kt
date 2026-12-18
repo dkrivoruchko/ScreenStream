@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -31,7 +30,7 @@ import io.screenstream.mjpeg.ui.settings.SettingNumberField
 import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
 import io.screenstream.mjpeg.ui.settings.SettingSearchOptionText
-import io.screenstream.mjpeg.ui.settings.SettingsItem
+import io.screenstream.mjpeg.ui.settings.SettingsValueItem
 import io.screenstream.mjpeg.ui.settings.parseSettingDecimal
 import io.screenstream.mjpeg.ui.settings.parseSettingInteger
 import io.screenstream.mjpeg.ui.settings.rememberSettingNumberFormat
@@ -74,16 +73,15 @@ internal fun FrameRateSettingItem(
             numberFormat.format(rate.interval.toDouble(DurationUnit.SECONDS)),
         )
     }
-    SettingsItem(
+    SettingsValueItem(
         title = stringResource(FrameRateSearch.info.titleRes),
         summary = stringResource(FrameRateSearch.info.summaryRes),
         iconRes = R.drawable.mjpeg_icon_burst_mode,
         onClick = { showEditor = true },
         modifier = Modifier.focusRequester(openerFocus.requester),
-        trailingContent = {
+        valueContent = {
             Text(
                 valueText,
-                Modifier.widthIn(max = 128.dp),
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -113,24 +111,21 @@ private fun FrameRateEditor(
         val initialFps = (initialFrameRate as? CaptureFrameRate.MaxFps)?.fps ?: ImageSettings.UI_DEFAULT_MANUAL_FPS
         mutableStateOf(TextFieldValue(numberFormat.format(initialFps)))
     }
-    var intervalInput by retain {
-        mutableStateOf(
-            TextFieldValue(
-                (initialFrameRate as? CaptureFrameRate.SamplingInterval)?.let {
-                    numberFormat.format(it.interval.toDouble(DurationUnit.SECONDS))
-                } ?: numberFormat.format(ImageSettings.UI_DEFAULT_SAMPLING_INTERVAL.toDouble(DurationUnit.SECONDS))
-            )
-        )
-    }
-    var intervalInputEdited by retain { mutableStateOf(false) }
+    val initialInterval = (initialFrameRate as? CaptureFrameRate.SamplingInterval)?.interval ?: ImageSettings.UI_DEFAULT_SAMPLING_INTERVAL
+    val initialIntervalText = retain { numberFormat.format(initialInterval.toDouble(DurationUnit.SECONDS)) }
+    var intervalInput by retain { mutableStateOf(TextFieldValue(initialIntervalText)) }
 
-    val parsedFps = parseSettingInteger(fpsInput.text, numberFormat)
-    val fpsErrorText = if (selectedFrameRate is CaptureFrameRate.MaxFps && parsedFps !in 1..120) {
+    fun validFps(): Int? = parseSettingInteger(fpsInput.text, numberFormat)?.takeIf { it in CaptureFrameRate.MAX_FPS_RANGE }
+
+    val maxIntervalIntegerDigits = 4
+    fun validIntervalSeconds(): Double? =
+        parseSettingDecimal(intervalInput.text, numberFormat, maxIntervalIntegerDigits)?.takeIf { it in 1.0..3600.0 }
+
+    val fpsErrorText = if (selectedFrameRate is CaptureFrameRate.MaxFps && validFps() == null) {
         stringResource(R.string.mjpeg_pref_image_rate_fps_error)
     } else null
-    val parsedIntervalSeconds = parseSettingDecimal(intervalInput.text, numberFormat)
-    val intervalErrorText = if (selectedFrameRate is CaptureFrameRate.SamplingInterval && intervalInputEdited &&
-        (parsedIntervalSeconds == null || parsedIntervalSeconds !in 1.0..3600.0)
+    val intervalErrorText = if (selectedFrameRate is CaptureFrameRate.SamplingInterval && intervalInput.text != initialIntervalText &&
+        validIntervalSeconds() == null
     ) {
         stringResource(R.string.mjpeg_pref_image_rate_interval_error)
     } else null
@@ -138,13 +133,13 @@ private fun FrameRateEditor(
     fun saveRateIfChanged() {
         val nextRate = when (selectedFrameRate) {
             CaptureFrameRate.Auto -> CaptureFrameRate.Auto
-            is CaptureFrameRate.MaxFps -> parseSettingInteger(fpsInput.text, numberFormat)
-                ?.takeIf { it in 1..120 }
-                ?.let { CaptureFrameRate.MaxFps(it) }
+            is CaptureFrameRate.MaxFps -> validFps()?.let { CaptureFrameRate.MaxFps(it) }
 
-            is CaptureFrameRate.SamplingInterval -> parseSettingDecimal(intervalInput.text, numberFormat)
-                ?.takeIf { it in 1.0..3600.0 }
-                ?.let { CaptureFrameRate.SamplingInterval(it.seconds) }
+            is CaptureFrameRate.SamplingInterval -> {
+                // Opening and closing the editor must not round a more precise saved interval.
+                val interval = if (intervalInput.text == initialIntervalText) initialInterval else validIntervalSeconds()?.seconds ?: return
+                CaptureFrameRate.SamplingInterval(interval)
+            }
         } ?: return
         if (nextRate != initialFrameRate) onImageChange { copy(frameRate = nextRate) }
     }
@@ -161,7 +156,7 @@ private fun FrameRateEditor(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .height(IntrinsicSize.Min)
+                .height(IntrinsicSize.Min),
         ) {
             SegmentedButton(
                 selected = selectedFrameRate == CaptureFrameRate.Auto,
@@ -188,7 +183,7 @@ private fun FrameRateEditor(
                     Text(
                         if (ImageSettings.DEFAULT_FRAME_RATE is CaptureFrameRate.MaxFps) {
                             stringResource(R.string.mjpeg_pref_default_option, label)
-                        } else label
+                        } else label,
                     )
                 },
             )
@@ -202,7 +197,7 @@ private fun FrameRateEditor(
                     Text(
                         if (ImageSettings.DEFAULT_FRAME_RATE is CaptureFrameRate.SamplingInterval) {
                             stringResource(R.string.mjpeg_pref_default_option, label)
-                        } else label
+                        } else label,
                     )
                 },
             )
@@ -228,7 +223,6 @@ private fun FrameRateEditor(
                 inputLocale = inputLocale,
                 label = stringResource(FrameRateSearch.fpsFieldLabelRes),
                 modifier = Modifier.fillMaxWidth(),
-                maximumValue = 120,
                 errorText = fpsErrorText,
                 onValueChange = { fpsInput = it },
             )
@@ -238,13 +232,9 @@ private fun FrameRateEditor(
                 inputLocale = inputLocale,
                 label = stringResource(FrameRateSearch.intervalFieldLabelRes),
                 modifier = Modifier.fillMaxWidth(),
-                maximumValue = 3600,
-                allowDecimal = true,
+                maxDigitsBeforeSeparator = maxIntervalIntegerDigits,
                 errorText = intervalErrorText,
-                onValueChange = {
-                    if (it.text != intervalInput.text) intervalInputEdited = true
-                    intervalInput = it
-                },
+                onValueChange = { intervalInput = it },
             )
         }
         val helpRes = when (selectedFrameRate) {

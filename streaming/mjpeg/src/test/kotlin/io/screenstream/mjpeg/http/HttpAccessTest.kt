@@ -12,11 +12,12 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 internal class HttpAccessTest {
-    // Cases: MJPEG-ACC-01
     @Test
-    fun openViewingNeedsNoCredentialAndProtectionRequiresSavedPin() {
+    fun openAccessRejectsProtectionWithoutASavedPin() {
         val access = HttpAccess()
 
+        assertFalse(access.updateSettings(httpTestProtectedAccessSettings().copy(pinEnabled = false)))
+        assertEquals(0L, access.credentialGeneration)
         assertTrue(access.allowsViewing(null, null))
         assertEquals(HttpAccess.PinResult.Authorized(null), access.verifyPin(null, "peer", 0))
         assertNull(access.exchangeToken("irrelevant"))
@@ -26,15 +27,14 @@ internal class HttpAccessTest {
         assertTrue(access.allowsViewing(null, null))
     }
 
-    // Cases: MJPEG-ACC-01
     @Test
-    fun protectedViewingRequiresCurrentTokenOrCookieAndSixAsciiDigitPin() {
+    fun eitherCredentialAllowsViewingAndOnlyTheExactPinAuthorizesLogin() {
         val access = HttpAccess()
-        access.updateSettings(protectedSettings().copy(limitWrongPins = false))
+        access.updateSettings(httpTestProtectedAccessSettings().copy(limitWrongPins = false))
         val token = checkNotNull(access.token)
-        val cookie = authorizedCookie(access, "123456")
-        val wrongToken = token.value.dropLast(1) + if (token.value.last() == 'A') "B" else "A"
-        val wrongCookie = cookie.value.dropLast(1) + if (cookie.value.last() == '0') "1" else "0"
+        val cookie = login(access, "123456")
+        val wrongToken = changeLastCharacter(token.value)
+        val wrongCookie = changeLastCharacter(cookie.value)
 
         assertFalse(access.allowsViewing(null, null))
         assertFalse(access.allowsViewing("wrong", "wrong"))
@@ -46,22 +46,21 @@ internal class HttpAccessTest {
         assertTrue(access.allowsViewing(token.value, wrongCookie))
         assertTrue(access.allowsViewing(wrongToken, cookie.value))
         for (pin in listOf(null, "", "12345", "1234567", "12345x", "１２３４５６", "654321")) {
-            assertEquals(HttpAccess.PinResult.Wrong, access.verifyPin(pin, "peer", 0))
+            assertEquals(HttpAccess.PinResult.Wrong, access.verifyPin(pin, "peer", 0), "PIN shape length=${pin?.length}")
         }
-        assertEquals(cookie, authorizedCookie(access, "123456"))
+        assertEquals(cookie, login(access, "123456"))
     }
 
-    // Cases: MJPEG-ACC-02
     @Test
-    fun repeatedPinLoginAndTokenExchangeKeepCookieAndWrongAttemptBudget() {
+    fun linkExchangeDoesNotResetWrongPinCountOrRotateTheCookie() {
         val access = HttpAccess()
-        access.updateSettings(protectedSettings())
+        access.updateSettings(httpTestProtectedAccessSettings())
         val token = checkNotNull(access.token)
-        val cookie = authorizedCookie(access, "123456")
+        val cookie = login(access, "123456")
         val generation = access.credentialGeneration
 
-        assertEquals(cookie, authorizedCookie(access, "123456"))
-        wrongAttempts(access, count = 4)
+        assertEquals(cookie, login(access, "123456"))
+        recordWrongPins(access, count = 4)
         repeat(2) { assertEquals(cookie, access.exchangeToken(token.value)) }
         assertNull(access.exchangeToken(null))
         assertNull(access.exchangeToken("wrong"))
@@ -70,14 +69,13 @@ internal class HttpAccessTest {
         assertTrue(access.allowsViewing(null, cookie.value))
     }
 
-    // Cases: MJPEG-ACC-03
     @Test
-    fun equalPinAndPolicyOnlyEditsPreserveExistingViewingAuthority() {
+    fun equalPinAndPolicyChangesKeepTheSameGeneration() {
         val access = HttpAccess()
-        val settings = protectedSettings()
+        val settings = httpTestProtectedAccessSettings()
         access.updateSettings(settings)
         val token = checkNotNull(access.token)
-        val cookie = authorizedCookie(access, "123456")
+        val cookie = login(access, "123456")
         val generation = access.credentialGeneration
         val edited = settings.copy(
             pin = SecretValue(String(charArrayOf('1', '2', '3', '4', '5', '6'))),
@@ -87,7 +85,6 @@ internal class HttpAccessTest {
             blockMinutes = 3,
         )
 
-        assertFalse(access.requiresCredentialRotation(edited))
         assertFalse(access.updateSettings(edited))
         assertEquals(generation, access.credentialGeneration)
         assertEquals(token, access.token)
@@ -95,25 +92,25 @@ internal class HttpAccessTest {
         assertTrue(access.allowsViewing(token.value, cookie.value))
     }
 
-    // Cases: MJPEG-ACC-03
     @Test
-    fun pinRotationAndReenablingProtectionRejectOldViewingAuthority() {
+    fun changingPinOrReenablingProtectionRevokesBothCredentials() {
         val access = HttpAccess()
-        val settings = protectedSettings()
+        val settings = httpTestProtectedAccessSettings()
         assertTrue(access.updateSettings(settings))
         val oldToken = checkNotNull(access.token)
-        val oldCookie = authorizedCookie(access, "123456")
+        val oldCookie = login(access, "123456")
         val generation = access.credentialGeneration
         val changedPin = settings.copy(pin = SecretValue("654321"))
 
-        assertTrue(access.requiresCredentialRotation(changedPin))
         assertTrue(access.updateSettings(changedPin))
         assertEquals(generation + 1, access.credentialGeneration)
-        assertFalse(access.allowsViewing(oldToken.value, oldCookie.value))
+        assertFalse(access.allowsViewing(oldToken.value, null))
+        assertFalse(access.allowsViewing(null, oldCookie.value))
         assertNull(access.exchangeToken(oldToken.value))
         val rotatedToken = checkNotNull(access.token)
-        val rotatedCookie = authorizedCookie(access, "654321")
-        assertTrue(access.allowsViewing(rotatedToken.value, rotatedCookie.value))
+        val rotatedCookie = login(access, "654321")
+        assertTrue(access.allowsViewing(rotatedToken.value, null))
+        assertTrue(access.allowsViewing(null, rotatedCookie.value))
 
         assertTrue(access.updateSettings(changedPin.copy(pinEnabled = false)))
         assertEquals(generation + 2, access.credentialGeneration)
@@ -122,31 +119,30 @@ internal class HttpAccessTest {
         assertTrue(access.allowsViewing(null, null))
         assertTrue(access.updateSettings(changedPin))
         assertEquals(generation + 3, access.credentialGeneration)
-        assertFalse(access.allowsViewing(rotatedToken.value, rotatedCookie.value))
+        assertFalse(access.allowsViewing(rotatedToken.value, null))
+        assertFalse(access.allowsViewing(null, rotatedCookie.value))
         assertTrue(access.allowsViewing(checkNotNull(access.token).value, null))
     }
 
-    // Cases: MJPEG-ACC-04
     @Test
-    fun fifthWrongPinBlocksOnlyItsImmediatePeer() {
+    fun fifthMistakeBlocksOnlyTheSubmittingPeer() {
         val access = HttpAccess()
-        access.updateSettings(protectedSettings().copy(blockMinutes = 2))
+        access.updateSettings(httpTestProtectedAccessSettings().copy(blockMinutes = 2))
 
-        wrongAttempts(access, count = 4, nowMillis = 1_000)
+        recordWrongPins(access, count = 4, nowMillis = 1_000)
         assertEquals(HttpAccess.PinResult.Wrong, access.verifyPin(null, "other-peer", 1_000))
         assertEquals(HttpAccess.PinResult.Blocked(120_000), access.verifyPin(null, "peer", 1_000))
-        authorizedCookie(access, "123456", peer = "other-peer", nowMillis = 1_000)
+        login(access, "123456", peer = "other-peer", nowMillis = 1_000)
         assertEquals(120_000L, access.pinRetryAfterMillis("peer", 1_000))
     }
 
-    // Cases: MJPEG-ACC-05
     @Test
-    fun blockedPinRequestsCannotBypassOrExtendDeadlineButViewingStillWorks() {
+    fun neitherCorrectNorWrongPinMovesAnActiveDeadlineOrInterruptsViewing() {
         val access = HttpAccess()
-        access.updateSettings(protectedSettings())
+        access.updateSettings(httpTestProtectedAccessSettings())
         val token = checkNotNull(access.token)
-        val cookie = authorizedCookie(access, "123456")
-        wrongAttempts(access, count = 4, nowMillis = 1_000)
+        val cookie = login(access, "123456")
+        recordWrongPins(access, count = 4, nowMillis = 1_000)
         assertEquals(HttpAccess.PinResult.Blocked(60_000), access.verifyPin("wrong", "peer", 1_000))
 
         assertEquals(HttpAccess.PinResult.Blocked(50_000), access.verifyPin("123456", "peer", 11_000))
@@ -156,42 +152,39 @@ internal class HttpAccessTest {
         assertTrue(access.allowsViewing(null, cookie.value))
     }
 
-    // Cases: MJPEG-ACC-06
     @Test
-    fun successfulPinResetsFourPreviousWrongAttempts() {
+    fun successfulLoginRestoresTheEntireBudget() {
         val access = HttpAccess()
-        access.updateSettings(protectedSettings())
-        wrongAttempts(access, count = 4)
+        access.updateSettings(httpTestProtectedAccessSettings())
+        recordWrongPins(access, count = 4)
 
-        authorizedCookie(access, "123456")
+        login(access, "123456")
 
-        wrongAttempts(access, count = 4)
+        recordWrongPins(access, count = 4)
         assertEquals(HttpAccess.PinResult.Blocked(60_000), access.verifyPin("wrong", "peer", 0))
     }
 
-    // Cases: MJPEG-ACC-06
     @Test
-    fun exactExpiryAndLaterVerificationStartFreshWrongAttemptBudget() {
+    fun verificationAtOrAfterExpiryStartsWithFiveAttempts() {
         for (verificationTime in listOf(61_000L, 61_001L)) {
             val access = HttpAccess()
-            access.updateSettings(protectedSettings())
-            wrongAttempts(access, count = 4, nowMillis = 1_000)
+            access.updateSettings(httpTestProtectedAccessSettings())
+            recordWrongPins(access, count = 4, nowMillis = 1_000)
             assertEquals(HttpAccess.PinResult.Blocked(60_000), access.verifyPin("wrong", "peer", 1_000))
             assertEquals(HttpAccess.PinResult.Blocked(1), access.verifyPin("123456", "peer", 60_999))
 
-            wrongAttempts(access, count = 4, nowMillis = verificationTime)
+            recordWrongPins(access, count = 4, nowMillis = verificationTime)
             assertEquals(0L, access.pinRetryAfterMillis("peer", verificationTime))
             assertEquals(HttpAccess.PinResult.Blocked(60_000), access.verifyPin("wrong", "peer", verificationTime))
         }
     }
 
-    // Cases: MJPEG-ACC-07
     @Test
-    fun rotationPreservesPendingFailuresAndActiveBlockWhileDurationEditAffectsNextBlock() {
+    fun rotationPreservesFailuresAndOnlyNewBlocksUseTheEditedDuration() {
         val access = HttpAccess()
-        val settings = protectedSettings()
+        val settings = httpTestProtectedAccessSettings()
         access.updateSettings(settings)
-        wrongAttempts(access, count = 4, nowMillis = 1_000)
+        recordWrongPins(access, count = 4, nowMillis = 1_000)
         val rotated = settings.copy(pin = SecretValue("654321"))
 
         access.updateSettings(rotated)
@@ -199,19 +192,18 @@ internal class HttpAccessTest {
         access.updateSettings(rotated.copy(pin = SecretValue("111111"), blockMinutes = 3))
         assertEquals(HttpAccess.PinResult.Blocked(50_000), access.verifyPin("111111", "peer", 11_000))
 
-        wrongAttempts(access, count = 4, nowMillis = 61_000)
+        recordWrongPins(access, count = 4, nowMillis = 61_000)
         assertEquals(HttpAccess.PinResult.Blocked(180_000), access.verifyPin("wrong", "peer", 61_000))
     }
 
-    // Cases: MJPEG-ACC-07
     @Test
-    fun disablingLimiterOrOpeningAccessClearsPendingFailuresAndBlocks() {
+    fun disablingEitherProtectionOrLimitingForgetsAllAttempts() {
         for (hadBlock in listOf(false, true)) {
             for (openAccess in listOf(false, true)) {
                 val access = HttpAccess()
-                val settings = protectedSettings()
+                val settings = httpTestProtectedAccessSettings()
                 access.updateSettings(settings)
-                wrongAttempts(access, count = 4)
+                recordWrongPins(access, count = 4)
                 if (hadBlock) {
                     assertEquals(HttpAccess.PinResult.Blocked(60_000), access.verifyPin("wrong", "peer", 0))
                 }
@@ -223,48 +215,46 @@ internal class HttpAccessTest {
                     assertEquals(expected, access.verifyPin("wrong", "peer", 0))
                 }
                 access.updateSettings(settings)
-                wrongAttempts(access, count = 4)
+                recordWrongPins(access, count = 4)
                 assertEquals(HttpAccess.PinResult.Blocked(60_000), access.verifyPin("wrong", "peer", 0))
             }
         }
     }
 
-    // Cases: MJPEG-ACC-08
     @Test
-    fun overflowingBlockDeadlineSaturatesAndExpiresAtLongMaximum() {
+    fun blockEndsAtSaturatedDeadline() {
         val access = HttpAccess()
-        access.updateSettings(protectedSettings().copy(blockMinutes = 2))
+        access.updateSettings(httpTestProtectedAccessSettings().copy(blockMinutes = 2))
         val now = Long.MAX_VALUE - 1_000
-        wrongAttempts(access, count = 4, nowMillis = now)
+        recordWrongPins(access, count = 4, nowMillis = now)
 
         assertEquals(HttpAccess.PinResult.Blocked(1_000), access.verifyPin("wrong", "peer", now))
         assertEquals(HttpAccess.PinResult.Blocked(1), access.verifyPin("123456", "peer", Long.MAX_VALUE - 1))
         assertEquals(0L, access.pinRetryAfterMillis("peer", Long.MAX_VALUE))
-        authorizedCookie(access, "123456", nowMillis = Long.MAX_VALUE)
+        login(access, "123456", nowMillis = Long.MAX_VALUE)
     }
 
-    // Cases: MJPEG-ACC-10
     @Test
-    fun countingRecordsExpireAtIdleDeadlineAndWrongEntriesRefreshIt() {
+    fun onlyWrongEntriesRestartTheFifteenMinuteIdleWindow() {
         val access = HttpAccess()
-        access.updateSettings(protectedSettings())
-        wrongAttempts(access, 3, 0)
+        access.updateSettings(httpTestProtectedAccessSettings())
+        recordWrongPins(access, 3, 0)
         assertEquals(HttpAccess.PinResult.Wrong, access.verifyPin("wrong", "peer", 899_999))
         assertEquals(0L, access.pinRetryAfterMillis("peer", 1_799_998))
         assertEquals(HttpAccess.PinResult.Blocked(60_000), access.verifyPin("wrong", "peer", 1_799_998))
         val fresh = HttpAccess()
-        fresh.updateSettings(protectedSettings())
-        wrongAttempts(fresh, 4, 0)
+        fresh.updateSettings(httpTestProtectedAccessSettings())
+        recordWrongPins(fresh, 4, 0)
+        assertEquals(0L, fresh.pinRetryAfterMillis("peer", 899_999))
         assertEquals(HttpAccess.PinResult.Wrong, fresh.verifyPin("wrong", "peer", 900_000))
-        wrongAttempts(fresh, 3, 900_000)
+        recordWrongPins(fresh, 3, 900_000)
         assertEquals(HttpAccess.PinResult.Blocked(60_000), fresh.verifyPin("wrong", "peer", 900_000))
     }
 
-    // Cases: MJPEG-ACC-10, MJPEG-ACC-05
     @Test
-    fun fullTableKeepsLiveRecordsAndDelaysUnknownCorrectPinUntilCapacityFrees() {
+    fun fullTableWaitsForEarliestExpiryUnlessAnExistingPeerLogsIn() {
         val access = HttpAccess()
-        access.updateSettings(protectedSettings())
+        access.updateSettings(httpTestProtectedAccessSettings())
         val token = checkNotNull(access.token).value
         repeat(1_024) { peer ->
             assertEquals(HttpAccess.PinResult.Wrong, access.verifyPin("wrong", "peer$peer", peer.toLong()))
@@ -276,45 +266,53 @@ internal class HttpAccessTest {
         assertEquals(59_999L, access.pinRetryAfterMillis("new", 1_025))
         assertEquals(59_999L, access.pinRetryAfterMillis("peer1", 1_025))
         assertTrue(access.allowsViewing(token, null))
-        authorizedCookie(access, "123456", "peer0", 1_025)
-        authorizedCookie(access, "123456", "new", 1_025)
+        login(access, "123456", "peer0", 1_025)
+        login(access, "123456", "new", 1_025)
         assertEquals(HttpAccess.PinResult.Wrong, access.verifyPin("wrong", "new", 1_025))
         assertEquals(59_999L, access.pinRetryAfterMillis("peer1", 1_025))
     }
 
-    // Cases: MJPEG-ACC-08, MJPEG-ACC-10
     @Test
-    fun expiredRecordsFreeUnknownPeerAndIdleDeadlineAlsoSaturates() {
+    fun expiredEntriesFreeCapacityExactlyAtIdleDeadline() {
         val access = HttpAccess()
-        access.updateSettings(protectedSettings())
-        repeat(1_024) { access.verifyPin("wrong", "peer$it", 0) }
+        access.updateSettings(httpTestProtectedAccessSettings())
+        repeat(1_024) { assertEquals(HttpAccess.PinResult.Wrong, access.verifyPin("wrong", "peer$it", 0)) }
         assertEquals(HttpAccess.PinResult.Blocked(1), access.verifyPin("123456", "new", 899_999))
-        authorizedCookie(access, "123456", "new", 900_000)
+        login(access, "123456", "new", 900_000)
+    }
+
+    @Test
+    fun idleRecordSurvivesUntilTheLastRepresentableMillisecond() {
+        val access = HttpAccess()
+        access.updateSettings(httpTestProtectedAccessSettings())
         val late = Long.MAX_VALUE - 1_000
-        wrongAttempts(access, 4, late)
+        recordWrongPins(access, 4, late)
+        assertEquals(HttpAccess.PinResult.Blocked(1), access.verifyPin("wrong", "peer", Long.MAX_VALUE - 1))
         assertEquals(HttpAccess.PinResult.Wrong, access.verifyPin("wrong", "peer", Long.MAX_VALUE))
     }
 
-    // Cases: MJPEG-ACC-01, MJPEG-ACC-03
     @Test
-    fun credentialsHaveDocumentedEncodingAndOpenPinEditsDoNotRotate() {
+    fun pinWithLeadingZeroAndExchangedLinkGrantTheSameCookie() {
         val access = HttpAccess()
-        assertFalse(access.updateSettings(protectedSettings().copy(pinEnabled = false)))
-        assertEquals(0L, access.credentialGeneration)
-        assertTrue(access.updateSettings(protectedSettings()))
-        val token = checkNotNull(access.token).value
+        access.updateSettings(httpTestProtectedAccessSettings("001234"))
+        val token = assertNotNull(access.token).value
         assertTrue(token.matches(Regex("[A-Za-z0-9_-]{32}")))
-        assertTrue(authorizedCookie(access, "123456").value.matches(Regex("[0-9a-f]{64}")))
+        val cookie = assertNotNull(access.exchangeToken(token))
+        assertTrue(cookie.value.matches(Regex("[0-9a-f]{64}")))
+        assertEquals(HttpAccess.PinResult.Wrong, access.verifyPin("1234", "peer", 0))
+        assertEquals(cookie, login(access, "001234"))
+        assertFailsWith<IllegalArgumentException> { access.updateSettings(AccessSettings(pinEnabled = true)) }
+        assertEquals(cookie, access.exchangeToken(token))
     }
 
-    private fun protectedSettings(): AccessSettings = AccessSettings(pinEnabled = true, pin = SecretValue("123456"), blockMinutes = 1)
+    private fun changeLastCharacter(value: String) = value.dropLast(1) + if (value.endsWith('0')) "1" else "0"
 
-    private fun authorizedCookie(access: HttpAccess, pin: String, peer: String = "peer", nowMillis: Long = 0): SecretValue {
+    private fun login(access: HttpAccess, pin: String, peer: String = "peer", nowMillis: Long = 0): SecretValue {
         val result = access.verifyPin(pin, peer, nowMillis)
         return assertNotNull(assertIs<HttpAccess.PinResult.Authorized>(result).cookie)
     }
 
-    private fun wrongAttempts(access: HttpAccess, count: Int, nowMillis: Long = 0) {
+    private fun recordWrongPins(access: HttpAccess, count: Int, nowMillis: Long = 0) {
         repeat(count) { assertEquals(HttpAccess.PinResult.Wrong, access.verifyPin("wrong", "peer", nowMillis)) }
     }
 }

@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -27,6 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.os.ConfigurationCompat
 import io.screenstream.mjpeg.MjpegCaptureSession.SessionStatistics
@@ -74,7 +76,6 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
-import kotlin.time.Duration
 import kotlin.time.DurationUnit
 
 @Composable
@@ -87,14 +88,15 @@ internal fun StreamStatisticsContent(
     var showEngineStatistics by retain { mutableStateOf(false) }
     val integerFormat = statisticsNumberFormat(0)
     val decimalFormat = statisticsNumberFormat(1)
+    val mbpsFormat = statisticsNumberFormat(2)
     val colors = MaterialTheme.colorScheme
     val summaryValues by remember(uiState) {
         computedStateOf {
             val statistics = uiState.value.statistics
             Triple(
-                statistics.currentFps ?: 0.0,
+                statistics.currentFps,
                 statistics.clients.count { it.state == HttpDelivery.ClientInfo.State.Active },
-                statistics.outgoingBytesPerSecond ?: 0.0,
+                statistics.outgoingBytesPerSecond,
             )
         }
     }
@@ -115,77 +117,77 @@ internal fun StreamStatisticsContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StatisticsIcon(colors.onSurface)
-                Row(
+                FlowRow(
                     Modifier
                         .weight(1F)
                         .padding(start = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.mjpeg_stats_title), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(R.string.mjpeg_stats_title),
+                        Modifier.padding(end = 8.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                     if (!expanded) {
                         val (fps, activeClients, bytesPerSecond) = summaryValues
-                        val frameRateNumber = integerFormat.format(fps)
+                        val unavailable = stringResource(R.string.mjpeg_stats_unavailable)
+                        val frameRateNumber = fps?.let { integerFormat.format(it) } ?: unavailable
                         val connectedClients = integerFormat.format(activeClients)
-                        val trafficNumber = decimalFormat.format(bytesPerSecond * 8 / 1_000_000)
+                        val trafficNumber = bytesPerSecond?.let { mbpsFormat.format(megabitsPerSecond(it)) } ?: unavailable
                         val frameRate = stringResource(R.string.mjpeg_stats_fps_value, frameRateNumber)
                         val traffic = stringResource(R.string.mjpeg_stats_mbps_value, trafficNumber)
                         val activeConnections = stringResource(R.string.mjpeg_stats_connected_clients_count, connectedClients)
-                        Box(Modifier.weight(1F), contentAlignment = Alignment.CenterEnd) {
-                            Text(
-                                "$frameRate · $connectedClients · $traffic".highlightValues(
-                                    SpanStyle(fontWeight = FontWeight.Bold),
-                                    frameRateNumber,
-                                    connectedClients,
-                                    trafficNumber,
-                                ),
-                                modifier = Modifier.clearAndSetSemantics {
-                                    text = AnnotatedString("$frameRate · $activeConnections · $traffic")
-                                },
-                                color = colors.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Normal,
-                                textAlign = TextAlign.End,
-                            )
-                        }
+                        val spokenFrameRate = spokenMetric(
+                            stringResource(R.string.mjpeg_stats_frame_rate),
+                            frameRate.takeIf { fps != null },
+                        )
+                        val spokenTraffic = spokenMetric(
+                            stringResource(R.string.mjpeg_stats_outgoing_traffic),
+                            traffic.takeIf { bytesPerSecond != null },
+                        )
+                        Text(
+                            "$frameRate · $connectedClients · $traffic".highlightValues(
+                                SpanStyle(fontWeight = FontWeight.Bold),
+                                frameRateNumber,
+                                connectedClients,
+                                trafficNumber,
+                            ),
+                            modifier = Modifier.clearAndSetSemantics {
+                                text = AnnotatedString("$spokenFrameRate · $activeConnections · $spokenTraffic")
+                            },
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Normal,
+                            textAlign = TextAlign.End,
+                        )
                     }
                 }
             }
         },
     ) {
         val statistics = uiState.value.statistics
-        val unavailable = stringResource(R.string.mjpeg_stats_unavailable)
-        val currentFrameRate = statistics.currentFps?.let {
-            stringResource(R.string.mjpeg_stats_fps_value, integerFormat.format(it))
-        } ?: unavailable
-        val outgoingTraffic = statistics.outgoingBytesPerSecond?.let {
-            stringResource(R.string.mjpeg_stats_mbps_value, decimalFormat.format(it * 8 / 1_000_000))
-        } ?: unavailable
-        val frameRateSample: (UiController.HistoryPoint) -> Double? = { it.fps }
-        val trafficSample: (UiController.HistoryPoint) -> Double? = { it.outgoingBytesPerSecond?.times(8)?.div(1_000_000) }
-        val (frameRateHistory, frameRateHasRecordedZero) = chartHistory(statistics.history, frameRateSample)
-        val (trafficHistory, trafficHasRecordedZero) = chartHistory(statistics.history, trafficSample)
 
         Spacer(Modifier.height(8.dp))
         StatisticsChart(
             label = stringResource(R.string.mjpeg_stats_frame_rate),
-            currentValue = currentFrameRate,
+            currentValue = statistics.currentFps,
             valueNumberFormat = integerFormat,
             valueFormatResId = R.string.mjpeg_stats_fps_value,
-            history = frameRateHistory,
-            flatHistoryHasRecordedZero = frameRateHasRecordedZero,
+            history = statistics.history,
             color = colors.primary,
-            value = frameRateSample,
+            value = { it.fps },
         )
         Spacer(Modifier.height(16.dp))
         StatisticsChart(
             label = stringResource(R.string.mjpeg_stats_outgoing_traffic),
-            currentValue = outgoingTraffic,
-            valueNumberFormat = decimalFormat,
+            currentValue = statistics.outgoingBytesPerSecond?.let(::megabitsPerSecond),
+            valueNumberFormat = mbpsFormat,
+            rangeNumberFormat = mbpsFormat,
             valueFormatResId = R.string.mjpeg_stats_mbps_value,
-            history = trafficHistory,
-            flatHistoryHasRecordedZero = trafficHasRecordedZero,
+            history = statistics.history,
             color = colors.tertiary,
-            value = trafficSample,
+            value = { it.outgoingBytesPerSecond?.let(::megabitsPerSecond) },
         )
         Spacer(Modifier.height(16.dp))
         Column(Modifier.padding(horizontal = 16.dp)) {
@@ -198,7 +200,7 @@ internal fun StreamStatisticsContent(
             val previewDisconnected = disconnected.take(3 - previewConnected.size)
             for ((index, client) in previewConnected.withIndex()) key(client.id) {
                 if (index > 0) HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
-                StatisticsClient(client, statistics.clientBytesPerSecond[client.id], decimalFormat)
+                StatisticsClient(client, statistics.clientBytesPerSecond[client.id], decimalFormat, mbpsFormat)
             }
             if (previewDisconnected.isNotEmpty()) {
                 Text(
@@ -208,7 +210,7 @@ internal fun StreamStatisticsContent(
                 )
                 for ((index, client) in previewDisconnected.withIndex()) key(client.id) {
                     if (index > 0) HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
-                    StatisticsClient(client, null, decimalFormat)
+                    StatisticsClient(client, null, decimalFormat, mbpsFormat)
                 }
             }
             val hiddenClientCount = statistics.clients.size - previewConnected.size - previewDisconnected.size
@@ -259,7 +261,10 @@ internal fun StreamStatisticsContent(
     }
     if (showEngineStatistics) {
         val sessionStatistics by remember(uiState) { computedStateOf { uiState.value.statistics.sessionStatistics } }
-        sessionStatistics?.let { stats ->
+        val stats = sessionStatistics
+        if (stats == null) {
+            SideEffect(Unit) { showEngineStatistics = false }
+        } else {
             EngineStatisticsEditor(stats, integerFormat, decimalFormat) { showEngineStatistics = false }
         }
     }
@@ -273,6 +278,7 @@ internal fun ClientConnectionsEditor(
 ) {
     val integerFormat = statisticsNumberFormat(0)
     val decimalFormat = statisticsNumberFormat(1)
+    val mbpsFormat = statisticsNumberFormat(2)
     val colors = MaterialTheme.colorScheme
     val (connected, disconnected) = clients.partition { it.state == HttpDelivery.ClientInfo.State.Active }
     val listState = rememberLazyListState()
@@ -291,7 +297,7 @@ internal fun ClientConnectionsEditor(
             }
             itemsIndexed(connected, key = { _, client -> client.id }, contentType = { _, _ -> "client" }) { index, client ->
                 if (index > 0) HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
-                StatisticsClient(client, clientBytesPerSecond[client.id], decimalFormat)
+                StatisticsClient(client, clientBytesPerSecond[client.id], decimalFormat, mbpsFormat)
             }
             if (disconnected.isNotEmpty()) {
                 item(key = "recently-disconnected", contentType = "section-header") {
@@ -305,7 +311,7 @@ internal fun ClientConnectionsEditor(
                 }
                 itemsIndexed(disconnected, key = { _, client -> client.id }, contentType = { _, _ -> "client" }) { index, client ->
                     if (index > 0) HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
-                    StatisticsClient(client, null, decimalFormat)
+                    StatisticsClient(client, null, decimalFormat, mbpsFormat)
                 }
             }
             item(key = "clients-end", contentType = "divider") {
@@ -316,11 +322,18 @@ internal fun ClientConnectionsEditor(
 }
 
 @Composable
-private fun StatisticsRow(label: String, value: String) {
+@ReadOnlyComposable
+private fun spokenMetric(label: String, value: String?): String =
+    stringResource(R.string.mjpeg_stats_chart_title, label, value ?: stringResource(R.string.mjpeg_pref_image_size_estimate_unavailable))
+
+@Composable
+private fun StatisticsRow(label: String, value: String?) {
+    val spoken = spokenMetric(label, value)
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 4.dp)
+            .clearAndSetSemantics { text = AnnotatedString(spoken) },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -331,7 +344,7 @@ private fun StatisticsRow(label: String, value: String) {
             style = MaterialTheme.typography.bodyMedium,
         )
         Text(
-            value,
+            value ?: stringResource(R.string.mjpeg_stats_unavailable),
             modifier = Modifier.widthIn(max = 160.dp),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
@@ -340,32 +353,18 @@ private fun StatisticsRow(label: String, value: String) {
     }
 }
 
-private fun chartHistory(
-    history: List<UiController.HistoryPoint>,
-    value: (UiController.HistoryPoint) -> Double?,
-): Pair<List<UiController.HistoryPoint>, Boolean> {
-    var hasRecordedZero = false
-    for (point in history) {
-        val sample = value(point) ?: continue
-        if (sample != 0.0) return history to false
-        hasRecordedZero = true
-    }
-    // The flat path needs no timestamps. A measured zero still contributes to the accessible range.
-    return emptyList<UiController.HistoryPoint>() to hasRecordedZero
-}
-
 @Composable
 private fun StatisticsChart(
     label: String,
-    currentValue: String,
+    currentValue: Double?,
     valueNumberFormat: NumberFormat,
     @StringRes valueFormatResId: Int,
     history: List<UiController.HistoryPoint>,
-    flatHistoryHasRecordedZero: Boolean,
     color: Color,
+    rangeNumberFormat: NumberFormat? = null,
     value: (UiController.HistoryPoint) -> Double?,
 ) {
-    var recordedMinimum: Double? = if (flatHistoryHasRecordedZero) 0.0 else null
+    var recordedMinimum: Double? = null
     var observedMaximum = 0.0
     for (point in history) {
         val sampleValue = value(point) ?: continue
@@ -374,23 +373,26 @@ private fun StatisticsChart(
     }
     val magnitude = 10.0.pow(floor(log10(if (observedMaximum > 0) observedMaximum.coerceAtLeast(0.01) else 1.0)))
     val maximum = maxOf(magnitude, ceil(observedMaximum / magnitude) * magnitude)
-    val numberFormat = statisticsNumberFormat(if (maximum >= 10) 0 else if (maximum >= 1) 1 else 3)
+    val axisFormat = statisticsNumberFormat(if (maximum >= 10) 0 else if (maximum >= 1) 1 else 3)
     val intervalMillis = UiController.Statistics.HISTORY_INTERVAL.inWholeMilliseconds
     val historyMillis = UiController.Statistics.HISTORY_DURATION.inWholeMilliseconds
     val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35F)
-    val title = stringResource(R.string.mjpeg_stats_chart_title, label, currentValue)
-    val rangeNumberFormat = if (numberFormat.maximumFractionDigits > valueNumberFormat.maximumFractionDigits) numberFormat else valueNumberFormat
+    val formattedValue = currentValue?.let { stringResource(valueFormatResId, valueNumberFormat.format(it)) }
+    val displayValue = formattedValue ?: stringResource(R.string.mjpeg_stats_unavailable)
+    val title = stringResource(R.string.mjpeg_stats_chart_title, label, displayValue)
+    val spokenTitle = spokenMetric(label, formattedValue)
     val accessibleTitle = recordedMinimum?.let { minimum ->
+        val rangeFormat = rangeNumberFormat ?: axisFormat
         stringResource(
             R.string.mjpeg_stats_chart_recorded_range,
-            title,
-            rangeNumberFormat.format(minimum),
-            stringResource(valueFormatResId, rangeNumberFormat.format(observedMaximum)),
+            spokenTitle,
+            rangeFormat.format(minimum),
+            stringResource(valueFormatResId, rangeFormat.format(observedMaximum)),
         )
-    } ?: title
+    } ?: spokenTitle
     Text(
-        title.highlightValues(SpanStyle(fontWeight = FontWeight.Bold), currentValue),
+        title.highlightValues(SpanStyle(fontWeight = FontWeight.Bold), displayValue),
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
@@ -401,7 +403,7 @@ private fun StatisticsChart(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, top = 8.dp, end = 16.dp)
+            .padding(start = 16.dp, top = 8.dp, end = 16.dp),
     ) {
         Column(
             Modifier
@@ -412,7 +414,7 @@ private fun StatisticsChart(
             horizontalAlignment = Alignment.End,
         ) {
             for (tick in listOf(maximum, maximum / 2, 0.0)) {
-                Text(numberFormat.format(tick), color = axisColor, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                Text(axisFormat.format(tick), color = axisColor, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             }
         }
         Column(Modifier.weight(1F)) {
@@ -433,37 +435,53 @@ private fun StatisticsChart(
                         )
                         val stroke = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                         val strokePath = Path()
+                        val areaPath = Path()
+                        val singlePoints = mutableListOf<Offset>()
                         val latestTimeMillis = history.lastOrNull()?.atElapsedRealtimeMillis ?: 0L
-                        var previousPosition = Offset(0F, bottom)
-                        var previousTimeMillis: Long? = null
-                        strokePath.moveTo(0F, bottom)
+                        val segment = Path()
+                        var segmentSize = 0
+                        var firstX = 0F
+                        var previousPosition = Offset.Zero
+                        var previousInterval = 0L
+
+                        fun finishSegment() {
+                            if (segmentSize == 0) return
+                            if (segmentSize == 1) {
+                                singlePoints.add(previousPosition)
+                            } else {
+                                strokePath.addPath(segment)
+                                segment.lineTo(previousPosition.x, bottom)
+                                segment.lineTo(firstX, bottom)
+                                segment.close()
+                                areaPath.addPath(segment)
+                            }
+                            segment.rewind()
+                            segmentSize = 0
+                        }
+
                         for (point in history) {
-                            val sampleValue = value(point) ?: 0.0
+                            val sampleValue = value(point)
+                            val interval = point.atElapsedRealtimeMillis / intervalMillis
+                            // Missing samples and skipped history intervals leave gaps in both the line and the fill.
+                            if (sampleValue == null || (interval - previousInterval > 1L)) finishSegment()
+                            if (sampleValue == null) continue
                             val position = Offset(
                                 ((point.atElapsedRealtimeMillis - latestTimeMillis + historyMillis).toFloat() / historyMillis * width).coerceIn(0F, width),
                                 top + (1 - sampleValue / maximum).toFloat() * (bottom - top),
                             )
-                            val previousTime = previousTimeMillis
-                            if (previousTime == null || point.atElapsedRealtimeMillis / intervalMillis - previousTime / intervalMillis > 1L) {
-                                // Unknown intervals stay at zero instead of bridging measured values.
-                                strokePath.lineTo(previousPosition.x, bottom)
-                                strokePath.lineTo(position.x, bottom)
-                                strokePath.lineTo(position.x, position.y)
+                            if (segmentSize == 0) {
+                                firstX = position.x
+                                segment.moveTo(firstX, position.y)
                             } else {
                                 // Horizontal endpoint tangents keep the curve within the two measured values.
                                 val middleX = (previousPosition.x + position.x) / 2
-                                strokePath.cubicTo(middleX, previousPosition.y, middleX, position.y, position.x, position.y)
+                                segment.cubicTo(middleX, previousPosition.y, middleX, position.y, position.x, position.y)
                             }
+                            segmentSize++
                             previousPosition = position
-                            previousTimeMillis = point.atElapsedRealtimeMillis
+                            previousInterval = interval
                         }
-                        if (history.isEmpty()) strokePath.lineTo(width, bottom)
-                        val areaPath = Path().apply {
-                            addPath(strokePath)
-                            lineTo(width, bottom)
-                            lineTo(0F, bottom)
-                            close()
-                        }
+                        finishSegment()
                         val gridLines = FloatArray(3) { index -> top + index / 2F * (bottom - top) }
                         val gridStrokeWidth = 0.75.dp.toPx()
                         onDrawBehind {
@@ -472,12 +490,15 @@ private fun StatisticsChart(
                             }
                             drawPath(areaPath, gradient)
                             drawPath(strokePath, color, style = stroke)
+                            for (point in singlePoints) drawCircle(color, radius = 2.dp.toPx(), center = point)
                         }
-                    })
+                    },
+            )
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp), horizontalArrangement = Arrangement.Absolute.SpaceBetween
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.Absolute.SpaceBetween,
             ) {
                 Text(stringResource(R.string.mjpeg_stats_chart_start), color = axisColor, style = MaterialTheme.typography.labelSmall)
                 Text(stringResource(R.string.mjpeg_stats_chart_middle), color = axisColor, style = MaterialTheme.typography.labelSmall)
@@ -488,20 +509,25 @@ private fun StatisticsChart(
 }
 
 @Composable
-private fun StatisticsClient(client: HttpDelivery.ClientInfo, bytesPerSecond: Double?, numberFormat: NumberFormat) {
+private fun StatisticsClient(client: HttpDelivery.ClientInfo, bytesPerSecond: Double?, mbFormat: NumberFormat, mbpsFormat: NumberFormat) {
     val connected = client.state == HttpDelivery.ClientInfo.State.Active
     val colors = MaterialTheme.colorScheme
-    val sentValue = numberFormat.format(client.completedJpegBytes / 1_000_000.0)
+    val sentValue = mbFormat.format(client.completedJpegBytes / 1_000_000.0)
     Column(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        val ipv6 = ':' in client.ip
+        val host = if (ipv6) "[${client.ip}]" else client.ip
+        val address = "$host:${client.remotePort}"
+        // Allow a break before the port without adding the invisible separator to the spoken address.
         Text(
-            if (':' in client.ip) "[${client.ip}]:${client.remotePort}" else "${client.ip}:${client.remotePort}",
+            if (ipv6) "$host\u200B:${client.remotePort}" else address,
+            modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(address) },
             color = if (connected) colors.onSurface else colors.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
         )
         if (connected && client.isSlow) {
             val warning = if (colors.surface.luminance() < 0.5F) Color(0xFFFFCF76) else Color(0xFF815500)
@@ -515,17 +541,22 @@ private fun StatisticsClient(client: HttpDelivery.ClientInfo, bytesPerSecond: Do
         }
         val sent = stringResource(R.string.mjpeg_stats_sent_value, sentValue)
         if (connected) {
-            val speedValue = bytesPerSecond?.let { numberFormat.format(it * 8 / 1_000_000) }
+            val speedValue = bytesPerSecond?.let { mbpsFormat.format(megabitsPerSecond(it)) }
                 ?: stringResource(R.string.mjpeg_stats_unavailable)
             val speed = if (bytesPerSecond != null) stringResource(R.string.mjpeg_stats_mbps_value, speedValue) else speedValue
             val current = stringResource(R.string.mjpeg_stats_client_current_value, speed)
-            ClientMetric("$sent · $current", sentValue, speedValue)
+            val modifier = if (bytesPerSecond == null) {
+                val unavailable = stringResource(R.string.mjpeg_pref_image_size_estimate_unavailable)
+                val spokenCurrent = stringResource(R.string.mjpeg_stats_client_current_value, unavailable)
+                Modifier.clearAndSetSemantics { text = AnnotatedString("$sent · $spokenCurrent") }
+            } else Modifier
+            ClientMetric("$sent · $current", sentValue, speedValue, modifier = modifier)
         } else ClientMetric(sent, sentValue)
     }
 }
 
 @Composable
-private fun ClientMetric(text: String, vararg values: String) {
+private fun ClientMetric(text: String, vararg values: String, modifier: Modifier = Modifier) {
     val valueStyle = SpanStyle(
         color = MaterialTheme.colorScheme.onSurface,
         fontWeight = FontWeight.Medium,
@@ -533,9 +564,10 @@ private fun ClientMetric(text: String, vararg values: String) {
     )
     Text(
         text.highlightValues(valueStyle, *values),
+        modifier = modifier,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Normal
+        fontWeight = FontWeight.Normal,
     )
 }
 
@@ -584,21 +616,19 @@ private fun EngineStatisticsEditor(statistics: SessionStatistics, integerFormat:
             )
             StatisticsRow(
                 stringResource(R.string.mjpeg_stats_mean_read),
-                stringResource(
-                    R.string.mjpeg_stats_ms_value,
-                    decimalFormat.format((capture.averageReadbackDuration ?: Duration.ZERO).toDouble(DurationUnit.MILLISECONDS))
-                ),
+                capture.averageReadbackDuration?.let {
+                    stringResource(R.string.mjpeg_stats_ms_value, decimalFormat.format(it.toDouble(DurationUnit.MILLISECONDS)))
+                },
             )
             StatisticsRow(
                 stringResource(R.string.mjpeg_stats_mean_encode),
-                stringResource(
-                    R.string.mjpeg_stats_ms_value,
-                    decimalFormat.format((jpeg.averageEncodingDuration ?: Duration.ZERO).toDouble(DurationUnit.MILLISECONDS))
-                ),
+                jpeg.averageEncodingDuration?.let {
+                    stringResource(R.string.mjpeg_stats_ms_value, decimalFormat.format(it.toDouble(DurationUnit.MILLISECONDS)))
+                },
             )
             StatisticsRow(
                 stringResource(R.string.mjpeg_stats_last_jpeg),
-                stringResource(R.string.mjpeg_stats_kb_value, decimalFormat.format((jpeg.lastEncodedByteCount ?: 0) / 1_000.0)),
+                jpeg.lastEncodedByteCount?.let { stringResource(R.string.mjpeg_stats_kb_value, decimalFormat.format(it / 1_000.0)) },
             )
             Text(
                 stringResource(R.string.mjpeg_stats_skipped_frames),
@@ -614,6 +644,8 @@ private fun EngineStatisticsEditor(statistics: SessionStatistics, integerFormat:
         }
     }
 }
+
+private fun megabitsPerSecond(bytesPerSecond: Double): Double = bytesPerSecond * 8 / 1_000_000
 
 @Composable
 private fun statisticsNumberFormat(fractionDigits: Int): NumberFormat {

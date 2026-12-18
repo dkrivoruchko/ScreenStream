@@ -17,11 +17,12 @@ internal class AndroidNetworkAddressSource(
     private val log: Logger by inject { parametersOf(this) }
 
     /** At most one scan may run at a time. Failed reads leave earlier addresses uncertain. */
-    fun scan(platformSnapshot: Snapshot): ScanResult {
+    fun scan(platformSnapshot: PlatformSnapshot): ScanResult {
         val found = mutableListOf<InterfaceAddresses>()
         val successfulInterfaces = mutableSetOf<String>()
         val failedInterfaces = mutableSetOf<String>()
         var enumerationComplete = true
+
         fun readInterface(item: NativeInterfaceAccess.Handle) {
             val name = item.name
             try {
@@ -42,8 +43,7 @@ internal class AndroidNetworkAddressSource(
         }
 
         try {
-            val interfaces = nativeInterfaces.enumerate()
-            if (interfaces != null) {
+            nativeInterfaces.enumerate()?.let { interfaces ->
                 while (interfaces.hasMoreElements()) {
                     readInterface(interfaces.nextElement())
                 }
@@ -54,13 +54,12 @@ internal class AndroidNetworkAddressSource(
             enumerationComplete = false
         }
 
-        val callbackInterfaces = platformSnapshot.callbackInterfaces
         val retryNames = if (enumerationComplete) {
             failedInterfaces.toList()
         } else {
-            platformSnapshot.interfaceTypes.keys.toList()
+            platformSnapshot.interfaceTypes.keys
         }
-        for (name in retryNames.distinct()) {
+        for (name in retryNames) {
             if (name in successfulInterfaces) continue
             try {
                 nativeInterfaces.getByName(name)?.let(::readInterface)
@@ -71,17 +70,9 @@ internal class AndroidNetworkAddressSource(
             }
         }
 
-        // Callback IPs supplement unknown reads; successful native absence remains authoritative.
-        for (item in callbackInterfaces) {
-            val nativeReadUnknown = item.interfaceName !in successfulInterfaces
-            val callbackFallbackNeeded = !enumerationComplete || item.interfaceName in failedInterfaces
-            if (nativeReadUnknown && callbackFallbackNeeded) {
-                found.add(item)
-            }
-        }
         return ScanResult(
             platformSnapshot = platformSnapshot,
-            interfaces = Collections.unmodifiableList(found),
+            nativeInterfaces = Collections.unmodifiableList(found),
             successfulInterfaces = Collections.unmodifiableSet(successfulInterfaces),
             failedInterfaces = Collections.unmodifiableSet(failedInterfaces),
             enumerationComplete = enumerationComplete,
@@ -95,9 +86,9 @@ internal class AndroidNetworkAddressSource(
      * The network information known at one point. [ready] means the observers and interface details
      * are available; it does not mean every interface address has been checked.
      */
-    data class Snapshot(
+    data class PlatformSnapshot(
         val revision: Long,
-        val callbackInterfaces: List<InterfaceAddresses>,
+        val reportedInterfaces: List<InterfaceAddresses>,
         val interfaceTypes: Map<String, InterfaceType>,
         val ready: Boolean,
     )
@@ -107,8 +98,8 @@ internal class AndroidNetworkAddressSource(
      * be read. Failed reads leave previous addresses uncertain rather than confirming they are gone.
      */
     data class ScanResult(
-        val platformSnapshot: Snapshot,
-        val interfaces: List<InterfaceAddresses>,
+        val platformSnapshot: PlatformSnapshot,
+        val nativeInterfaces: List<InterfaceAddresses>,
         val successfulInterfaces: Set<String>,
         val failedInterfaces: Set<String>,
         val enumerationComplete: Boolean,

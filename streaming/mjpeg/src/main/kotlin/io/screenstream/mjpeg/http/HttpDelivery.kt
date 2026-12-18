@@ -14,12 +14,12 @@ import kotlin.uuid.Uuid
 internal interface HttpDelivery {
     val info: StateFlow<Info>
 
-    /** URL credential for Copy URL; null before activation or while access is open. */
+    /** Token for shared links and QR codes. Null before activation or while access is open. */
     val appliedToken: SecretValue?
 
     /**
-     * Activate once. True means admission is open, even with an empty or unbound plan;
-     * false means already activated or terminally stopped. Takes exclusive ownership of [logoBytes].
+     * Activation transfers exclusive ownership of [logoBytes], even if shutdown makes the final check
+     * return false. Repeated calls or calls after shutdown return false. Success does not require a bound listener.
      */
     suspend fun start(
         accessSettings: AccessSettings,
@@ -85,7 +85,7 @@ internal interface HttpDelivery {
 
         data object Listening : ServerState
 
-        /** Last listener failure and attempts spent, including the initial attempt. */
+        /** Last failure and attempts spent, including the initial attempt. Automatic retries may still be pending. */
         data class Failed(val reason: ServerFailure, val attempts: Int) : ServerState
     }
 
@@ -122,8 +122,9 @@ internal interface HttpDelivery {
     enum class MediaFormat { Jpeg, Mjpeg }
 
     /**
-     * Servers/failures publish immediately; clients and counters are sampled once a second,
-     * on credential rotation and after cleanup. Other publications preserve the monotonic
+     * Servers and failures publish immediately. Clients and counters are sampled once a second,
+     * after cleanup and on initial activation with protection enabled. Later credential rotations
+     * clear clients without advancing the sample. Other publications preserve the monotonic
      * [sampledAtElapsedRealtimeMillis]. Counts include completed JPEG payloads and repeats,
      * excluding framing and partial writes; they do not prove network delivery.
      * Shutdown clears servers/clients; rotation clears clients. Both preserve global totals.

@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.WebPageSettings
 import io.screenstream.mjpeg.ui.settings.SettingEditor
+import io.screenstream.mjpeg.ui.settings.SettingNote
 import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
 import io.screenstream.mjpeg.ui.settings.SettingSliderThumb
@@ -126,7 +127,6 @@ private fun BackgroundEditor(
     onWebPageChange: (WebPageSettings.() -> WebPageSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val focusManager = LocalFocusManager.current
     val initialRgb = retain { background.substring(1).toInt(16) }
     var previewRgb by retain { mutableIntStateOf(initialRgb) }
     var hexInput by retain { mutableStateOf(TextFieldValue(background.substring(1).uppercase())) }
@@ -152,11 +152,7 @@ private fun BackgroundEditor(
             onDismiss()
         },
     ) {
-        Text(
-            stringResource(R.string.mjpeg_pref_default_value, WebPageSettings.DEFAULT_BACKGROUND),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        SettingNote(stringResource(R.string.mjpeg_pref_default_value, WebPageSettings.DEFAULT_BACKGROUND))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(
                 modifier = Modifier
@@ -167,6 +163,7 @@ private fun BackgroundEditor(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 content = {},
             )
+            val focusManager = LocalFocusManager.current
             OutlinedTextField(
                 value = hexInput,
                 onValueChange = { next ->

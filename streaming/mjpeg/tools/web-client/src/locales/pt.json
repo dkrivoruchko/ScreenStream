@@ -11,7 +11,7 @@
     "mediaFailed": "Imagem indisponível",
     "viewing": "Exibida",
     "pinTitle": "Digite o PIN",
-    "pinRequired": "Digite o PIN de seis dígitos mostrado no dispositivo transmissor:",
+    "pinRequired": "Digite o PIN de seis dígitos fornecido pelo dispositivo transmissor:",
     "pinBlockedTitle": "Entrada do PIN temporariamente bloqueada",
     "pinBlocked": "Tente novamente quando a contagem regressiva terminar.",
     "pinBlockedAnnouncementSecond": "A entrada do PIN está temporariamente bloqueada. Tente novamente em 1 segundo.",

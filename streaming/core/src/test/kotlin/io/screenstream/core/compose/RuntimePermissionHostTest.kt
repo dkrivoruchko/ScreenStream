@@ -57,6 +57,31 @@ internal class RuntimePermissionHostTest {
     fun tearDown() = fixture.close()
 
     @Test
+    @Config(qualifiers = "+w640dp-h320dp-land")
+    fun longPermissionMessageScrollsWithoutMovingTheActions(): Unit = with(fixture) {
+        withLargeDialogFont {
+            launchHost()
+            request(RuntimePermission.DeviceAudio)
+            compose.checkDialogScroll(
+                message = text(R.string.core_permission_device_audio_message),
+                title = text(R.string.core_permission_device_audio_title),
+                confirm = text(R.string.core_continue),
+                dismiss = text(R.string.core_permission_not_now),
+            )
+            compose.onNodeWithText(text(R.string.core_permission_not_now)).performClick()
+            request(RuntimePermission.RecordAudio)
+            compose.checkDialogScroll(
+                message = text(R.string.core_permission_audio_message),
+                title = text(R.string.core_permission_audio_title),
+                confirm = text(R.string.core_continue),
+                dismiss = text(R.string.core_permission_not_now),
+            )
+            compose.onNodeWithText(text(R.string.core_continue)).performClick()
+            assertEquals(listOf(Manifest.permission.RECORD_AUDIO), registry.launches.single().permissions)
+        }
+    }
+
+    @Test
     fun admissionHonorsActivityStateAndTheSharedSlot(): Unit = with(fixture) {
         launchHost()
         checkNotNull(scenario).moveToState(Lifecycle.State.STARTED)

@@ -1,6 +1,5 @@
 package io.screenstream.mjpeg.ui.settings.images
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,7 +15,7 @@ import io.screenstream.mjpeg.settings.ImageSettings
 import io.screenstream.mjpeg.ui.settings.SettingDropdownMenu
 import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
-import io.screenstream.mjpeg.ui.settings.SettingsItem
+import io.screenstream.mjpeg.ui.settings.SettingsValueItem
 import io.screenstream.mjpeg.ui.settings.rememberSettingOpenerFocus
 import io.screenstream.capture.Rotation as CaptureRotation
 
@@ -35,34 +34,32 @@ internal fun RotationSettingItem(
 ) {
     var menuExpanded by retain { mutableStateOf(false) }
     val openerFocus = rememberSettingOpenerFocus(editorVisible = menuExpanded)
-    SettingsItem(
+    SettingsValueItem(
         title = stringResource(RotationSearch.info.titleRes),
         summary = stringResource(RotationSearch.info.summaryRes),
         iconRes = R.drawable.mjpeg_icon_rotate_90_degrees_cw,
         onClick = { menuExpanded = true },
         modifier = Modifier.focusRequester(openerFocus.requester),
-        trailingContent = {
-            Box {
-                Text(
-                    stringResource(R.string.mjpeg_pref_image_rotation_option, rotation.degrees),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                SettingDropdownMenu(
-                    expanded = menuExpanded,
-                    selectedValue = rotation,
-                    options = CaptureRotation.entries,
-                    optionLabel = { option ->
-                        val label = stringResource(R.string.mjpeg_pref_image_rotation_option, option.degrees)
-                        if (option == ImageSettings.DEFAULT_ROTATION) stringResource(R.string.mjpeg_pref_default_option, label) else label
-                    },
-                    onSelectOption = { selected -> if (selected != rotation) onImageChange { copy(rotation = selected) } },
-                    onDismissRequest = {
-                        menuExpanded = false
-                        openerFocus.markDismissed()
-                    },
-                )
-            }
+        valueContent = {
+            Text(
+                stringResource(R.string.mjpeg_pref_image_rotation_option, rotation.degrees),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            SettingDropdownMenu(
+                expanded = menuExpanded,
+                selectedValue = rotation,
+                options = CaptureRotation.entries,
+                optionLabel = { option ->
+                    val label = stringResource(R.string.mjpeg_pref_image_rotation_option, option.degrees)
+                    if (option == ImageSettings.DEFAULT_ROTATION) stringResource(R.string.mjpeg_pref_default_option, label) else label
+                },
+                onSelectOption = { selected -> onImageChange { copy(rotation = selected) } },
+                onDismissRequest = {
+                    menuExpanded = false
+                    openerFocus.markDismissed()
+                },
+            )
         },
     )
 }

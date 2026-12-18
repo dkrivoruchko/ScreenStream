@@ -11,7 +11,7 @@
     "mediaFailed": "Beeld niet beschikbaar",
     "viewing": "Weergegeven",
     "pinTitle": "Pincode invoeren",
-    "pinRequired": "Voer de zescijferige pincode in die op het streamende apparaat staat:",
+    "pinRequired": "Voer de zescijferige pincode van het streamende apparaat in:",
     "pinBlockedTitle": "Invoeren van pincode tijdelijk geblokkeerd",
     "pinBlocked": "Probeer het opnieuw als het aftellen voorbij is.",
     "pinBlockedAnnouncementSecond": "Invoeren van pincode is tijdelijk geblokkeerd. Probeer het over 1 seconde opnieuw.",

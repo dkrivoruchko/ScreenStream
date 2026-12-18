@@ -11,7 +11,7 @@
     "mediaFailed": "ምስል አይገኝም",
     "viewing": "በመታየት ላይ",
     "pinTitle": "PIN ያስገቡ",
-    "pinRequired": "በስርጭት መሣሪያው ላይ የሚታየውን ባለ ስድስት አሃዝ PIN ያስገቡ፦",
+    "pinRequired": "ከስርጭት መሣሪያው የተገኘውን ባለ ስድስት አሃዝ PIN ያስገቡ፦",
     "pinBlockedTitle": "PIN ማስገባት ለጊዜው ታግዷል",
     "pinBlocked": "ቆጠራው ሲያበቃ እንደገና ይሞክሩ።",
     "pinBlockedAnnouncementSecond": "PIN ማስገባት ለጊዜው ታግዷል። ከ1 ሰከንድ በኋላ እንደገና ይሞክሩ።",

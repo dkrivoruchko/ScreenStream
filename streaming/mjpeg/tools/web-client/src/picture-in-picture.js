@@ -51,6 +51,12 @@ function createPictureInPicture(pip, video, callbacks) {
     }
     function enter(attempt) {
         if (!isCurrent(attempt) || !attempt.stream || pendingOperation) return;
+        if (attempt.phase === 'ready') {
+            // The gesture consumed the waiting period. Only a retry gets a new entry deadline.
+            clearTimeout(attempt.prepareTimer);
+            attempt.prepareTimer = setTimeout(() => fail(attempt), 10000);
+            callbacks.dismissNotice('pipReady');
+        }
         attempt.phase = 'entering';
         const operation = {};
         pendingOperation = operation;
@@ -84,7 +90,7 @@ function createPictureInPicture(pip, video, callbacks) {
         if (!pipSupported || !image || pendingOperation) return;
         if (document.pictureInPictureElement === video) { stop(); return; }
         if (currentAttempt) {
-            if (currentAttempt.phase === 'ready' && video.readyState >= 2) enter(currentAttempt);
+            if (currentAttempt.phase === 'ready' && video.readyState >= video.HAVE_CURRENT_DATA) enter(currentAttempt);
             return;
         }
         const attempt = { phase: 'preparing', canvas: null, context: null, stream: null,

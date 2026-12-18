@@ -12,7 +12,7 @@ Core admits one consent request or projection creation at a time. An unused gran
 
 ## Host and request ownership
 
-[Mount ScreenCaptureConsentHost](usage.md#mount-the-activity-hosts) once at each Activity root. The most recently resumed host handles fresh consent. If it leaves, another resumed host can handle the next request.
+[Mount ScreenCaptureConsentHost](../README.md#mount-the-activity-hosts) once at each Activity root. The most recently resumed host handles fresh consent. If it leaves, another resumed host can handle the next request.
 
 1. **Before submission**, changing the selected host ends the request. If education is required, accepting it starts a save independently of Android’s decision. A pending or failed save, or settings restored to defaults, can cause education to appear again. An ordinary read exception for a still-eligible request reaches the caller before launch.
 2. **At submission**, Core records the request before attempting launch. The launcher or its restored successor can receive the matching result across pause and recreation in the same process. A restored submission needs no new education read or launch.

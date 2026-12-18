@@ -16,7 +16,7 @@
             android:foregroundServiceType="specialUse|mediaProjection">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps the user-selected local HTTP server available for viewer and control requests." />
+                android:value="Keeps the local HTTP server available so viewers can open the viewing page and receive stream status while MJPEG mode is open and screen capture is idle." />
         </service>
     </application>
 </manifest>

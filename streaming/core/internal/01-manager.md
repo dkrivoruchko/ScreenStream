@@ -1,6 +1,6 @@
 # Module admission and shutdown
 
-[Maintainer guide](README.md) · [Host commands](../docs/usage.md#open-the-initial-module) · [Controller contract](../docs/module-contract-and-manager.md#start-the-controller)
+[Maintainer guide](README.md) · [Host commands](../README.md#open-the-initial-module) · [Controller contract](../docs/module-contract-and-manager.md#start-the-controller)
 
 The [manager](../src/main/kotlin/io/screenstream/core/manager/StreamingModuleManagerImpl.kt) decides which instance may accept work. Check the entry token, transition job and launch record when tracing a command. The [public state](../src/main/kotlin/io/screenstream/core/StreamingModuleManager.kt) is a snapshot. A synchronous callback can see a new transition before publication, and a slow collector can miss an intermediate state.
 
@@ -21,7 +21,7 @@ Capture the entry token and remembered choice before a settings read. Recheck bo
 
 Two calls to `openInitialModule` can reach separate reads while state remains `NoModule`. The first eligible caller to claim the opening remembers its target and installs a transition. An obsolete read returns false even if it failed with an ordinary exception. A failure still needed by the current caller propagates without creating a failed launch. Cancellation observed before the claim abandons the request. Once claimed, the manager’s process scope owns the opening.
 
-[Switch and restart](../docs/usage.md#switch-or-restart-a-module) operate on an existing launch. Switching updates the remembered choice immediately. Restarting checks the exact instance ID. Both install the opening job before asking the old instance to close. If a callback accepts Exit during shutdown, the old job cannot start the replacement or finish the new transition.
+[Switch and restart](../README.md#switch-or-restart-a-module) operate on an existing launch. Switching updates the remembered choice immediately. Restarting checks the exact instance ID. Both install the opening job before asking the old instance to close. If a callback accepts Exit during shutdown, the old job cannot start the replacement or finish the new transition.
 
 After [Service delivery](02-service.md#start-in-waiting-foreground), retain the returned controller before checking its identity. This lets shutdown reach a mismatched controller or one returned after Exit. Publishing a controller to its UI flow can itself trigger shutdown. Check admission again before calling `startModule`.
 
@@ -37,7 +37,7 @@ An admitted edit runs in a non-cancellable context. It can commit after its call
 
 Clear the entry token before cancelling an opening. Install a new token only when enterApp reopens Closed. The same NoModule state can belong to a later entry, so a state check alone cannot invalidate an old settings read.
 
-Pause the caller before it handles a failed initial read. Accept [Exit](../docs/usage.md#exit-the-app), then [enter again](../docs/usage.md#return-after-exit). When the caller resumes, it gets false and starts no Service. A choice already remembered before Exit survives the new entry. A [delayed Exit action](03-notifications.md#deliver-exit) can close that entry too.
+Pause the caller before it handles a failed initial read. Accept [Exit](../README.md#exit-the-app), then [enter again](../README.md#return-after-exit). When the caller resumes, it gets false and starts no Service. A choice already remembered before Exit survives the new entry. A [delayed Exit action](03-notifications.md#deliver-exit) can close that entry too.
 
 Exit installs its own transition before cancellation or shutdown can reenter. With no instance, a cleanup result already applied or an expired wait, it can publish `Closed` directly. Otherwise it publishes `Closing` and finishes after the [bounded wait](#wait-for-cleanup). Only the job that still owns the transition can clear it. During the wait, a repeated Exit can prompt a deadline check without extending the wait.
 
@@ -71,4 +71,4 @@ Scheduling can delay expiry detection. After the [bounded wait](../docs/module-c
 
 [InstanceContent](../src/main/kotlin/io/screenstream/core/manager/StreamingModuleManagerImpl.kt) keys composition by launch ID. Collection runs from `STARTED`. While collection is paused, revoked content can stay visible until `InstanceContent` runs again. Each execution checks the requested identity and admission before rendering the controller’s UI. Use the fallback when the identity no longer matches, the controller is absent or admission has closed.
 
-When [moving a section](../docs/usage.md#place-module-content), read [ModalHost.current](../src/main/kotlin/io/screenstream/core/module/StreamingModule.kt) in the destination pane. Missing providers fail immediately. Removing content sends no dismissal request. Check the host that renders the still-open modal after the move.
+When [moving a section](../README.md#place-module-content), read [ModalHost.current](../src/main/kotlin/io/screenstream/core/module/StreamingModule.kt) in the destination pane. Missing providers fail immediately. Removing content sends no dismissal request. Check the host that renders the still-open modal after the move.

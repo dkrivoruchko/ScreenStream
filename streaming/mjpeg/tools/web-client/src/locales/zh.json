@@ -11,7 +11,7 @@
     "mediaFailed": "图像不可用",
     "viewing": "正在显示",
     "pinTitle": "输入 PIN 码",
-    "pinRequired": "输入串流设备上显示的六位 PIN 码：",
+    "pinRequired": "输入从串流设备获取的六位 PIN 码：",
     "pinBlockedTitle": "PIN 码输入已暂时锁定",
     "pinBlocked": "倒计时结束后再试。",
     "pinBlockedAnnouncementSecond": "PIN 码输入已暂时锁定。请在 1 秒后重试。",

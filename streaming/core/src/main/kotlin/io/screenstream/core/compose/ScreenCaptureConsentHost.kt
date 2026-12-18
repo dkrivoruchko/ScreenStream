@@ -6,6 +6,8 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -126,35 +129,23 @@ private fun ConsentRequestLauncher(
     }
 
     if (educationCompleted == false && !submitted) {
-        val onDismiss = { access.declineEducation(requestKey, hostToken) }
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (educationCompleted == false && access.canSubmit(requestKey, hostToken)) {
-                            educationAcceptedThisRequest = true
-                            educationCompleted = true
-                            // Start the non-cancellable settings edit before disposal can cancel this scope.
-                            persistenceScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                                try {
-                                    settings.markScreenCaptureEducationCompleted()
-                                } catch (cause: Exception) {
-                                    if (cause is CancellationException) throw cause
-                                    log.e("ScreenCaptureConsentHost", "Failed to save screen capture education", cause)
-                                }
-                            }
+        ScreenCaptureEducationDialog(
+            onContinue = {
+                if (educationCompleted == false && access.canSubmit(requestKey, hostToken)) {
+                    educationAcceptedThisRequest = true
+                    educationCompleted = true
+                    // Start the non-cancellable settings edit before disposal can cancel this scope.
+                    persistenceScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        try {
+                            settings.markScreenCaptureEducationCompleted()
+                        } catch (cause: Exception) {
+                            if (cause is CancellationException) throw cause
+                            log.e("ScreenCaptureConsentHost", "Failed to save screen capture education", cause)
                         }
-                    },
-                ) { Text(stringResource(R.string.core_continue)) }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.core_cancel))
+                    }
                 }
             },
-            title = { Text(stringResource(R.string.core_screen_capture_permission_required_title)) },
-            text = { Text(stringResource(R.string.core_screen_capture_permission_education_message)) },
+            onDismiss = { access.declineEducation(requestKey, hostToken) },
         )
     }
 
@@ -172,4 +163,24 @@ private fun ConsentRequestLauncher(
             }
         }
     }
+}
+
+@Composable
+internal fun ScreenCaptureEducationDialog(onContinue: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onContinue) { Text(stringResource(R.string.core_continue)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.core_cancel)) }
+        },
+        title = { Text(stringResource(R.string.core_screen_capture_permission_required_title)) },
+        text = {
+            Text(
+                text = stringResource(R.string.core_screen_capture_permission_education_message),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
+    )
 }

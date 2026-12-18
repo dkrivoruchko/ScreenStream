@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">Diperluas</string>
     <string name="mjpeg_collapsed">Diciutkan</string>
 
-    <string name="mjpeg_action_close">Tutup</string>
-
     <string name="mjpeg_pref_value_on">Aktif</string>
     <string name="mjpeg_pref_value_off">Nonaktif</string>
     <string name="mjpeg_pref_value_automatic">Otomatis</string>
     <string name="mjpeg_pref_value_not_set">Belum disetel</string>
-    <string name="mjpeg_pref_value_unavailable">Belum tersedia</string>
     <string name="mjpeg_pref_default_option">%1$s (default)</string>
     <string name="mjpeg_pref_default_value">Default: %1$s</string>
     <string name="mjpeg_pref_setup_locked">Tersedia setelah streaming benar-benar berhenti</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">Statistik mesin</string>
     <string name="mjpeg_stats_frame_rate">Frekuensi frame</string>
     <string name="mjpeg_stats_recently_disconnected">Baru terputus: %1$s</string>
-    <string name="mjpeg_stats_no_clients">Tidak ada koneksi penonton</string>
     <string name="mjpeg_stats_slow_reader">Tertinggal</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -72,7 +68,7 @@
     <string name="mjpeg_stats_mean_read">Rata-rata waktu baca frame</string>
     <string name="mjpeg_stats_mean_encode">Rata-rata waktu encoding</string>
     <string name="mjpeg_stats_last_jpeg">Ukuran JPEG terakhir</string>
-    <string name="mjpeg_stats_skipped_frames">Frame yang dibuang</string>
+    <string name="mjpeg_stats_skipped_frames">Frame terbuang dan error</string>
     <string name="mjpeg_stats_production_stale">Produksi · usang</string>
     <string name="mjpeg_stats_production_failed">Produksi · gagal</string>
     <string name="mjpeg_stats_production_total">Produksi · total</string>
@@ -94,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">Hentikan streaming</string>
     <string name="mjpeg_stream_skipped_frames_warning">Frame terlewati</string>
     <string name="mjpeg_stream_stop_delayed">Masih menghentikan streaming…</string>
-    <string name="mjpeg_capture_error">Perekaman layar gagal</string>
+    <string name="mjpeg_error_start_invalid_request">Periksa setelan gambar dan mulai streaming lagi.</string>
     <string name="mjpeg_error_suspension_invalid_request">Streaming dijeda: setelan gambar tidak sesuai dengan yang sedang dibagikan</string>
     <string name="mjpeg_error_suspension_unavailable">Streaming dijeda: perekaman layar tidak tersedia saat ini</string>
     <string name="mjpeg_error_suspension_resources">Streaming dijeda: sumber daya perangkat tidak cukup. Coba ukuran gambar yang lebih kecil.</string>
@@ -109,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">IPv4 nonprivat</string>
     <string name="mjpeg_address_non_private_ipv6">IPv6 nonprivat</string>
 
-    <string name="mjpeg_address_open">Buka</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">Buka %1$s</string>
     <string name="mjpeg_address_copy_url">Salin link</string>
     <string name="mjpeg_address_copied">Link disalin</string>
     <string name="mjpeg_address_copy_description">Salin link untuk %1$s</string>
@@ -121,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">Salin link gambar (JPEG)</string>
     <string name="mjpeg_address_share">Bagikan</string>
     <string name="mjpeg_address_share_description">Bagikan link untuk %1$s</string>
-    <string name="mjpeg_address_qr_code">Tampilkan kode QR</string>
     <string name="mjpeg_address_qr_code_description">Tampilkan kode QR untuk %1$s</string>
     <string name="mjpeg_address_qr_image_description">Kode QR untuk membuka streaming</string>
 
@@ -139,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">Izin ditolak</string>
     <string name="mjpeg_server_io_failure">Server tidak tersedia</string>
     <string name="mjpeg_server_unknown_failure">Server mengalami error</string>
-    <string name="mjpeg_server_retry">Coba lagi</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">Coba lagi server di %1$s</string>
 
@@ -221,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">Mencoba mempertahankan frekuensi frame tertinggi</string>
 
     <string name="mjpeg_pref_image_rate_fps">Batas FPS</string>
-    <string name="mjpeg_pref_image_rate_fps_description">Membatasi frame per detik</string>
+    <string name="mjpeg_pref_image_rate_fps_description">Membatasi jumlah frame baru yang direkam dari layar per detik</string>
     <string name="mjpeg_pref_image_rate_fps_value">Hingga %1$d fps</string>
     <string name="mjpeg_pref_image_rate_fps_label">Frame per detik (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">Masukkan bilangan bulat dari 1 hingga 120</string>
@@ -251,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Penundaan (10–1800 detik)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">Default: %1$s detik</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">Masukkan bilangan bulat dari 10 hingga 1800</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">Jika alamat kembali tepat waktu, penghentian otomatis ini dibatalkan.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">Jika alamat yang cocok dengan filter jaringan terdeteksi tepat waktu, penghentian otomatis dibatalkan.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Gambar saat streaming tidak aktif</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">Yang dilihat penonton saat tidak ada gambar langsung</string>
@@ -261,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">Jaga layar tetap menyala</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">Jaga layar tetap menyala saat streaming, jika memungkinkan</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Hentikan saat layar mati</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Hentikan streaming saat layar mati</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Hentikan streaming saat perangkat masuk mode tidur</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Saat layar terkunci, Android dapat menghentikan perekaman layar meski opsi ini nonaktif.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Peringatkan tentang frame yang terlewati</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">Tampilkan pesan saat penonton tertinggal</string>
@@ -306,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">Nama streaming</string>
     <string name="mjpeg_pref_web_stream_name_summary">Setel nama yang ditampilkan kepada penonton</string>
     <string name="mjpeg_pref_web_stream_name_label">Nama streaming (maksimal 64 karakter)</string>
-    <string name="mjpeg_pref_web_stream_name_error">Gunakan maksimal %1$d karakter</string>
     <string name="mjpeg_pref_web_stream_name_help">Juga digunakan sebagai judul tab browser, meski nama disembunyikan</string>
     <string name="mjpeg_pref_web_stream_name_enabled">Tampilkan nama streaming</string>
     <string name="mjpeg_pref_web_stream_name_empty">Tanpa nama</string>

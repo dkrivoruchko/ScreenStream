@@ -4,7 +4,7 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 import java.util.Enumeration
 
-/** Reads native interfaces lazily; enumeration and getters retain their native failures. */
+/** Wraps platform interfaces on iteration and propagates enumeration and getter failures. */
 internal interface NativeInterfaceAccess {
     fun enumerate(): Enumeration<Handle>?
     fun getByName(name: String): Handle?

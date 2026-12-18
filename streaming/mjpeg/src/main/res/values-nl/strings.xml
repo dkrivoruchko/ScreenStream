@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">Uitgevouwen</string>
     <string name="mjpeg_collapsed">Samengevouwen</string>
 
-    <string name="mjpeg_action_close">Sluiten</string>
-
     <string name="mjpeg_pref_value_on">Aan</string>
     <string name="mjpeg_pref_value_off">Uit</string>
     <string name="mjpeg_pref_value_automatic">Automatisch</string>
     <string name="mjpeg_pref_value_not_set">Niet ingesteld</string>
-    <string name="mjpeg_pref_value_unavailable">Nog niet beschikbaar</string>
     <string name="mjpeg_pref_default_option">%1$s (standaard)</string>
     <string name="mjpeg_pref_default_value">Standaard: %1$s</string>
     <string name="mjpeg_pref_setup_locked">Beschikbaar nadat de stream volledig is gestopt</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">Enginestatistieken</string>
     <string name="mjpeg_stats_frame_rate">Framesnelheid</string>
     <string name="mjpeg_stats_recently_disconnected">Onlangs verbroken: %1$s</string>
-    <string name="mjpeg_stats_no_clients">Geen kijkerverbindingen</string>
     <string name="mjpeg_stats_slow_reader">Loopt achter</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -72,7 +68,7 @@
     <string name="mjpeg_stats_mean_read">Gemiddelde leestijd per frame</string>
     <string name="mjpeg_stats_mean_encode">Gemiddelde coderingstijd</string>
     <string name="mjpeg_stats_last_jpeg">Grootte laatste JPEG</string>
-    <string name="mjpeg_stats_skipped_frames">Weggevallen frames</string>
+    <string name="mjpeg_stats_skipped_frames">Frameverlies en fouten</string>
     <string name="mjpeg_stats_production_stale">Productie · verouderd</string>
     <string name="mjpeg_stats_production_failed">Productie · mislukt</string>
     <string name="mjpeg_stats_production_total">Productie · totaal</string>
@@ -94,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">Stream stoppen</string>
     <string name="mjpeg_stream_skipped_frames_warning">Frames overgeslagen</string>
     <string name="mjpeg_stream_stop_delayed">Stream wordt nog gestopt…</string>
-    <string name="mjpeg_capture_error">Schermopname mislukt</string>
+    <string name="mjpeg_error_start_invalid_request">Controleer de afbeeldingsinstellingen en start de stream opnieuw.</string>
     <string name="mjpeg_error_suspension_invalid_request">Streamen is gepauzeerd: de afbeeldingsinstellingen passen niet bij wat wordt gedeeld</string>
     <string name="mjpeg_error_suspension_unavailable">Streamen is gepauzeerd: schermopname is nu niet beschikbaar</string>
     <string name="mjpeg_error_suspension_resources">Streamen is gepauzeerd: onvoldoende apparaatbronnen. Probeer een kleinere afbeeldingsgrootte.</string>
@@ -109,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">Niet-privé-IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">Niet-privé-IPv6</string>
 
-    <string name="mjpeg_address_open">Openen</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">%1$s openen</string>
     <string name="mjpeg_address_copy_url">Link kopiëren</string>
     <string name="mjpeg_address_copied">Link gekopieerd</string>
     <string name="mjpeg_address_copy_description">Link voor %1$s kopiëren</string>
@@ -121,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">Afbeeldingslink kopiëren (JPEG)</string>
     <string name="mjpeg_address_share">Delen</string>
     <string name="mjpeg_address_share_description">Link voor %1$s delen</string>
-    <string name="mjpeg_address_qr_code">QR-code tonen</string>
     <string name="mjpeg_address_qr_code_description">QR-code voor %1$s tonen</string>
     <string name="mjpeg_address_qr_image_description">QR-code om de stream te openen</string>
 
@@ -139,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">Toestemming geweigerd</string>
     <string name="mjpeg_server_io_failure">Server niet beschikbaar</string>
     <string name="mjpeg_server_unknown_failure">Serverfout</string>
-    <string name="mjpeg_server_retry">Opnieuw proberen</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">Server op %1$s opnieuw proberen</string>
 
@@ -221,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">Probeert de hoogste framesnelheid te behouden</string>
 
     <string name="mjpeg_pref_image_rate_fps">FPS-limiet</string>
-    <string name="mjpeg_pref_image_rate_fps_description">Beperkt het aantal frames per seconde</string>
+    <string name="mjpeg_pref_image_rate_fps_description">Beperkt het aantal nieuwe frames dat per seconde van het scherm wordt opgenomen</string>
     <string name="mjpeg_pref_image_rate_fps_value">Maximaal %1$d fps</string>
     <string name="mjpeg_pref_image_rate_fps_label">Frames per seconde (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">Voer een geheel getal van 1 tot 120 in</string>
@@ -251,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Vertraging (10–1800 seconden)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">Standaard: %1$s seconden</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">Voer een geheel getal van 10 tot 1800 in</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">Als er op tijd weer een adres beschikbaar is, wordt deze automatische stop geannuleerd.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">Als er op tijd een adres wordt gevonden dat aan het filter voldoet, wordt de automatische stop geannuleerd.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Afbeelding bij inactieve stream</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">Wat kijkers zien als er geen livebeeld is</string>
@@ -261,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">Scherm aanhouden</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">Houd het scherm indien mogelijk aan tijdens het streamen</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Stoppen als het scherm uitgaat</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Stop de stream als het scherm uitgaat</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Stream stoppen als het apparaat in de slaapstand gaat</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Als het scherm wordt vergrendeld, kan Android de schermopname stoppen, ook als deze optie uitstaat.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Waarschuwen voor overgeslagen frames</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">Toon een melding als een kijker achterloopt</string>
@@ -306,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">Streamnaam</string>
     <string name="mjpeg_pref_web_stream_name_summary">Stel de naam in die kijkers zien</string>
     <string name="mjpeg_pref_web_stream_name_label">Streamnaam (maximaal 64 tekens)</string>
-    <string name="mjpeg_pref_web_stream_name_error">Gebruik maximaal %1$d tekens</string>
     <string name="mjpeg_pref_web_stream_name_help">Wordt ook gebruikt als titel van het browsertabblad, zelfs als de naam verborgen is</string>
     <string name="mjpeg_pref_web_stream_name_enabled">Streamnaam tonen</string>
     <string name="mjpeg_pref_web_stream_name_empty">Geen naam</string>

@@ -1,6 +1,6 @@
 # Runtime permission requests
 
-[Maintainer guide](README.md) · [Permission contract](../docs/runtime-permissions.md) · [Activity hosts](../docs/usage.md#mount-the-activity-hosts)
+[Maintainer guide](README.md) · [Permission contract](../docs/runtime-permissions.md) · [Activity hosts](../README.md#mount-the-activity-hosts)
 
 [RuntimePermissionHost](../src/main/kotlin/io/screenstream/core/compose/RuntimePermissionHost.kt) keeps one request slot at the Activity root. Its lifetime can exceed that of the screen that requested permission. [Screen capture consent](04-capture.md) has a separate coordinator, launcher and result identity.
 

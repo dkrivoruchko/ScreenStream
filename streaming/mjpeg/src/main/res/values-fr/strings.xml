@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">Développé</string>
     <string name="mjpeg_collapsed">Réduit</string>
 
-    <string name="mjpeg_action_close">Fermer</string>
-
     <string name="mjpeg_pref_value_on">Activé</string>
     <string name="mjpeg_pref_value_off">Désactivé</string>
     <string name="mjpeg_pref_value_automatic">Auto</string>
     <string name="mjpeg_pref_value_not_set">Non défini</string>
-    <string name="mjpeg_pref_value_unavailable">Pas encore disponible</string>
     <string name="mjpeg_pref_default_option">%1$s (par défaut)</string>
     <string name="mjpeg_pref_default_value">Par défaut : %1$s</string>
     <string name="mjpeg_pref_setup_locked">Disponible une fois la diffusion entièrement arrêtée</string>
@@ -50,10 +47,9 @@
     <string name="mjpeg_stats_engine_title">Statistiques du moteur</string>
     <string name="mjpeg_stats_frame_rate">Fréquence d’images</string>
     <string name="mjpeg_stats_recently_disconnected">Déconnectées récemment : %1$s</string>
-    <string name="mjpeg_stats_no_clients">Aucune connexion de spectateur</string>
     <string name="mjpeg_stats_slow_reader">Prend du retard</string>
     <string name="mjpeg_stats_unavailable">—</string>
-    <string name="mjpeg_stats_fps_value">%1$s images/s</string>
+    <string name="mjpeg_stats_fps_value">%1$s FPS</string>
     <string name="mjpeg_stats_mbps_value">%1$s Mbit/s</string>
     <string name="mjpeg_stats_sent_value">Envoyé : %1$s Mo</string>
     <string name="mjpeg_stats_client_current_value">Actuel : %1$s</string>
@@ -72,7 +68,7 @@
     <string name="mjpeg_stats_mean_read">Temps moyen de lecture d’image</string>
     <string name="mjpeg_stats_mean_encode">Temps moyen d’encodage</string>
     <string name="mjpeg_stats_last_jpeg">Taille du dernier JPEG</string>
-    <string name="mjpeg_stats_skipped_frames">Images abandonnées</string>
+    <string name="mjpeg_stats_skipped_frames">Pertes et erreurs</string>
     <string name="mjpeg_stats_production_stale">Production · obsolète</string>
     <string name="mjpeg_stats_production_failed">Production · échec</string>
     <string name="mjpeg_stats_production_total">Production · total</string>
@@ -94,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">Arrêter la diffusion</string>
     <string name="mjpeg_stream_skipped_frames_warning">Images ignorées</string>
     <string name="mjpeg_stream_stop_delayed">Arrêt de la diffusion toujours en cours…</string>
-    <string name="mjpeg_capture_error">Échec de la capture d’écran</string>
+    <string name="mjpeg_error_start_invalid_request">Vérifiez les paramètres d’image et relancez la diffusion.</string>
     <string name="mjpeg_error_suspension_invalid_request">Diffusion en pause : les paramètres d’image ne correspondent pas à ce qui est partagé</string>
     <string name="mjpeg_error_suspension_unavailable">Diffusion en pause : la capture d’écran est indisponible pour le moment</string>
     <string name="mjpeg_error_suspension_resources">Diffusion en pause : ressources de l’appareil insuffisantes. Essayez une taille d’image plus petite.</string>
@@ -109,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">IPv4 non privée</string>
     <string name="mjpeg_address_non_private_ipv6">IPv6 non privée</string>
 
-    <string name="mjpeg_address_open">Ouvrir</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">Ouvrir %1$s</string>
     <string name="mjpeg_address_copy_url">Copier le lien</string>
     <string name="mjpeg_address_copied">Lien copié</string>
     <string name="mjpeg_address_copy_description">Copier le lien de %1$s</string>
@@ -121,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">Copier le lien de l’image (JPEG)</string>
     <string name="mjpeg_address_share">Partager</string>
     <string name="mjpeg_address_share_description">Partager le lien de %1$s</string>
-    <string name="mjpeg_address_qr_code">Afficher le code QR</string>
     <string name="mjpeg_address_qr_code_description">Afficher le code QR de %1$s</string>
     <string name="mjpeg_address_qr_image_description">Code QR pour ouvrir la diffusion</string>
 
@@ -139,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">Autorisation refusée</string>
     <string name="mjpeg_server_io_failure">Serveur indisponible</string>
     <string name="mjpeg_server_unknown_failure">Échec du serveur</string>
-    <string name="mjpeg_server_retry">Réessayer</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">Réessayer le serveur à l’adresse %1$s</string>
 
@@ -220,9 +211,9 @@
 
     <string name="mjpeg_pref_image_rate_auto_description">Essaie de maintenir la fréquence d’images maximale</string>
 
-    <string name="mjpeg_pref_image_rate_fps">Limite d’images/s</string>
-    <string name="mjpeg_pref_image_rate_fps_description">Limite le nombre d’images par seconde</string>
-    <string name="mjpeg_pref_image_rate_fps_value">Jusqu’à %1$d images/s</string>
+    <string name="mjpeg_pref_image_rate_fps">Limite de FPS</string>
+    <string name="mjpeg_pref_image_rate_fps_description">Limite le nombre de nouvelles images de l’écran capturées par seconde</string>
+    <string name="mjpeg_pref_image_rate_fps_value">Jusqu’à %1$d FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">Images/seconde (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">Saisissez un entier de 1 à 120</string>
     <string name="mjpeg_pref_image_rate_fps_help">La fréquence réelle peut être inférieure à la limite</string>
@@ -251,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Délai (10–1800 secondes)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">Par défaut : %1$s secondes</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">Saisissez un entier de 10 à 1800</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">Si une adresse revient à temps, cet arrêt automatique est annulé.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">L’arrêt automatique est annulé si une adresse correspondant au filtre réseau est détectée à temps.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Image de diffusion inactive</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">Ce que voient les spectateurs en l’absence d’image en direct</string>
@@ -261,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">Garder l’écran allumé</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">Garder l’écran allumé pendant la diffusion, si possible</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Arrêter à l’extinction de l’écran</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Arrêter la diffusion quand l’écran s’éteint</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Arrêter la diffusion à la mise en veille de l’appareil</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Au verrouillage de l’écran, Android peut arrêter la capture même si cette option est désactivée.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Avertir des images ignorées</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">Afficher un message quand un spectateur prend du retard</string>
@@ -306,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">Nom de diffusion</string>
     <string name="mjpeg_pref_web_stream_name_summary">Définissez le nom visible par les spectateurs</string>
     <string name="mjpeg_pref_web_stream_name_label">Nom de diffusion (64 caractères maximum)</string>
-    <string name="mjpeg_pref_web_stream_name_error">Utilisez au maximum %1$d caractères</string>
     <string name="mjpeg_pref_web_stream_name_help">Sert aussi de titre d’onglet du navigateur, même si le nom est masqué</string>
     <string name="mjpeg_pref_web_stream_name_enabled">Afficher le nom de diffusion</string>
     <string name="mjpeg_pref_web_stream_name_empty">Sans nom</string>

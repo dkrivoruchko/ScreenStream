@@ -11,7 +11,7 @@
     "mediaFailed": "Görüntü kullanılamıyor",
     "viewing": "Gösteriliyor",
     "pinTitle": "PIN’i girin",
-    "pinRequired": "Yayın yapan cihazda gösterilen altı haneli PIN’i girin:",
+    "pinRequired": "Yayın yapan cihazdan aldığınız altı haneli PIN’i girin:",
     "pinBlockedTitle": "PIN girişi geçici olarak engellendi",
     "pinBlocked": "Geri sayım bitince tekrar deneyin.",
     "pinBlockedAnnouncementSecond": "PIN girişi geçici olarak engellendi. 1 saniye sonra tekrar deneyin.",

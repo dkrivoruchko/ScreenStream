@@ -20,7 +20,7 @@ Accept Exit only without a data URI. Dispatch it without an instance lookup.
 
 To check [action scope](../docs/notifications.md#notification-actions), keep all three actions from A. Switch to B. Deliver A’s Stop and recovery first and check that B receives neither. Deliver Exit last and check that B loses admission.
 
-Repeat after [fresh entry](01-manager.md#exit-and-fresh-entry). An old Exit can also close the new entry before any module opens. The receiver calls `exit()` and leaves task changes to the [host](../docs/usage.md#exit-the-app). A delivered action and the end of the [cleanup wait](01-manager.md#wait-for-cleanup) are separate events.
+Repeat after [fresh entry](01-manager.md#exit-and-fresh-entry). An old Exit can also close the new entry before any module opens. The receiver calls `exit()` and leaves task changes to the [host](../README.md#exit-the-app). A delivered action and the end of the [cleanup wait](01-manager.md#wait-for-cleanup) are separate events.
 
 ## Reconcile error notifications
 

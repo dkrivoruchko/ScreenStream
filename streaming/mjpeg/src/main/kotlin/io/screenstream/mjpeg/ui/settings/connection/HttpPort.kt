@@ -1,7 +1,6 @@
 package io.screenstream.mjpeg.ui.settings.connection
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,15 +13,15 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.dp
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.NetworkSettings
 import io.screenstream.mjpeg.ui.settings.SettingEditor
 import io.screenstream.mjpeg.ui.settings.SettingInfo
+import io.screenstream.mjpeg.ui.settings.SettingNote
 import io.screenstream.mjpeg.ui.settings.SettingNumberField
 import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
-import io.screenstream.mjpeg.ui.settings.SettingsItem
+import io.screenstream.mjpeg.ui.settings.SettingsValueItem
 import io.screenstream.mjpeg.ui.settings.parseSettingInteger
 import io.screenstream.mjpeg.ui.settings.rememberSettingNumberFormat
 import io.screenstream.mjpeg.ui.settings.rememberSettingOpenerFocus
@@ -47,16 +46,15 @@ internal fun HttpPortSettingItem(
     val numberFormat = rememberSettingNumberFormat()
     var showEditor by retain { mutableStateOf(false) }
     val openerFocus = rememberSettingOpenerFocus(editorVisible = showEditor)
-    SettingsItem(
+    SettingsValueItem(
         title = stringResource(HttpPortSearch.info.titleRes),
         summary = stringResource(HttpPortSearch.info.summaryRes),
         iconRes = R.drawable.mjpeg_icon_settings_ethernet,
         onClick = { showEditor = true },
         modifier = Modifier.focusRequester(openerFocus.requester),
-        trailingContent = {
+        valueContent = {
             Text(
                 numberFormat.format(httpPort),
-                Modifier.widthIn(max = 128.dp),
                 color = if (canEditStreamSetup) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -82,7 +80,10 @@ private fun HttpPortEditor(
     val numberFormat = rememberSettingNumberFormat(inputLocale)
     val initialPort = retain { httpPort }
     var portInput by retain { mutableStateOf(TextFieldValue(numberFormat.format(initialPort))) }
-    val errorText = if (parseSettingInteger(portInput.text, numberFormat) !in 1024..65535) {
+
+    fun validPort(): Int? = parseSettingInteger(portInput.text, numberFormat)?.takeIf { it in NetworkSettings.HTTP_PORT_RANGE }
+
+    val errorText = if (validPort() == null) {
         stringResource(R.string.mjpeg_pref_connection_http_port_error)
     } else null
 
@@ -90,18 +91,14 @@ private fun HttpPortEditor(
         title = stringResource(HttpPortSearch.info.titleRes),
         description = stringResource(HttpPortSearch.info.summaryRes),
         onDismiss = {
-            val port = parseSettingInteger(portInput.text, numberFormat)?.takeIf { it in 1024..65535 }
+            val port = validPort()
             if (canEditStreamSetup && port != null && port != initialPort) {
                 onNetworkChange { copy(httpPort = port) }
             }
             onDismiss()
         },
     ) {
-        Text(
-            stringResource(R.string.mjpeg_pref_default_value, numberFormat.format(NetworkSettings.DEFAULT_HTTP_PORT)),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        SettingNote(stringResource(R.string.mjpeg_pref_default_value, numberFormat.format(NetworkSettings.DEFAULT_HTTP_PORT)))
         SettingNumberField(
             value = portInput,
             onValueChange = { portInput = it },

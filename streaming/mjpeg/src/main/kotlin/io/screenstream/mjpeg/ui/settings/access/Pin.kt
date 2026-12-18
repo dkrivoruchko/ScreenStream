@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -81,9 +82,10 @@ internal fun PinSettingItem(
     pin: SecretValue?,
     pinPolicy: AccessSettings.PinPolicy,
     canEditStreamSetup: Boolean,
+    hidePinOnCapture: Boolean,
     onAccessChange: (AccessSettings.() -> AccessSettings) -> Unit,
 ) {
-    var pinRevealed by remember(pin) { mutableStateOf(false) }
+    var pinRevealed by remember(pin, hidePinOnCapture) { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
     val openerFocus = rememberSettingOpenerFocus(editorVisible = showEditor)
     val revealActionDescription = stringResource(if (pinRevealed) R.string.mjpeg_pin_hide_description else R.string.mjpeg_pin_show_description)
@@ -106,21 +108,30 @@ internal fun PinSettingItem(
         },
         trailingContent = if (pin != null) {
             {
-                TextButton(
-                    onClick = { pinRevealed = !pinRevealed },
-                    modifier = Modifier
-                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                        .offset(x = 8.dp)
-                        .semantics { contentDescription = revealActionDescription },
-                    contentPadding = PaddingValues(0.dp),
-                ) {
-                    Text(stringResource(if (pinRevealed) R.string.mjpeg_pin_hide_label else R.string.mjpeg_pin_show_label))
+                // Cancel a pending Hide press when the PIN is masked again.
+                key(pin, hidePinOnCapture) {
+                    TextButton(
+                        onClick = { pinRevealed = !pinRevealed },
+                        modifier = Modifier
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .offset(x = 8.dp)
+                            .semantics { contentDescription = revealActionDescription },
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        Text(stringResource(if (pinRevealed) R.string.mjpeg_pin_hide_label else R.string.mjpeg_pin_show_label))
+                    }
                 }
             }
         } else null,
     )
     if (showEditor) {
-        PinEditor(pin, pinPolicy, canEditStreamSetup, onAccessChange) {
+        PinEditor(
+            pin,
+            pinPolicy,
+            canEditStreamSetup = canEditStreamSetup,
+            hidePinOnCapture = hidePinOnCapture,
+            onAccessChange = onAccessChange,
+        ) {
             showEditor = false
             openerFocus.markDismissed()
         }
@@ -132,11 +143,13 @@ private fun PinEditor(
     pin: SecretValue?,
     pinPolicy: AccessSettings.PinPolicy,
     canEditStreamSetup: Boolean,
+    hidePinOnCapture: Boolean,
     onAccessChange: (AccessSettings.() -> AccessSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var pinRevealed by remember { mutableStateOf(false) }
+    var pinRevealed by remember(hidePinOnCapture) { mutableStateOf(false) }
     val isPermanentPin = pinPolicy == AccessSettings.PinPolicy.Permanent
+    val canEditPin = isPermanentPin && canEditStreamSetup
     val pinInput = remember(pinPolicy) { TextFieldState(pin?.value.orEmpty()) }
     var lastAppliedPin by remember(pinPolicy) { mutableStateOf(pin) }
 
@@ -152,17 +165,16 @@ private fun PinEditor(
         lastAppliedPin = pin
     }
 
-    // An edit followed by Undo still owns the draft. Selection changes alone leave the history empty.
-    SideEffect(pin, pinInput) {
-        if (!isPermanentPin || !hasManualEdit()) followSavedPin()
+    // Undo keeps a manual draft while editable. Locking discards both the draft and its history.
+    SideEffect(pin, pinInput, canEditPin) {
+        if (!canEditPin || !hasManualEdit()) followSavedPin()
     }
-    val canEditPin = isPermanentPin && canEditStreamSetup
-    val errorText = if (canEditPin && !AccessSettings.isValidPin(pinInput.text.toString())) {
+    val errorText = if (canEditPin && hasManualEdit() && !AccessSettings.isValidPin(pinInput.text.toString())) {
         stringResource(R.string.mjpeg_pref_access_pin_error)
     } else null
     val supportingMessage = when {
         errorText != null -> errorText
-        !canEditPin && pin == null -> stringResource(R.string.mjpeg_pref_access_pin_unavailable)
+        pin == null && !hasManualEdit() -> stringResource(R.string.mjpeg_pref_access_pin_unavailable)
         else -> null
     }
 
@@ -265,13 +277,16 @@ private fun PinEditor(
                     interactionSource = interactionSource,
                     label = { Text(stringResource(PinSearch.fieldLabelRes)) },
                     trailingIcon = {
-                        TextButton(
-                            onClick = { pinRevealed = !pinRevealed },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .semantics { contentDescription = revealActionDescription },
-                        ) {
-                            Text(stringResource(if (pinRevealed) R.string.mjpeg_pin_hide_label else R.string.mjpeg_pin_show_label))
+                        // Cancel the press without replacing the field or its draft.
+                        key(hidePinOnCapture) {
+                            TextButton(
+                                onClick = { pinRevealed = !pinRevealed },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .semantics { contentDescription = revealActionDescription },
+                            ) {
+                                Text(stringResource(if (pinRevealed) R.string.mjpeg_pin_hide_label else R.string.mjpeg_pin_show_label))
+                            }
                         }
                     },
                     supportingText = if (supportingMessage != null) {

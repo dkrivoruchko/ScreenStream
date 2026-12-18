@@ -65,11 +65,14 @@ async function readJsonBody(request) {
 }
 
 function createPreviewServer(options = {}) {
-    const host = options.host ?? '127.0.0.1';
+    const bindHost = options.host ?? '127.0.0.1';
     const port = options.port ?? 8765;
     const watch = options.watch !== false;
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Port must be between 0 and 65535');
-    if (!net.isIP(host) && host !== 'localhost') throw new Error('Host must be a numeric address or localhost');
+    if (!net.isIP(bindHost) && bindHost !== 'localhost') throw new Error('Host must be a numeric address or localhost');
+    // Keep the interface scope for binding. Compare and advertise the same IPv6 spelling as URL.
+    const urlHost = net.isIPv6(bindHost) ? new URL('http://[' + bindHost.split('%')[0] + ']').hostname : bindHost;
+    const host = urlHost.replace(/^\[|\]$/g, '');
 
     const device = createPreviewDevice();
     let failImageRequests = false;
@@ -201,7 +204,8 @@ function createPreviewServer(options = {}) {
             timer = null;
             if (closed) return;
             if (generation !== device.credentialGeneration) { response.destroy(); return; }
-            const payload = device.selectedJpeg();
+            // The selection can change between admission and the first scheduled write.
+            const payload = lastImage === null ? initialImage : device.selectedJpeg();
             if (payload === null) return;
             const now = performance.now();
             if (payload === lastImage && now < nextRepeatAt) { schedule(Math.min(250, nextRepeatAt - now)); return; }
@@ -330,7 +334,7 @@ function createPreviewServer(options = {}) {
         if (!listenPromise) listenPromise = new Promise((resolve, reject) => {
             function failed(error) { server.removeListener('listening', ready); reject(error); }
             function ready() { server.removeListener('error', failed); resolve(); }
-            server.once('error', failed); server.once('listening', ready); server.listen(port, host);
+            server.once('error', failed); server.once('listening', ready); server.listen(port, bindHost);
         });
         await listenPromise;
         if (closePromise) throw new Error('Preview server is closed');
@@ -343,7 +347,6 @@ function createPreviewServer(options = {}) {
             }
         }, 15000);
         const bound = server.address();
-        const urlHost = net.isIP(host) === 6 ? '[' + host + ']' : host;
         return { host: bound.address, port: bound.port, url: 'http://' + urlHost + ':' + bound.port };
     }
     function close() {

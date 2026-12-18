@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">გაფართოებული</string>
     <string name="mjpeg_collapsed">ჩაკეცილი</string>
 
-    <string name="mjpeg_action_close">დახურვა</string>
-
     <string name="mjpeg_pref_value_on">ჩართულია</string>
     <string name="mjpeg_pref_value_off">გამორთულია</string>
     <string name="mjpeg_pref_value_automatic">ავტომატური</string>
     <string name="mjpeg_pref_value_not_set">არ არის დაყენებული</string>
-    <string name="mjpeg_pref_value_unavailable">ჯერ მიუწვდომელია</string>
     <string name="mjpeg_pref_default_option">%1$s (ნაგულისხმევი)</string>
     <string name="mjpeg_pref_default_value">ნაგულისხმევი: %1$s</string>
     <string name="mjpeg_pref_setup_locked">ხელმისაწვდომია სტრიმის სრულად შეწყვეტის შემდეგ</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">ძრავის სტატისტიკა</string>
     <string name="mjpeg_stats_frame_rate">კადრების სიხშირე</string>
     <string name="mjpeg_stats_recently_disconnected">ახლახან გათიშული: %1$s</string>
-    <string name="mjpeg_stats_no_clients">მაყურებლების კავშირები არ არის</string>
     <string name="mjpeg_stats_slow_reader">ჩამორჩება</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -72,7 +68,7 @@
     <string name="mjpeg_stats_mean_read">კადრის წაკითხვის საშუალო დრო</string>
     <string name="mjpeg_stats_mean_encode">კოდირების საშუალო დრო</string>
     <string name="mjpeg_stats_last_jpeg">ბოლო JPEG-ის ზომა</string>
-    <string name="mjpeg_stats_skipped_frames">დაკარგული კადრები</string>
+    <string name="mjpeg_stats_skipped_frames">გამოტოვებები და შეცდომები</string>
     <string name="mjpeg_stats_production_stale">წარმოება · მოძველებული</string>
     <string name="mjpeg_stats_production_failed">წარმოება · შეცდომა</string>
     <string name="mjpeg_stats_production_total">წარმოება · სულ</string>
@@ -94,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">სტრიმის შეწყვეტა</string>
     <string name="mjpeg_stream_skipped_frames_warning">კადრები გამოტოვებულია</string>
     <string name="mjpeg_stream_stop_delayed">სტრიმის შეწყვეტა ჯერ კიდევ მიმდინარეობს…</string>
-    <string name="mjpeg_capture_error">ეკრანის გადაღება ვერ მოხერხდა</string>
+    <string name="mjpeg_error_start_invalid_request">შეამოწმეთ სურათის პარამეტრები და ხელახლა დაიწყეთ სტრიმი.</string>
     <string name="mjpeg_error_suspension_invalid_request">სტრიმინგი შეჩერებულია: სურათის პარამეტრები არ შეესაბამება გაზიარებულ კონტენტს</string>
     <string name="mjpeg_error_suspension_unavailable">სტრიმინგი შეჩერებულია: ეკრანის გადაღება ახლა მიუწვდომელია</string>
     <string name="mjpeg_error_suspension_resources">სტრიმინგი შეჩერებულია: მოწყობილობის რესურსები არ კმარა. სცადეთ სურათის უფრო მცირე ზომა.</string>
@@ -109,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">არაპირადი IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">არაპირადი IPv6</string>
 
-    <string name="mjpeg_address_open">გახსნა</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">%1$s-ის გახსნა</string>
     <string name="mjpeg_address_copy_url">ბმულის კოპირება</string>
     <string name="mjpeg_address_copied">ბმული დაკოპირდა</string>
     <string name="mjpeg_address_copy_description">%1$s-ის ბმულის კოპირება</string>
@@ -121,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">სურათის ბმულის კოპირება (JPEG)</string>
     <string name="mjpeg_address_share">გაზიარება</string>
     <string name="mjpeg_address_share_description">%1$s-ის ბმულის გაზიარება</string>
-    <string name="mjpeg_address_qr_code">QR კოდის ჩვენება</string>
     <string name="mjpeg_address_qr_code_description">%1$s-ის QR კოდის ჩვენება</string>
     <string name="mjpeg_address_qr_image_description">QR კოდი სტრიმის გასახსნელად</string>
 
@@ -139,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">ნებართვა უარყოფილია</string>
     <string name="mjpeg_server_io_failure">სერვერი მიუწვდომელია</string>
     <string name="mjpeg_server_unknown_failure">სერვერის შეცდომა</string>
-    <string name="mjpeg_server_retry">ხელახლა ცდა</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">%1$s-ის სერვერის ხელახლა ცდა</string>
 
@@ -221,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">ცდილობს კადრების მაქსიმალური სიხშირის შენარჩუნებას</string>
 
     <string name="mjpeg_pref_image_rate_fps">FPS-ის ზღვარი</string>
-    <string name="mjpeg_pref_image_rate_fps_description">ზღუდავს კადრებს წამში</string>
+    <string name="mjpeg_pref_image_rate_fps_description">ზღუდავს წამში ეკრანიდან გადაღებული ახალი კადრების რაოდენობას</string>
     <string name="mjpeg_pref_image_rate_fps_value">არაუმეტეს %1$d fps</string>
     <string name="mjpeg_pref_image_rate_fps_label">კადრი/წამი (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">შეიყვანეთ მთელი რიცხვი 1-დან 120-მდე</string>
@@ -251,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">დაყოვნება (10–1800 წამი)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">ნაგულისხმევი: %1$s წამი</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">შეიყვანეთ მთელი რიცხვი 10-დან 1800-მდე</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">თუ მისამართი დროულად დაბრუნდება, ეს ავტომატური შეწყვეტა გაუქმდება.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">თუ დროულად მოიძებნება ფილტრის შესაბამისი მისამართი, ავტომატური შეწყვეტა გაუქმდება.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">არააქტიური სტრიმის სურათი</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">რას ხედავენ მაყურებლები, როცა პირდაპირი სურათი არ არის</string>
@@ -261,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">ეკრანის ჩართულად შენარჩუნება</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">შეძლებისდაგვარად შეინარჩუნეთ ეკრანი ჩართული სტრიმინგისას</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">შეწყვეტა ეკრანის გამორთვისას</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">სტრიმის შეწყვეტა ეკრანის გამორთვისას</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">სტრიმის შეწყვეტა მოწყობილობის ძილის რეჟიმში გადასვლისას</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">ეკრანის დაბლოკვისას Android-მა შეიძლება შეწყვიტოს ეკრანის გადაღება მაშინაც კი, თუ ეს პარამეტრი გამორთულია.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">გამოტოვებული კადრების შესახებ გაფრთხილება</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">შეტყობინების ჩვენება, როცა მაყურებელი ჩამორჩება</string>
@@ -306,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">სტრიმის სახელი</string>
     <string name="mjpeg_pref_web_stream_name_summary">დააყენეთ მაყურებლებისთვის ნაჩვენები სახელი</string>
     <string name="mjpeg_pref_web_stream_name_label">სტრიმის სახელი (მაქსიმუმ 64 სიმბოლო)</string>
-    <string name="mjpeg_pref_web_stream_name_error">გამოიყენეთ არაუმეტეს %1$d სიმბოლო</string>
     <string name="mjpeg_pref_web_stream_name_help">ასევე გამოიყენება ბრაუზერის ჩანართის სათაურად, მაშინაც კი, როცა სახელი დამალულია</string>
     <string name="mjpeg_pref_web_stream_name_enabled">სტრიმის სახელის ჩვენება</string>
     <string name="mjpeg_pref_web_stream_name_empty">სახელის გარეშე</string>

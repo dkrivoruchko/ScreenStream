@@ -2,7 +2,7 @@
 
 Follow a launch from the process manager to the Service and controller. If an old callback changes a new launch, first identify the owner it should still be able to reach.
 
-Start with [module and stream lifetimes](../README.md#module-and-stream-lifetimes) and [host setup](../docs/usage.md#configure-the-process).
+Start with [module and stream lifetimes](../README.md#module-and-stream-lifetimes) and [host setup](../README.md#configure-the-process).
 
 ## Find the owner of a change
 

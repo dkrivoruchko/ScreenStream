@@ -1,6 +1,6 @@
 # Testing Streaming Core
 
-[Maintainer guide](README.md) · [Host integration](../docs/usage.md) · [Inspect results](#inspect-results)
+[Maintainer guide](README.md) · [Host integration](../README.md#integrate-core-into-the-app) · [Inspect results](#inspect-results)
 
 Choose the smallest check that can distinguish the outcomes. Use a real Core owner with controlled collaborators. Keep the expected behavior, the assertions in a test, a fresh run and evidence from Android separate.
 

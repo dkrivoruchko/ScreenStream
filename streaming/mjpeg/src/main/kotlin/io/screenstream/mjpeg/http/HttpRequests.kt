@@ -7,11 +7,13 @@ import kotlinx.coroutines.Job
 import kotlin.uuid.Uuid
 
 /**
- * One runtime's requests, endpoint history and completed JPEG totals. Every operation requires
- * the delivery's control monitor; delivery supplies completion and current-listener authority.
+ * Tracks one runtime's requests, endpoint history and completed JPEG totals.
+ *
+ * The delivery calls every method under its control monitor and supplies the current listeners.
+ * It registers request completion handlers outside the monitor.
  */
 internal class HttpRequests {
-    private val media = LinkedHashMap<JpegResponse, MediaRequest>()
+    private val mediaRequests = LinkedHashMap<JpegResponse, MediaRequest>()
     private val webSocketRequests = LinkedHashMap<Job, HttpListener>()
     private val endpoints = LinkedHashMap<Endpoint.Key, Endpoint>()
     private var lastEndpointId = 0L
@@ -28,13 +30,13 @@ internal class HttpRequests {
         job: Job,
         now: Long,
     ) {
-        check(writer !in media) { "Media writer already registered" }
+        check(writer !in mediaRequests) { "Media writer already registered" }
         val key = Endpoint.Key(serverId, ip, port)
         if (endpoints[key]?.hasExpired(now) == true) endpoints.remove(key)
         val endpoint = endpoints.getOrPut(key) { Endpoint(++lastEndpointId, key, writer.format) }
-        endpoint.format = writer.format
+        endpoint.lastAdmittedFormat = writer.format
         endpoint.activeUntilMillis = null
-        media[writer] = MediaRequest(listener, job, endpoint)
+        mediaRequests[writer] = MediaRequest(listener, job, endpoint)
     }
 
     fun registerWebSocket(listener: HttpListener, job: Job) {
@@ -48,7 +50,7 @@ internal class HttpRequests {
 
     /** Completion transfers final progress exactly once; old listeners cannot start Active grace. */
     fun retireMedia(writer: JpegResponse, now: Long, currentListeners: Set<HttpListener>) {
-        val request = media.remove(writer) ?: return
+        val request = mediaRequests.remove(writer) ?: return
         writer.close()
         val progress = writer.progress
         retiredJpegCount += progress.completedJpegs
@@ -56,17 +58,17 @@ internal class HttpRequests {
         val endpoint = request.endpoint
         if (endpoints[endpoint.key] !== endpoint) return
         endpoint.retiredJpegBytes += progress.completedJpegBytes
-        val startsGrace = request.listener in currentListeners && media.values.none {
+        val startsGrace = request.listener in currentListeners && mediaRequests.values.none {
             it.endpoint === endpoint && it.listener in currentListeners
         }
         if (startsGrace) {
-            endpoint.activeUntilMillis = now + RECENT_MEDIA_MILLIS
+            endpoint.activeUntilMillis = now + ACTIVE_GRACE_MILLIS
         }
     }
 
     /** Close next-frame admission; already acquired payload leases still belong to their writers. */
     fun closeMediaReaders() {
-        media.keys.forEach(JpegResponse::close)
+        mediaRequests.keys.forEach(JpegResponse::close)
     }
 
     /** Credential rotation detaches endpoint history but leaves physical requests for final totals. */
@@ -80,7 +82,7 @@ internal class HttpRequests {
         endpoints.values.filter { it.key.serverId == serverId }.forEach { endpoint ->
             endpoint.activeUntilMillis = minOf(endpoint.activeUntilMillis ?: now, now)
         }
-        val jobs = media.filterValues { it.listener === listener }.map { (writer, request) ->
+        val jobs = mediaRequests.filterValues { it.listener === listener }.map { (writer, request) ->
             writer.close()
             request.job
         }
@@ -91,24 +93,24 @@ internal class HttpRequests {
     fun closeAll(): List<Job> {
         closeMediaReaders()
         endpoints.clear()
-        return media.values.map { it.job } + webSocketRequests.keys
+        return mediaRequests.values.map { it.job } + webSocketRequests.keys
     }
 
-    /** [currentListeners] must be captured under the same gate; it is not retained. */
+    /** Capture [currentListeners] under the same control monitor. This method does not retain the set. */
     fun sample(now: Long, captureGeneration: Any?, currentListeners: Set<HttpListener>): Sample {
         var completedJpegs = retiredJpegCount
         var completedJpegBytes = retiredJpegBytes
         endpoints.values.removeAll { it.hasExpired(now) }
-        val rowBytes = HashMap<Endpoint, Long>()
+        val writerBytesByEndpoint = HashMap<Endpoint, Long>()
         val slowEndpoints = HashSet<Endpoint>()
         val liveEndpoints = HashSet<Endpoint>()
-        for ((writer, request) in media) {
+        for ((writer, request) in mediaRequests) {
             val progress = writer.progress
             completedJpegs += progress.completedJpegs
             completedJpegBytes += progress.completedJpegBytes
             val endpoint = request.endpoint
             if (endpoints[endpoint.key] !== endpoint) continue
-            rowBytes[endpoint] = (rowBytes[endpoint] ?: 0L) + progress.completedJpegBytes
+            writerBytesByEndpoint[endpoint] = (writerBytesByEndpoint[endpoint] ?: 0L) + progress.completedJpegBytes
             if (request.listener in currentListeners) {
                 liveEndpoints.add(endpoint)
                 if (captureGeneration != null && progress.isSlow && progress.observedCaptureGeneration === captureGeneration) {
@@ -122,9 +124,9 @@ internal class HttpRequests {
                 ip = endpoint.key.ip,
                 remotePort = endpoint.key.port,
                 serverId = endpoint.key.serverId,
-                format = endpoint.format,
+                format = endpoint.lastAdmittedFormat,
                 isSlow = endpoint in slowEndpoints,
-                completedJpegBytes = endpoint.retiredJpegBytes + (rowBytes[endpoint] ?: 0L),
+                completedJpegBytes = endpoint.retiredJpegBytes + (writerBytesByEndpoint[endpoint] ?: 0L),
                 state = if (endpoint in liveEndpoints || endpoint.isInGrace(now)) ClientInfo.State.Active else ClientInfo.State.Disconnected,
             )
         }
@@ -135,8 +137,8 @@ internal class HttpRequests {
 
     private class MediaRequest(val listener: HttpListener, val job: Job, val endpoint: Endpoint)
 
-    /** Numeric/string history only; never retains jobs, writers, readers or JPEG storage. */
-    private class Endpoint(val id: Long, val key: Key, var format: MediaFormat) {
+    /** Endpoint history retains metadata and counters only. */
+    private class Endpoint(val id: Long, val key: Key, var lastAdmittedFormat: MediaFormat) {
         var retiredJpegBytes = 0L
         var activeUntilMillis: Long? = null
 
@@ -150,6 +152,6 @@ internal class HttpRequests {
 
     private companion object {
         const val DISCONNECTED_HOLD_MILLIS = 5_000L
-        const val RECENT_MEDIA_MILLIS = 2_000L
+        const val ACTIVE_GRACE_MILLIS = 2_000L
     }
 }

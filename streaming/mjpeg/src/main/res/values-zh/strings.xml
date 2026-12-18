@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">已展开</string>
     <string name="mjpeg_collapsed">已收起</string>
 
-    <string name="mjpeg_action_close">关闭</string>
-
     <string name="mjpeg_pref_value_on">开启</string>
     <string name="mjpeg_pref_value_off">关闭</string>
     <string name="mjpeg_pref_value_automatic">自动</string>
     <string name="mjpeg_pref_value_not_set">未设置</string>
-    <string name="mjpeg_pref_value_unavailable">暂不可用</string>
     <string name="mjpeg_pref_default_option">%1$s（默认）</string>
     <string name="mjpeg_pref_default_value">默认：%1$s</string>
     <string name="mjpeg_pref_setup_locked">串流完全停止后可用</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">引擎统计信息</string>
     <string name="mjpeg_stats_frame_rate">帧率</string>
     <string name="mjpeg_stats_recently_disconnected">最近断开连接：%1$s</string>
-    <string name="mjpeg_stats_no_clients">没有观看者连接</string>
     <string name="mjpeg_stats_slow_reader">接收滞后</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -72,7 +68,7 @@
     <string name="mjpeg_stats_mean_read">平均帧读取时间</string>
     <string name="mjpeg_stats_mean_encode">平均编码时间</string>
     <string name="mjpeg_stats_last_jpeg">上一个 JPEG 的大小</string>
-    <string name="mjpeg_stats_skipped_frames">丢弃的帧</string>
+    <string name="mjpeg_stats_skipped_frames">丢帧和错误</string>
     <string name="mjpeg_stats_production_stale">生成 · 已过期</string>
     <string name="mjpeg_stats_production_failed">生成 · 失败</string>
     <string name="mjpeg_stats_production_total">生成 · 总计</string>
@@ -94,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">停止串流</string>
     <string name="mjpeg_stream_skipped_frames_warning">已跳过帧</string>
     <string name="mjpeg_stream_stop_delayed">仍在停止串流…</string>
-    <string name="mjpeg_capture_error">屏幕采集失败</string>
+    <string name="mjpeg_error_start_invalid_request">请检查图片设置，然后重新开始串流。</string>
     <string name="mjpeg_error_suspension_invalid_request">串流已暂停：图片设置与正在共享的内容不匹配</string>
     <string name="mjpeg_error_suspension_unavailable">串流已暂停：屏幕采集暂时不可用</string>
     <string name="mjpeg_error_suspension_resources">串流已暂停：设备资源不足。请尝试更小的图片大小。</string>
@@ -109,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">非私有 IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">非私有 IPv6</string>
 
-    <string name="mjpeg_address_open">打开</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">打开 %1$s</string>
     <string name="mjpeg_address_copy_url">复制链接</string>
     <string name="mjpeg_address_copied">已复制链接</string>
     <string name="mjpeg_address_copy_description">复制 %1$s 的链接</string>
@@ -121,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">复制图片链接（JPEG）</string>
     <string name="mjpeg_address_share">分享</string>
     <string name="mjpeg_address_share_description">分享 %1$s 的链接</string>
-    <string name="mjpeg_address_qr_code">显示二维码</string>
     <string name="mjpeg_address_qr_code_description">显示 %1$s 的二维码</string>
     <string name="mjpeg_address_qr_image_description">用于打开串流的二维码</string>
 
@@ -139,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">权限被拒绝</string>
     <string name="mjpeg_server_io_failure">服务器不可用</string>
     <string name="mjpeg_server_unknown_failure">服务器出错</string>
-    <string name="mjpeg_server_retry">重试</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">重试位于 %1$s 的服务器</string>
 
@@ -221,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">尝试保持最高帧率</string>
 
     <string name="mjpeg_pref_image_rate_fps">FPS 上限</string>
-    <string name="mjpeg_pref_image_rate_fps_description">限制每秒帧数</string>
+    <string name="mjpeg_pref_image_rate_fps_description">限制每秒从屏幕采集的新帧数</string>
     <string name="mjpeg_pref_image_rate_fps_value">最高 %1$d FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">每秒帧数（1–120）</string>
     <string name="mjpeg_pref_image_rate_fps_error">请输入 1 到 120 的整数</string>
@@ -251,9 +242,9 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">延迟（10–1800 秒）</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">默认：%1$s 秒</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">请输入 10 到 1800 的整数</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">如果地址及时恢复，将取消此次自动停止。</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">只要及时检测到任一符合网络过滤器条件的地址，就会取消此次自动停止。</string>
 
-    <string name="mjpeg_pref_automation_inactive_image">串流未运行时的图片</string>
+    <string name="mjpeg_pref_automation_inactive_image">无实时画面时显示的图片</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">没有实时图片时观看者看到的内容</string>
     <string name="mjpeg_pref_automation_inactive_image_placeholder_option">应用标志</string>
     <string name="mjpeg_pref_automation_inactive_image_last_frame_option">最后一帧</string>
@@ -261,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">保持屏幕常亮</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">串流期间尽可能保持屏幕常亮</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">屏幕关闭时停止</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">屏幕关闭时停止串流</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">设备休眠时停止串流</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">即使关闭此选项，锁屏时 Android 仍可能停止屏幕采集。</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">提醒跳过帧</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">观看者接收滞后时显示消息</string>
@@ -306,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">串流名称</string>
     <string name="mjpeg_pref_web_stream_name_summary">设置观看者看到的名称</string>
     <string name="mjpeg_pref_web_stream_name_label">串流名称（最多 64 个字符）</string>
-    <string name="mjpeg_pref_web_stream_name_error">请勿超过 %1$d 个字符</string>
     <string name="mjpeg_pref_web_stream_name_help">即使隐藏名称，也会用作浏览器标签页标题</string>
     <string name="mjpeg_pref_web_stream_name_enabled">显示串流名称</string>
     <string name="mjpeg_pref_web_stream_name_empty">未命名</string>

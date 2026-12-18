@@ -53,6 +53,22 @@ internal class ScreenCaptureConsentHostTest {
     fun tearDown() = fixture.close()
 
     @Test
+    @Config(qualifiers = "+w480dp-h280dp-land")
+    fun longEducationMessageScrollsWithoutMovingTheActions(): Unit = with(fixture) {
+        withLargeDialogFont {
+            checkEducationDismissal {
+                compose.checkDialogScroll(
+                    message = application.getString(R.string.core_screen_capture_permission_education_message),
+                    title = educationTitle,
+                    confirm = continueText,
+                    dismiss = application.getString(R.string.core_cancel),
+                )
+                compose.onNodeWithText(application.getString(R.string.core_cancel)).performClick()
+            }
+        }
+    }
+
+    @Test
     fun educationCancelDoesNotLaunchPrepareOrSave() {
         fixture.checkEducationDismissal { compose.onNodeWithText(application.getString(R.string.core_cancel)).performClick() }
     }
