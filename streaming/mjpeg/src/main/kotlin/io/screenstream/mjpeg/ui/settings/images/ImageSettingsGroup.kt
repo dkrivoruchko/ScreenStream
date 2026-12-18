@@ -47,7 +47,7 @@ internal fun ImageSettingsGroup(
     fun updateImage(transform: ImageSettings.() -> ImageSettings) = save {
         val proposed = copy(image = image.transform())
         // The UI policy is advisory; the controller independently freezes running setup.
-        if (currentEditPolicy.allows(this, proposed)) proposed else this
+        currentEditPolicy.resolveUiEdit(this, proposed)
     }
 
     SettingsGroupCard(

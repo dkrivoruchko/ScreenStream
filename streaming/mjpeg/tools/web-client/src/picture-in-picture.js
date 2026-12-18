@@ -84,7 +84,7 @@ function createPictureInPicture(pip, video, callbacks) {
         if (!pipSupported || !image || pendingOperation) return;
         if (document.pictureInPictureElement === video) { stop(); return; }
         if (currentAttempt) {
-            if (currentAttempt.phase === 'ready' && video.readyState >= 2) enter(currentAttempt);
+            if (currentAttempt.phase === 'ready' && video.readyState >= video.HAVE_CURRENT_DATA) enter(currentAttempt);
             return;
         }
         const attempt = { phase: 'preparing', canvas: null, context: null, stream: null,

@@ -1,15 +1,9 @@
-const localeScripts = {
-    en: 'latn', af: 'latn', am: 'ethi', ar: 'arab', bn: 'beng', de: 'latn',
-    es: 'latn', eu: 'latn', fr: 'latn', hi: 'deva', id: 'latn', it: 'latn',
-    ja: 'jpan', jv: 'latn', ka: 'geor', nl: 'latn', pl: 'latn', pt: 'latn',
-    ru: 'cyrl', tr: 'latn', uk: 'cyrl', ur: 'arab', uz: 'latn'
-};
 function chooseLocale(preferences) {
     for (let i = 0; i < preferences.length; i += 1) {
         if (typeof preferences[i] !== 'string') continue;
         const tag = preferences[i].toLowerCase().replace(/_/g, '-');
         if (!/^[a-z]{2,3}(?:-[a-z0-9]{1,8})*$/.test(tag)) continue;
-        const parts = tag.split('-');
+        const parts = tag.replace(/^(?:zh-)?cmn(?=-|$)/, 'zh').split('-');
         let language = parts[0];
         if (language === 'in') language = 'id';
         if (language === 'jw') language = 'jv';

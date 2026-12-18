@@ -1,53 +1,34 @@
 package io.screenstream.mjpeg.ui.settings.webpage
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.maxTextLength
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.WebPageSettings
 import io.screenstream.mjpeg.ui.settings.SettingEditor
 import io.screenstream.mjpeg.ui.settings.SettingInfo
 import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
-import io.screenstream.mjpeg.ui.settings.SettingSwitch
+import io.screenstream.mjpeg.ui.settings.SettingTrailingSwitch
 import io.screenstream.mjpeg.ui.settings.SettingsItem
 import io.screenstream.mjpeg.ui.settings.rememberSettingOpenerFocus
-
-private const val MAXIMUM_STREAM_NAME_LENGTH = 64
 
 internal object StreamNameSearch {
     val fieldLabelRes: Int = R.string.mjpeg_pref_web_stream_name_label
@@ -90,39 +71,11 @@ internal fun StreamNameSettingItem(
             )
         },
         trailingContent = {
-            val switchInteractions = remember { MutableInteractionSource() }
-            val enabledLabel = stringResource(StreamNameSearch.enabledLabelRes)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painterResource(R.drawable.mjpeg_icon_chevron),
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                VerticalDivider(Modifier.height(32.dp))
-                Box(
-                    modifier = Modifier
-                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                        .toggleable(
-                            value = nameEnabled,
-                            role = Role.Switch,
-                            interactionSource = switchInteractions,
-                            indication = null,
-                            onValueChange = { onWebPageChange { copy(titleEnabled = !this.titleEnabled) } },
-                        )
-                        .semantics { contentDescription = enabledLabel },
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    SettingSwitch(
-                        checked = nameEnabled,
-                        interactionSource = switchInteractions,
-                        compact = true,
-                    )
-                }
-            }
+            SettingTrailingSwitch(
+                checked = nameEnabled,
+                label = stringResource(StreamNameSearch.enabledLabelRes),
+                onToggle = { onWebPageChange { copy(titleEnabled = !this.titleEnabled) } },
+            )
         },
     )
     if (showEditor) {
@@ -140,42 +93,29 @@ private fun StreamNameEditor(
     onDismiss: () -> Unit,
 ) {
     val initialName = retain { streamName }
-    var nameInput by retain { mutableStateOf(TextFieldValue(initialName)) }
-    val focusManager = LocalFocusManager.current
-    val errorText = if (nameInput.text.length > MAXIMUM_STREAM_NAME_LENGTH) {
-        stringResource(R.string.mjpeg_pref_web_stream_name_error, MAXIMUM_STREAM_NAME_LENGTH)
-    } else null
+    var nameInput by retain { mutableStateOf(TextFieldValue(WebPageSettings.normalizeTitle(initialName))) }
 
     SettingEditor(
         title = stringResource(StreamNameSearch.info.titleRes),
         description = stringResource(StreamNameSearch.info.summaryRes),
         onDismiss = {
             val name = nameInput.text
-            if (name != initialName && name.length <= MAXIMUM_STREAM_NAME_LENGTH) onWebPageChange { copy(title = name) }
+            if (name != initialName) onWebPageChange { copy(title = name) }
             onDismiss()
         },
     ) {
+        val focusManager = LocalFocusManager.current
         OutlinedTextField(
             value = nameInput,
             onValueChange = { next ->
-                val textChanged = next.text != nameInput.text
-                if (textChanged && next.text.length > MAXIMUM_STREAM_NAME_LENGTH && next.text.length >= nameInput.text.length) {
-                    return@OutlinedTextField
-                }
-                nameInput = next
+                val text = WebPageSettings.normalizeTitle(next.text)
+                nameInput = if (text == next.text) next else next.copy(text = text)
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics {
-                    maxTextLength = MAXIMUM_STREAM_NAME_LENGTH
-                    if (errorText != null) error(errorText)
-                },
+                .semantics { maxTextLength = WebPageSettings.MAX_TITLE_LENGTH },
             label = { Text(stringResource(StreamNameSearch.fieldLabelRes)) },
             singleLine = true,
-            isError = errorText != null,
-            supportingText = if (errorText != null) {
-                { Text(errorText) }
-            } else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         )

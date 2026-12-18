@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">Zabalduta</string>
     <string name="mjpeg_collapsed">Tolestuta</string>
 
-    <string name="mjpeg_action_close">Itxi</string>
-
     <string name="mjpeg_pref_value_on">Aktibatuta</string>
     <string name="mjpeg_pref_value_off">Desaktibatuta</string>
     <string name="mjpeg_pref_value_automatic">Automatikoa</string>
     <string name="mjpeg_pref_value_not_set">Ezarri gabe</string>
-    <string name="mjpeg_pref_value_unavailable">Oraindik ez dago erabilgarri</string>
     <string name="mjpeg_pref_default_option">%1$s (lehenetsia)</string>
     <string name="mjpeg_pref_default_value">Lehenetsia: %1$s</string>
     <string name="mjpeg_pref_setup_locked">Erabilgarri transmisioa erabat gelditu ondoren</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">Motorraren estatistikak</string>
     <string name="mjpeg_stats_frame_rate">Fotograma-tasa</string>
     <string name="mjpeg_stats_recently_disconnected">Duela gutxi deskonektatuak: %1$s</string>
-    <string name="mjpeg_stats_no_clients">Ez dago ikusleen konexiorik</string>
     <string name="mjpeg_stats_slow_reader">Atzean geratzen</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -72,7 +68,7 @@
     <string name="mjpeg_stats_mean_read">Fotograma irakurtzeko batez besteko denbora</string>
     <string name="mjpeg_stats_mean_encode">Kodetzeko batez besteko denbora</string>
     <string name="mjpeg_stats_last_jpeg">Azken JPEGaren tamaina</string>
-    <string name="mjpeg_stats_skipped_frames">Baztertutako fotogramak</string>
+    <string name="mjpeg_stats_skipped_frames">Bazterketak eta erroreak</string>
     <string name="mjpeg_stats_production_stale">Sorkuntza · zaharkitua</string>
     <string name="mjpeg_stats_production_failed">Sorkuntza · huts egina</string>
     <string name="mjpeg_stats_production_total">Sorkuntza · guztira</string>
@@ -94,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">Gelditu transmisioa</string>
     <string name="mjpeg_stream_skipped_frames_warning">Fotogramak saltatu dira</string>
     <string name="mjpeg_stream_stop_delayed">Transmisioa gelditzen ari da oraindik…</string>
-    <string name="mjpeg_capture_error">Ezin izan da pantaila harrapatu</string>
+    <string name="mjpeg_error_start_invalid_request">Egiaztatu irudiaren ezarpenak eta hasi berriro transmisioa.</string>
     <string name="mjpeg_error_suspension_invalid_request">Transmisioa pausatuta: irudiaren ezarpenak ez datoz bat partekatzen ari denarekin</string>
     <string name="mjpeg_error_suspension_unavailable">Transmisioa pausatuta: pantaila-harrapaketa ez dago erabilgarri une honetan</string>
     <string name="mjpeg_error_suspension_resources">Transmisioa pausatuta: gailuak ez du baliabide nahikorik. Saiatu irudi-tamaina txikiagoarekin.</string>
@@ -109,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">IPv4 ez-pribatua</string>
     <string name="mjpeg_address_non_private_ipv6">IPv6 ez-pribatua</string>
 
-    <string name="mjpeg_address_open">Ireki</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">Ireki %1$s</string>
     <string name="mjpeg_address_copy_url">Kopiatu esteka</string>
     <string name="mjpeg_address_copied">Esteka kopiatu da</string>
     <string name="mjpeg_address_copy_description">Kopiatu %1$s helbidearen esteka</string>
@@ -121,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">Kopiatu irudiaren esteka (JPEG)</string>
     <string name="mjpeg_address_share">Partekatu</string>
     <string name="mjpeg_address_share_description">Partekatu %1$s helbidearen esteka</string>
-    <string name="mjpeg_address_qr_code">Erakutsi QR kodea</string>
     <string name="mjpeg_address_qr_code_description">Erakutsi %1$s helbidearen QR kodea</string>
     <string name="mjpeg_address_qr_image_description">Transmisioa irekitzeko QR kodea</string>
 
@@ -139,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">Baimena ukatu da</string>
     <string name="mjpeg_server_io_failure">Zerbitzaria ez dago erabilgarri</string>
     <string name="mjpeg_server_unknown_failure">Zerbitzariaren errorea</string>
-    <string name="mjpeg_server_retry">Saiatu berriro</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">Saiatu berriro %1$s helbideko zerbitzariarekin</string>
 
@@ -221,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">Fotograma-tasa handiena mantentzen saiatzen da</string>
 
     <string name="mjpeg_pref_image_rate_fps">FPS muga</string>
-    <string name="mjpeg_pref_image_rate_fps_description">Segundoko fotogramak mugatzen ditu</string>
+    <string name="mjpeg_pref_image_rate_fps_description">Segundoko harrapatzen diren pantailako fotograma berrien kopurua mugatzen du</string>
     <string name="mjpeg_pref_image_rate_fps_value">Gehienez %1$d fps</string>
     <string name="mjpeg_pref_image_rate_fps_label">Fotogramak/segundo (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">Idatzi 1etik 120ra arteko zenbaki oso bat</string>
@@ -251,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Atzerapena (10–1800 segundo)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">Lehenetsia: %1$s segundo</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">Idatzi 10etik 1800era arteko zenbaki oso bat</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">Helbide bat garaiz itzultzen bada, geldialdi automatiko hau bertan behera geratzen da.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">Sare-iragazkiarekin bat datorren helbide bat garaiz hautematen bada, gelditze automatikoa bertan behera geratzen da.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Transmisio inaktiboaren irudia</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">Zuzeneko irudirik ez dagoenean ikusleek ikusten dutena</string>
@@ -261,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">Mantendu pantaila piztuta</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">Mantendu pantaila piztuta transmititzean, ahal bada</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Gelditu pantaila itzaltzean</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Gelditu transmisioa pantaila itzaltzean</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Gelditu transmisioa gailua lo moduan sartzean</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Pantaila blokeatzean, Android-ek pantaila-harrapaketa eten dezake aukera hau desaktibatuta egon arren.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Ohartarazi saltatutako fotogramez</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">Erakutsi mezu bat ikusle bat atzean geratzen denean</string>
@@ -306,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">Transmisioaren izena</string>
     <string name="mjpeg_pref_web_stream_name_summary">Ezarri ikusleei erakutsiko zaien izena</string>
     <string name="mjpeg_pref_web_stream_name_label">Transmisioaren izena (gehienez 64 karaktere)</string>
-    <string name="mjpeg_pref_web_stream_name_error">Erabili gehienez %1$d karaktere</string>
     <string name="mjpeg_pref_web_stream_name_help">Arakatzailearen fitxaren izenburu gisa ere erabiltzen da, izena ezkutatuta egon arren</string>
     <string name="mjpeg_pref_web_stream_name_enabled">Erakutsi transmisioaren izena</string>
     <string name="mjpeg_pref_web_stream_name_empty">Izenik gabe</string>

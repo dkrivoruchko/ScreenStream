@@ -30,7 +30,6 @@ function selectPrimary(state) {
     const result = (key, retry, alternate, failed) => ({ key, retry: !!retry, alternate: !!alternate, failed: !!failed });
     const connection = connectionStatus(state);
     if (state.pin.visible || connection === 'pin_required' || connection === 'blocked') return result('');
-    if (connection === 'unsupported') return result('unsupported');
     if (connection !== 'connected') return result(connection);
     if (canLoadScreenImage(state.server)) {
         if (state.media.phase === 'failed') return result('mediaFailed', true, true, true);
@@ -113,11 +112,7 @@ function createApplication(ports) {
             state.pin.checking = false;
         } else blockTimer = clock.setTimeout(() => dispatch(blockTick), 1000);
     }
-    function connect() {
-        state.transport = 'connecting';
-        state.pin.checking = true;
-        ports.connection.retry();
-    }
+    function connect() { ports.connection.retry(); }
     function connectionState(value) {
         dispatch(() => {
             if (state.lifecycle.paused) return;
@@ -170,7 +165,11 @@ function createApplication(ports) {
             }
         });
     }
-    function mediaState(value) { dispatch(() => { state.media.phase = value; }); }
+    function mediaState(value) {
+        // During dispatch, an earlier phase change may still be queued.
+        if (!processing && state.media.phase === value) return;
+        dispatch(() => { state.media.phase = value; });
+    }
     function frame(value, width, height) {
         dispatch(() => {
             if (value && !desiredMedia(state).eligible) return;

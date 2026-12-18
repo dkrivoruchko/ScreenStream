@@ -81,9 +81,10 @@ internal fun PinSettingItem(
     pin: SecretValue?,
     pinPolicy: AccessSettings.PinPolicy,
     canEditStreamSetup: Boolean,
+    hidePinOnCapture: Boolean,
     onAccessChange: (AccessSettings.() -> AccessSettings) -> Unit,
 ) {
-    var pinRevealed by remember(pin) { mutableStateOf(false) }
+    var pinRevealed by remember(pin, hidePinOnCapture) { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
     val openerFocus = rememberSettingOpenerFocus(editorVisible = showEditor)
     val revealActionDescription = stringResource(if (pinRevealed) R.string.mjpeg_pin_hide_description else R.string.mjpeg_pin_show_description)
@@ -120,7 +121,13 @@ internal fun PinSettingItem(
         } else null,
     )
     if (showEditor) {
-        PinEditor(pin, pinPolicy, canEditStreamSetup, onAccessChange) {
+        PinEditor(
+            pin,
+            pinPolicy,
+            canEditStreamSetup = canEditStreamSetup,
+            hidePinOnCapture = hidePinOnCapture,
+            onAccessChange = onAccessChange,
+        ) {
             showEditor = false
             openerFocus.markDismissed()
         }
@@ -132,10 +139,11 @@ private fun PinEditor(
     pin: SecretValue?,
     pinPolicy: AccessSettings.PinPolicy,
     canEditStreamSetup: Boolean,
+    hidePinOnCapture: Boolean,
     onAccessChange: (AccessSettings.() -> AccessSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var pinRevealed by remember { mutableStateOf(false) }
+    var pinRevealed by remember(hidePinOnCapture) { mutableStateOf(false) }
     val isPermanentPin = pinPolicy == AccessSettings.PinPolicy.Permanent
     val pinInput = remember(pinPolicy) { TextFieldState(pin?.value.orEmpty()) }
     var lastAppliedPin by remember(pinPolicy) { mutableStateOf(pin) }
@@ -157,12 +165,12 @@ private fun PinEditor(
         if (!isPermanentPin || !hasManualEdit()) followSavedPin()
     }
     val canEditPin = isPermanentPin && canEditStreamSetup
-    val errorText = if (canEditPin && !AccessSettings.isValidPin(pinInput.text.toString())) {
+    val errorText = if (canEditPin && hasManualEdit() && !AccessSettings.isValidPin(pinInput.text.toString())) {
         stringResource(R.string.mjpeg_pref_access_pin_error)
     } else null
     val supportingMessage = when {
         errorText != null -> errorText
-        !canEditPin && pin == null -> stringResource(R.string.mjpeg_pref_access_pin_unavailable)
+        pin == null && !hasManualEdit() -> stringResource(R.string.mjpeg_pref_access_pin_unavailable)
         else -> null
     }
 

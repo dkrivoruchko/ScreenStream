@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">開いています</string>
     <string name="mjpeg_collapsed">閉じています</string>
 
-    <string name="mjpeg_action_close">閉じる</string>
-
     <string name="mjpeg_pref_value_on">オン</string>
     <string name="mjpeg_pref_value_off">オフ</string>
     <string name="mjpeg_pref_value_automatic">自動</string>
     <string name="mjpeg_pref_value_not_set">未設定</string>
-    <string name="mjpeg_pref_value_unavailable">まだ利用できません</string>
     <string name="mjpeg_pref_default_option">%1$s（デフォルト）</string>
     <string name="mjpeg_pref_default_value">デフォルト: %1$s</string>
     <string name="mjpeg_pref_setup_locked">配信が完全に停止すると利用できます</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">エンジンの統計</string>
     <string name="mjpeg_stats_frame_rate">フレームレート</string>
     <string name="mjpeg_stats_recently_disconnected">最近切断された接続: %1$s</string>
-    <string name="mjpeg_stats_no_clients">視聴者の接続はありません</string>
     <string name="mjpeg_stats_slow_reader">遅れています</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -72,7 +68,7 @@
     <string name="mjpeg_stats_mean_read">フレーム読み取りの平均時間</string>
     <string name="mjpeg_stats_mean_encode">エンコードの平均時間</string>
     <string name="mjpeg_stats_last_jpeg">最後の JPEG サイズ</string>
-    <string name="mjpeg_stats_skipped_frames">ドロップしたフレーム</string>
+    <string name="mjpeg_stats_skipped_frames">フレーム落ちとエラー</string>
     <string name="mjpeg_stats_production_stale">生成 · 古い処理</string>
     <string name="mjpeg_stats_production_failed">生成 · 失敗</string>
     <string name="mjpeg_stats_production_total">生成 · 合計</string>
@@ -94,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">配信を停止</string>
     <string name="mjpeg_stream_skipped_frames_warning">フレームがスキップされました</string>
     <string name="mjpeg_stream_stop_delayed">配信の停止処理が続いています…</string>
-    <string name="mjpeg_capture_error">画面キャプチャに失敗しました</string>
+    <string name="mjpeg_error_start_invalid_request">画像設定を確認し、もう一度配信を開始してください。</string>
     <string name="mjpeg_error_suspension_invalid_request">配信を一時停止中: 画像設定が共有中の内容に合っていません</string>
     <string name="mjpeg_error_suspension_unavailable">配信を一時停止中: 現在、画面キャプチャを利用できません</string>
     <string name="mjpeg_error_suspension_resources">配信を一時停止中: デバイスのリソースが不足しています。画像サイズを小さくしてみてください。</string>
@@ -109,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">非プライベート IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">非プライベート IPv6</string>
 
-    <string name="mjpeg_address_open">開く</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">%1$s を開く</string>
     <string name="mjpeg_address_copy_url">リンクをコピー</string>
     <string name="mjpeg_address_copied">リンクをコピーしました</string>
     <string name="mjpeg_address_copy_description">%1$s のリンクをコピー</string>
@@ -121,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">画像のリンクをコピー（JPEG）</string>
     <string name="mjpeg_address_share">共有</string>
     <string name="mjpeg_address_share_description">%1$s のリンクを共有</string>
-    <string name="mjpeg_address_qr_code">QR コードを表示</string>
     <string name="mjpeg_address_qr_code_description">%1$s の QR コードを表示</string>
     <string name="mjpeg_address_qr_image_description">配信を開くための QR コード</string>
 
@@ -139,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">権限が拒否されました</string>
     <string name="mjpeg_server_io_failure">サーバーを利用できません</string>
     <string name="mjpeg_server_unknown_failure">サーバーでエラーが発生しました</string>
-    <string name="mjpeg_server_retry">再試行</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">%1$s のサーバーを再試行</string>
 
@@ -221,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">最高のフレームレートを維持しようとします</string>
 
     <string name="mjpeg_pref_image_rate_fps">FPS 上限</string>
-    <string name="mjpeg_pref_image_rate_fps_description">1 秒あたりのフレーム数を制限</string>
+    <string name="mjpeg_pref_image_rate_fps_description">1 秒間に画面から新たにキャプチャするフレーム数を制限</string>
     <string name="mjpeg_pref_image_rate_fps_value">最大 %1$d fps</string>
     <string name="mjpeg_pref_image_rate_fps_label">フレーム/秒（1–120）</string>
     <string name="mjpeg_pref_image_rate_fps_error">1 から 120 の整数を入力してください</string>
@@ -251,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">待ち時間（10–1800 秒）</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">デフォルト: %1$s 秒</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">10 から 1800 の整数を入力してください</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">時間内にアドレスが戻ると、この自動停止は取り消されます。</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">時間内にフィルタ条件に合うアドレスが見つかると、自動停止は取り消されます。</string>
 
     <string name="mjpeg_pref_automation_inactive_image">配信休止中の画像</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">ライブ画像がないときに視聴者に表示される内容</string>
@@ -261,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">画面をオンに保つ</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">配信中は可能な限り画面をオンに保つ</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">画面オフで停止</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">画面がオフになったら配信を停止</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">デバイスがスリープ状態になったら配信を停止</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">この設定がオフでも、画面がロックされると Android が画面キャプチャを停止することがあります。</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">フレームのスキップを通知</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">視聴者への配信が遅れたときにメッセージを表示</string>
@@ -306,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">配信名</string>
     <string name="mjpeg_pref_web_stream_name_summary">視聴者に表示する名前を設定</string>
     <string name="mjpeg_pref_web_stream_name_label">配信名（最大 64 文字）</string>
-    <string name="mjpeg_pref_web_stream_name_error">%1$d 文字以下にしてください</string>
     <string name="mjpeg_pref_web_stream_name_help">名前を非表示にしても、ブラウザのタブ名として使用されます</string>
     <string name="mjpeg_pref_web_stream_name_enabled">配信名を表示</string>
     <string name="mjpeg_pref_web_stream_name_empty">名前なし</string>

@@ -24,7 +24,7 @@ function createConnection(callbacks) {
     const admissionInterval = 5000;
     let socket = null, timer = null, livenessTimer = null;
     let lastSnapshotAt = 0;
-    let retries = 0, paused = false, pinRequest = null, accessDenied = false;
+    let retries = 0, paused = false, pinRequest = null, recheckAccessWhenVisible = false;
 
     function disposeSocket() {
         clearTimeout(timer);
@@ -34,7 +34,7 @@ function createConnection(callbacks) {
         const ws = socket;
         socket = null;
         if (ws) {
-            ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+            ws.onmessage = ws.onerror = ws.onclose = null;
             ws.close();
         }
     }
@@ -47,7 +47,7 @@ function createConnection(callbacks) {
         timer = retryTimer;
     }
     function denied(value) {
-        accessDenied = true;
+        recheckAccessWhenVisible = true;
         retries = 0;
         disposeSocket();
         callbacks.snapshot(value);
@@ -58,14 +58,14 @@ function createConnection(callbacks) {
     function failed(ws) {
         if (ws !== socket || paused) return;
         disposeSocket();
-        if (!accessDenied) callbacks.state('reconnecting');
+        callbacks.state('reconnecting');
         const delay = delays[retries];
         retries = Math.min(retries + 1, delays.length - 1);
         schedule(delay);
     }
     function open() {
         disposeSocket();
-        if (paused || pinRequest || accessDenied && document.hidden) return;
+        if (paused || pinRequest || recheckAccessWhenVisible && document.hidden) return;
         if (!window.WebSocket) { callbacks.state('unsupported'); return; }
         const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
         let ws;
@@ -83,7 +83,7 @@ function createConnection(callbacks) {
                 denied(value);
                 return;
             }
-            accessDenied = false;
+            recheckAccessWhenVisible = false;
             clearTimeout(timer);
             timer = null;
             retries = 0;
@@ -115,22 +115,18 @@ function createConnection(callbacks) {
         request.open('POST', '/pin', true);
         request.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
         request.timeout = 10000;
-        const finish = () => {
-            if (pinRequest !== request) return false;
+        request.onload = request.onerror = request.ontimeout = () => {
+            if (pinRequest !== request) return;
             pinRequest = null;
-            if (accessDenied) schedule(admissionInterval);
-            return true;
-        };
-        request.onload = () => {
-            if (!finish()) return;
             if (request.status === 204) { callbacks.pin('success'); retry(); }
-            else if (request.status === 403) callbacks.pin('pinWrong');
             else if (request.status === 429) {
                 const seconds = parseInt(request.getResponseHeader('Retry-After'), 10);
                 denied({ access: 'blocked', retryAfterMs: (isFinite(seconds) && seconds > 0 ? seconds : 1) * 1000 });
-            } else callbacks.pin('pinNetwork');
+            } else {
+                if (recheckAccessWhenVisible) schedule(admissionInterval);
+                callbacks.pin(request.status === 403 ? 'pinWrong' : 'pinNetwork');
+            }
         };
-        request.onerror = request.ontimeout = () => { if (finish()) callbacks.pin('pinNetwork'); };
         request.send('pin=' + encodeURIComponent(pin));
     }
     function pause() {
@@ -139,5 +135,5 @@ function createConnection(callbacks) {
         if (pinRequest) { const request = pinRequest; pinRequest = null; request.abort(); }
     }
     return { retry, submitPin, pause,
-        healthy: () => !!socket && socket.readyState === 1 && lastSnapshotAt > 0 && Date.now() - lastSnapshotAt < livenessTimeout };
+        healthy: () => !!socket && socket.readyState === WebSocket.OPEN && lastSnapshotAt > 0 && Date.now() - lastSnapshotAt < livenessTimeout };
 }

@@ -28,22 +28,20 @@ internal class MjpegUiController(
         action: Action,
         suspensionProblem: SuspensionProblem?,
         selectedAddresses: List<NetworkAddress>,
-        port: Int?,
+        appliedPort: Int?,
         servers: List<HttpDelivery.ServerInfo>,
         localNetworkPermissionGranted: Boolean,
-        accessApplied: Boolean,
         appliedToken: SecretValue?,
         appliedPin: SecretValue?,
         hidePinOnCapture: Boolean,
         editPolicy: MjpegSettings.EditPolicy,
         statistics: UiController.Statistics,
     ) {
-        val addressServers = if (port == null) emptyList() else selectedAddresses.map { address ->
+        val addressServers = if (appliedPort == null) emptyList() else selectedAddresses.map { address ->
             address.mapAddressServer(
-                port = port,
-                server = servers.firstOrNull { it.address.id == address.id && it.port == port },
+                port = appliedPort,
+                server = servers.firstOrNull { it.address.id == address.id && it.port == appliedPort },
                 allowed = !address.requiresLocalNetworkPermission || localNetworkPermissionGranted,
-                accessApplied = accessApplied,
                 appliedToken = appliedToken,
             )
         }
@@ -76,7 +74,6 @@ internal fun NetworkAddress.mapAddressServer(
     port: Int,
     server: HttpDelivery.ServerInfo?,
     allowed: Boolean,
-    accessApplied: Boolean,
     appliedToken: SecretValue?,
 ): UiController.AddressServer {
     val host = ip.hostAddress.orEmpty()
@@ -92,7 +89,7 @@ internal fun NetworkAddress.mapAddressServer(
                     HttpDelivery.ServerFailure.PermissionDenied -> UiController.ServerFailureReason.PermissionDenied
                     HttpDelivery.ServerFailure.IoFailure -> UiController.ServerFailureReason.IoFailure
                     HttpDelivery.ServerFailure.Unknown -> UiController.ServerFailureReason.Unknown
-                }
+                },
             )
         }
     }
@@ -100,7 +97,7 @@ internal fun NetworkAddress.mapAddressServer(
     val portable = portableHost.isNotBlank() && port in 1..65535 &&
             !ip.isAnyLocalAddress && !ip.isMulticastAddress &&
             !(ip is Inet6Address && (ip.isLinkLocalAddress || ip.isSiteLocalAddress))
-    val accessUrl = if (status == UiController.ServerStatus.Listening && allowed && accessApplied && portable) {
+    val accessUrl = if (status == UiController.ServerStatus.Listening && portable) {
         val builder = Uri.Builder()
             .scheme("http")
             .encodedAuthority(if (ip is Inet6Address) "[$portableHost]:$port" else "$portableHost:$port")

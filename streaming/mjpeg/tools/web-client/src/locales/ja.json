@@ -11,7 +11,7 @@
     "mediaFailed": "画像を表示できません",
     "viewing": "表示中",
     "pinTitle": "PIN を入力",
-    "pinRequired": "配信元のデバイスに表示されている 6 桁の PIN を入力してください:",
+    "pinRequired": "配信元のデバイスから取得した 6 桁の PIN を入力してください:",
     "pinBlockedTitle": "PIN の入力が一時的にブロックされています",
     "pinBlocked": "カウントダウンが終わったら、もう一度お試しください。",
     "pinBlockedAnnouncementSecond": "PIN の入力が一時的にブロックされています。1 秒後にもう一度お試しください。",

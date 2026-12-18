@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { createViewerTestContext } = require('./viewer-test-support.cjs');
+const { loadViewer } = require('./viewer-test-support.cjs');
 
-function createAccessHarness(t) {
+function createPanel() {
     const elements = new Map(), documentListeners = new Map(), windowListeners = new Map();
     let pageFocused = true;
     const submissions = [];
@@ -15,7 +15,7 @@ function createAccessHarness(t) {
     function createElement(id, parent = null) {
         const classes = new Set(), listeners = new Map();
         const node = {
-            parent, style: {}, attributes: {}, focusCalls: 0, writes: [],
+            parent, style: {}, attributes: {}, focusCalls: 0,
             classList: { add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name) },
             setAttribute(name, value) { this.attributes[name] = value; },
             addEventListener: (name, callback) => listeners.set(name, callback),
@@ -49,255 +49,205 @@ function createAccessHarness(t) {
     document.activeElement = document.body;
     const panel = createElement('pin-panel', document.body);
     panel.hidden = true;
-    const entry = createElement('pin-entry', panel);
+    const form = createElement('pin-form', panel);
+    const entry = createElement('pin-entry', form);
     const input = createElement('pin', entry), unlock = createElement('unlock', entry);
     input.select = () => input.setSelectionRange(0, input.value.length);
     const fieldError = createElement('pin-error', entry);
-    for (const id of ['pin-title', 'pin-message', 'pin-block-copy', 'pin-countdown', 'pin-logo', 'pin-retry', 'pin-countdown-value', 'pin-form']) createElement(id, panel);
+    for (const id of ['pin-title', 'pin-message', 'pin-block-copy', 'pin-countdown', 'pin-logo', 'pin-retry', 'pin-countdown-value']) {
+        createElement(id, panel);
+    }
     const elsewhere = createElement('elsewhere', document.body), message = elements.get('pin-message');
+    const announcements = [];
     const words = {
         pinTitle: 'Enter PIN', pinBlockedTitle: 'PIN entry temporarily blocked', pinBlockedAnnouncementSecond: 'Wait 1 second.',
         pinSending: 'Sending PIN', pinNetwork: 'Connection failed', pinInvalid: 'Enter six digits', pinWrong: 'Incorrect PIN'
     };
-    const { createAccessPanel } = createViewerTestContext(t, 'access', {
+    const { createAccessPanel } = loadViewer('access', {
         document,
         window: { addEventListener: (name, callback) => windowListeners.set(name, callback) },
         byId: id => elements.get(id),
-        text: (node, value) => { node.textContent = value; node.writes.push(value); },
-        words, locale: { dir: 'ltr' }, secondsText: (key, seconds) => `${key}: ${seconds}`
+        text: (node, value) => { node.textContent = value; if (node === message) announcements.push(value); },
+        words, locale: { dir: 'rtl' }, secondsText: (key, seconds) => `${key}: ${seconds}`
     });
-    const owner = createAccessPanel({
+    const access = createAccessPanel({
         bounds: () => ({ left: 0, top: 0, width: 800, height: 600 }),
         keepFocusVisible() {}, watch() {}
     }, { submit: value => submissions.push(value), retry: () => { retries += 1; } });
-    owner.start();
+    access.start();
+    function render(result = null) { access.render({ visible: true, mode: 'pin_required', seconds: 0, result }); }
+    function paste(value) {
+        let prevented = false;
+        input.emit('paste', { preventDefault() { prevented = true; }, clipboardData: { getData: () => value } });
+        assert.equal(prevented, true);
+    }
+    function submit() {
+        let prevented = false;
+        form.emit('submit', { preventDefault() { prevented = true; } });
+        assert.equal(prevented, true);
+    }
     return {
-        owner, document, panel, entry, input, unlock, elsewhere, message, fieldError, words, submissions,
-        form: elements.get('pin-form'), retryButton: elements.get('pin-retry'), retries: () => retries,
-        render: (mode = 'pin_required', seconds = 0) => owner.render({ visible: true, mode, seconds, result: null }),
-        hide: () => owner.render({ visible: false, mode: null, seconds: 0, result: null }),
-        event: name => documentListeners.get(name)?.({ target: document.body }),
+        document, entry, input, unlock, elsewhere, message, fieldError, words, submissions, announcements, render, paste, submit,
+        countdown: elements.get('pin-countdown-value'), retryButton: elements.get('pin-retry'), retries: () => retries,
+        block: seconds => access.render({ visible: true, mode: 'blocked', seconds, result: null }),
+        hide: () => access.render({ visible: false, mode: null, seconds: 0, result: null }),
+        resume: access.resume,
+        event: name => documentListeners.get(name)({ target: document.body }),
         blur: () => { pageFocused = false; windowListeners.get('blur')(); },
-        focusPage: () => { pageFocused = true; },
-        setPageFocused: value => { pageFocused = value; }
+        setPageFocused: focused => { pageFocused = focused; }
     };
 }
 
-for (const focusedControl of ['input', 'unlock']) test(`block expiry restores the hidden ${focusedControl} task once and announces readiness`, t => {
-    const h = createAccessHarness(t);
-    h.render();
-    h[focusedControl].focus();
-    const before = h.input.focusCalls;
-    h.render('blocked', 2);
-    assert.equal(h.document.activeElement, h.document.body);
-    assert.equal(h.entry.hidden, true);
-    const announcements = h.message.writes.length;
-    h.render('blocked', 1);
-    assert.equal(h.input.focusCalls, before);
-    assert.equal(h.message.writes.length, announcements);
-    h.render();
-    assert.equal(h.document.activeElement, h.input);
-    assert.equal(h.input.focusCalls, before + 1);
-    assert.equal(h.input.disabled, false);
-    assert.equal(h.entry.hidden, false);
-    assert.equal(h.message.textContent, h.words.pinTitle);
-    assert.equal(h.message.hidden, false);
-    assert.equal(h.message.classList.contains('sr-only'), true);
-    const readyAnnouncements = h.message.writes.length;
-    h.render();
-    assert.equal(h.input.focusCalls, before + 1);
-    assert.equal(h.message.writes.length, readyAnnouncements);
-});
-
-test('focus moved elsewhere during a block is not reclaimed, even if it later falls back to body', t => {
-    const h = createAccessHarness(t);
-    h.render();
-    h.render('blocked', 2);
-    h.elsewhere.focus();
-    h.document.activeElement = h.document.body;
-    h.render();
-    assert.equal(h.input.focusCalls, 1);
-    assert.equal(h.document.activeElement, h.document.body);
-    assert.equal(h.message.textContent, h.words.pinTitle);
-});
-
-test('an unrelated focused control before the block does not arm PIN restoration', t => {
-    const h = createAccessHarness(t);
-    h.render();
-    h.elsewhere.focus();
-    h.render('blocked', 1);
-    h.document.activeElement = h.document.body;
-    h.render();
-    assert.equal(h.input.focusCalls, 1);
-    assert.equal(h.document.activeElement, h.document.body);
-});
-
-for (const state of ['hidden', 'unfocused']) test(`a delayed block response while ${state} cannot re-arm restoration after return`, t => {
-    const h = createAccessHarness(t);
-    h.render();
-    if (state === 'hidden') {
-        h.document.hidden = true;
-        h.event('visibilitychange');
-    } else h.blur();
-    assert.equal(h.document.activeElement, h.input);
-    h.render('blocked', 2);
-    h.document.hidden = false;
-    h.focusPage();
-    h.render('blocked', 1);
-    h.render();
-    assert.equal(h.input.focusCalls, 1);
-    assert.equal(h.document.activeElement, h.document.body);
-    assert.equal(h.message.textContent, h.words.pinTitle);
-});
-
-test('hiding the flow clears restoration before a new blocked panel is shown', t => {
-    const h = createAccessHarness(t);
-    h.render();
-    h.render('blocked', 2);
-    h.hide();
-    h.render('blocked', 1);
-    h.render();
-    assert.equal(h.input.focusCalls, 1);
-    assert.equal(h.document.activeElement, h.document.body);
-});
-
-for (const interaction of ['mousedown', 'touchstart', 'visibilitychange', 'blur', 'resume']) test(`${interaction} cancels deferred focus restoration`, t => {
-    const h = createAccessHarness(t);
-    h.render();
-    h.render('blocked', 2);
-    if (interaction === 'blur') { h.blur(); h.focusPage(); }
-    else if (interaction === 'resume') h.owner.resume();
-    else {
-        if (interaction === 'visibilitychange') h.document.hidden = true;
-        h.event(interaction);
-        h.document.hidden = false;
-    }
-    h.render();
-    assert.equal(h.input.focusCalls, 1);
-    assert.equal(h.document.activeElement, h.document.body);
-});
-
-for (const state of ['hidden', 'unfocused']) test(`a page that is ${state} is never focused when the block expires`, t => {
-    const h = createAccessHarness(t);
-    h.render();
-    h.render('blocked', 1);
-    if (state === 'hidden') h.document.hidden = true;
-    else h.setPageFocused(false);
-    h.render();
-    assert.equal(h.input.focusCalls, 1);
-    h.document.hidden = false;
-    h.focusPage();
-    h.render();
-    assert.equal(h.input.focusCalls, 1);
-});
-
-test('a block can recover when the browser reports no active element', t => {
-    const h = createAccessHarness(t);
-    h.render();
-    h.render('blocked', 1);
-    h.document.activeElement = null;
-    h.render();
-    assert.equal(h.document.activeElement, h.input);
-    assert.equal(h.input.focusCalls, 2);
-});
-
-test('PIN input and selected paste preserve six ASCII digits and the selection', t => {
-    const h = createAccessHarness(t);
-    h.render();
-    h.input.value = '0a12b3456';
-    h.input.setSelectionRange(5, 8);
-    h.input.emit('input');
-    assert.equal(h.input.value, '012345');
-    assert.equal(h.input.selectionStart, 3);
-    assert.equal(h.input.selectionEnd, 6);
-    h.input.setSelectionRange(2, 4);
-    let prevented = false;
-    h.input.emit('paste', {
-        preventDefault() { prevented = true; },
-        clipboardData: { getData: () => '9a876' }
+for (const [control, fallback] of [['input', 'body'], ['unlock', 'body'], ['input', null]]) {
+    test('Block expiry focuses the PIN input once after hiding ' + control + ' with fallback ' + fallback, () => {
+        const panel = createPanel();
+        panel.render();
+        panel[control].focus();
+        const focusCalls = panel.input.focusCalls;
+        panel.block(1);
+        assert.equal(panel.entry.hidden, true);
+        assert.equal(panel.document.activeElement, panel.document.body);
+        assert.equal(panel.message.textContent, panel.words.pinBlockedAnnouncementSecond);
+        if (!fallback) panel.document.activeElement = null;
+        const announcements = panel.announcements.length;
+        panel.render();
+        panel.render();
+        assert.equal(panel.document.activeElement, panel.input);
+        assert.equal(panel.input.focusCalls, focusCalls + 1);
+        assert.equal(panel.input.disabled, false);
+        assert.equal(panel.entry.hidden, false);
+        assert.deepEqual(panel.announcements.slice(announcements), [panel.words.pinTitle]);
+        assert.equal(panel.message.hidden, false);
+        assert.equal(panel.message.classList.contains('sr-only'), true);
     });
-    assert.equal(prevented, true);
-    assert.equal(h.input.value, '019845');
-    assert.equal(h.input.selectionStart, 4);
-    assert.equal(h.input.selectionEnd, 4);
+}
+
+test('The visual countdown changes format without repeating the block announcement', () => {
+    const panel = createPanel();
+    panel.render();
+    panel.input.value = '012345';
+    panel.block(60);
+    assert.equal(panel.input.value, '');
+    assert.equal(panel.countdown.textContent, '1:00');
+    assert.equal(panel.countdown.dir, 'ltr');
+    const count = panel.announcements.length;
+    assert.equal(panel.message.textContent, 'pinBlockedAnnouncementSeconds: 60');
+    panel.block(59);
+    assert.equal(panel.countdown.textContent, 'countdownSeconds: 59');
+    assert.equal(panel.countdown.dir, 'rtl');
+    assert.equal(panel.announcements.length, count);
+    assert.equal(panel.document.activeElement, panel.document.body);
 });
 
-test('invalid PIN feedback marks and focuses the field without selecting the draft, and typing clears it', t => {
-    const h = createAccessHarness(t);
-    h.render();
-    h.input.value = '01234';
-    h.input.setSelectionRange(5, 5);
-    h.unlock.focus();
-    h.owner.render({ visible: true, mode: 'pin_required', seconds: 0, result: { key: 'pinInvalid' } });
+function hidePage(panel) {
+    panel.document.hidden = true;
+    panel.event('visibilitychange');
+}
 
-    assert.equal(h.fieldError.textContent, h.words.pinInvalid);
-    assert.equal(h.fieldError.hidden, false);
-    assert.equal(h.input.attributes['aria-invalid'], 'true');
-    assert.equal(h.document.activeElement, h.input);
-    assert.equal(h.input.selectionStart, 5);
-    assert.equal(h.input.selectionEnd, 5);
-
-    h.input.value = '012345';
-    h.input.emit('input');
-    assert.equal(h.fieldError.textContent, '');
-    assert.equal(h.fieldError.hidden, true);
-    assert.equal(h.input.attributes['aria-invalid'], 'false');
+for (const [reason, beforeBlock, duringBlock, atExpiry] of [
+    ['Focus starts outside the form', panel => panel.elsewhere.focus()],
+    ['A reply arrives while hidden', hidePage],
+    ['A reply arrives after blur', panel => panel.blur()],
+    ['Focus moves elsewhere', null, panel => panel.elsewhere.focus()],
+    ['The form closes', null, panel => { panel.hide(); panel.block(1); }],
+    ['Mouse down', null, panel => panel.event('mousedown')],
+    ['Touch start', null, panel => panel.event('touchstart')],
+    ['The page becomes hidden', null, hidePage],
+    ['The window loses focus', null, panel => panel.blur()],
+    ['The page resumes', null, panel => panel.resume()],
+    ['Expiry while hidden', null, null, panel => { panel.document.hidden = true; }],
+    ['Expiry without focus', null, null, panel => panel.setPageFocused(false)]
+]) test(reason + ' prevents deferred PIN focus', () => {
+    const panel = createPanel();
+    panel.render();
+    beforeBlock?.(panel);
+    panel.block(2);
+    duringBlock?.(panel);
+    // Focus may fall back to body before entry becomes available again.
+    panel.document.activeElement = panel.document.body;
+    panel.document.hidden = false;
+    panel.setPageFocused(true);
+    panel.block(1);
+    atExpiry?.(panel);
+    panel.render();
+    panel.document.hidden = false;
+    panel.setPageFocused(true);
+    panel.render();
+    assert.equal(panel.input.focusCalls, 1);
+    assert.equal(panel.document.activeElement, panel.document.body);
+    assert.equal(panel.message.textContent, panel.words.pinTitle);
 });
 
-test('wrong PIN feedback selects the rejected digits and localized paste replaces them and clears the error', t => {
-    const h = createAccessHarness(t);
-    h.render();
-    h.input.value = '987654';
-    h.input.setSelectionRange(6, 6);
-    h.unlock.focus();
-    const model = { visible: true, mode: 'pin_required', seconds: 0, result: { key: 'pinWrong' } };
-    h.owner.render(model);
+test('Digit filtering preserves the selection and limits a replacement to the space available', () => {
+    const panel = createPanel(), { input } = panel;
+    panel.render();
+    input.value = '0a12b3456';
+    input.setSelectionRange(5, 8);
+    input.emit('input');
+    assert.equal(input.value, '012345');
+    assert.deepEqual([input.selectionStart, input.selectionEnd], [3, 6]);
+    input.setSelectionRange(2, 4);
+    panel.paste('9a876');
+    assert.equal(input.value, '019845');
+    assert.deepEqual([input.selectionStart, input.selectionEnd], [4, 4]);
+});
 
-    assert.equal(h.fieldError.textContent, h.words.pinWrong);
-    assert.equal(h.fieldError.hidden, false);
-    assert.equal(h.input.attributes['aria-invalid'], 'true');
-    assert.equal(h.document.activeElement, h.input);
-    assert.equal(h.input.selectionStart, 0);
-    assert.equal(h.input.selectionEnd, 6);
-
-    let prevented = false;
-    h.input.emit('paste', {
-        preventDefault() { prevented = true; },
-        // Arabic-Indic, Extended Arabic-Indic, Devanagari, Bengali, fullwidth and ASCII digits.
-        clipboardData: { getData: () => '٠۱२৩４a56' }
+for (const [error, draft, selectionStart] of [['pinInvalid', '01234', 5], ['pinWrong', '987654', 0]]) {
+    test('Editing clears ' + error + ' and a repeated response preserves the edit', () => {
+        const panel = createPanel(), { input, fieldError } = panel;
+        const result = { key: error };
+        panel.render();
+        input.value = draft;
+        input.setSelectionRange(draft.length, draft.length);
+        panel.unlock.focus();
+        panel.render(result);
+        assert.equal(fieldError.textContent, panel.words[error]);
+        assert.equal(fieldError.hidden, false);
+        assert.equal(input.attributes['aria-invalid'], 'true');
+        assert.equal(panel.document.activeElement, input);
+        assert.deepEqual([input.selectionStart, input.selectionEnd], [selectionStart, draft.length]);
+        if (error === 'pinWrong') {
+            panel.paste('٠۱२৩４a56');
+            assert.deepEqual([input.selectionStart, input.selectionEnd], [6, 6]);
+        } else {
+            input.value += '5';
+            input.emit('input');
+        }
+        panel.render(result);
+        assert.equal(input.value, '012345');
+        assert.equal(fieldError.textContent, '');
+        assert.equal(fieldError.hidden, true);
+        assert.equal(input.attributes['aria-invalid'], 'false');
     });
-    assert.equal(prevented, true);
-    assert.equal(h.input.value, '012345');
-    assert.equal(h.input.selectionStart, 6);
-    assert.equal(h.input.selectionEnd, 6);
-    h.owner.render(model);
-    assert.equal(h.fieldError.textContent, '');
-    assert.equal(h.fieldError.hidden, true);
-    assert.equal(h.input.attributes['aria-invalid'], 'false');
+}
+
+test('Only a ready PIN form submits and the draft is locked while sending', () => {
+    const panel = createPanel();
+    panel.render();
+    panel.input.value = '012345';
+    panel.submit();
+    panel.render({ key: 'pinSending' });
+    panel.input.select();
+    panel.paste('987654');
+    assert.equal(panel.input.value, '012345');
+    assert.equal(panel.unlock.disabled, true);
+    panel.submit();
+    panel.block(1);
+    panel.submit();
+    panel.render();
+    panel.hide();
+    panel.submit();
+    assert.deepEqual(panel.submissions, ['012345']);
 });
 
-test('PIN form submits only while visible and ready, and retry invokes its action', t => {
-    const h = createAccessHarness(t);
-    const submit = () => {
-        let prevented = false;
-        h.form.emit('submit', { preventDefault() { prevented = true; } });
-        assert.equal(prevented, true);
-    };
-    h.render();
-    h.input.value = '012345';
-    submit();
-    assert.deepEqual(h.submissions, ['012345']);
-    h.render('blocked', 1);
-    submit();
-    h.render();
-    h.owner.render({ visible: true, mode: 'pin_required', seconds: 0, result: { key: 'pinSending' } });
-    assert.equal(h.unlock.disabled, true);
-    submit();
-    h.hide();
-    submit();
-    assert.deepEqual(h.submissions, ['012345']);
-    h.owner.render({ visible: true, mode: 'pin_required', seconds: 0, result: { key: 'pinNetwork' } });
-    assert.equal(h.retryButton.hidden, false);
-    h.retryButton.emit('click');
-    assert.equal(h.retries(), 1);
+test('Clearing a network error returns focus from Retry to the draft', () => {
+    const panel = createPanel();
+    panel.render({ key: 'pinNetwork' });
+    assert.equal(panel.retryButton.hidden, false);
+    panel.retryButton.focus();
+    panel.retryButton.emit('click');
+    assert.equal(panel.retries(), 1);
+    panel.render();
+    assert.equal(panel.retryButton.hidden, true);
+    assert.equal(panel.document.activeElement, panel.input);
 });

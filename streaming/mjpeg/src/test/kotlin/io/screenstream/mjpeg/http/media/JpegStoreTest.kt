@@ -5,10 +5,9 @@ import io.screenstream.core.module.StreamingModule.CaptureAttemptId
 import io.screenstream.mjpeg.MjpegCaptureSession.State.Status
 import io.screenstream.mjpeg.http.media.JpegStore.ImageKind
 import io.screenstream.mjpeg.settings.StreamBehaviorSettings.PostStopImage
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
@@ -25,69 +24,110 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 internal class JpegStoreTest {
-    private fun attempt(): CaptureAttemptId = CaptureAttemptId(StreamingModule.InstanceId(StreamingModule.Id("MJPEG")))
+    private fun newCaptureAttemptId(): CaptureAttemptId = CaptureAttemptId(StreamingModule.InstanceId(StreamingModule.Id("MJPEG")))
 
-    // Cases: MJPEG-IMG-01
     @Test
-    fun logoIsTheInitialFallbackForBothPoliciesAndInstallationIsOneTimeBeforeCapture() {
+    fun logoIsInstalledOnlyOnceBeforeCapture() {
         withStore { store ->
+            assertNull(store.openReader())
             val logo = byteArrayOf(10, 11, 12)
             store.installLogo(logo)
             for (policy in PostStopImage.entries) {
                 store.updateFallbackPolicy(policy)
-                assertEquals(ImageKind.Logo, store.snapshot().imageKind)
-                assertSelected(store, logo)
+                assertSelection(store, ImageKind.Logo, logo)
             }
             assertFailsWith<IllegalStateException> { store.installLogo(byteArrayOf(99)) }
-            assertSelected(store, logo)
-            store.dispose()
-            assertFailsWith<IllegalStateException> { store.installLogo(logo) }
-            assertEquals(ImageKind.None, store.snapshot().imageKind)
+            assertSelection(store, ImageKind.Logo, logo)
         }
         withStore { store ->
-            store.registerCapture(attempt(), Any())
+            store.registerCapture(newCaptureAttemptId(), Any())
             assertFailsWith<IllegalStateException> { store.installLogo(byteArrayOf(1)) }
+            assertNull(store.openReader())
+        }
+        withStore { store ->
+            store.dispose()
+            assertFailsWith<IllegalStateException> { store.installLogo(byteArrayOf(1)) }
+            assertNull(store.openReader())
         }
     }
 
-    // Cases: MJPEG-IMG-02, MJPEG-IMG-03
     @Test
-    fun phaseGenerationPairsSelectLiveOrRetainedHistoryWithoutErasingIt() {
-        for (status in Status.entries) withStore { store ->
-            val id = attempt()
-            val generation = Any()
-            val logo = byteArrayOf(10)
-            val live = byteArrayOf(1, 2, 3)
-            store.installLogo(logo)
-            assertTrue(store.registerCapture(id, generation))
-            assertEquals(Status.Starting, store.snapshot().captureStatus)
-            assertSame(generation, store.snapshot().captureGeneration)
-            assertTrue(store.offerJpeg(generation, live.size) { live.copyInto(it) })
-            assertFalse(store.offerJpeg(generation, live.size) { live.copyInto(it) })
-            val current = when (status) {
-                Status.Suspended, Status.Failed, Status.Stopping, Status.Stopped -> null
-                else -> generation
-            }
-            store.updateCaptureStatus(id, status, current)
-            assertEquals(status, store.snapshot().captureStatus)
-            assertSame(current, store.snapshot().captureGeneration)
+    fun captureGenerationDeterminesWhetherTheLastImageIsLive() = withStore { store ->
+        val id = newCaptureAttemptId()
+        val initial = Any()
+        val logo = byteArrayOf(10)
+        val real = byteArrayOf(1, 2, 3)
+        store.installLogo(logo)
+        assertTrue(store.registerCapture(id, initial))
+        assertEquals(Status.Starting, store.snapshot().captureStatus)
+
+        fun applyPhase(status: Status, generation: Any?) {
+            store.updateCaptureStatus(id, status, generation)
+            val snapshot = store.snapshot()
+            assertEquals(status, snapshot.captureStatus)
+            assertSame(generation, snapshot.captureGeneration)
+        }
+
+        for (phase in listOf(Status.WaitingForPermission, Status.Starting)) {
+            applyPhase(phase, initial)
             for (policy in PostStopImage.entries) {
                 store.updateFallbackPolicy(policy)
-                val realSelected = current != null || policy == PostStopImage.LastAvailableFrame
-                assertSelected(store, if (realSelected) live else logo)
-                assertEquals(
-                    if (current != null) ImageKind.Live else if (realSelected) ImageKind.Retained else ImageKind.Logo,
-                    store.snapshot().imageKind,
-                )
+                assertSelection(store, ImageKind.Logo, logo)
             }
+        }
+        applyPhase(Status.Active, initial)
+        assertTrue(publish(store, initial, byteArrayOf(5)))
+        // A second live frame replaces the bytes without changing the image kind.
+        assertFalse(publish(store, initial, real))
+        for (phase in listOf(Status.Active, Status.Reconfiguring)) {
+            applyPhase(phase, initial)
+            for (policy in PostStopImage.entries) {
+                store.updateFallbackPolicy(policy)
+                assertSelection(store, ImageKind.Live, real)
+            }
+        }
+        applyPhase(Status.Suspended, null)
+        assertFallbacks(store, logo, real)
+        applyPhase(Status.Reconfiguring, null)
+        assertFallbacks(store, logo, real)
+        val resumed = Any()
+        applyPhase(Status.Active, resumed)
+        assertFallbacks(store, logo, real)
+        val next = byteArrayOf(4, 5)
+        assertTrue(publish(store, resumed, next))
+        assertSelection(store, ImageKind.Live, next)
+    }
+
+    @Test
+    fun terminalPhasesRetainTheImageEvenWhenTheLogoIsSelected() {
+        for (phase in listOf(Status.Failed, Status.Stopping, Status.Stopped)) withStore { store ->
+            val id = newCaptureAttemptId()
+            val generation = Any()
+            val logo = byteArrayOf(0)
+            val image = byteArrayOf(4, 5, 6)
+            store.installLogo(logo)
+            store.registerCapture(id, generation)
+            publish(store, generation, image)
+            store.updateCaptureStatus(id, phase, null)
+            assertEquals(phase, store.snapshot().captureStatus)
+            assertNull(store.snapshot().captureGeneration)
+            assertFallbacks(store, logo, image)
         }
     }
 
-    // Cases: MJPEG-IMG-02, MJPEG-IMG-03, MJPEG-IMG-04
+    private fun assertFallbacks(store: JpegStore, logo: ByteArray, retained: ByteArray) {
+        store.updateFallbackPolicy(PostStopImage.LastAvailableFrame)
+        assertSelection(store, ImageKind.Retained, retained)
+        store.updateFallbackPolicy(PostStopImage.Placeholder)
+        assertSelection(store, ImageKind.Logo, logo)
+        store.updateFallbackPolicy(PostStopImage.LastAvailableFrame)
+        assertSelection(store, ImageKind.Retained, retained)
+    }
+
     @Test
-    fun replacementAttemptKeepsRetainedImageAndRejectsOldStatusAndProducer() = withStore { store ->
-        val old = attempt()
-        val next = attempt()
+    fun replacementRejectsObsoleteStatusAndCopies() = withStore { store ->
+        val old = newCaptureAttemptId()
+        val next = newCaptureAttemptId()
         val oldGeneration = Any()
         val nextGeneration = Any()
         store.installLogo(byteArrayOf(10))
@@ -102,66 +142,72 @@ internal class JpegStoreTest {
         assertFalse(store.offerJpeg(oldGeneration, 2) { throw AssertionError("Stale copier entered") })
         assertSelected(store, byteArrayOf(1, 2))
         publish(store, nextGeneration, byteArrayOf(3, 4, 5))
-        assertEquals(ImageKind.Live, store.snapshot().imageKind)
+        assertSelection(store, ImageKind.Live, byteArrayOf(3, 4, 5))
+    }
+
+    @Test
+    fun disposalRejectsFurtherReadersAttemptsAndCopies() = withStore { store ->
+        val next = newCaptureAttemptId()
+        val nextGeneration = Any()
+        store.registerCapture(next, nextGeneration)
         store.dispose()
-        assertFalse(store.registerCapture(attempt(), Any()))
+        assertFalse(store.registerCapture(newCaptureAttemptId(), Any()))
         store.updateCaptureStatus(next, Status.Active, nextGeneration)
         store.updateFallbackPolicy(PostStopImage.LastAvailableFrame)
+        assertEquals(Status.Starting, store.snapshot().captureStatus)
         assertEquals(ImageKind.None, store.snapshot().imageKind)
         assertNull(store.snapshot().captureGeneration)
         assertNull(store.openReader())
         assertFalse(store.offerJpeg(nextGeneration, 1) { throw AssertionError("Disposed copier entered") })
     }
 
-    // Cases: MJPEG-IMG-04, MJPEG-IMG-05
     @Test
-    fun invalidAndFailedCopiesPreserveImageAndVersionAndReturnReusableStorage() = withStore { store ->
+    fun failedCopyPreservesThePublishedFrameAndReturnsItsBuffer() = withStore { store ->
         val generation = Any()
-        store.registerCapture(attempt(), generation)
+        store.registerCapture(newCaptureAttemptId(), generation)
         assertFalse(store.offerJpeg(Any(), 0) { throw AssertionError("Stale copier entered") })
         publish(store, generation, byteArrayOf(1, 2, 3, 4))
         var reserved: ByteArray? = null
         val failure = IllegalStateException("Fixture copy failure")
-        withFrame(store) { _, held ->
+        withFrame(store) { held ->
             val version = held.publicationVersion
-            for (size in listOf(0, -1)) {
-                assertFailsWith<IllegalArgumentException> {
-                    store.offerJpeg(generation, size) { throw AssertionError("Invalid copier entered") }
-                }
-            }
             var copies = 0
-            assertSame(failure, assertFailsWith<IllegalStateException> {
-                store.offerJpeg(generation, 4) {
-                    copies++
-                    reserved = it
-                    it[0] = 99
-                    throw failure
-                }
-            })
+            assertSame(
+                failure,
+                assertFailsWith<IllegalStateException> {
+                    store.offerJpeg(generation, 4) {
+                        copies++
+                        reserved = it
+                        it[0] = 99
+                        throw failure
+                    }
+                },
+            )
             assertEquals(1, copies)
             assertPayload(byteArrayOf(1, 2, 3, 4), held)
-            withFrame(store) { _, selected -> assertEquals(version, selected.publicationVersion) }
+            withFrame(store) { selected -> assertEquals(version, selected.publicationVersion) }
             store.offerJpeg(generation, 3) {
                 assertSame(reserved, it)
                 byteArrayOf(4, 5, 6).copyInto(it)
             }
-            withFrame(store) { _, selected -> assertEquals(version + 1, selected.publicationVersion) }
+            withFrame(store) { selected -> assertEquals(version + 1, selected.publicationVersion) }
         }
         assertSelected(store, byteArrayOf(4, 5, 6))
     }
 
-    // Cases: MJPEG-IMG-05
+    private enum class CopyCutoff { NewAttempt, Resume, Stop, Dispose }
+
     @Test
-    fun heldCopyRunsOutsideMonitorAndCannotPublishAfterGenerationReplacementOrDisposal() {
-        for (cutoff in listOf("new-attempt", "suspend-resume", "stop", "dispose")) {
+    fun concurrentCutoffDoesNotWaitForACopyAndRejectsItsResult() {
+        for (cutoff in CopyCutoff.entries) {
             withStore { store ->
-                val id = attempt()
+                val id = newCaptureAttemptId()
                 val generation = Any()
                 val successor = Any()
                 store.registerCapture(id, generation)
                 store.updateFallbackPolicy(PostStopImage.LastAvailableFrame)
                 publish(store, generation, byteArrayOf(1, 2, 3))
-                withFrame(store) { _, held ->
+                withFrame(store) { held ->
                     val entered = CountDownLatch(1)
                     val release = CountDownLatch(1)
                     val executor = Executors.newFixedThreadPool(2)
@@ -176,27 +222,29 @@ internal class JpegStoreTest {
                         assertTrue(entered.await(5, TimeUnit.SECONDS))
                         executor.submit {
                             assertSelected(store, byteArrayOf(1, 2, 3))
+                            store.updateFallbackPolicy(PostStopImage.Placeholder)
+                            store.updateFallbackPolicy(PostStopImage.LastAvailableFrame)
                             when (cutoff) {
-                                "new-attempt" -> store.registerCapture(attempt(), successor)
-                                "suspend-resume" -> {
+                                CopyCutoff.NewAttempt -> store.registerCapture(newCaptureAttemptId(), successor)
+                                CopyCutoff.Resume -> {
                                     store.updateCaptureStatus(id, Status.Suspended, null)
                                     store.updateCaptureStatus(id, Status.Active, successor)
                                 }
 
-                                "stop" -> store.updateCaptureStatus(id, Status.Stopping, null)
-                                else -> store.dispose()
+                                CopyCutoff.Stop -> store.updateCaptureStatus(id, Status.Stopping, null)
+                                CopyCutoff.Dispose -> store.dispose()
                             }
                         }.get(5, TimeUnit.SECONDS)
                         release.countDown()
                         assertFalse(publication.get(5, TimeUnit.SECONDS))
                         assertPayload(byteArrayOf(1, 2, 3), held)
-                        if (cutoff == "dispose") assertNull(store.openReader()) else {
+                        if (cutoff == CopyCutoff.Dispose) assertNull(store.openReader()) else {
                             assertSelected(store, byteArrayOf(1, 2, 3))
-                            withFrame(store) { _, selected -> assertEquals(held.publicationVersion, selected.publicationVersion) }
+                            withFrame(store) { selected -> assertEquals(held.publicationVersion, selected.publicationVersion) }
                         }
-                        if (cutoff == "new-attempt" || cutoff == "suspend-resume") {
+                        if (cutoff == CopyCutoff.NewAttempt || cutoff == CopyCutoff.Resume) {
                             publish(store, successor, byteArrayOf(4, 5))
-                            withFrame(store) { _, selected -> assertEquals(held.publicationVersion + 1, selected.publicationVersion) }
+                            withFrame(store) { selected -> assertEquals(held.publicationVersion + 1, selected.publicationVersion) }
                         }
                     } finally {
                         release.countDown()
@@ -208,11 +256,10 @@ internal class JpegStoreTest {
         }
     }
 
-    // Cases: MJPEG-IMG-06, MJPEG-IMG-07
     @Test
-    fun admissionPinAndConcurrentLeasesSurviveReplacementCloseAndDisposal() = withStore { store ->
+    fun pinnedBytesSurviveReselectionReaderClosureAndDisposal() = withStore { store ->
         val generation = Any()
-        store.registerCapture(attempt(), generation)
+        store.registerCapture(newCaptureAttemptId(), generation)
         val original = byteArrayOf(1, 2, 3, 4, 5, 6)
         publish(store, generation, original)
         val first = checkNotNull(store.openReader())
@@ -225,6 +272,7 @@ internal class JpegStoreTest {
             assertPayload(original, leaseA)
             assertPayload(original, leaseB)
             first.close()
+            assertNull(first.acquireFrame())
             publish(store, generation, byteArrayOf(10, 11, 12))
             val latest = checkNotNull(second.acquireFrame())
             try {
@@ -245,32 +293,74 @@ internal class JpegStoreTest {
         }
     }
 
-    // Cases: MJPEG-IMG-06, MJPEG-IMG-07
     @Test
-    fun unclaimedInitialPinClosesAndReusedCapacityNeverChangesValidPrefix() = withStore { store ->
+    fun oldArrayBecomesReusableOnlyAfterItsLastReaderReleasesIt() = withStore { store ->
         val generation = Any()
-        store.registerCapture(attempt(), generation)
-        publish(store, generation, ByteArray(6) { 1 })
+        store.registerCapture(newCaptureAttemptId(), generation)
+        val original = byteArrayOf(1, 2, 3, 4)
+        publish(store, generation, original)
+        lateinit var originalBuffer: ByteArray
+        val first = checkNotNull(store.openReader())
+        var replacement: JpegStore.Reader? = null
+        try {
+            withFrame(store) { second ->
+                originalBuffer = second.bytes
+                publish(store, generation, ByteArray(4) { 2 })
+                first.close()
+                // Keep the replacement out of the single spare slot until the final reuse check.
+                replacement = checkNotNull(store.openReader())
+                store.offerJpeg(generation, 4) {
+                    assertNotSame(second.bytes, it)
+                    it.fill(3)
+                }
+                assertPayload(original, second)
+            }
+            store.offerJpeg(generation, 4) {
+                assertSame(originalBuffer, it)
+                it.fill(4)
+            }
+        } finally {
+            first.close()
+            replacement?.close()
+        }
+        assertSelected(store, ByteArray(4) { 4 })
+    }
+
+    @Test
+    fun closingAnUnclaimedReaderReturnsTheArrayWithoutExtendingTheNextPayload() = withStore { store ->
+        val generation = Any()
+        store.registerCapture(newCaptureAttemptId(), generation)
+        lateinit var original: ByteArray
+        store.offerJpeg(generation, 6) {
+            original = it
+            it.fill(1)
+        }
         val reader = checkNotNull(store.openReader())
         publish(store, generation, ByteArray(6) { 2 })
         reader.close()
         reader.close()
         assertEquals(6, reader.initialByteCount)
         assertNull(reader.acquireFrame())
-        publish(store, generation, byteArrayOf(3, 4, 5))
-        assertSelected(store, byteArrayOf(3, 4, 5))
+        val prefix = byteArrayOf(3, 4, 5)
+        store.offerJpeg(generation, prefix.size) {
+            assertSame(original, it)
+            prefix.copyInto(it)
+        }
+        assertSelected(store, prefix)
         publish(store, generation, byteArrayOf(6))
         assertSelected(store, byteArrayOf(6))
     }
 
-    // Cases: MJPEG-IMG-04, MJPEG-IMG-05, MJPEG-IMG-07
     @Test
-    fun spareReuseHonorsBothSizeBoundsAndInvalidOffersReturnReservedStorage() {
+    fun reuseRequiresCapacityBetweenOneAndTwoPayloads() {
         for (size in listOf(3, 4, 8, 9)) withStore { store ->
             val generation = Any()
-            store.registerCapture(attempt(), generation)
+            store.registerCapture(newCaptureAttemptId(), generation)
             var original: ByteArray? = null
-            store.offerJpeg(generation, 8) { original = it; it.fill(1) }
+            store.offerJpeg(generation, 8) {
+                original = it
+                it.fill(1)
+            }
             publish(store, generation, byteArrayOf(2))
             store.offerJpeg(generation, size) {
                 if (size == 4 || size == 8) assertSame(original, it) else {
@@ -281,14 +371,27 @@ internal class JpegStoreTest {
             }
             assertSelected(store, ByteArray(size) { 3 })
         }
+    }
+
+    @Test
+    fun invalidSizeRestoresTheReservedBufferWithoutPublishing() {
         for (invalid in listOf(0, -1)) withStore { store ->
             val generation = Any()
-            store.registerCapture(attempt(), generation)
+            store.registerCapture(newCaptureAttemptId(), generation)
             var original: ByteArray? = null
-            store.offerJpeg(generation, 8) { original = it; it.fill(1) }
+            store.offerJpeg(generation, 8) {
+                original = it
+                it.fill(1)
+            }
             publish(store, generation, byteArrayOf(2))
+            var version = 0L
+            withFrame(store) { version = it.publicationVersion }
             assertFailsWith<IllegalArgumentException> {
                 store.offerJpeg(generation, invalid) { throw AssertionError("Invalid copier entered") }
+            }
+            withFrame(store) {
+                assertPayload(byteArrayOf(2), it)
+                assertEquals(version, it.publicationVersion)
             }
             store.offerJpeg(generation, 4) {
                 assertSame(original, it)
@@ -298,77 +401,81 @@ internal class JpegStoreTest {
         }
     }
 
-    // Cases: MJPEG-IMG-08
+    private enum class ReaderChange { Publish, Close, Dispose }
+    private enum class ChangePoint { BeforeAcquire, BeforeWait, Waiting }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test
-    fun readerRevisionExposesPublicationAndCutoffAroundAcquisitionAndWaiting() = runTest(timeout = 5.seconds) {
-        for (change in listOf("publish", "close", "dispose")) {
-            for (point in listOf("before-revision", "before-acquire", "before-wait", "waiting")) {
-                val store = JpegStore()
-                val id = attempt()
+    fun readerObservesChangesAroundAcquisitionAndSuspension() = runTest(timeout = 5.seconds) {
+        for (change in ReaderChange.entries) {
+            for (point in ChangePoint.entries) withStore { store ->
+                val id = newCaptureAttemptId()
                 val generation = Any()
                 store.registerCapture(id, generation)
                 publish(store, generation, byteArrayOf(1))
                 val reader = checkNotNull(store.openReader())
-                val initial = checkNotNull(reader.acquireFrame())
-                reader.releaseFrame(initial)
+                reader.releaseFrame(checkNotNull(reader.acquireFrame()))
+                // Without a logo, a suspended capture can leave this reader with no selection.
                 store.updateCaptureStatus(id, Status.Suspended, null)
-                val waiting = CompletableDeferred<Unit>()
-                fun changeSelection() {
+                val successorBytes = byteArrayOf(7, 8)
+                fun applyChange() {
                     when (change) {
-                        "publish" -> {
+                        ReaderChange.Publish -> {
                             val successor = Any()
                             store.updateCaptureStatus(id, Status.Active, successor)
-                            publish(store, successor, byteArrayOf(7, 8))
+                            publish(store, successor, successorBytes)
                         }
 
-                        "close" -> reader.close()
-                        else -> store.dispose()
+                        ReaderChange.Close -> reader.close()
+                        ReaderChange.Dispose -> store.dispose()
                     }
                 }
                 try {
-                    if (point == "before-revision") changeSelection()
-                    val result = async(start = CoroutineStart.UNDISPATCHED) {
-                        val revision = reader.changeRevision.value
-                        if (point == "before-acquire") changeSelection()
-                        var frame = reader.acquireFrame()
-                        if (frame == null && !reader.isClosed) {
-                            if (point == "before-wait") changeSelection()
-                            waiting.complete(Unit)
-                            reader.changeRevision.first { it != revision }
-                            frame = reader.acquireFrame()
+                    val revision = reader.changeRevision.value
+                    if (point == ChangePoint.BeforeAcquire) applyChange()
+                    if (point == ChangePoint.BeforeWait || point == ChangePoint.Waiting) {
+                        assertNull(reader.acquireFrame())
+                        assertFalse(reader.isClosed)
+                        if (point == ChangePoint.BeforeWait) applyChange()
+                        val wake = async { reader.changeRevision.first { it != revision } }
+                        runCurrent()
+                        if (point == ChangePoint.Waiting) {
+                            assertFalse(wake.isCompleted)
+                            applyChange()
+                            runCurrent()
                         }
-                        frame?.let { acquired ->
-                            try {
-                                acquired.bytes.copyOf(acquired.byteCount)
-                            } finally {
-                                reader.releaseFrame(acquired)
-                            }
+                        assertTrue(wake.isCompleted, "Missed $change at $point")
+                        wake.await()
+                    }
+                    val frame = reader.acquireFrame()
+                    if (change == ReaderChange.Publish) {
+                        checkNotNull(frame)
+                        try {
+                            assertPayload(successorBytes, frame)
+                        } finally {
+                            reader.releaseFrame(frame)
                         }
+                    } else {
+                        assertNull(frame)
+                        assertTrue(reader.isClosed)
                     }
-                    if (point == "waiting") {
-                        waiting.await()
-                        changeSelection()
-                    }
-                    if (change == "publish") assertContentEquals(byteArrayOf(7, 8), result.await()) else assertNull(result.await())
                 } finally {
                     reader.close()
-                    store.dispose()
                 }
             }
         }
     }
 
-    private fun publish(store: JpegStore, generation: Any, bytes: ByteArray) {
-        var copies = 0
-        store.offerJpeg(generation, bytes.size) {
-            copies++
-            bytes.copyInto(it)
-        }
-        assertEquals(1, copies)
+    private fun publish(store: JpegStore, generation: Any, bytes: ByteArray): Boolean =
+        store.offerJpeg(generation, bytes.size) { bytes.copyInto(it) }
+
+    private fun assertSelection(store: JpegStore, kind: ImageKind, expected: ByteArray) {
+        assertEquals(kind, store.snapshot().imageKind)
+        assertSelected(store, expected)
     }
 
     private fun assertSelected(store: JpegStore, expected: ByteArray) {
-        withFrame(store) { _, frame -> assertPayload(expected, frame) }
+        withFrame(store) { frame -> assertPayload(expected, frame) }
     }
 
     private fun assertPayload(expected: ByteArray, frame: JpegStore.Frame) {
@@ -385,12 +492,12 @@ internal class JpegStoreTest {
         }
     }
 
-    private inline fun withFrame(store: JpegStore, block: (JpegStore.Reader, JpegStore.Frame) -> Unit) {
+    private inline fun withFrame(store: JpegStore, block: (JpegStore.Frame) -> Unit) {
         val reader = checkNotNull(store.openReader())
         try {
             val frame = checkNotNull(reader.acquireFrame())
             try {
-                block(reader, frame)
+                block(frame)
             } finally {
                 reader.releaseFrame(frame)
             }

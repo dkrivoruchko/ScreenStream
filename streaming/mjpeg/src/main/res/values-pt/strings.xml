@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">Aberto</string>
     <string name="mjpeg_collapsed">Fechado</string>
 
-    <string name="mjpeg_action_close">Fechar</string>
-
     <string name="mjpeg_pref_value_on">Ativado</string>
     <string name="mjpeg_pref_value_off">Desativado</string>
     <string name="mjpeg_pref_value_automatic">Automático</string>
     <string name="mjpeg_pref_value_not_set">Não definido</string>
-    <string name="mjpeg_pref_value_unavailable">Ainda indisponível</string>
     <string name="mjpeg_pref_default_option">%1$s (padrão)</string>
     <string name="mjpeg_pref_default_value">Padrão: %1$s</string>
     <string name="mjpeg_pref_setup_locked">Disponível depois que a transmissão parar completamente</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">Estatísticas do mecanismo</string>
     <string name="mjpeg_stats_frame_rate">Taxa de quadros</string>
     <string name="mjpeg_stats_recently_disconnected">Desconectadas recentemente: %1$s</string>
-    <string name="mjpeg_stats_no_clients">Nenhuma conexão de espectador</string>
     <string name="mjpeg_stats_slow_reader">Ficando para trás</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -72,7 +68,7 @@
     <string name="mjpeg_stats_mean_read">Tempo médio de leitura do quadro</string>
     <string name="mjpeg_stats_mean_encode">Tempo médio de codificação</string>
     <string name="mjpeg_stats_last_jpeg">Tamanho do último JPEG</string>
-    <string name="mjpeg_stats_skipped_frames">Quadros descartados</string>
+    <string name="mjpeg_stats_skipped_frames">Descartes e erros</string>
     <string name="mjpeg_stats_production_stale">Produção · obsoletos</string>
     <string name="mjpeg_stats_production_failed">Produção · falhas</string>
     <string name="mjpeg_stats_production_total">Produção · total</string>
@@ -94,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">Parar transmissão</string>
     <string name="mjpeg_stream_skipped_frames_warning">Quadros ignorados</string>
     <string name="mjpeg_stream_stop_delayed">A transmissão ainda está sendo encerrada…</string>
-    <string name="mjpeg_capture_error">Falha na captura da tela</string>
+    <string name="mjpeg_error_start_invalid_request">Verifique as configurações de imagem e inicie a transmissão novamente.</string>
     <string name="mjpeg_error_suspension_invalid_request">Transmissão pausada: as configurações de imagem não se ajustam ao conteúdo compartilhado</string>
     <string name="mjpeg_error_suspension_unavailable">Transmissão pausada: a captura de tela está indisponível no momento</string>
     <string name="mjpeg_error_suspension_resources">Transmissão pausada: recursos do dispositivo insuficientes. Tente um tamanho de imagem menor.</string>
@@ -109,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">IPv4 não privado</string>
     <string name="mjpeg_address_non_private_ipv6">IPv6 não privado</string>
 
-    <string name="mjpeg_address_open">Abrir</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">Abrir %1$s</string>
     <string name="mjpeg_address_copy_url">Copiar link</string>
     <string name="mjpeg_address_copied">Link copiado</string>
     <string name="mjpeg_address_copy_description">Copiar link de %1$s</string>
@@ -121,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">Copiar link da imagem (JPEG)</string>
     <string name="mjpeg_address_share">Compartilhar</string>
     <string name="mjpeg_address_share_description">Compartilhar link de %1$s</string>
-    <string name="mjpeg_address_qr_code">Mostrar QR code</string>
     <string name="mjpeg_address_qr_code_description">Mostrar QR code de %1$s</string>
     <string name="mjpeg_address_qr_image_description">QR code para abrir a transmissão</string>
 
@@ -139,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">Permissão negada</string>
     <string name="mjpeg_server_io_failure">Servidor indisponível</string>
     <string name="mjpeg_server_unknown_failure">Falha no servidor</string>
-    <string name="mjpeg_server_retry">Tentar novamente</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">Tentar novamente o servidor em %1$s</string>
 
@@ -221,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">Tenta manter a maior taxa de quadros</string>
 
     <string name="mjpeg_pref_image_rate_fps">Limite de FPS</string>
-    <string name="mjpeg_pref_image_rate_fps_description">Limita os quadros por segundo</string>
+    <string name="mjpeg_pref_image_rate_fps_description">Limita o número de novos quadros da tela capturados por segundo</string>
     <string name="mjpeg_pref_image_rate_fps_value">Até %1$d FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">Quadros/segundo (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">Digite um número inteiro de 1 a 120</string>
@@ -251,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Espera (10–1800 segundos)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">Padrão: %1$s segundos</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">Digite um número inteiro de 10 a 1800</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">Se um endereço voltar a tempo, esta parada automática é cancelada.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">Se o app detectar a tempo um endereço que corresponda ao filtro de rede, a parada automática será cancelada.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Imagem da transmissão inativa</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">O que os espectadores veem quando não há imagem ao vivo</string>
@@ -261,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">Manter tela ligada</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">Manter a tela ligada durante a transmissão, quando possível</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Parar quando a tela desligar</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Parar a transmissão quando a tela desligar</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Parar a transmissão quando o dispositivo entrar em suspensão</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Quando a tela é bloqueada, o Android pode interromper a captura mesmo com esta opção desativada.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Avisar sobre quadros ignorados</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">Mostrar uma mensagem quando um espectador ficar para trás</string>
@@ -306,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">Nome da transmissão</string>
     <string name="mjpeg_pref_web_stream_name_summary">Defina o nome exibido aos espectadores</string>
     <string name="mjpeg_pref_web_stream_name_label">Nome da transmissão (até 64 caracteres)</string>
-    <string name="mjpeg_pref_web_stream_name_error">Use no máximo %1$d caracteres</string>
     <string name="mjpeg_pref_web_stream_name_help">Também usado como título da aba do navegador, mesmo quando o nome está oculto</string>
     <string name="mjpeg_pref_web_stream_name_enabled">Mostrar nome da transmissão</string>
     <string name="mjpeg_pref_web_stream_name_empty">Sem nome</string>

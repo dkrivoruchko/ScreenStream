@@ -1,11 +1,16 @@
 package io.screenstream.mjpeg
 
+import android.content.res.Configuration
 import android.os.Build
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.Composable
+import androidx.core.os.ConfigurationCompat
 import io.screenstream.analytics.StreamingSessionAnalyticsFactory
+import io.screenstream.capture.ScreenCaptureProblem
 import io.screenstream.core.capture.ScreenCaptureAccess
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.core.permission.RuntimePermission
@@ -15,13 +20,13 @@ import io.screenstream.mjpeg.networkaddress.NetworkAddressFilter
 import io.screenstream.mjpeg.networkaddress.NetworkAddressMonitor
 import io.screenstream.mjpeg.screenoff.AndroidScreenOffObserver
 import io.screenstream.mjpeg.settings.AccessSettings
+import io.screenstream.mjpeg.settings.ImageSettings
 import io.screenstream.mjpeg.settings.MjpegSettings
 import io.screenstream.mjpeg.ui.MjpegUiController
 import io.screenstream.mjpeg.ui.UiController
 import io.screenstream.mjpeg.ui.UiController.Action
 import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -50,14 +55,16 @@ import org.koin.core.annotation.InjectedParam
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.koin.core.parameter.parametersOf
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 import kotlin.uuid.Uuid
 
 /**
- * Serializes commands and applied settings for one module instance. Setup edits wait for successful
- * capture cleanup; Start and exact Stop are admitted when the event loop handles them.
+ * Serializes commands and settings for one module instance. Start and Stop commands are checked when dequeued.
+ * Only live settings apply from capture admission through cleanup. After successful cleanup, the controller
+ * reapplies the latest observed settings.
  */
 @Factory(binds = [])
 internal class MjpegStreamingModuleController(
@@ -79,7 +86,7 @@ internal class MjpegStreamingModuleController(
     private val screenOffObserver = AndroidScreenOffObserver(service)
     private val uiController = MjpegUiController(
         instanceId = instanceId,
-        onUiCommand = { enqueue(Event.UiCommand(it)) },
+        onUiCommand = { enqueue(Event.Command(it)) },
         settings = settings,
     )
 
@@ -88,12 +95,16 @@ internal class MjpegStreamingModuleController(
         get() = uiController.state
 
     private val eventQueue = Channel<Event>(Channel.UNLIMITED)
-    private val shutdownRequested = CompletableDeferred<Unit>()
+    private val shutdownRequested = AtomicBoolean(false)
 
     // Admission and terminal shutdown share this gate so cleanup cannot miss a newly created owner.
     // Retain the last admitted attempt even after its cleanup finishes.
     private val captureAdmissionGate = Any()
-    private var captureAttempt: CaptureAttempt? = null
+    private var lastCaptureAttempt: CaptureAttempt? = null
+
+    // A terminal component failure can precede its queued event and the shutdown request.
+    private val consentReuseGate = Any()
+    private var consentReuseClosed = false
 
     // Only the event loop mutates these module facts and each attempt's processed state.
     private var effectiveSettings: MjpegSettings.Data? = null
@@ -103,37 +114,54 @@ internal class MjpegStreamingModuleController(
     private var addressState: NetworkAddressMonitor.State = NetworkAddressMonitor.State.NotStarted
     private var selectedAddresses: List<NetworkAddress> = emptyList()
     private var screenOffRegistration: ScreenOffRegistration? = null
+
+    private var slowWarningGeneration: Any? = null
     private var slowSampleWatermarkMillis: Long? = null
-    private var slowEpisodeWarningConsumed = false
+    private var slowWarningAttemptedInEpisode = false
     private var lastSlowToastAttemptMillis: Long? = null
+
     private var previousHttpSample: HttpDelivery.Info? = null
     private var outgoingBytesPerSecond: Double? = null
     private var clientBytesPerSecond: Map<Long, Double> = emptyMap()
+
     private val statisticsHistory = ArrayDeque<UiController.HistoryPoint>()
     private var historySnapshot: List<UiController.HistoryPoint> = emptyList()
 
     private var reportedStatus: StreamingModule.Status? = null
     private var localNetworkPermissionGranted = RuntimePermission.LocalNetwork.isGranted(service)
     private val activeCaptureAttempt: CaptureAttempt?
-        get() = captureAttempt?.takeIf { it.processedState.cleanupSucceeded == null }
+        get() = lastCaptureAttempt?.takeIf { it.processedState.cleanupSucceeded == null }
     private val isCaptureIdle: Boolean
-        get() = !shutdownRequested.isCompleted && effectiveSettings != null &&
-                (captureAttempt == null || captureAttempt?.processedState?.cleanupSucceeded == true)
+        get() = !shutdownRequested.get() && effectiveSettings != null &&
+                (lastCaptureAttempt == null || lastCaptureAttempt?.processedState?.cleanupSucceeded == true)
 
     private val isStopDelayed: Boolean
         get() {
             val capture = activeCaptureAttempt ?: return false
-            val stoppingSince = capture.stopRequestedAtElapsedRealtimeMillis ?: return false
+            val stoppingSince = capture.stopObservedAtElapsedRealtimeMillis ?: return false
             return capture.session.state.value.cleanupSucceeded != true &&
                     SystemClock.elapsedRealtime() - stoppingSince >= STOP_WARNING_MILLIS
         }
 
-    private val error: StreamingModule.Status.Error?
-        get() = when {
-            lastFailure != null -> StreamingModule.Status.Error()
-            isStopDelayed -> StreamingModule.Status.Error(service.getString(R.string.mjpeg_stream_stop_delayed))
-            else -> null
+    private fun statusError(delivery: HttpDelivery.Info): StreamingModule.Status.Error? = when {
+        lastFailure?.startupProblem == ScreenCaptureProblem.InvalidRequest && isCaptureIdle && hasAvailableListener(delivery) -> {
+            StreamingModule.Status.Error(localizedString(R.string.mjpeg_error_start_invalid_request))
         }
+
+        lastFailure != null -> StreamingModule.Status.Error()
+        isStopDelayed -> StreamingModule.Status.Error(localizedString(R.string.mjpeg_stream_stop_delayed))
+        else -> null
+    }
+
+    private fun localizedString(@StringRes id: Int): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return service.getString(id)
+
+        // AppCompat has initialized the in-memory locales before the UI opens this module.
+        val locales = AppCompatDelegate.getApplicationLocales()
+        if (locales.isEmpty) return service.getString(id)
+        val config = Configuration().apply { ConfigurationCompat.setLocales(this, locales) }
+        return service.createConfigurationContext(config).getString(id)
+    }
 
     private val editPolicy: MjpegSettings.EditPolicy
         get() = if (isCaptureIdle) MjpegSettings.EditPolicy.All else MjpegSettings.EditPolicy.LiveOnly
@@ -146,35 +174,37 @@ internal class MjpegStreamingModuleController(
     }
 
     override fun startModule() {
-        if (!managerHandle.isAdmitted()) requestModuleShutdown() else eventLoopJob.start()
+        if (!isAdmitted()) requestModuleShutdown() else eventLoopJob.start()
     }
 
     override fun requestStreamStop(attempt: StreamingModule.CaptureAttemptId, fromNotification: Boolean) {
-        enqueue(Event.UiCommand(UiController.Command.Stop(attempt)))
+        enqueue(Event.Command(UiController.Command.Stop(attempt)))
     }
 
-    /** The sole terminal ingress: close owners before cancelling work, independently of the queue. */
+    /** Closes admission and requests shutdown independently of the event queue. [awaitCleanup] reports the outcome. */
     override fun requestModuleShutdown() {
-        screenOffObserver.close()
-        if (!shutdownRequested.complete(Unit)) return
+        closeConsentReuse()
+        screenOffObserver.closeAdmission()
+        if (!shutdownRequested.compareAndSet(false, true)) return
+        eventQueue.close()
         try {
             service.closeForegroundAdmission()
         } finally {
             try {
-                val session = synchronized(captureAdmissionGate) { captureAttempt?.session }
+                val session = synchronized(captureAdmissionGate) { lastCaptureAttempt?.session }
                 session?.requestStop(MjpegCaptureSession.StopReason.Shutdown)
             } finally {
                 try {
                     http.requestStop()
                 } finally {
                     controllerScope.cancel()
-                    eventQueue.close()
                     cleanupResult.start()
                 }
             }
         }
     }
 
+    /** Call after [requestModuleShutdown]. Awaiting the lazy cleanup result also starts it. */
     override suspend fun awaitCleanup(): Boolean = cleanupResult.await()
 
     @Composable
@@ -183,12 +213,28 @@ internal class MjpegStreamingModuleController(
     }
 
     private fun enqueue(event: Event) {
-        if (!shutdownRequested.isCompleted) eventQueue.trySend(event)
+        if (event is Event.ComponentFailed) closeConsentReuse()
+        if (!shutdownRequested.get()) eventQueue.trySend(event)
     }
+
+    private fun closeConsentReuse() = synchronized(consentReuseGate) {
+        consentReuseClosed = true
+    }
+
+    private fun saveConsentIfAdmitted(grant: ScreenCaptureAccess.Grant) = synchronized(consentReuseGate) {
+        if (consentReuseClosed || !managerHandle.isAdmitted() || http.info.value.fatalCause != null) return@synchronized
+        when (addressMonitor.state.value) {
+            NetworkAddressMonitor.State.Failed, NetworkAddressMonitor.State.Closed -> return@synchronized
+            else -> captureAccess.saveConsentForReuse(grant)
+        }
+    }
+
+    private fun isAdmitted(): Boolean = !shutdownRequested.get() && managerHandle.isAdmitted()
 
     private fun observeInputs() {
         settings.value.data
             .onStart {
+                if (!isAdmitted()) return@onStart
                 settings.value.updateData {
                     if (access.pinEnabled && access.pinPolicy == AccessSettings.PinPolicy.NewOnModuleStart) {
                         copy(access = access.withGeneratedPin())
@@ -208,7 +254,7 @@ internal class MjpegStreamingModuleController(
             .distinctUntilChanged { previous, current ->
                 previous.servers == current.servers && previous.hasConsumer == current.hasConsumer && previous.fatalCause === current.fatalCause
             }
-            .onEach { enqueue(Event.DeliveryChanged) }
+            .onEach { enqueue(Event.Refresh) }
             .catch { enqueue(Event.ComponentFailed(FailureSource.Delivery, it)) }
             .launchIn(controllerScope)
     }
@@ -216,48 +262,47 @@ internal class MjpegStreamingModuleController(
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun runEventLoop() {
         try {
+            if (!isAdmitted()) return
             observeInputs()
 
             var nextHeartbeatAtUptimeMillis = SystemClock.uptimeMillis()
-            while (!shutdownRequested.isCompleted && managerHandle.isAdmitted()) {
+            while (isAdmitted()) {
                 currentCoroutineContext().ensureActive()
 
-                val now = SystemClock.uptimeMillis()
-                if (now >= nextHeartbeatAtUptimeMillis) {
-                    reportStatus(now)
-                    nextHeartbeatAtUptimeMillis = now + HEARTBEAT_MILLIS
-                    checkLocalNetworkPermission()
+                val nowUptimeMillis = SystemClock.uptimeMillis()
+                if (nowUptimeMillis >= nextHeartbeatAtUptimeMillis) {
+                    reportStatus(nowUptimeMillis)
+                    nextHeartbeatAtUptimeMillis = nowUptimeMillis + HEARTBEAT_MILLIS
+                    refreshLocalNetworkPermission()
                 }
 
                 val addressLossDelayMillis = checkAddressLossTimeout()
                 val heartbeatDelayMillis = (nextHeartbeatAtUptimeMillis - SystemClock.uptimeMillis()).coerceAtLeast(0L)
                 val waitMillis = minOf(heartbeatDelayMillis, addressLossDelayMillis ?: Long.MAX_VALUE)
-                val event: Event? = select {
+                val event: Event = select {
                     eventQueue.onReceive { it }
-                    onTimeout(waitMillis.milliseconds) { null }
+                    onTimeout(waitMillis.milliseconds) { Event.Refresh }
                 }
-                if (shutdownRequested.isCompleted || !managerHandle.isAdmitted()) break
+                if (!isAdmitted()) break
 
                 handleEvent(event)
 
-                if (shutdownRequested.isCompleted) break
+                if (shutdownRequested.get()) break
                 publishCurrentState()
             }
         } catch (cause: Throwable) {
-            if (!shutdownRequested.isCompleted) fail(FailureSource.Controller, cause)
+            if (!shutdownRequested.get()) fail(FailureSource.Controller, cause)
         } finally {
-            slowSampleWatermarkMillis = null
-            slowEpisodeWarningConsumed = false
             requestModuleShutdown()
         }
     }
 
-    private suspend fun handleEvent(event: Event?) {
+    private suspend fun handleEvent(event: Event) {
         when (event) {
-            is Event.UiCommand -> when (val uiCommand = event.uiCommand) {
+            is Event.Command -> when (val command = event.command) {
                 UiController.Command.Start -> startCapture()
-                is UiController.Command.Stop -> stopCapture(uiCommand.attempt, MjpegCaptureSession.StopReason.User)
-                is UiController.Command.RetryServer -> http.retryServer(uiCommand.serverId)
+                is UiController.Command.Stop -> stopCapture(command.attempt, MjpegCaptureSession.StopReason.User)
+                is UiController.Command.RetryServer -> http.retryServer(command.serverId)
             }
 
             is Event.SettingsObserved -> applySettings(event.settings)
@@ -269,20 +314,15 @@ internal class MjpegStreamingModuleController(
                 updateServerPlan()
             }
 
-            Event.DeliveryChanged -> Unit // The fresh delivery snapshot is read below for this turn.
-            Event.StatisticsChanged -> Unit
+            Event.Refresh -> Unit
             is Event.ScreenOff -> {
-                val registration = screenOffRegistration
-                if (registration != null && registration.attempt == event.attempt && registration.id == event.registrationId &&
-                    effectiveSettings?.behavior?.stopOnScreenOff == true
-                ) {
-                    stopCapture(event.attempt, MjpegCaptureSession.StopReason.System)
+                if (event.registration == screenOffRegistration && effectiveSettings?.behavior?.stopOnScreenOff == true) {
+                    stopCapture(event.registration.attempt, MjpegCaptureSession.StopReason.System)
                 }
             }
 
             is Event.CaptureChanged -> reconcileCapture(event.attempt)
             is Event.ComponentFailed -> fail(event.source, event.cause)
-            null -> Unit
         }
     }
 
@@ -297,10 +337,10 @@ internal class MjpegStreamingModuleController(
     private fun startCapture() {
         val acceptedSettings = effectiveSettings ?: return
         if (!isCaptureIdle || !hasAvailableListener()) return
-        val id = StreamingModule.CaptureAttemptId(instanceId)
+        val attemptId = StreamingModule.CaptureAttemptId(instanceId)
         if (acceptedSettings.behavior.stopOnScreenOff) {
             try {
-                if (registerScreenOffStop(id) != AndroidScreenOffObserver.RegistrationResult.Registered) return
+                if (registerScreenOffStop(attemptId) != AndroidScreenOffObserver.RegistrationResult.Registered) return
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
@@ -308,50 +348,54 @@ internal class MjpegStreamingModuleController(
                 return
             }
         }
-        val capture = synchronized(captureAdmissionGate) {
-            if (shutdownRequested.isCompleted) return@synchronized null
-            val initialCaptureGeneration = Any()
-            val session = MjpegCaptureSession(
-                id = id,
-                initialImageSettings = acceptedSettings.image,
-                initialCaptureGeneration = initialCaptureGeneration,
-                context = service,
-                controllerScope = controllerScope,
-                captureAccess = captureAccess,
-                http = http,
-                enterForeground = { service.enterCaptureForeground(id, requiresMicrophoneType = false) },
-                leaveForeground = { service.leaveCaptureForeground(id) },
-                onStatisticsChanged = { enqueue(Event.StatisticsChanged) },
-                engineFactory = engineFactory,
-                analytics = MjpegSessionAnalytics(analyticsFactory, id),
-                readForegroundServiceType = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) service.foregroundServiceType else null
-                },
-            )
-            val attempt = CaptureAttempt(session = session, failureBeforeStart = lastFailure)
-            if (!http.registerCapture(id, initialCaptureGeneration)) return@synchronized null
-            captureAttempt = attempt
-            session.start()
-            attempt
-        }
-
+        val capture = tryStartCaptureSession(attemptId, acceptedSettings.image)
         if (capture == null) {
             removeScreenOffStop()
             return
         }
 
+        // Keep onEach before takeWhile so the final cleanup outcome also triggers reconciliation.
         capture.session.state
-            .onEach { enqueue(Event.CaptureChanged(id)) }
+            .onEach { enqueue(Event.CaptureChanged(attemptId)) }
             .takeWhile { it.cleanupSucceeded == null }
             .launchIn(controllerScope)
     }
+
+    private fun tryStartCaptureSession(attemptId: StreamingModule.CaptureAttemptId, image: ImageSettings): CaptureAttempt? =
+        synchronized(captureAdmissionGate) {
+            if (!isAdmitted()) return@synchronized null
+            val initialCaptureGeneration = Any()
+            val session = MjpegCaptureSession(
+                id = attemptId,
+                initialImageSettings = image,
+                initialCaptureGeneration = initialCaptureGeneration,
+                context = service,
+                controllerScope = controllerScope,
+                captureAccess = captureAccess,
+                http = http,
+                enterForeground = { service.enterCaptureForeground(attemptId, requiresMicrophoneType = false) },
+                leaveForeground = { service.leaveCaptureForeground(attemptId) },
+                saveConsentIfAdmitted = ::saveConsentIfAdmitted,
+                onStatisticsChanged = { enqueue(Event.Refresh) },
+                engineFactory = engineFactory,
+                analytics = MjpegSessionAnalytics(analyticsFactory, attemptId),
+                readForegroundServiceType = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) service.foregroundServiceType else null
+                },
+            )
+            val attempt = CaptureAttempt(session = session, failureAtAdmission = lastFailure)
+            if (!http.registerCapture(attemptId, initialCaptureGeneration)) return@synchronized null
+            lastCaptureAttempt = attempt
+            session.start()
+            attempt
+        }
 
     private suspend fun stopCapture(attempt: StreamingModule.CaptureAttemptId, reason: MjpegCaptureSession.StopReason) {
         val capture = activeCaptureAttempt ?: return
         if (capture.session.id != attempt) return
 
         capture.addressLoss = null
-        capture.stopRequestedAtElapsedRealtimeMillis = capture.stopRequestedAtElapsedRealtimeMillis ?: SystemClock.elapsedRealtime()
+        capture.stopObservedAtElapsedRealtimeMillis = capture.stopObservedAtElapsedRealtimeMillis ?: SystemClock.elapsedRealtime()
         capture.session.requestStop(reason)
         removeScreenOffStop()
         reconcileCapture(attempt)
@@ -361,15 +405,17 @@ internal class MjpegStreamingModuleController(
         val capture = activeCaptureAttempt ?: return
         if (capture.session.id != attempt) return
 
-        capture.session.updateScreenAwake(effectiveSettings?.behavior?.keepScreenAwake == true)
+        capture.session.updateKeepScreenAwake(effectiveSettings?.behavior?.keepScreenAwake == true)
         val latestState = capture.session.state.value
-        service.updateCaptureNotification(attempt, latestState.isStreaming)
-        if (!capture.processedState.startSucceeded && latestState.startSucceeded && lastFailure === capture.failureBeforeStart) {
+        val cleanupFailed = latestState.cleanupFailure != null || latestState.cleanupSucceeded == false
+        if (!cleanupFailed) service.updateCaptureNotification(attempt, latestState.isStreaming)
+        // Clear only the failure present at admission. A later failure, even with the same details, belongs to a different episode.
+        if (!capture.processedState.startSucceeded && latestState.startSucceeded && lastFailure === capture.failureAtAdmission) {
             lastFailure = null
         }
-        capture.stopRequestedAtElapsedRealtimeMillis = when {
+        capture.stopObservedAtElapsedRealtimeMillis = when {
             latestState.cleanupSucceeded != null -> null
-            latestState.isStopRequested -> capture.stopRequestedAtElapsedRealtimeMillis ?: SystemClock.elapsedRealtime()
+            latestState.isStopRequested -> capture.stopObservedAtElapsedRealtimeMillis ?: SystemClock.elapsedRealtime()
             else -> null
         }
         if (latestState.isStopRequested) removeScreenOffStop()
@@ -380,7 +426,7 @@ internal class MjpegStreamingModuleController(
         capture.processedState = latestState
 
         // Media stop can fail before the JPEG subscription finishes.
-        if (latestState.cleanupFailure != null || latestState.cleanupSucceeded == false) {
+        if (cleanupFailed) {
             managerHandle.reportTerminalFailure()
             requestModuleShutdown()
             return
@@ -405,9 +451,9 @@ internal class MjpegStreamingModuleController(
     private suspend fun applySettings(observed: MjpegSettings.Data) {
         latestObservedSettings = observed
         val previous = effectiveSettings
-        val accepted = if (previous == null) observed else editPolicy.effective(previous, observed)
+        val accepted = if (previous == null) observed else editPolicy.resolveForStream(previous, observed)
         effectiveSettings = accepted
-        activeCaptureAttempt?.session?.updateScreenAwake(accepted.behavior.keepScreenAwake)
+        activeCaptureAttempt?.session?.updateKeepScreenAwake(accepted.behavior.keepScreenAwake)
 
         if (previous?.image != accepted.image) {
             activeCaptureAttempt?.session?.updateImageSettings(accepted.image)
@@ -447,12 +493,12 @@ internal class MjpegStreamingModuleController(
     }
 
     private fun registerScreenOffStop(attempt: StreamingModule.CaptureAttemptId): AndroidScreenOffObserver.RegistrationResult {
-        val registrationId = Uuid.random()
-        val result = screenOffObserver.register(registrationId) {
-            enqueue(Event.ScreenOff(attempt, registrationId))
+        val registration = ScreenOffRegistration(attempt, Uuid.random())
+        val result = screenOffObserver.register(registration.id) {
+            enqueue(Event.ScreenOff(registration))
         }
         if (result == AndroidScreenOffObserver.RegistrationResult.Registered) {
-            screenOffRegistration = ScreenOffRegistration(attempt, registrationId)
+            screenOffRegistration = registration
         }
         return result
     }
@@ -467,19 +513,18 @@ internal class MjpegStreamingModuleController(
         }
         if (screenOffRegistration?.attempt == capture.session.id) return
 
-        try {
-            when (registerScreenOffStop(capture.session.id)) {
-                AndroidScreenOffObserver.RegistrationResult.Registered -> Unit
-                AndroidScreenOffObserver.RegistrationResult.ScreenOff ->
-                    stopCapture(capture.session.id, MjpegCaptureSession.StopReason.System)
-
-                AndroidScreenOffObserver.RegistrationResult.Rejected -> Unit
-            }
+        val result = try {
+            registerScreenOffStop(capture.session.id)
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
             reportScreenOffFailure(failure)
             stopCapture(capture.session.id, MjpegCaptureSession.StopReason.Error)
+            return
+        }
+
+        if (result == AndroidScreenOffObserver.RegistrationResult.ScreenOff) {
+            stopCapture(capture.session.id, MjpegCaptureSession.StopReason.System)
         }
     }
 
@@ -498,46 +543,50 @@ internal class MjpegStreamingModuleController(
         lastFailure = MjpegCaptureSession.State.Failure("ScreenOff", failure)
     }
 
-    private suspend fun checkLocalNetworkPermission() {
+    private suspend fun refreshLocalNetworkPermission() {
         val granted = RuntimePermission.LocalNetwork.isGranted(service)
         if (localNetworkPermissionGranted == granted) return
         localNetworkPermissionGranted = granted
         updateServerPlan()
     }
 
-    /** Select from processed discovery evidence; retain the last selection while discovery is loading. */
+    private fun isAddressAllowed(address: NetworkAddress): Boolean = !address.requiresLocalNetworkPermission || localNetworkPermissionGranted
+
+    /** Keep all selected addresses for the UI and pass only permitted addresses to HTTP. */
     private suspend fun updateServerPlan() {
         val network = effectiveSettings?.network ?: return
         val observed = addressState as? NetworkAddressMonitor.State.Observed
         if (observed != null) selectedAddresses = observed.inventory.select(network.filter)
-        val addresses = selectedAddresses.filter { !it.requiresLocalNetworkPermission || localNetworkPermissionGranted }
-        http.configureServers(addresses = addresses, port = network.httpPort)
+        val allowedAddresses = selectedAddresses.filter(::isAddressAllowed)
+        http.configureServers(addresses = allowedAddresses, port = network.httpPort)
     }
 
-    /** A single capture's observed empty selection; timeout edits retain the beginning of that loss. */
+    /**
+     * Returns the remaining delay in milliseconds, or null when no timer is pending.
+     * If the selection stays empty, changing the filter restarts the timer. Timeout edits preserve its start.
+     */
     private suspend fun checkAddressLossTimeout(): Long? {
         val capture = activeCaptureAttempt ?: return null
-        val data = effectiveSettings
-        val observed = addressState as? NetworkAddressMonitor.State.Observed
+        val currentSettings = effectiveSettings
         val captureState = capture.session.state.value
-        if (captureState.isStopRequested ||
-            data == null || observed == null ||
-            observed.inventory.select(data.network.filter).isNotEmpty()
+        if (captureState.isStopRequested || currentSettings == null ||
+            addressState !is NetworkAddressMonitor.State.Observed || selectedAddresses.isNotEmpty()
         ) {
             capture.addressLoss = null
             return null
         }
 
         val now = SystemClock.elapsedRealtime()
-        val filter = data.network.filter
+        val filter = currentSettings.network.filter
         val episode = capture.addressLoss?.takeIf { it.filter == filter }
             ?: AddressLossEpisode(filter = filter, observedAtElapsedRealtimeMillis = now)
         capture.addressLoss = episode
 
-        val remaining = episode.observedAtElapsedRealtimeMillis + data.behavior.stopAfterNetworkLossSeconds.seconds.inWholeMilliseconds - now
-        if (remaining > 0L) return remaining
+        val timeoutMillis = currentSettings.behavior.addressLossTimeoutSeconds.seconds.inWholeMilliseconds
+        val remainingMillis = episode.observedAtElapsedRealtimeMillis + timeoutMillis - now
+        if (remainingMillis > 0L) return remainingMillis
 
-        // Recovery may already be queued; the deadline must respect the current selected-address fact.
+        // Check the latest snapshot in case recovery is still queued.
         val current = addressMonitor.state.value as? NetworkAddressMonitor.State.Observed
         if (current == null || current.inventory.select(filter).isNotEmpty()) {
             capture.addressLoss = null
@@ -547,20 +596,16 @@ internal class MjpegStreamingModuleController(
         return null
     }
 
-    /** UI availability checks current observations; HTTP owns the last applied ready plan. */
+    /** Start requires a listener on the configured port whose address is allowed in both the processed and current selections. */
     private fun hasAvailableListener(delivery: HttpDelivery.Info = http.info.value): Boolean {
         val network = effectiveSettings?.network ?: return false
         val observed = addressMonitor.state.value as? NetworkAddressMonitor.State.Observed ?: return false
-        val addresses = observed.inventory.select(network.filter)
-        return !shutdownRequested.isCompleted && managerHandle.isAdmitted() &&
+        val currentAddresses = observed.inventory.select(network.filter)
+        return isAdmitted() &&
                 delivery.servers.any { listener ->
                     listener.state == HttpDelivery.ServerState.Listening && listener.port == network.httpPort &&
-                            addresses.any { address ->
-                                address.id == listener.address.id && (!address.requiresLocalNetworkPermission || localNetworkPermissionGranted)
-                            } &&
-                            selectedAddresses.any { address ->
-                                address.id == listener.address.id && (!address.requiresLocalNetworkPermission || localNetworkPermissionGranted)
-                            }
+                            currentAddresses.any { it.id == listener.address.id && isAddressAllowed(it) } &&
+                            selectedAddresses.any { it.id == listener.address.id && isAddressAllowed(it) }
                 }
     }
 
@@ -569,18 +614,21 @@ internal class MjpegStreamingModuleController(
     private suspend fun updateSlowViewerWarning(delivery: HttpDelivery.Info) {
         val session = activeCaptureAttempt?.session
         val state = session?.state?.value
-        if (shutdownRequested.isCompleted || effectiveSettings?.behavior?.notifySlowViewers != true ||
+        if (shutdownRequested.get() || effectiveSettings?.behavior?.notifySlowViewers != true ||
             session == null || state == null || !state.isStreaming || state.status != MjpegCaptureSession.State.Status.Active
         ) {
+            slowWarningGeneration = null
             slowSampleWatermarkMillis = null
-            slowEpisodeWarningConsumed = false
+            slowWarningAttemptedInEpisode = false
             return
         }
 
         val watermark = slowSampleWatermarkMillis
-        if (watermark == null) {
+        if (watermark == null || slowWarningGeneration !== state.captureGeneration) {
             // A previous capture generation or eligibility period may still own the sampled client rows.
+            slowWarningGeneration = state.captureGeneration
             slowSampleWatermarkMillis = SystemClock.elapsedRealtime()
+            slowWarningAttemptedInEpisode = false
             return
         }
         val sampledAt = delivery.sampledAtElapsedRealtimeMillis
@@ -588,52 +636,73 @@ internal class MjpegStreamingModuleController(
         slowSampleWatermarkMillis = sampledAt
 
         if (delivery.clients.none { it.isSlow }) {
-            slowEpisodeWarningConsumed = false
+            slowWarningAttemptedInEpisode = false
             return
         }
-        if (slowEpisodeWarningConsumed) return
+        if (slowWarningAttemptedInEpisode) return
         val lastAttemptAt = lastSlowToastAttemptMillis
         if (lastAttemptAt != null && sampledAt - lastAttemptAt < SLOW_VIEWER_WARNING_COOLDOWN_MILLIS) return
 
-        slowEpisodeWarningConsumed = true
-        withContext(Dispatchers.Main.immediate) {
+        val attemptedAt = withContext(Dispatchers.Main.immediate) {
             currentCoroutineContext().ensureActive()
             val currentState = session.state.value
-            if (shutdownRequested.isCompleted || !currentState.isStreaming || currentState.status != MjpegCaptureSession.State.Status.Active) {
-                return@withContext
+            if (shutdownRequested.get() || !currentState.isStreaming || currentState.status != MjpegCaptureSession.State.Status.Active ||
+                currentState.captureGeneration !== state.captureGeneration
+            ) {
+                return@withContext null
             }
+            val now = SystemClock.elapsedRealtime()
             try {
-                Toast.makeText(service, R.string.mjpeg_stream_skipped_frames_warning, Toast.LENGTH_LONG).show()
+                Toast.makeText(service, localizedString(R.string.mjpeg_stream_skipped_frames_warning), Toast.LENGTH_LONG).show()
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
                 log.e("SlowViewer.toast", "Could not show slow viewer warning", failure)
             }
-        }
-        lastSlowToastAttemptMillis = SystemClock.elapsedRealtime()
+            now
+        } ?: return
+        slowWarningAttemptedInEpisode = true
+        lastSlowToastAttemptMillis = attemptedAt
     }
 
     private fun publishUi(delivery: HttpDelivery.Info) {
         // A completed loop turn with settings has also applied the initial HTTP configuration.
-        val settings = effectiveSettings
+        val currentSettings = effectiveSettings
         val capture = activeCaptureAttempt
         uiController.update(
             action = captureAction(delivery),
             suspensionProblem = capture?.processedState?.suspensionProblem,
             selectedAddresses = selectedAddresses,
-            port = settings?.network?.httpPort,
+            appliedPort = currentSettings?.network?.httpPort,
             servers = delivery.servers,
             localNetworkPermissionGranted = localNetworkPermissionGranted,
-            accessApplied = settings != null,
             appliedToken = http.appliedToken,
-            appliedPin = settings?.access?.takeIf { it.pinEnabled }?.pin,
-            hidePinOnCapture = capture != null && settings?.access?.hidePinOnCaptureStart == true,
+            appliedPin = currentSettings?.access?.takeIf { it.pinEnabled }?.pin,
+            hidePinOnCapture = capture != null && currentSettings?.access?.hidePinOnCaptureStart == true,
             editPolicy = editPolicy,
             statistics = updateStatistics(delivery, SystemClock.elapsedRealtime()),
         )
     }
 
     private fun updateStatistics(delivery: HttpDelivery.Info, nowElapsedRealtimeMillis: Long): UiController.Statistics {
+        updateHttpRates(delivery)
+
+        val session = lastCaptureAttempt?.session
+        val sessionStatistics = session?.sessionStatistics
+        val fps = sessionStatistics?.currentFps?.takeIf { session.state.value.status == MjpegCaptureSession.State.Status.Active }
+        updateHistory(nowElapsedRealtimeMillis, fps)
+
+        return UiController.Statistics(
+            currentFps = fps,
+            outgoingBytesPerSecond = outgoingBytesPerSecond,
+            clients = delivery.clients,
+            clientBytesPerSecond = clientBytesPerSecond,
+            sessionStatistics = sessionStatistics,
+            history = historySnapshot,
+        )
+    }
+
+    private fun updateHttpRates(delivery: HttpDelivery.Info) {
         val sampledAt = delivery.sampledAtElapsedRealtimeMillis
         val previous = previousHttpSample
         if (sampledAt > 0L && sampledAt != previous?.sampledAtElapsedRealtimeMillis) {
@@ -649,10 +718,9 @@ internal class MjpegStreamingModuleController(
             }
             previousHttpSample = delivery
         }
+    }
 
-        val session = captureAttempt?.session
-        val sessionStatistics = session?.sessionStatistics
-        val fps = sessionStatistics?.currentFps?.takeIf { session.state.value.status == MjpegCaptureSession.State.Status.Active }
+    private fun updateHistory(nowElapsedRealtimeMillis: Long, fps: Double?) {
         val intervalMillis = UiController.Statistics.HISTORY_INTERVAL.inWholeMilliseconds
         val historyMillis = UiController.Statistics.HISTORY_DURATION.inWholeMilliseconds
         val lastPoint = statisticsHistory.lastOrNull()
@@ -661,8 +729,7 @@ internal class MjpegStreamingModuleController(
             statisticsHistory.addLast(UiController.HistoryPoint(nowElapsedRealtimeMillis, fps, outgoingBytesPerSecond))
             historyChanged = true
         } else if (lastPoint.fps != fps || lastPoint.outgoingBytesPerSecond != outgoingBytesPerSecond) {
-            statisticsHistory.removeLast()
-            statisticsHistory.addLast(UiController.HistoryPoint(nowElapsedRealtimeMillis, fps, outgoingBytesPerSecond))
+            statisticsHistory[statisticsHistory.lastIndex] = UiController.HistoryPoint(nowElapsedRealtimeMillis, fps, outgoingBytesPerSecond)
             historyChanged = true
         }
         while (statisticsHistory.isNotEmpty() &&
@@ -673,14 +740,6 @@ internal class MjpegStreamingModuleController(
             historyChanged = true
         }
         if (historyChanged) historySnapshot = statisticsHistory.toList()
-        return UiController.Statistics(
-            currentFps = fps,
-            outgoingBytesPerSecond = outgoingBytesPerSecond,
-            clients = delivery.clients,
-            clientBytesPerSecond = clientBytesPerSecond,
-            sessionStatistics = sessionStatistics,
-            history = historySnapshot,
-        )
     }
 
     private fun byteRate(currentBytes: Long, previousBytes: Long, elapsedMillis: Long): Double? =
@@ -689,24 +748,24 @@ internal class MjpegStreamingModuleController(
         } else null
 
     private fun moduleStatus(delivery: HttpDelivery.Info = readDeliveryOrThrow()): StreamingModule.Status {
-        val capture = captureAttempt
+        val capture = lastCaptureAttempt
         return StreamingModule.Status(
             isStreaming = activeCaptureAttempt?.processedState?.isStreaming == true,
             hasConsumer = delivery.hasConsumer,
             captureAttempt = capture?.takeUnless { it.processedState.cleanupSucceeded == true }?.session?.id,
-            error = error,
+            error = statusError(delivery),
         )
     }
 
     private fun captureAction(delivery: HttpDelivery.Info): Action {
         if (isCaptureIdle) return Action.Start(enabled = hasAvailableListener(delivery))
-        if (shutdownRequested.isCompleted || effectiveSettings == null) return Action.Busy
-        val capture = captureAttempt ?: return Action.Busy
+        if (shutdownRequested.get() || effectiveSettings == null) return Action.Busy
+        val capture = activeCaptureAttempt ?: return Action.Busy
         val state = capture.processedState
-        return when {
-            state.cleanupSucceeded == false -> Action.Start(enabled = false)
-            state.isStreaming -> Action.Stop(capture.session.id)
-            else -> Action.Busy
+        return if (state.isStreaming || state.status == MjpegCaptureSession.State.Status.Suspended) {
+            Action.Stop(capture.session.id)
+        } else {
+            Action.Busy
         }
     }
 
@@ -715,8 +774,13 @@ internal class MjpegStreamingModuleController(
         reportedStatus = status
     }
 
-    /** All owners start cleanup independently; one failed obligation cannot skip another. */
+    /**
+     * HTTP, address monitoring and platform cleanup run concurrently.
+     * Stop the original Service once capture cleanup settles, including when it reports failure.
+     */
     private suspend fun cleanUpModule(): Boolean = coroutineScope {
+        eventQueue.cancel()
+
         val httpCleanup = async {
             try {
                 http.stop()
@@ -738,8 +802,8 @@ internal class MjpegStreamingModuleController(
 
         val platformCleanup = async {
             val screenOffSucceeded = screenOffObserver.close()
-            val attemptSucceeded = try {
-                val session = synchronized(captureAdmissionGate) { captureAttempt?.session }
+            val captureCleanupSucceeded = try {
+                val session = synchronized(captureAdmissionGate) { lastCaptureAttempt?.session }
                 session?.awaitCleanup() ?: true
             } catch (failure: Throwable) {
                 log.e("Cleanup.capture", "Capture cleanup failed", failure)
@@ -753,7 +817,7 @@ internal class MjpegStreamingModuleController(
                 false
             }
 
-            screenOffSucceeded && attemptSucceeded && serviceSucceeded
+            screenOffSucceeded && captureCleanupSucceeded && serviceSucceeded
         }
 
         // Join admitted controller operations even after terminal shutdown.
@@ -765,7 +829,8 @@ internal class MjpegStreamingModuleController(
     }
 
     private fun fail(source: FailureSource, cause: Throwable) {
-        if (shutdownRequested.isCompleted) return
+        closeConsentReuse()
+        if (shutdownRequested.get()) return
         if (cause !== http.info.value.fatalCause) log.e("fail", "Controller failed: $source", cause)
         try {
             managerHandle.reportTerminalFailure()
@@ -776,21 +841,20 @@ internal class MjpegStreamingModuleController(
 
     private class CaptureAttempt(
         val session: MjpegCaptureSession,
-        val failureBeforeStart: MjpegCaptureSession.State.Failure?,
+        val failureAtAdmission: MjpegCaptureSession.State.Failure?,
     ) {
         var processedState: MjpegCaptureSession.State = session.state.value
         var addressLoss: AddressLossEpisode? = null
-        var stopRequestedAtElapsedRealtimeMillis: Long? = null
+        var stopObservedAtElapsedRealtimeMillis: Long? = null
     }
 
     private sealed interface Event {
-        data class UiCommand(val uiCommand: UiController.Command) : Event
+        data class Command(val command: UiController.Command) : Event
         data class SettingsObserved(val settings: MjpegSettings.Data) : Event
         data class AddressStateChanged(val state: NetworkAddressMonitor.State) : Event
-        data object DeliveryChanged : Event
-        data object StatisticsChanged : Event
+        data object Refresh : Event
         data class CaptureChanged(val attempt: StreamingModule.CaptureAttemptId) : Event
-        data class ScreenOff(val attempt: StreamingModule.CaptureAttemptId, val registrationId: Uuid) : Event
+        data class ScreenOff(val registration: ScreenOffRegistration) : Event
         data class ComponentFailed(val source: FailureSource, val cause: Throwable) : Event
     }
 

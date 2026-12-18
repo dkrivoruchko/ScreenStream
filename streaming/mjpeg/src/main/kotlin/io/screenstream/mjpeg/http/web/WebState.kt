@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** Immutable browser facts; credential generation fences delivery without entering the wire protocol. */
+/** Browser state for an admitted viewer. [credentialGeneration] is checked before sending and omitted from JSON. */
 internal data class WebState(
     val credentialGeneration: Long,
     val accessOpen: Boolean,
@@ -20,25 +20,41 @@ internal data class WebState(
         put("notice", notice)
         put("hasImage", imageKind != ImageKind.None)
         put(
-            "imageKind", when (imageKind) {
+            "imageKind",
+            when (imageKind) {
                 ImageKind.None -> "none"
                 ImageKind.Logo -> "logo"
                 ImageKind.Live -> "live"
                 ImageKind.Retained -> "retained"
-            }
+            },
         )
-        put("display", buildJsonObject {
-            put("background", display.background)
-            put("title", display.title)
-            put("titleEnabled", display.titleEnabled)
-            put("titleLayout", display.titleLayout.encodeLayoutJson())
-            put("controlsLayout", display.controlsLayout.encodeLayoutJson())
-        })
+        put(
+            "display",
+            buildJsonObject {
+                put("background", display.background)
+                put("title", display.title)
+                put("titleEnabled", display.titleEnabled)
+                put("titleLayout", display.titleLayout.encodeLayoutJson())
+                put("controlsLayout", display.controlsLayout.encodeLayoutJson())
+            },
+        )
     }
 
     private fun WebPageSettings.BlockLayout.encodeLayoutJson(): JsonObject = buildJsonObject {
-        put("position", if (position == WebPageSettings.Edge.Top) "top" else "bottom")
-        put("presentation", if (presentation == WebPageSettings.Presentation.Overlay) "overlay" else "bar")
+        put(
+            "position",
+            when (position) {
+                WebPageSettings.Edge.Top -> "top"
+                WebPageSettings.Edge.Bottom -> "bottom"
+            },
+        )
+        put(
+            "presentation",
+            when (presentation) {
+                WebPageSettings.Presentation.Overlay -> "overlay"
+                WebPageSettings.Presentation.Bar -> "bar"
+            },
+        )
         put("autoHide", autoHide)
     }
 

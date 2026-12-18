@@ -1,36 +1,78 @@
 package io.screenstream.mjpeg.ui
 
+import android.content.ClipDescription
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.core.module.StreamingModule.Ui.ModalHost
-import io.screenstream.mjpeg.IsolatedSettingsContext
 import io.screenstream.mjpeg.MjpegKoinTestRule
+import io.screenstream.mjpeg.MjpegStreamingModule
 import io.screenstream.mjpeg.R
+import io.screenstream.mjpeg.settings.IsolatedSettingsContext
 import io.screenstream.mjpeg.settings.MjpegSettings
+import io.screenstream.mjpeg.ui.UiController.Action
+import io.screenstream.mjpeg.ui.UiController.Command
+import io.screenstream.mjpeg.ui.main.clientInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -39,6 +81,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "en")
@@ -48,124 +92,86 @@ internal class MjpegContentTest {
     val koin = MjpegKoinTestRule()
 
     @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
-
-    @get:Rule
     val temporaryFolder = TemporaryFolder()
 
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val controller = RecordingUiController()
+    private val settings by lazy { MjpegSettings(IsolatedSettingsContext(compose.activity, temporaryFolder.newFolder())) }
+
     @Test
-    fun captureButtonReflectsAvailabilityAndSendsTheDisplayedAttempt() {
-        val controller = RecordingUiController()
-        val settings = MjpegSettings(IsolatedSettingsContext(compose.activity, temporaryFolder.newFolder()))
-        val start = compose.activity.getString(R.string.mjpeg_stream_start_capture)
-        val stop = compose.activity.getString(R.string.mjpeg_stream_stop_capture)
-        compose.setContent {
-            MjpegTestTheme { MjpegContent(controller, settings, layout = ::MjpegTestLayout) }
-        }
+    fun captureButtonSendsOnlyEnabledActions() {
+        showContent { it.CaptureActionButton() }
+        val start = compose.onNodeWithText(text(R.string.mjpeg_stream_start_capture))
+        val stop = compose.onNodeWithText(text(R.string.mjpeg_stream_stop_capture))
+        start.assertIsNotEnabled()
 
-        compose.onNodeWithText(start).assertIsNotEnabled()
-        compose.runOnIdle { assertEquals(emptyList(), controller.commands) }
-
-        compose.runOnIdle { controller.state.value = controller.state.value.copy(action = UiController.Action.Start(true)) }
-        compose.onNodeWithText(start).assertIsEnabled().performClick()
-        compose.runOnIdle { assertEquals(listOf<UiController.Command>(UiController.Command.Start), controller.commands) }
-
-        compose.runOnIdle { controller.state.value = controller.state.value.copy(action = UiController.Action.Busy) }
-        val busyIndicator = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
-        compose.onNode(busyIndicator).assertExists()
-        compose.onNode(hasClickAction() and (busyIndicator or hasAnyDescendant(busyIndicator))).assertIsNotEnabled()
-        compose.onNodeWithText(start).assertDoesNotExist()
-        compose.onNodeWithText(stop).assertDoesNotExist()
-        compose.runOnIdle { assertEquals(listOf<UiController.Command>(UiController.Command.Start), controller.commands) }
+        setAction(Action.Start(enabled = true))
+        start.assertIsEnabled().performClick()
+        setAction(Action.Busy)
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).assertExists()
+        compose.onNode(hasClickAction()).assertIsNotEnabled()
+        start.assertDoesNotExist()
+        stop.assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf<Command>(Command.Start), controller.commands) }
 
         val attempt = StreamingModule.CaptureAttemptId(controller.instanceId)
-        compose.runOnIdle { controller.state.value = controller.state.value.copy(action = UiController.Action.Stop(attempt)) }
-        compose.onNodeWithText(stop).assertIsEnabled().performClick()
-        compose.runOnIdle {
-            assertEquals(listOf(UiController.Command.Start, UiController.Command.Stop(attempt)), controller.commands)
+        setAction(Action.Stop(attempt))
+        stop.assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf(Command.Start, Command.Stop(attempt)), controller.commands) }
+    }
+
+    @Test
+    fun staleStopClickBeforeRecompositionIsIgnored() {
+        val initial = StreamingModule.CaptureAttemptId(controller.instanceId)
+        val next = StreamingModule.CaptureAttemptId(controller.instanceId)
+        controller.state.value = controller.state.value.copy(action = Action.Stop(initial))
+        showContent { it.CaptureActionButton() }
+        val stop = compose.onNodeWithText(text(R.string.mjpeg_stream_stop_capture))
+        stop.performSemanticsAction(SemanticsActions.OnClick) { click ->
+            // Deliver the old callback before Compose can replace the button.
+            controller.state.value = controller.state.value.copy(action = Action.Stop(next))
+            click()
         }
+        compose.runOnIdle { assertTrue(controller.commands.isEmpty()) }
+
+        stop.performClick()
+        compose.runOnIdle { assertEquals(listOf<Command>(Command.Stop(next)), controller.commands) }
     }
 
     @Test
-    fun collapsedStatisticsHeaderLabelsTheConnectionCountAndStillExpands() {
-        val controller = RecordingUiController()
-        val resources = compose.activity.resources
-        val header = hasText(resources.getString(R.string.mjpeg_stats_title)) and hasClickAction()
-        val connectionCount = resources.getString(R.string.mjpeg_stats_connected_clients_count, "0")
-
-        setStatisticsContent(controller)
-        compose.onNode(
-            header and hasText(connectionCount, substring = true) and
-                    SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, resources.getString(R.string.mjpeg_collapsed)),
-        ).performClick()
-        compose.onNode(
-            header and SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, resources.getString(R.string.mjpeg_expanded)),
-        ).assertExists()
+    fun replacingStartWithStopDuringPressCancelsTheGesture() {
+        assertPressCancelled(Action.Start(enabled = true), R.string.mjpeg_stream_start_capture)
     }
 
     @Test
-    fun expandedStatisticsDistinguishesUnrecordedTrafficFromMeasuredZero() {
-        val controller = RecordingUiController()
-        val statistics = UiController.Statistics(
-            currentFps = 18.0,
-            history = listOf(
-                UiController.HistoryPoint(atElapsedRealtimeMillis = 1000, fps = 12.0, outgoingBytesPerSecond = null),
-                UiController.HistoryPoint(atElapsedRealtimeMillis = 2000, fps = 18.0, outgoingBytesPerSecond = null),
-            ),
-        )
-        controller.state.value = controller.state.value.copy(statistics = statistics)
-        val resources = compose.activity.resources
-        val unavailableTraffic = resources.getString(
-            R.string.mjpeg_stats_chart_title,
-            resources.getString(R.string.mjpeg_stats_outgoing_traffic),
-            resources.getString(R.string.mjpeg_stats_unavailable),
-        )
-        val trafficWithRecordedZero = resources.getString(
-            R.string.mjpeg_stats_chart_recorded_range,
-            unavailableTraffic,
-            "0",
-            resources.getString(R.string.mjpeg_stats_mbps_value, "0"),
-        )
-        val currentFps = resources.getString(R.string.mjpeg_stats_fps_value, "18")
-        val frameRateWithRange = resources.getString(
-            R.string.mjpeg_stats_chart_recorded_range,
-            resources.getString(R.string.mjpeg_stats_chart_title, resources.getString(R.string.mjpeg_stats_frame_rate), currentFps),
-            "12",
-            currentFps,
-        )
+    fun replacingTheAttemptDuringPressCancelsStopEvenWhenItsLabelIsUnchanged() {
+        assertPressCancelled(Action.Stop(StreamingModule.CaptureAttemptId(controller.instanceId)), R.string.mjpeg_stream_stop_capture)
+    }
 
-        setStatisticsContent(controller)
-        compose.onNode(hasText(resources.getString(R.string.mjpeg_stats_title)) and hasClickAction()).performClick()
-        compose.onNodeWithText(unavailableTraffic).assertExists()
-        compose.onNodeWithText(frameRateWithRange).assertExists()
+    private fun assertPressCancelled(initial: Action, initialLabel: Int) {
+        controller.state.value = controller.state.value.copy(action = initial)
+        showContent { it.CaptureActionButton() }
+        val nextAttempt = StreamingModule.CaptureAttemptId(controller.instanceId)
+        val buttonCenter = compose.onNodeWithText(text(initialLabel)).assertIsEnabled().fetchSemanticsNode().boundsInRoot.center
+        // The button may leave composition between events. Finish the same gesture on the stable root.
+        compose.onRoot().performTouchInput { down(buttonCenter) }
+        setAction(Action.Stop(nextAttempt))
+        val stop = compose.onNodeWithText(text(R.string.mjpeg_stream_stop_capture)).assertIsEnabled()
+        compose.onRoot().performTouchInput { up() }
+        compose.runOnIdle { assertTrue(controller.commands.isEmpty()) }
 
-        compose.runOnIdle {
-            val history = statistics.history + listOf(
-                UiController.HistoryPoint(atElapsedRealtimeMillis = 3000, fps = 18.0, outgoingBytesPerSecond = 0.0),
-                UiController.HistoryPoint(atElapsedRealtimeMillis = 4000, fps = 18.0, outgoingBytesPerSecond = null),
-            )
-            controller.state.value = controller.state.value.copy(statistics = statistics.copy(history = history))
-        }
-        compose.onNodeWithText(trafficWithRecordedZero).assertExists()
-        compose.onNodeWithText(frameRateWithRange).assertExists()
+        stop.performClick()
+        compose.runOnIdle { assertEquals(listOf<Command>(Command.Stop(nextAttempt)), controller.commands) }
     }
 
     @Test
-    fun portDraftSurvivesMovingTheSettingsSectionBetweenPanes() {
-        val controller = RecordingUiController()
-        controller.state.value = controller.state.value.copy(editPolicy = MjpegSettings.EditPolicy.All)
-        val settings = MjpegSettings(IsolatedSettingsContext(compose.activity, temporaryFolder.newFolder()))
-        val originalPort = compose.awaitSavedMjpegSettings(settings).network.httpPort
+    fun movingPortEditorBetweenPanesKeepsTheDraftUntilDismissed() {
+        val original = initialSettings()
         val secondPane = mutableStateOf(false)
-        val destinationTag = "Destination pane modal"
-        val destinationHost = object : ModalHost {
-            @Composable
-            override fun ContentDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
-                TestMjpegModalHost.ContentDialog(onDismissRequest) {
-                    Box(Modifier.testTag(destinationTag)) { content() }
-                }
-            }
-
+        val destinationTag = "destination-port-editor"
+        val destination = object : ModalHost by TestMjpegModalHost {
             @Composable
             override fun Modal(title: String, onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
                 TestMjpegModalHost.Modal(title, onDismissRequest) {
@@ -173,77 +179,231 @@ internal class MjpegContentTest {
                 }
             }
         }
-
-        compose.setContent {
-            MjpegTestTheme {
-                MjpegContent(controller, settings) { ui ->
-                    val section = ui.sections.firstOrNull { it.id == "settings-connection" } ?: return@MjpegContent
-                    val movable = remember { movableContentOf<@Composable () -> Unit> { it() } }
-                    Box(Modifier.fillMaxSize()) {
-                        Box(Modifier.align(Alignment.TopCenter)) { if (!secondPane.value) movable(section.content) }
-                        Box(Modifier.align(Alignment.BottomCenter)) {
-                            ModalHost.Provide(destinationHost) {
-                                if (secondPane.value) movable(section.content)
-                            }
-                        }
-                    }
+        showContent { ui ->
+            val section = ui.sections.firstOrNull { it.id == "settings-connection" } ?: return@showContent
+            val movable = remember { movableContentOf<@Composable () -> Unit> { it() } }
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.align(Alignment.TopCenter)) { if (!secondPane.value) movable(section.content) }
+                Box(Modifier.align(Alignment.BottomCenter)) {
+                    ModalHost.Provide(destination) { if (secondPane.value) movable(section.content) }
                 }
             }
         }
-
-        val field = openPortEditor()
-        field.performTextReplacement("8181")
+        openPortEditor().performTextReplacement("8181")
         compose.onNodeWithTag(destinationTag).assertDoesNotExist()
 
         compose.runOnIdle { secondPane.value = true }
-        compose.onNodeWithTag(destinationTag).assertExists()
-        field.assertTextContains("8181")
-        assertEquals(originalPort, compose.awaitSavedMjpegSettings(settings).network.httpPort)
-        compose.onNodeWithContentDescription(compose.activity.getString(R.string.mjpeg_action_close)).performClick()
-        assertEquals(8181, compose.awaitSavedMjpegSettings(settings).network.httpPort)
+        compose.onNode(portField() and hasAnyAncestor(hasTestTag(destinationTag))).assertTextContains("8181")
+        assertEquals(original, compose.awaitSavedMjpegSettings(settings))
+        compose.closeTestModal()
+        assertEquals(original.copy(network = original.network.copy(httpPort = 8181)), compose.awaitSavedMjpegSettings(settings))
     }
 
     @Test
-    fun removingTheSettingsSectionDoesNotCommitThePortDraft() {
-        val controller = RecordingUiController()
-        controller.state.value = controller.state.value.copy(editPolicy = MjpegSettings.EditPolicy.All)
-        val settings = MjpegSettings(IsolatedSettingsContext(compose.activity, temporaryFolder.newFolder()))
+    fun removingThePortSectionDoesNotSaveItsDraft() {
+        val original = initialSettings()
         val visible = mutableStateOf(true)
-        compose.setContent {
-            MjpegTestTheme {
-                MjpegContent(controller, settings) { ui ->
-                    if (visible.value) {
-                        ui.sections.firstOrNull { it.id == "settings-connection" }?.content?.invoke()
-                    }
-                }
-            }
+        showContent { ui ->
+            if (visible.value) ui.sections.firstOrNull { it.id == "settings-connection" }?.content?.invoke()
         }
-
         val field = openPortEditor()
-        val original = compose.awaitSavedMjpegSettings(settings).network.httpPort
         field.performTextReplacement("8181")
+        field.assertTextContains("8181")
         compose.runOnIdle { visible.value = false }
-        field.assertDoesNotExist()
-        assertEquals(original, compose.awaitSavedMjpegSettings(settings).network.httpPort)
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertEquals(original, compose.awaitSavedMjpegSettings(settings))
     }
 
-    private fun setStatisticsContent(controller: UiController) {
-        val settings = MjpegSettings(IsolatedSettingsContext(compose.activity, temporaryFolder.newFolder()))
-        compose.setContent {
-            MjpegTestTheme {
-                MjpegContent(controller, settings) { ui ->
-                    ui.sections.single { it.id == "statistics" }.content()
-                }
+    @Test
+    fun clearingSearchRestoresExpandedGroupsAndSearchNeverBlocksStart() {
+        controller.state.value = controller.state.value.copy(action = Action.Start(enabled = true))
+        val allGroups = setOf("settings-image", "settings-automation", "settings-connection", "settings-webpage", "settings-access")
+        var sections = emptySet<String>()
+        showContent { ui ->
+            // Offscreen sections may be absent from the lazy list's semantics tree.
+            SideEffect { sections = ui.sections.filter { it.role == StreamingModule.Ui.Section.Role.Settings }.map { it.id }.toSet() }
+            SearchTestLayout(ui)
+        }
+        compose.waitUntil(5_000) { sections == allGroups }
+        val image = hasText(text(R.string.mjpeg_pref_image_group))
+        val connection = hasText(text(R.string.mjpeg_pref_connection_group))
+        val expanded = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, text(R.string.mjpeg_expanded))
+        val collapsed = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, text(R.string.mjpeg_collapsed))
+        val search = hasSetTextAction() and SemanticsMatcher.expectValue(
+            SemanticsProperties.HintText, text(R.string.mjpeg_pref_search_placeholder),
+        )
+        val start = compose.onNodeWithText(text(R.string.mjpeg_stream_start_capture))
+        scrollTo(image).performClick()
+        compose.onNode(image).assert(expanded)
+        scrollTo(connection).assert(collapsed)
+
+        val portTitle = text(R.string.mjpeg_pref_connection_http_port)
+        scrollTo(search).performTextReplacement(portTitle)
+        compose.runOnIdle { assertEquals(setOf("settings-connection"), sections) }
+        scrollTo(hasText(portTitle) and !hasSetTextAction()).performClick()
+        compose.onNode(portField()).assertIsEnabled()
+        compose.closeTestModal()
+        start.assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf<Command>(Command.Start), controller.commands) }
+
+        scrollTo(search).performTextReplacement("unrelated-missing-term")
+        compose.runOnIdle { assertEquals(setOf("settings-search-empty"), sections) }
+        scrollTo(hasText(text(R.string.mjpeg_pref_search_no_results))).assertIsDisplayed()
+        start.assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf<Command>(Command.Start, Command.Start), controller.commands) }
+
+        scrollTo(search)
+        compose.onNodeWithContentDescription(text(R.string.mjpeg_pref_search_clear)).performClick()
+        compose.runOnIdle { assertEquals(allGroups, sections) }
+        scrollTo(image).assert(expanded)
+        scrollTo(connection).assert(collapsed)
+    }
+
+    @Test
+    fun clearingClientsClosesTheFullListAndReturningClientsDoNotReopenIt() {
+        val clients = (1..4).map { clientInfo(it, active = it < 4) }
+        val statistics = UiController.Statistics(clients = clients)
+        controller.state.value = controller.state.value.copy(statistics = statistics)
+        showContent { ui ->
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ui.sections.single { it.id == "statistics" }.content()
             }
+        }
+        val hiddenClient = hasText("192.168.1.4:8004")
+        val viewAll = compose.onNodeWithText(text(R.string.mjpeg_stats_show_full_list))
+        compose.onNodeWithText(text(R.string.mjpeg_stats_title)).performClick()
+        compose.onNode(hiddenClient).assertDoesNotExist()
+        viewAll.performScrollTo().performClick()
+        compose.onNode(isDialog()).assertExists()
+        scrollTo(hiddenClient).assertIsDisplayed()
+
+        compose.runOnIdle { controller.state.value = controller.state.value.copy(statistics = UiController.Statistics()) }
+        compose.onNode(isDialog()).assertDoesNotExist()
+        viewAll.assertDoesNotExist()
+        compose.runOnIdle { controller.state.value = controller.state.value.copy(statistics = statistics) }
+        viewAll.assertExists()
+        compose.onNode(isDialog()).assertDoesNotExist()
+    }
+
+    private fun showContent(layout: @Composable (StreamingModule.Ui) -> Unit) {
+        val store = settings
+        compose.setContent { MjpegTestTheme { MjpegContent(controller, store, layout) } }
+    }
+
+    private fun setAction(action: Action) {
+        compose.runOnIdle { controller.state.value = controller.state.value.copy(action = action) }
+    }
+
+    private fun initialSettings(): MjpegSettings.Data = runBlocking {
+        withTimeout(5.seconds) {
+            // Seed a non-default port before testing a draft against the saved value.
+            settings.updateData { copy(network = network.copy(httpPort = 9090)) }
+            settings.data.first()
         }
     }
 
     private fun openPortEditor(): SemanticsNodeInteraction {
-        val resources = compose.activity.resources
-        val group = resources.getString(R.string.mjpeg_pref_connection_group)
-        compose.waitUntil(5_000) { compose.onAllNodes(hasText(group)).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText(group).performClick()
-        compose.onNodeWithText(resources.getString(R.string.mjpeg_pref_connection_http_port)).performClick()
-        return compose.onNodeWithText(resources.getString(R.string.mjpeg_pref_connection_http_port_label))
+        val group = hasText(text(R.string.mjpeg_pref_connection_group))
+        compose.waitUntilExactlyOneExists(group, timeoutMillis = 5_000)
+        compose.onNode(group).performClick()
+        compose.onNodeWithText(text(R.string.mjpeg_pref_connection_http_port)).performClick()
+        return compose.onNode(portField())
+    }
+
+    private fun portField(): SemanticsMatcher =
+        hasSetTextAction() and hasText(text(R.string.mjpeg_pref_connection_http_port_label))
+
+    private fun scrollTo(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(matcher)
+        return compose.onNode(matcher)
+    }
+
+    private fun text(resource: Int): String = compose.activity.getString(resource)
+}
+
+private class RecordingUiController : UiController {
+    val instanceId = StreamingModule.InstanceId(MjpegStreamingModule().id)
+    override val state = MutableStateFlow(UiController.State(instanceId, Action.Start(enabled = false), editPolicy = MjpegSettings.EditPolicy.All))
+    val commands = mutableListOf<Command>()
+
+    override fun send(uiCommand: Command) {
+        commands += uiCommand
+    }
+}
+
+@Composable
+private fun SearchTestLayout(ui: StreamingModule.Ui) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        LazyColumn(Modifier.weight(1f)) {
+            items(ui.sections, key = { it.id }) { section -> section.content() }
+        }
+        ui.CaptureActionButton(Modifier.padding(8.dp))
+    }
+}
+
+internal class RecordingClipboard : Clipboard {
+    private val writes = mutableListOf<ClipEntry?>()
+
+    override suspend fun getClipEntry(): ClipEntry? = writes.lastOrNull()
+
+    override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+        writes += clipEntry
+    }
+
+    fun assertSensitiveCopy(label: String, value: String) {
+        val clip = checkNotNull(writes.single()).clipData
+        assertEquals(1, clip.itemCount)
+        assertEquals(value, clip.getItemAt(0).text.toString())
+        assertEquals(label, clip.description.label.toString())
+        assertTrue(checkNotNull(clip.description.extras).getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
+        writes.clear()
+    }
+}
+
+@Composable
+internal fun MjpegTestTheme(content: @Composable () -> Unit) {
+    MaterialTheme { ModalHost.Provide(TestMjpegModalHost, content) }
+}
+
+private const val DISMISS_MODAL_TAG = "dismiss-mjpeg-test-modal"
+
+internal fun AndroidComposeTestRule<*, *>.closeTestModal() {
+    onNodeWithTag(DISMISS_MODAL_TAG).performClick()
+}
+
+private object TestMjpegModalHost : ModalHost {
+    @Composable
+    override fun ContentDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+        Dialog(onDismissRequest = onDismissRequest, content = content)
+    }
+
+    @Composable
+    override fun Modal(title: String, onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+        ContentDialog(onDismissRequest) {
+            Surface {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(title)
+                    TextButton(onClick = onDismissRequest, modifier = Modifier.testTag(DISMISS_MODAL_TAG)) {
+                        Text("Dismiss")
+                    }
+                    Box(Modifier.weight(1f, fill = false)) { content() }
+                }
+            }
+        }
+    }
+}
+
+/** Join already admitted saves while Compose can still run their continuations. Use with valid, prepared settings only. */
+internal fun AndroidComposeTestRule<*, *>.awaitSavedMjpegSettings(settings: MjpegSettings): MjpegSettings.Data {
+    val scope = CoroutineScope(Dispatchers.Default)
+    try {
+        val saved = scope.async {
+            settings.updateData { this }
+            settings.data.first()
+        }
+        waitUntil(5_000) { saved.isCompleted }
+        return runBlocking { saved.await() }
+    } finally {
+        scope.cancel()
     }
 }

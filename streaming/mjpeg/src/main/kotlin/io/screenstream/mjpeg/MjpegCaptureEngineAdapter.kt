@@ -43,7 +43,10 @@ internal data class MjpegEngineState(
 
 internal interface MjpegEngineSession {
     val currentState: MjpegEngineState
-    val states: Flow<MjpegEngineState>
+
+    /** Signals on collection and on observed state changes. Intermediate states may be skipped. */
+    val stateNotifications: Flow<Unit>
+
     val captureStats: StateFlow<ScreenCaptureStats>
     val diagnosticEvents: Flow<ScreenCaptureDiagnosticEvent>
         get() = emptyFlow()
@@ -51,7 +54,7 @@ internal interface MjpegEngineSession {
     suspend fun start(parameters: ScreenCaptureParameters): ScreenCaptureStart
     fun tryUpdate(parameters: ScreenCaptureParameters): Boolean
     fun tryUpdateQuality(quality: Int): Boolean
-    fun snapshotStats(): JpegStats
+    fun snapshotJpegStats(): JpegStats
     suspend fun consumeFrames(consumer: (MjpegBorrowedJpeg) -> Unit)
     fun requestStop()
     suspend fun awaitStopped()
@@ -79,8 +82,8 @@ private class EngineJpegSessionAdapter(private val jpegEncoder: JpegEncoder) : M
     override val currentState: MjpegEngineState
         get() = captureSession.state.value.toMjpegEngineState()
 
-    override val states: Flow<MjpegEngineState> = flow {
-        captureSession.state.collect { emit(it.toMjpegEngineState()) }
+    override val stateNotifications: Flow<Unit> = flow {
+        captureSession.state.collect { emit(Unit) }
     }
 
     override val captureStats: StateFlow<ScreenCaptureStats>
@@ -95,7 +98,7 @@ private class EngineJpegSessionAdapter(private val jpegEncoder: JpegEncoder) : M
 
     override fun tryUpdateQuality(quality: Int): Boolean = jpegEncoder.tryUpdateQuality(quality)
 
-    override fun snapshotStats(): JpegStats = jpegEncoder.snapshotStats()
+    override fun snapshotJpegStats(): JpegStats = jpegEncoder.snapshotStats()
 
     override suspend fun consumeFrames(consumer: (MjpegBorrowedJpeg) -> Unit) {
         jpegEncoder.consumeFrames { frame -> consumer(BorrowedJpegAdapter(frame)) }

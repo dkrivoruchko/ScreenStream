@@ -2,75 +2,113 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { test: nodeTest } = require('node:test');
+const { test } = require('node:test');
 const { inputPaths } = require('../build.cjs');
 const { createViewerBuild } = require('./viewer-build.cjs');
-const test = (name, body) => nodeTest(name, { timeout: 10000 }, body);
 
-test('viewer source and logo edits rebuild, retain the last good build and stop polling on close', t => {
+function watchViewer(t, { failWatchStartup = false, initialScript = '' } = {}) {
     t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
-    const originalRead = fs.readFileSync;
-    const sourcePath = inputPaths[0], logoPath = inputPaths.at(-1);
-    let sourceVersion = 0, logoVersion = 0, invalidSource = false, inputReads = 0;
-    const watchers = [];
-    t.mock.method(fs, 'readFileSync', (input, ...args) => {
-        if (inputPaths.includes(input)) inputReads += 1;
-        const contents = originalRead(input, ...args);
-        if (input === sourcePath) return contents + (invalidSource ? '\nfunction (' : '\n// watcher source ' + sourceVersion);
-        if (input === logoPath) return Buffer.concat([contents, Buffer.from([logoVersion])]);
+    const read = fs.readFileSync;
+    const script = inputPaths.find(file => path.basename(file) === 'strings.js');
+    const logo = inputPaths.find(file => path.basename(file) === 'screenstream-logo.jpg');
+    const files = { script: initialScript, logo: 0, reads: 0 };
+    const watchers = new Map();
+    t.mock.method(fs, 'readFileSync', (file, ...args) => {
+        if (inputPaths.includes(file)) files.reads++;
+        const contents = read(file, ...args);
+        if (file === script) return contents + files.script;
+        if (file === logo) return Buffer.concat([contents, Buffer.from([files.logo])]);
         return contents;
     });
     t.mock.method(fs, 'watch', (directory, changed) => {
+        if (failWatchStartup && watchers.size) throw new Error('Watch unavailable');
         const watcher = new EventEmitter();
+        watcher.on('change', changed);
         watcher.close = () => { watcher.closed = true; };
-        watchers.push({ directory, changed, watcher });
+        watchers.set(directory, watcher);
         return watcher;
     });
-    const viewerBuild = createViewerBuild({ watch: true, log: () => {} });
-    t.after(() => viewerBuild.close());
-    sourceVersion = 1;
-    viewerBuild.start();
-    t.mock.timers.tick(99);
-    assert.equal(viewerBuild.state().revision, 1, 'Startup debounce fired early');
-    t.mock.timers.tick(1);
-    assert.equal(viewerBuild.state().revision, 2, 'An edit before watcher startup was missed');
-    assert.equal(viewerBuild.state().watchMode, 'native');
+    const build = createViewerBuild({ watch: true, log() {} });
+    t.after(() => build.close());
+    return { build, files, watchers, script, logo, watcher: file => watchers.get(path.dirname(file)) };
+}
 
-    logoVersion = 1;
-    const logoWatcher = watchers.find(item => item.directory === path.dirname(logoPath));
-    assert.ok(logoWatcher, 'The packaged logo input is not watched');
-    logoWatcher.changed('change', path.basename(logoPath));
+test('Startup catches edits made before the first watch and coalesces logo changes', t => {
+    const { build, files, watcher, script, logo } = watchViewer(t);
+    const initial = build.html;
+    files.script = '\n// startup edit';
+    build.start();
     t.mock.timers.tick(99);
-    assert.equal(viewerBuild.state().revision, 2, 'Logo debounce fired early');
+    assert.equal(build.html, initial);
     t.mock.timers.tick(1);
-    assert.equal(viewerBuild.state().revision, 3, 'A logo edit did not rebuild the viewer');
-    const lastGoodHtml = viewerBuild.html;
-
-    logoWatcher.watcher.emit('error', Object.assign(new Error('Native watch unavailable'), { code: 'EMFILE' }));
-    assert.equal(viewerBuild.state().watchMode, 'polling');
-    assert.match(viewerBuild.state().watchWarning, /EMFILE/);
-    assert.ok(watchers.every(item => item.watcher.closed));
-    invalidSource = true;
-    t.mock.timers.tick(1000);
-    assert.equal(viewerBuild.state().error, null, 'Polling must schedule the debounce before compiling');
+    assert.equal(build.state().watchMode, 'native');
+    assert.match(build.html, /startup edit/);
+    const beforeLogo = build.html;
+    files.logo = 1;
+    watcher(logo).emit('change', 'change', path.basename(logo));
+    t.mock.timers.tick(99);
+    files.logo = 2;
+    watcher(logo).emit('change', 'rename', null);
+    t.mock.timers.tick(99);
+    assert.equal(build.html, beforeLogo);
+    t.mock.timers.tick(1);
+    assert.notEqual(build.html, beforeLogo);
+    assert.equal(build.state().revision, 3);
+    watcher(script).emit('change', 'change', path.basename(script));
     t.mock.timers.tick(100);
-    assert.notEqual(viewerBuild.state().error, null, 'Polling did not report a failed build');
-    assert.equal(viewerBuild.html, lastGoodHtml);
-    assert.equal(viewerBuild.state().revision, 3);
+    assert.equal(build.state().revision, 3);
+});
 
-    invalidSource = false;
-    sourceVersion = 2;
+test('A failed initial build stays unavailable until a valid edit', t => {
+    const { build, files, watcher, script } = watchViewer(t, { initialScript: '\nfunction (' });
+    build.start();
+    t.mock.timers.tick(100);
+    assert.equal(build.html, null);
+    assert.equal(build.state().revision, 0);
+    assert.ok(build.state().error);
+    files.script = '\n// first valid edit';
+    watcher(script).emit('change', 'change', path.basename(script));
+    t.mock.timers.tick(100);
+    assert.match(build.html, /first valid edit/);
+    assert.equal(build.state().revision, 1);
+    assert.equal(build.state().error, null);
+});
+
+for (const failWatchStartup of [true, false]) test('A watch ' + (failWatchStartup ? 'startup' : 'runtime') +
+    ' error falls back to polling and keeps the last good page', t => {
+    const { build, files, watchers, watcher, script } = watchViewer(t, { failWatchStartup });
+    build.start();
+    t.mock.timers.tick(100);
+    const lastGood = build.html;
+    if (!failWatchStartup) watcher(script).emit('error', Object.assign(new Error('Watch failed'), { code: 'EMFILE' }));
+    assert.equal(build.state().watchMode, 'polling');
+    assert.match(build.state().watchWarning, failWatchStartup ? /Watch unavailable/ : /EMFILE/);
+    assert.ok([...watchers.values()].every(item => item.closed));
+    files.script = '\nfunction (';
+    t.mock.timers.tick(failWatchStartup ? 900 : 1000);
+    assert.equal(build.state().error, null);
+    t.mock.timers.tick(100);
+    assert.ok(build.state().error);
+    assert.equal(build.html, lastGood);
+    assert.equal(build.state().revision, 1);
+
+    files.script = '\n// recovered';
     t.mock.timers.tick(900);
-    assert.equal(viewerBuild.state().revision, 3);
     t.mock.timers.tick(100);
-    assert.equal(viewerBuild.state().revision, 4, 'Polling did not recover after source repair');
-    assert.equal(viewerBuild.state().error, null);
-    sourceVersion = 3;
-    t.mock.timers.tick(900); // Leave a polling-triggered debounce pending at close.
-    assert.equal(viewerBuild.state().revision, 4);
-    viewerBuild.close();
-    const readsAtClose = inputReads;
+    assert.match(build.html, /recovered/);
+    assert.equal(build.state().error, null);
+    assert.equal(build.state().revision, 2);
+});
+
+test('Close cancels pending builds and stops polling inputs', t => {
+    const { build, files } = watchViewer(t, { failWatchStartup: true });
+    build.start();
+    t.mock.timers.tick(100);
+    files.script = '\n// edit before close';
+    t.mock.timers.tick(900);
+    build.close();
+    const reads = files.reads, html = build.html;
     t.mock.timers.tick(5000);
-    assert.equal(inputReads, readsAtClose, 'Closed build continued reading source inputs');
-    assert.equal(viewerBuild.state().revision, 4);
+    assert.equal(files.reads, reads);
+    assert.equal(build.html, html);
 });

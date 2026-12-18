@@ -42,7 +42,7 @@ internal class JpegStore {
     /** Apply the saved fallback whenever no frame belongs to the current capture generation. */
     fun updateFallbackPolicy(policy: PostStopImage) {
         synchronized(monitor) {
-            if (closed) return
+            if (closed || fallbackPolicy == policy) return
             fallbackPolicy = policy
         }
         wakeReaders()
@@ -88,10 +88,12 @@ internal class JpegStore {
             spareBuffer = null
             buffer
         }
-        val imageChanged = try {
+        val imageKindChanged = try {
             require(byteCount > 0)
             val reservedBuffer = copyBuffer
-            val canReuseBuffer = reservedBuffer != null && reservedBuffer.size >= byteCount && reservedBuffer.size.toLong() <= byteCount.toLong() * 2
+            val canReuseBuffer = reservedBuffer != null &&
+                    reservedBuffer.size >= byteCount &&
+                    reservedBuffer.size.toLong() <= byteCount.toLong() * 2
             val buffer = if (canReuseBuffer) {
                 reservedBuffer
             } else {
@@ -108,7 +110,7 @@ internal class JpegStore {
                             byteCount = byteCount,
                             publicationVersion = ++lastPublicationVersion,
                             captureGeneration = expectedCaptureGeneration,
-                        )
+                        ),
                     )
                 } else {
                     recycleBuffer(buffer)
@@ -120,7 +122,7 @@ internal class JpegStore {
             throw cause
         }
         wakeReaders()
-        return imageChanged
+        return imageKindChanged
     }
 
     /**
@@ -252,15 +254,20 @@ internal class JpegStore {
             synchronized(monitor) { releaseLease(frame) }
         }
 
-        /** Close all admission and release only the initial lease still awaiting writer handoff. */
-        fun close() {
+        /** External cutoff must wake a writer waiting for a frame. */
+        fun close() = closeReader(wakeWriter = true)
+
+        /** The writer is done, so there is no need to wake other responses on the shared revision. */
+        fun finishWriting() = closeReader(wakeWriter = false)
+
+        private fun closeReader(wakeWriter: Boolean) {
             synchronized(monitor) {
                 if (readerClosed) return
                 readerClosed = true
                 initialLease?.let(::releaseLease)
                 initialLease = null
             }
-            wakeReaders()
+            if (wakeWriter) wakeReaders()
         }
     }
 

@@ -11,7 +11,7 @@
     "mediaFailed": "Immagine non disponibile",
     "viewing": "Visualizzata",
     "pinTitle": "Inserisci il PIN",
-    "pinRequired": "Inserisci il PIN a sei cifre mostrato sul dispositivo che trasmette:",
+    "pinRequired": "Inserisci il PIN a sei cifre fornito dal dispositivo che trasmette:",
     "pinBlockedTitle": "Inserimento del PIN temporaneamente bloccato",
     "pinBlocked": "Riprova al termine del conto alla rovescia.",
     "pinBlockedAnnouncementSecond": "Inserimento del PIN temporaneamente bloccato. Riprova tra 1 secondo.",

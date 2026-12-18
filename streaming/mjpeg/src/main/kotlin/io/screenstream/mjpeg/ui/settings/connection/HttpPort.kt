@@ -19,6 +19,7 @@ import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.NetworkSettings
 import io.screenstream.mjpeg.ui.settings.SettingEditor
 import io.screenstream.mjpeg.ui.settings.SettingInfo
+import io.screenstream.mjpeg.ui.settings.SettingNote
 import io.screenstream.mjpeg.ui.settings.SettingNumberField
 import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
@@ -82,7 +83,10 @@ private fun HttpPortEditor(
     val numberFormat = rememberSettingNumberFormat(inputLocale)
     val initialPort = retain { httpPort }
     var portInput by retain { mutableStateOf(TextFieldValue(numberFormat.format(initialPort))) }
-    val errorText = if (parseSettingInteger(portInput.text, numberFormat) !in 1024..65535) {
+
+    fun validPort(): Int? = parseSettingInteger(portInput.text, numberFormat)?.takeIf { it in NetworkSettings.HTTP_PORT_RANGE }
+
+    val errorText = if (validPort() == null) {
         stringResource(R.string.mjpeg_pref_connection_http_port_error)
     } else null
 
@@ -90,18 +94,14 @@ private fun HttpPortEditor(
         title = stringResource(HttpPortSearch.info.titleRes),
         description = stringResource(HttpPortSearch.info.summaryRes),
         onDismiss = {
-            val port = parseSettingInteger(portInput.text, numberFormat)?.takeIf { it in 1024..65535 }
+            val port = validPort()
             if (canEditStreamSetup && port != null && port != initialPort) {
                 onNetworkChange { copy(httpPort = port) }
             }
             onDismiss()
         },
     ) {
-        Text(
-            stringResource(R.string.mjpeg_pref_default_value, numberFormat.format(NetworkSettings.DEFAULT_HTTP_PORT)),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        SettingNote(stringResource(R.string.mjpeg_pref_default_value, numberFormat.format(NetworkSettings.DEFAULT_HTTP_PORT)))
         SettingNumberField(
             value = portInput,
             onValueChange = { portInput = it },

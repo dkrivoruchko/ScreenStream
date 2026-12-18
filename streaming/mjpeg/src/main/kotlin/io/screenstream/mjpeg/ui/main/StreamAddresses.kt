@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
 import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -51,10 +52,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
@@ -64,6 +65,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -172,6 +174,7 @@ internal fun StreamAddressesContent(
             StreamPinContent(
                 pin = pin,
                 hidePinOnCapture = hidePinOnCapture,
+                showAccessHint = addressServers.any { !it.isLoopback && it.status == UiController.ServerStatus.Listening },
             )
         }
     }
@@ -233,6 +236,7 @@ private fun StreamAddressRow(
     ) {
         TextButton(
             onClick = onOpen,
+            shape = ButtonDefaults.squareShape,
             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
         ) {
             Text(displayUrl, style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr))
@@ -261,20 +265,26 @@ private fun StreamAddressRow(
         if (server.isLoopback) {
             Text(text = stringResource(R.string.mjpeg_address_same_device), style = MaterialTheme.typography.bodySmall)
         }
-        when (val status = server.status) {
+
+        // The permission grant can reach the UI before the controller updates the server plan.
+        val displayStatus = if (blockedByLocalNetworkPermission && localNetworkPermissionState == null) {
+            UiController.ServerStatus.Pending
+        } else {
+            server.status
+        }
+        when (displayStatus) {
             UiController.ServerStatus.Listening -> Unit
+
             UiController.ServerStatus.Pending -> Text(
                 text = stringResource(R.string.mjpeg_server_pending),
                 style = MaterialTheme.typography.bodySmall,
             )
 
-            is UiController.ServerStatus.Failed -> if (blockedByLocalNetworkPermission) {
-                if (localNetworkPermissionState != null) {
-                    LocalNetworkPermissionButton(localNetworkPermissionState, onRequestLocalNetworkPermission)
-                }
+            is UiController.ServerStatus.Failed -> if (blockedByLocalNetworkPermission && localNetworkPermissionState != null) {
+                LocalNetworkPermissionButton(localNetworkPermissionState, onRequestLocalNetworkPermission)
             } else {
                 StreamAddressFailure(
-                    reason = status.reason,
+                    reason = displayStatus.reason,
                     serverId = server.serverId,
                     displayUrl = displayUrl,
                     onRetry = onRetry,
@@ -350,14 +360,22 @@ private fun StreamAddressActions(
             },
             trailingButton = {
                 Box {
+                    val menuStateDescription = stringResource(if (showCopyMenu) R.string.mjpeg_expanded else R.string.mjpeg_collapsed)
+                    val arrowRotation = animateFloatAsState(
+                        targetValue = if (showCopyMenu) 180f else 0f,
+                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                        label = "CopyMenuArrowRotation",
+                    )
                     FilledTonalIconButton(
                         onClick = { showCopyMenu = true },
+                        modifier = Modifier.semantics { stateDescription = menuStateDescription },
                         shape = actionShape,
                         colors = iconColors,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.mjpeg_icon_arrow_drop_down),
                             contentDescription = stringResource(R.string.mjpeg_address_copy_options_description, displayUrl),
+                            modifier = Modifier.graphicsLayer { rotationZ = arrowRotation.value },
                         )
                     }
                     DropdownMenu(expanded = showCopyMenu, onDismissRequest = { showCopyMenu = false }) {
@@ -365,9 +383,9 @@ private fun StreamAddressActions(
                             R.string.mjpeg_address_copy_page to "/",
                             R.string.mjpeg_address_copy_mjpeg to "/mjpeg",
                             R.string.mjpeg_address_copy_jpeg to "/jpeg",
-                        ).forEach { (label, path) ->
+                        ).forEach { (labelRes, path) ->
                             DropdownMenuItem(
-                                text = { Text(stringResource(label)) },
+                                text = { Text(stringResource(labelRes)) },
                                 onClick = {
                                     showCopyMenu = false
                                     copyLink(actionUrl.toUri().buildUpon().path(path).build().toString())
@@ -416,7 +434,7 @@ private fun StreamAddressFailure(
                     R.drawable.mjpeg_icon_permission_warning
                 } else {
                     R.drawable.mjpeg_icon_warning
-                }
+                },
             ),
             contentDescription = null,
             modifier = Modifier.size(24.dp),
@@ -481,7 +499,9 @@ private fun LocalNetworkPermissionButton(
             horizontalAlignment = Alignment.Start,
         ) {
             Text(
-                text = stringResource(if (opensSettings) R.string.mjpeg_local_network_permission_open_settings else R.string.mjpeg_local_network_permission_request),
+                text = stringResource(
+                    if (opensSettings) R.string.mjpeg_local_network_permission_open_settings else R.string.mjpeg_local_network_permission_request,
+                ),
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
@@ -514,7 +534,7 @@ private fun QrCodeDialog(
                 }
             },
             shape = MaterialTheme.shapes.large,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.surface,
         ) {
             Box(
                 modifier = Modifier
@@ -525,7 +545,7 @@ private fun QrCodeDialog(
             ) {
                 val imageSizePx = qrCodeSizePx
                 key(url, imageSizePx) {
-                    val qrCode = produceState<Result<ImageBitmap>?>(initialValue = null) {
+                    val qrResult = produceState<Result<ImageBitmap>?>(initialValue = null) {
                         if (imageSizePx <= 0) return@produceState
                         value = try {
                             val bitmap = withContext(Dispatchers.Default) {
@@ -538,9 +558,9 @@ private fun QrCodeDialog(
                             Result.failure(failure)
                         }
                     }.value
-                    val bitmap = qrCode?.getOrNull()
+                    val bitmap = qrResult?.getOrNull()
                     when {
-                        qrCode == null -> CircularProgressIndicator(modifier = Modifier.size(32.dp))
+                        qrResult == null -> CircularProgressIndicator(modifier = Modifier.size(32.dp))
 
                         bitmap == null -> Text(
                             text = stringResource(R.string.mjpeg_address_error_qr_generation),

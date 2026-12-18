@@ -11,8 +11,8 @@ import android.net.TetheringManager
 import android.os.Build
 import androidx.annotation.RequiresApi
 import io.screenstream.mjpeg.networkaddress.AndroidNetworkAddressSource.InterfaceAddresses
+import io.screenstream.mjpeg.networkaddress.AndroidNetworkAddressSource.PlatformSnapshot
 import io.screenstream.mjpeg.networkaddress.AndroidNetworkAddressSource.ScanResult
-import io.screenstream.mjpeg.networkaddress.AndroidNetworkAddressSource.Snapshot
 import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -66,8 +66,10 @@ internal class AndroidNetworkAddressMonitor(
     private val ownedScope = CoroutineScope(SupervisorJob() + observationDispatcher)
     private val addressSource = AndroidNetworkAddressSource(nativeInterfaces)
     private val platform = PlatformObservation(context)
+
     override val state: StateFlow<NetworkAddressMonitor.State>
         field = MutableStateFlow<NetworkAddressMonitor.State>(NetworkAddressMonitor.State.NotStarted)
+
     private val observationJob = ownedScope.launch(start = CoroutineStart.LAZY) { Observation().run() }
 
     override fun start() {
@@ -96,7 +98,7 @@ internal class AndroidNetworkAddressMonitor(
                 registrations.values.toList().also { registrations.clear() }
             }
         }
-        if (reportFailure && failure != null) log.e("beginClose", "Address discovery failed; state=Failed", failure)
+        if (reportFailure) log.e("beginClose", "Address discovery failed; state=Failed", failure)
         if (handles == null) return
         log.d("beginClose", "Close requested; observersToClose=${handles.size}")
         observationJob.start() // Also permits close before discovery starts.
@@ -161,7 +163,7 @@ internal class AndroidNetworkAddressMonitor(
         if (closeRequested.isCompleted) {
             return ScanResult(
                 platformSnapshot = snapshot,
-                interfaces = emptyList(),
+                nativeInterfaces = emptyList(),
                 successfulInterfaces = emptySet(),
                 failedInterfaces = emptySet(),
                 enumerationComplete = false,
@@ -173,9 +175,8 @@ internal class AndroidNetworkAddressMonitor(
     private enum class Observer { Network, Tethering }
 
     private inner class Observation {
-        private var addressesByIp = emptyMap<IpAddressKey, TrackedAddress>()
+        private var addressesByIp: Map<IpAddressKey, TrackedAddress>? = null
         private var nextAddressId = 0L
-        private var hasScanned = false
         private var platformSnapshot = platform.snapshot()
         private var activeScan: Deferred<ScanResult>? = null
         private var scanAtNanos: Long? = System.nanoTime()
@@ -183,7 +184,7 @@ internal class AndroidNetworkAddressMonitor(
 
         suspend fun run() {
             try {
-                publishInventory()
+                tryPublishInventory(null)
                 while (!closeRequested.isCompleted) {
                     startScanIfNeeded()
                     awaitChange()
@@ -226,14 +227,15 @@ internal class AndroidNetworkAddressMonitor(
             if (snapshot.revision <= platformSnapshot.revision) return
             platformSnapshot = snapshot
             val types = snapshot.interfaceTypes
-            addressesByIp = addressesByIp.mapValues { (_, tracked) ->
+            val updated = addressesByIp?.mapValues { (_, tracked) ->
                 tracked.copy(
                     candidates = tracked.candidates.map { candidate ->
                         candidate.copy(interfaceType = types[candidate.interfaceName] ?: candidate.interfaceType)
                     },
                 )
             }
-            publishInventory()
+            // A newer revision already has a pending notification. Closing needs no retry.
+            tryPublishInventory(updated)
             scanAtNanos = System.nanoTime()
             if (activeScan == null) retryIndex = 0
         }
@@ -242,45 +244,50 @@ internal class AndroidNetworkAddressMonitor(
             activeScan = null
             // One coherent snapshot includes callbacks whose notification has not been consumed yet.
             platformSnapshot = platform.snapshot()
-            val isPlatformSnapshotCurrent = result.platformSnapshot.revision == platformSnapshot.revision
+            var isPlatformSnapshotCurrent = result.platformSnapshot.revision == platformSnapshot.revision
             log.v(
                 "onScanFinished",
                 "Interface scan completed; snapshotRevision=${result.platformSnapshot.revision}, " +
                         "currentSnapshot=$isPlatformSnapshotCurrent, complete=${result.complete}, unreadableInterfaces=${result.failedInterfaces}",
             )
-            applyScan(result = result, isPlatformSnapshotCurrent = isPlatformSnapshotCurrent)
+            // A callback during reconciliation invalidates the merge, but the native reads remain useful.
+            while (!tryApplyScan(result = result, isPlatformSnapshotCurrent = isPlatformSnapshotCurrent)) {
+                if (closeRequested.isCompleted) return
+                platformSnapshot = platform.snapshot()
+                isPlatformSnapshotCurrent = false
+            }
             if (isPlatformSnapshotCurrent) {
-                val refreshDelay = when {
+                val refreshDelayMillis = when {
                     result.complete -> {
                         retryIndex = 0
-                        PERIODIC_SCAN_MS
+                        PERIODIC_SCAN_MILLIS
                     }
 
-                    retryIndex < RETRY_DELAYS_MS.size -> RETRY_DELAYS_MS[retryIndex++]
-                    else -> PERIODIC_SCAN_MS
+                    retryIndex < retryDelaysMillis.size -> retryDelaysMillis[retryIndex++]
+                    else -> PERIODIC_SCAN_MILLIS
                 }
-                scanAtNanos = System.nanoTime() + refreshDelay.milliseconds.inWholeNanoseconds
+                scanAtNanos = System.nanoTime() + refreshDelayMillis.milliseconds.inWholeNanoseconds
             } else {
                 scanAtNanos = System.nanoTime()
             }
         }
 
         /**
-         * Retain previous addresses until current evidence confirms absence; temporary unreadability must
-         * not replace their identities or tear down listeners.
+         * Merges native reads with the latest platform addresses.
+         * Retains IDs for surviving scoped IP keys after alias normalization.
+         * Returns false if a newer revision or close prevents publication.
          */
-        private fun applyScan(result: ScanResult, isPlatformSnapshotCurrent: Boolean) {
+        private fun tryApplyScan(result: ScanResult, isPlatformSnapshotCurrent: Boolean): Boolean {
             val types = platformSnapshot.interfaceTypes
-            val freshCandidates = result.interfaces.flatMap { item ->
+            val fallback = platformSnapshot.reportedInterfaces.filterNot { result.canConfirmAbsence(it.interfaceName) }
+            val freshCandidates = (result.nativeInterfaces + fallback).flatMap { item ->
                 val type = types[item.interfaceName] ?: inferInterfaceType(item.interfaceName)
                 item.addresses.map { ip -> AddressCandidate(ip = ip, interfaceName = item.interfaceName, interfaceType = type) }
             }.filter { it.isSupported() }.sortedWith(CANDIDATE_ORDER)
-            val freshInterfaceIps = freshCandidates.mapTo(HashSet()) { it.interfaceName to it.ipKey }
 
-            val retainedCandidates = addressesByIp.values.flatMap { it.candidates }.filter { candidate ->
-                val replaced = (candidate.interfaceName to candidate.ipKey) in freshInterfaceIps
-                val confirmedAbsent = isPlatformSnapshotCurrent && result.canConfirmAbsence(interfaceName = candidate.interfaceName)
-                !replaced && !confirmedAbsent
+            val previous = addressesByIp.orEmpty()
+            val retainedCandidates = previous.values.flatMap { it.candidates }.filterNot {
+                isPlatformSnapshotCurrent && result.canConfirmAbsence(it.interfaceName)
             }.map { candidate ->
                 candidate.copy(interfaceType = types[candidate.interfaceName] ?: candidate.interfaceType)
             }
@@ -290,39 +297,46 @@ internal class AndroidNetworkAddressMonitor(
                 it.interfaceName to it.ipKey
             }
             val scopedInterfaceIps = mergedCandidates.filter { it.hasIpv6Scope() }
-                .mapTo(HashSet()) { it.interfaceName to it.ipKey.bytes }
+                .mapTo(HashSet()) { it.interfaceName to it.ipKey.addressHex }
             val normalizedCandidates = mergedCandidates.filter { candidate ->
-                val scopedAliasExists = (candidate.interfaceName to candidate.ipKey.bytes) in scopedInterfaceIps
+                val scopedAliasExists = (candidate.interfaceName to candidate.ipKey.addressHex) in scopedInterfaceIps
                 candidate.ip !is Inet6Address || candidate.hasIpv6Scope() || !scopedAliasExists
             }
 
-            addressesByIp = normalizedCandidates.groupBy { it.ipKey }.mapValues { (ipKey, candidates) ->
-                val id = addressesByIp[ipKey]?.id ?: ++nextAddressId
+            var nextId = nextAddressId
+            val updated = normalizedCandidates.groupBy { it.ipKey }.mapValues { (ipKey, candidates) ->
+                val id = previous[ipKey]?.id ?: ++nextId
                 TrackedAddress(id = id, candidates = candidates)
             }
-            hasScanned = true
-            publishInventory()
+            if (!tryPublishInventory(updated)) return false
+            nextAddressId = nextId
+            return true
         }
 
-        /** Publishes every supported scoped IP and its ordered interface alternatives. */
-        private fun publishInventory() {
-            val nextState = if (hasScanned) {
-                val inventory = NetworkAddressInventory(addressesByIp.mapValues { (_, tracked) ->
-                    tracked.candidates.map { candidate ->
-                        NetworkAddress(
-                            id = tracked.id,
-                            ip = candidate.ip,
-                            interfaceName = candidate.interfaceName,
-                            interfaceType = candidate.interfaceType,
-                        )
-                    }
-                })
+        /** Commits only the current revision. Null means no scan has been published yet. */
+        private fun tryPublishInventory(updated: Map<IpAddressKey, TrackedAddress>?): Boolean {
+            val nextState = if (updated != null) {
+                val inventory = NetworkAddressInventory(
+                    updated.mapValues { (_, tracked) ->
+                        tracked.candidates.map { candidate ->
+                            NetworkAddress(
+                                id = tracked.id,
+                                ip = candidate.ip,
+                                interfaceName = candidate.interfaceName,
+                                interfaceType = candidate.interfaceType,
+                            )
+                        }
+                    },
+                )
                 NetworkAddressMonitor.State.Observed(inventory)
             } else {
                 NetworkAddressMonitor.State.Loading
             }
             synchronized(admissionGate) {
-                if (!closeRequested.isCompleted) state.value = nextState
+                if (closeRequested.isCompleted || !platform.isCurrentLocked(platformSnapshot)) return false
+                addressesByIp = updated
+                state.value = nextState
+                return true
             }
         }
     }
@@ -349,7 +363,7 @@ internal class AndroidNetworkAddressMonitor(
 
             override fun onLost(network: Network) = updateCallbackState {
                 callbackNetworks.remove(network)
-                fallbackNetworks = fallbackNetworks - network
+                fallbackNetworks -= network
             }
 
             override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
@@ -369,10 +383,12 @@ internal class AndroidNetworkAddressMonitor(
             }
         }
 
-        fun snapshot(): Snapshot = synchronized(admissionGate) { snapshotLocked() }
+        fun snapshot(): PlatformSnapshot = synchronized(admissionGate) { snapshotLocked() }
+
+        fun isCurrentLocked(snapshot: PlatformSnapshot): Boolean = snapshot.revision == sourceRevision
 
         /** Returns the network information currently known to this source; requires [admissionGate]. */
-        private fun snapshotLocked(): Snapshot {
+        private fun snapshotLocked(): PlatformSnapshot {
             val networks = (callbackNetworks.keys + fallbackNetworks.keys).map { network ->
                 val callback = callbackNetworks[network]
                 val fallback = fallbackNetworks[network]
@@ -399,12 +415,14 @@ internal class AndroidNetworkAddressMonitor(
                     types[name] = type
                 }
             }
-            return Snapshot(
+            return PlatformSnapshot(
                 revision = sourceRevision,
-                callbackInterfaces = Collections.unmodifiableList(networks.flatMap { it.interfaces.orEmpty() }),
-                interfaceTypes = Collections.unmodifiableMap(types.mapValues { (name, type) ->
-                    if (type == InterfaceType.Other) inferInterfaceType(name) else type
-                }),
+                reportedInterfaces = Collections.unmodifiableList(networks.flatMap { it.interfaces.orEmpty() }),
+                interfaceTypes = Collections.unmodifiableMap(
+                    types.mapValues { (name, type) ->
+                        if (type == InterfaceType.Other) inferInterfaceType(name) else type
+                    },
+                ),
                 ready = Observer.Network in registrations && metadataReady && fallbackReadyIfNeeded && tetherReady,
             )
         }
@@ -481,10 +499,10 @@ internal class AndroidNetworkAddressMonitor(
 
         /** Gets network information when callbacks do not provide it, without replacing newer Android updates. */
         fun refreshFallback() {
-            val beforeReadRevision = synchronized(admissionGate) {
+            val (beforeReadRevision, previous) = synchronized(admissionGate) {
                 val modernCallbackRegistered = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Observer.Network in registrations
                 if (closeRequested.isCompleted || modernCallbackRegistered) return
-                sourceRevision
+                sourceRevision to fallbackNetworks
             }
             val fallbackRead = mutableMapOf<Network, NetworkMetadata>()
             var complete = true
@@ -492,12 +510,16 @@ internal class AndroidNetworkAddressMonitor(
                 @Suppress("DEPRECATION")
                 val networks = connectivity.allNetworks
                 for (network in networks) {
+                    // Only a listed network can retain its previous metadata if this read fails.
+                    previous[network]?.let { fallbackRead[network] = it }
                     try {
                         val capabilities = connectivity.getNetworkCapabilities(network)
+                        val restricted = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED) == false
+                        if (restricted) fallbackRead.remove(network)
                         val properties = connectivity.getLinkProperties(network)
                         when {
                             capabilities == null || properties == null -> complete = false
-                            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED) -> {
+                            !restricted -> {
                                 fallbackRead[network] = NetworkMetadata(
                                     interfaces = properties.copyInterfaceAddresses(),
                                     interfaceType = capabilities.interfaceType(),
@@ -511,12 +533,12 @@ internal class AndroidNetworkAddressMonitor(
                 }
             } catch (error: Exception) {
                 log.w("refreshFallback", "Network enumeration failed; retaining previous network information", error)
+                fallbackRead.putAll(previous)
                 complete = false
             }
             synchronized(admissionGate) {
                 if (closeRequested.isCompleted || sourceRevision != beforeReadRevision) return
-                val mergedFallback = if (complete) fallbackRead else fallbackNetworks + fallbackRead
-                fallbackNetworks = Collections.unmodifiableMap(mergedFallback)
+                fallbackNetworks = Collections.unmodifiableMap(fallbackRead)
                 fallbackReady = complete
                 changedLocked()
             }
@@ -572,8 +594,8 @@ internal class AndroidNetworkAddressMonitor(
     private data class TrackedAddress(val id: Long, val candidates: List<AddressCandidate>)
 
     private companion object {
-        const val PERIODIC_SCAN_MS = 30_000L
-        val RETRY_DELAYS_MS = longArrayOf(250, 1_000, 3_000)
+        const val PERIODIC_SCAN_MILLIS = 30_000L
+        val retryDelaysMillis = longArrayOf(250, 1_000, 3_000)
         val CANDIDATE_ORDER: Comparator<AddressCandidate> = compareBy<AddressCandidate> { it.interfaceName }
             .thenBy(IpAddressKey.ORDER) { it.ipKey }
             .thenBy { it.interfaceType.ordinal }

@@ -45,7 +45,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.window.layout.WindowMetricsCalculator
-import io.screenstream.capture.CropInsetsPx
 import io.screenstream.capture.OutputSize
 import io.screenstream.capture.Rotation
 import io.screenstream.capture.SourceRegion
@@ -53,20 +52,17 @@ import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.ImageSettings
 import io.screenstream.mjpeg.ui.settings.SettingEditor
 import io.screenstream.mjpeg.ui.settings.SettingInfo
+import io.screenstream.mjpeg.ui.settings.SettingNote
 import io.screenstream.mjpeg.ui.settings.SettingNumberField
 import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
 import io.screenstream.mjpeg.ui.settings.SettingSwitch
 import io.screenstream.mjpeg.ui.settings.SettingsItem
-import io.screenstream.mjpeg.ui.settings.acceptsSettingNumberInput
 import io.screenstream.mjpeg.ui.settings.parseSettingDecimal
 import io.screenstream.mjpeg.ui.settings.parseSettingInteger
 import io.screenstream.mjpeg.ui.settings.rememberSettingNumberFormat
 import io.screenstream.mjpeg.ui.settings.rememberSettingOpenerFocus
 import kotlin.math.floor
-
-private const val MAXIMUM_SCALE_PERCENT = 200
-private const val MAXIMUM_DIMENSION_PIXELS = 8192
 
 internal object SizeSearch {
     val modeLabelResIds = mapOf(
@@ -116,7 +112,7 @@ internal fun SizeSettingItem(
                     valueText,
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
+                    maxLines = if (imageSettings.outputSelection == ImageSettings.OutputSelection.TargetSize) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (imageSettings.outputSelection == ImageSettings.OutputSelection.TargetSize &&
@@ -157,23 +153,29 @@ private fun SizeEditor(
         IntSize(bounds.width(), bounds.height())
     }
     val initialWidthPixels = initialImageSettings.targetSize?.widthPx
-        ?: screenSize.width.takeIf { it > 0 && screenSize.height > 0 }?.let(ImageSettings::uiDefaultTargetDimension)
+        ?: screenSize.width.takeIf { it > 0 && screenSize.height > 0 }?.let(ImageSettings::uiDefaultTargetDimensionPx)
     val initialHeightPixels = initialImageSettings.targetSize?.heightPx
-        ?: screenSize.height.takeIf { it > 0 && screenSize.width > 0 }?.let(ImageSettings::uiDefaultTargetDimension)
+        ?: screenSize.height.takeIf { it > 0 && screenSize.width > 0 }?.let(ImageSettings::uiDefaultTargetDimensionPx)
     var outputSelection by retain { mutableStateOf(initialImageSettings.outputSelection) }
-    var scaleInput by retain { mutableStateOf(TextFieldValue(numberFormat.format(initialImageSettings.scalePercent))) }
+    val initialScaleText = retain { numberFormat.format(initialImageSettings.scalePercent) }
+    var scaleInput by retain { mutableStateOf(TextFieldValue(initialScaleText)) }
     var widthInput by retain { mutableStateOf(TextFieldValue(initialWidthPixels?.let { numberFormat.format(it) }.orEmpty())) }
     var heightInput by retain { mutableStateOf(TextFieldValue(initialHeightPixels?.let { numberFormat.format(it) }.orEmpty())) }
     var widthInputEdited by retain { mutableStateOf(false) }
     var heightInputEdited by retain { mutableStateOf(false) }
     var contentMode by retain { mutableStateOf(initialImageSettings.targetSize?.contentMode ?: ImageSettings.UI_DEFAULT_TARGET_CONTENT_MODE) }
 
-    fun parseScalePercent(text: String): Double? = parseSettingDecimal(text, numberFormat)?.takeIf {
-        it / 100.0 > 0.0 && acceptsSettingNumberInput(text, numberFormat, allowDecimal = true, maximumValue = MAXIMUM_SCALE_PERCENT)
+    val maxScaleIntegerDigits = 3
+    fun parseScalePercent(text: String): Double? {
+        // Keep the saved precision for both the size estimate and an unchanged draft.
+        val percent = if (text == initialScaleText) {
+            initialImageSettings.scalePercent
+        } else parseSettingDecimal(text, numberFormat, maxScaleIntegerDigits) ?: return null
+        return percent.takeIf { it in 0.01..200.0 }
     }
 
     fun parseDimensionPixels(text: String): Int? =
-        parseSettingInteger(text, numberFormat)?.takeIf { it in 1..MAXIMUM_DIMENSION_PIXELS }
+        parseSettingInteger(text, numberFormat)?.takeIf { it in 1..8192 }
 
     val parsedScalePercent = parseScalePercent(scaleInput.text)
     val parsedWidthPixels = parseDimensionPixels(widthInput.text)
@@ -222,7 +224,7 @@ private fun SizeEditor(
             onDismiss()
         },
     ) {
-        Text(
+        SettingNote(
             stringResource(
                 R.string.mjpeg_pref_image_size_default,
                 stringResource(SizeSearch.modeLabelResIds.getValue(ImageSettings.DEFAULT_OUTPUT_SELECTION)),
@@ -237,13 +239,11 @@ private fun SizeEditor(
                     } ?: stringResource(R.string.mjpeg_pref_value_not_set)
                 },
             ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
         )
         SingleChoiceSegmentedButtonRow(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = 48.dp),
         ) {
             SizeSearch.modeLabelResIds.entries.forEachIndexed { index, (mode, labelRes) ->
                 SegmentedButton(
@@ -263,7 +263,7 @@ private fun SizeEditor(
                 label = stringResource(SizeSearch.scaleLabelRes),
                 labelAbove = labelAbove,
                 modifier = Modifier.fillMaxWidth(),
-                allowDecimal = true,
+                maxDigitsBeforeSeparator = maxScaleIntegerDigits,
                 errorText = scaleErrorText.takeIf { parsedScalePercent == null },
                 showSupportingError = false,
             )
@@ -279,12 +279,9 @@ private fun SizeEditor(
                 )
             }
         } else {
-            val widthErrorText = if ((widthInputEdited || widthInput.text.isNotEmpty()) && parsedWidthPixels == null) {
-                stringResource(R.string.mjpeg_pref_image_size_dimension_error)
-            } else null
-            val heightErrorText = if ((heightInputEdited || heightInput.text.isNotEmpty()) && parsedHeightPixels == null) {
-                stringResource(R.string.mjpeg_pref_image_size_dimension_error)
-            } else null
+            val dimensionErrorText = stringResource(R.string.mjpeg_pref_image_size_dimension_error)
+            val widthErrorText = dimensionErrorText.takeIf { (widthInputEdited || widthInput.text.isNotEmpty()) && parsedWidthPixels == null }
+            val heightErrorText = dimensionErrorText.takeIf { (heightInputEdited || heightInput.text.isNotEmpty()) && parsedHeightPixels == null }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SettingNumberField(
                     value = widthInput,
@@ -316,7 +313,7 @@ private fun SizeEditor(
             }
             if (widthErrorText != null || heightErrorText != null) {
                 Text(
-                    stringResource(R.string.mjpeg_pref_image_size_dimension_error),
+                    dimensionErrorText,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clearAndSetSemantics {},
@@ -346,7 +343,7 @@ private fun SizeEditor(
                                 R.string.mjpeg_pref_image_size_stretch_description
                             } else {
                                 R.string.mjpeg_pref_image_size_fit_description
-                            }
+                            },
                         ),
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -410,7 +407,7 @@ private fun estimateImageSize(screenSize: IntSize, imageSettings: ImageSettings,
         SourceRegion.LeftHalf -> screenSize.width / 2
         SourceRegion.RightHalf -> screenSize.width - screenSize.width / 2
     }
-    val cropInsets = if (imageSettings.cropEnabled) imageSettings.cropInsets else CropInsetsPx.ZERO
+    val cropInsets = imageSettings.effectiveCropInsets
     val croppedWidth = regionWidth.toLong() - cropInsets.left - cropInsets.right
     val croppedHeight = screenSize.height.toLong() - cropInsets.top - cropInsets.bottom
     if (croppedWidth <= 0 || croppedHeight <= 0) return null

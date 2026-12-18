@@ -35,11 +35,11 @@ internal object JpegBackendSearch {
     val options = mapOf(
         JpegBackendMode.Auto to SettingSearchOptionText(
             R.string.mjpeg_pref_value_automatic,
-            R.string.mjpeg_pref_image_encoder_auto_description
+            R.string.mjpeg_pref_image_encoder_auto_description,
         ),
         JpegBackendMode.FrameworkOnly to SettingSearchOptionText(
             R.string.mjpeg_pref_image_encoder_standard,
-            R.string.mjpeg_pref_image_encoder_standard_description
+            R.string.mjpeg_pref_image_encoder_standard_description,
         ),
     )
 
@@ -110,8 +110,9 @@ internal fun JpegBackendSettingItem(
             Column(Modifier.selectableGroup()) {
                 for (option in JpegBackendMode.entries) {
                     val optionText = JpegBackendSearch.options.getValue(option)
+                    val selected = backendMode == option
                     ListItem(
-                        selected = backendMode == option,
+                        selected = selected,
                         onClick = {
                             if (canEditStreamSetup) {
                                 if (option != backendMode) onImageChange { copy(jpegBackendMode = option) }
@@ -123,7 +124,9 @@ internal fun JpegBackendSettingItem(
                         verticalAlignment = Alignment.CenterVertically,
                         colors = ListItemDefaults.colors(
                             containerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
+                            disabledContainerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                            disabledContentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else Color.Unspecified,
+                            disabledSupportingContentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else Color.Unspecified,
                         ),
                         supportingContent = { Text(stringResource(optionText.descriptionRes), style = MaterialTheme.typography.bodySmall) },
                         content = {

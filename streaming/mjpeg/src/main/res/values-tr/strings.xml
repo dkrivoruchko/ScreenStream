@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">Genişletildi</string>
     <string name="mjpeg_collapsed">Daraltıldı</string>
 
-    <string name="mjpeg_action_close">Kapat</string>
-
     <string name="mjpeg_pref_value_on">Açık</string>
     <string name="mjpeg_pref_value_off">Kapalı</string>
     <string name="mjpeg_pref_value_automatic">Otomatik</string>
     <string name="mjpeg_pref_value_not_set">Ayarlanmadı</string>
-    <string name="mjpeg_pref_value_unavailable">Henüz kullanılamıyor</string>
     <string name="mjpeg_pref_default_option">%1$s (varsayılan)</string>
     <string name="mjpeg_pref_default_value">Varsayılan: %1$s</string>
     <string name="mjpeg_pref_setup_locked">Yayın tamamen durduktan sonra kullanılabilir</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">Motor istatistikleri</string>
     <string name="mjpeg_stats_frame_rate">Kare hızı</string>
     <string name="mjpeg_stats_recently_disconnected">Yakın zamanda kesilen bağlantılar: %1$s</string>
-    <string name="mjpeg_stats_no_clients">İzleyici bağlantısı yok</string>
     <string name="mjpeg_stats_slow_reader">Geride kalıyor</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -72,7 +68,7 @@
     <string name="mjpeg_stats_mean_read">Ortalama kare okuma süresi</string>
     <string name="mjpeg_stats_mean_encode">Ortalama kodlama süresi</string>
     <string name="mjpeg_stats_last_jpeg">Son JPEG boyutu</string>
-    <string name="mjpeg_stats_skipped_frames">Düşürülen kareler</string>
+    <string name="mjpeg_stats_skipped_frames">Atlamalar ve hatalar</string>
     <string name="mjpeg_stats_production_stale">Üretim · eski</string>
     <string name="mjpeg_stats_production_failed">Üretim · başarısız</string>
     <string name="mjpeg_stats_production_total">Üretim · toplam</string>
@@ -94,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">Yayını durdur</string>
     <string name="mjpeg_stream_skipped_frames_warning">Kareler atlandı</string>
     <string name="mjpeg_stream_stop_delayed">Yayın hâlâ durduruluyor…</string>
-    <string name="mjpeg_capture_error">Ekran yakalama başarısız</string>
+    <string name="mjpeg_error_start_invalid_request">Görüntü ayarlarını kontrol edip yayını tekrar başlatın.</string>
     <string name="mjpeg_error_suspension_invalid_request">Yayın duraklatıldı: görüntü ayarları paylaşılan içeriğe uymuyor</string>
     <string name="mjpeg_error_suspension_unavailable">Yayın duraklatıldı: ekran yakalama şu anda kullanılamıyor</string>
     <string name="mjpeg_error_suspension_resources">Yayın duraklatıldı: cihaz kaynakları yetersiz. Daha küçük bir görüntü boyutu deneyin.</string>
@@ -109,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">Özel olmayan IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">Özel olmayan IPv6</string>
 
-    <string name="mjpeg_address_open">Aç</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">%1$s adresini aç</string>
     <string name="mjpeg_address_copy_url">Bağlantıyı kopyala</string>
     <string name="mjpeg_address_copied">Bağlantı kopyalandı</string>
     <string name="mjpeg_address_copy_description">%1$s için bağlantıyı kopyala</string>
@@ -121,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">Görüntü bağlantısını kopyala (JPEG)</string>
     <string name="mjpeg_address_share">Paylaş</string>
     <string name="mjpeg_address_share_description">%1$s için bağlantıyı paylaş</string>
-    <string name="mjpeg_address_qr_code">QR kodunu göster</string>
     <string name="mjpeg_address_qr_code_description">%1$s için QR kodunu göster</string>
     <string name="mjpeg_address_qr_image_description">Yayını açmak için QR kodu</string>
 
@@ -139,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">İzin reddedildi</string>
     <string name="mjpeg_server_io_failure">Sunucu kullanılamıyor</string>
     <string name="mjpeg_server_unknown_failure">Sunucu hatası</string>
-    <string name="mjpeg_server_retry">Tekrar dene</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">%1$s adresindeki sunucuyu tekrar dene</string>
 
@@ -221,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">En yüksek kare hızını korumaya çalışır</string>
 
     <string name="mjpeg_pref_image_rate_fps">FPS sınırı</string>
-    <string name="mjpeg_pref_image_rate_fps_description">Saniyedeki kare sayısını sınırlar</string>
+    <string name="mjpeg_pref_image_rate_fps_description">Ekrandan saniyede yakalanan yeni kare sayısını sınırlar</string>
     <string name="mjpeg_pref_image_rate_fps_value">En fazla %1$d FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">Kare/saniye (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">1 ile 120 arasında bir tam sayı girin</string>
@@ -251,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Gecikme (10–1800 saniye)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">Varsayılan: %1$s saniye</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">10 ile 1800 arasında bir tam sayı girin</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">Bir adres zamanında geri gelirse bu otomatik durdurma iptal edilir.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">Ağ filtresine uyan bir adres zamanında algılanırsa otomatik durdurma iptal edilir.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Etkin olmayan yayın görüntüsü</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">Canlı görüntü olmadığında izleyicilerin gördüğü</string>
@@ -261,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">Ekranı açık tut</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">Mümkün olduğunda yayın sırasında ekranı açık tut</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Ekran kapandığında durdur</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Ekran kapandığında yayını durdur</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Cihaz uyku moduna geçtiğinde yayını durdur</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Bu seçenek kapalı olsa bile ekran kilitlendiğinde Android ekran yakalamayı durdurabilir.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Atlanan kareler için uyar</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">Bir izleyici geride kaldığında mesaj göster</string>
@@ -306,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">Yayın adı</string>
     <string name="mjpeg_pref_web_stream_name_summary">İzleyicilere gösterilen adı ayarlayın</string>
     <string name="mjpeg_pref_web_stream_name_label">Yayın adı (en fazla 64 karakter)</string>
-    <string name="mjpeg_pref_web_stream_name_error">En fazla %1$d karakter kullanın</string>
     <string name="mjpeg_pref_web_stream_name_help">Ad gizlendiğinde bile tarayıcı sekmesi başlığı olarak da kullanılır</string>
     <string name="mjpeg_pref_web_stream_name_enabled">Yayın adını göster</string>
     <string name="mjpeg_pref_web_stream_name_empty">Adsız</string>

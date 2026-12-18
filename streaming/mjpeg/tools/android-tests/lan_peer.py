@@ -27,7 +27,7 @@ import uuid
 from email.message import Message
 
 LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
-LAN_TEST_CLASS = "io.screenstream.mjpeg.device.MjpegLanPermissionTest"
+LAN_TEST_CLASS = "io.screenstream.mjpeg.MjpegStreamingModuleControllerLanPermissionTest"
 MAX_JPEG_BYTES = 8 * 1024 * 1024
 PROBE_PHASE_TIMEOUT_SECONDS = 30
 CONSOLE_RESPONSE_TIMEOUT_SECONDS = 5
@@ -136,10 +136,8 @@ def fetch_multipart(host, port, probe_request):
         require(isinstance(boundary, str) and 0 < len(boundary) <= 200, "Missing multipart boundary")
         boundary_bytes = boundary.encode("ascii")
         require(b"\r" not in boundary_bytes and b"\n" not in boundary_bytes, "Invalid boundary")
-        line = read_crlf_line(response)
-        if not line:
-            line = read_crlf_line(response)
-        require(line == b"--" + boundary_bytes, "Multipart boundary differs from its header")
+        marker = b"--" + boundary_bytes
+        require(read_crlf_line(response) == marker, "Multipart boundary differs from its header")
         headers = {}
         total_header_bytes = 0
         while True:
@@ -157,6 +155,7 @@ def fetch_multipart(host, port, probe_request):
         require(headers.get("content-length") == str(probe_request["expectedBytes"]), "Wrong multipart Content-Length")
         body = response.read(probe_request["expectedBytes"])
         require(response.read(2) == b"\r\n", "Missing multipart payload terminator")
+        require(read_crlf_line(response) == marker, "Missing or incorrect next multipart boundary")
         return len(body), check_jpeg(body, probe_request)
     finally:
         connection.close()
@@ -221,10 +220,17 @@ def run_lan_test(args):
         try:
             for line in process.stdout:
                 instrumentation_lines.put(line)
+        except Exception as failure:
+            instrumentation_lines.put(failure)
         finally:
+            try:
+                process.stdout.close()
+            except Exception as failure:
+                instrumentation_lines.put(failure)
             instrumentation_lines.put(None)
 
-    threading.Thread(target=read_instrumentation_output, daemon=True).start()
+    reader = threading.Thread(target=read_instrumentation_output, daemon=True)
+    reader.start()
     console = None
     host_port = None
     redirection_added = False
@@ -232,7 +238,8 @@ def run_lan_test(args):
     denied_seen = False
     completed_phases = []
     instrumentation_status = {}
-    class_passed = False
+    started_method = None
+    method_passed = False
     runner_finished = False
     successful = False
     deadline = time.monotonic() + 180
@@ -246,17 +253,29 @@ def run_lan_test(args):
                     continue
                 if line is None:
                     break
+                if isinstance(line, Exception):
+                    raise line
                 log.write(line)
                 log.flush()
                 print(line, end="", flush=True)
-                if line.strip() == "INSTRUMENTATION_CODE: -1":
+                if line.startswith("INSTRUMENTATION_CODE:"):
+                    require(method_passed and not runner_finished and line.strip() == "INSTRUMENTATION_CODE: -1",
+                            "Unexpected instrumentation result")
                     runner_finished = True
                 if line.startswith("INSTRUMENTATION_STATUS_CODE:"):
                     code = int(line.split(":", 1)[1])
-                    if instrumentation_status.get("class") == LAN_TEST_CLASS and instrumentation_status.get("test"):
+                    # Peer messages also have status code 0, but carry no test identity.
+                    if instrumentation_status.get("class") == LAN_TEST_CLASS:
+                        method = instrumentation_status.get("test")
+                        require(method, "Missing LAN test method")
                         require(code >= 0, "The LAN instrumentation test failed or was skipped")
-                        if code == 0:
-                            class_passed = True
+                        if code == 1:
+                            require(started_method is None, "Duplicate LAN test start")
+                            started_method = method
+                        elif code == 0:
+                            require(method == started_method and not method_passed, "Unexpected LAN test completion")
+                            require(completed_phases == ["denied", "granted"], "LAN test completed before both peer phases")
+                            method_passed = True
                     instrumentation_status.clear()
                 elif line.startswith("INSTRUMENTATION_STATUS: "):
                     key, separator, value = line[len("INSTRUMENTATION_STATUS: "):].strip().partition("=")
@@ -265,6 +284,8 @@ def run_lan_test(args):
                 peer_status_prefix = "INSTRUMENTATION_STATUS: mjpegLanPeer="
                 if not line.startswith(peer_status_prefix):
                     continue
+                require(started_method is not None and not method_passed and not runner_finished,
+                        "Peer request outside the running LAN test")
                 probe_request = json.loads(line[len(peer_status_prefix):])
                 phase = probe_request["phase"]
                 require(probe_request["version"] == 1 and probe_request["runId"] == run_id, "Stale peer request")
@@ -314,7 +335,7 @@ def run_lan_test(args):
                 require(receipt["passed"], receipt.get("error", "Peer assertion failed"))
                 completed_phases.append(phase)
         process.wait(timeout=10)
-        require(process.returncode == 0 and runner_finished and class_passed and completed_phases == ["denied", "granted"], "LAN instrumentation did not complete both peer phases successfully")
+        require(process.returncode == 0 and runner_finished and method_passed and completed_phases == ["denied", "granted"], "LAN instrumentation did not complete both peer phases successfully")
         summary = {"runId": run_id, "topology": args.topology, "physicalLan": False,
                    "result": "denied/granted permission UI and external JPEG/multipart reachability; no independent kernel-blocking claim"}
         successful = True
@@ -333,6 +354,9 @@ def run_lan_test(args):
                 subprocess.run(adb + ["shell", "am", "force-stop", test_package], check=True, timeout=10)
         except Exception as failure:
             cleanup_errors.append(f"test process: {failure}")
+        reader.join(timeout=5)
+        if reader.is_alive():
+            cleanup_errors.append("instrumentation output reader did not terminate")
         try:
             if console is not None and redirection_added:
                 console.send_command(f"redir del tcp:{host_port}", time.monotonic() + CONSOLE_CLEANUP_TIMEOUT_SECONDS)
@@ -348,7 +372,10 @@ def run_lan_test(args):
                 subprocess.run(adb + ["shell", "pm", "revoke", test_package, LOCAL_NETWORK_PERMISSION], check=True, timeout=10)
         except Exception as failure:
             cleanup_errors.append(f"LAN grant restoration: {failure}")
-        (run_directory / "cleanup.json").write_text(json.dumps({"errors": cleanup_errors, "initialDeniedRestorationRequested": denied_seen}, indent=2) + "\n")
+        try:
+            (run_directory / "cleanup.json").write_text(json.dumps({"errors": cleanup_errors, "initialDeniedRestorationRequested": denied_seen}, indent=2) + "\n")
+        except OSError as failure:
+            cleanup_errors.append(f"cleanup report: {failure}")
         if cleanup_errors:
             message = "Cleanup failed: " + "; ".join(cleanup_errors)
             if original_failure is not None:

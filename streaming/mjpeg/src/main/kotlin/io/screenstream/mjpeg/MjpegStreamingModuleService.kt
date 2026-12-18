@@ -6,8 +6,8 @@ import org.koin.android.ext.android.get
 import org.koin.core.parameter.parametersOf
 
 /**
- * Creates native MJPEG's inert controller. The shared base owns its original Android lifecycle
- * and exact foreground-attempt bookkeeping; the controller owns capture and delivery work.
+ * Creates an inert MJPEG controller. [StreamingModuleService] manages the Android lifecycle
+ * and foreground notification. The controller owns capture and HTTP delivery.
  */
 public class MjpegStreamingModuleService : StreamingModuleService() {
     override fun createController(managerHandle: StreamingModule.Controller.ManagerHandle): StreamingModule.Controller =

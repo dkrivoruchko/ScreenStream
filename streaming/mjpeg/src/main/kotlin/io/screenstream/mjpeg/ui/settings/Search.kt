@@ -24,7 +24,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.hintText
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -34,6 +35,7 @@ import io.screenstream.mjpeg.ui.settings.automation.automationSettingSearchEntri
 import io.screenstream.mjpeg.ui.settings.connection.connectionSettingSearchEntries
 import io.screenstream.mjpeg.ui.settings.images.imageSettingSearchEntries
 import io.screenstream.mjpeg.ui.settings.webpage.webPageSettingSearchEntries
+import java.text.Normalizer
 
 internal enum class SettingSearchGroup(@param:StringRes val titleRes: Int) {
     Image(R.string.mjpeg_pref_image_group),
@@ -58,10 +60,14 @@ internal data class SettingSearchOptionText(
 private object SettingSearchIndex {
     private val separators = Regex("[\\s\\p{Z}\\p{Pd}]+")
 
-    fun normalize(text: String): String = text
+    fun normalize(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFC)
         .lowercase()
-        .replace("\u0307", "")
+        // Ignore the combining dot from İ and common Arabic tashkeel in search.
+        .filterNot { it == '\u0307' || it in '\u064B'..'\u0652' }
         .replace('ё', 'е')
+        .replace('\u02BB', '\'')
+        .replace('\u2018', '\'')
+        .replace('\u2019', '\'')
         .replace(separators, " ")
         .trim()
 
@@ -70,6 +76,7 @@ private object SettingSearchIndex {
         .keys
 }
 
+/** Returns null for inactive search and an empty set for no matches. */
 @Composable
 internal fun rememberMatchingSettings(query: String): Set<SettingSearchInfo>? {
     val normalizedQuery = SettingSearchIndex.normalize(query)
@@ -97,8 +104,8 @@ internal fun SearchSettingsField(query: TextFieldState, modifier: Modifier = Mod
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .semantics { contentDescription = placeholder },
-        placeholder = { Text(placeholder) },
+            .semantics { hintText = placeholder },
+        placeholder = { Text(placeholder, Modifier.semantics { hideFromAccessibility() }) },
         leadingIcon = { Icon(painterResource(R.drawable.mjpeg_icon_search), contentDescription = null) },
         trailingIcon = if (query.text.isNotEmpty()) {
             {

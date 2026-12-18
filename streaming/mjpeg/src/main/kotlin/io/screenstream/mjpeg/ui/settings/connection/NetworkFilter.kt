@@ -1,5 +1,6 @@
 package io.screenstream.mjpeg.ui.settings.connection
 
+import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import io.screenstream.mjpeg.networkaddress.NetworkAddressFilter
 import io.screenstream.mjpeg.settings.NetworkSettings
 import io.screenstream.mjpeg.ui.settings.SettingEditor
 import io.screenstream.mjpeg.ui.settings.SettingInfo
+import io.screenstream.mjpeg.ui.settings.SettingNote
 import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
 import io.screenstream.mjpeg.ui.settings.SettingsItem
@@ -79,13 +81,13 @@ internal fun NetworkFilterSettingItem(
     val resources = LocalResources.current
     val configuration = LocalConfiguration.current
     val familySummary = remember(filter.families, resources, configuration) {
-        NetworkFilterSearch.familyLabelResIds.filterKeys { it in filter.families }.values.joinToString { resources.getString(it) }
+        resources.selectedLabels(NetworkFilterSearch.familyLabelResIds, filter.families)
     }
     val interfaceSummary = remember(filter.interfaceTypes, resources, configuration) {
-        NetworkFilterSearch.interfaceLabelResIds.filterKeys { it in filter.interfaceTypes }.values.joinToString { resources.getString(it) }
+        resources.selectedLabels(NetworkFilterSearch.interfaceLabelResIds, filter.interfaceTypes)
     }
     val categorySummary = remember(filter.categories, resources, configuration) {
-        NetworkFilterSearch.categoryLabelResIds.filterKeys { it in filter.categories }.values.joinToString { resources.getString(it) }
+        resources.selectedLabels(NetworkFilterSearch.categoryLabelResIds, filter.categories)
     }
     SettingsItem(
         title = stringResource(NetworkFilterSearch.info.titleRes),
@@ -132,18 +134,13 @@ private fun NetworkFilterEditor(
             onDismiss()
         },
     ) {
-        Text(
+        SettingNote(
             stringResource(
                 R.string.mjpeg_pref_connection_filter_default,
-                NetworkFilterSearch.familyLabelResIds.filterKeys { it in NetworkSettings.DEFAULT_FILTER.families }
-                    .values.joinToString { resources.getString(it) },
-                NetworkFilterSearch.interfaceLabelResIds.filterKeys { it in NetworkSettings.DEFAULT_FILTER.interfaceTypes }
-                    .values.joinToString { resources.getString(it) },
-                NetworkFilterSearch.categoryLabelResIds.filterKeys { it in NetworkSettings.DEFAULT_FILTER.categories }
-                    .values.joinToString { resources.getString(it) },
+                resources.selectedLabels(NetworkFilterSearch.familyLabelResIds, NetworkSettings.DEFAULT_FILTER.families),
+                resources.selectedLabels(NetworkFilterSearch.interfaceLabelResIds, NetworkSettings.DEFAULT_FILTER.interfaceTypes),
+                resources.selectedLabels(NetworkFilterSearch.categoryLabelResIds, NetworkSettings.DEFAULT_FILTER.categories),
             ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
         )
         Text(stringResource(R.string.mjpeg_pref_connection_filter_selection_help), style = MaterialTheme.typography.bodyMedium)
         NetworkFilterGroups(draftFilter) { transform -> draftFilter = draftFilter.transform() }
@@ -212,6 +209,11 @@ private fun <T> NetworkFilterOptionGroup(
     Column {
         Text(stringResource(titleRes), style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val chipColors = FilterChipDefaults.filterChipColors(
+                disabledSelectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                disabledLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                disabledLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
             for ((option, labelRes) in optionLabelResIds) {
                 val isSelected = option in selectedOptions
                 val isOnlySelectedOption = isSelected && selectedOptions.size == 1
@@ -231,20 +233,15 @@ private fun <T> NetworkFilterOptionGroup(
                     } else {
                         null
                     },
-                    colors = if (isOnlySelectedOption) {
-                        FilterChipDefaults.filterChipColors(
-                            disabledSelectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            disabledLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            disabledLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    } else {
-                        FilterChipDefaults.filterChipColors()
-                    },
+                    colors = chipColors,
                 )
             }
         }
     }
 }
+
+private fun <T> Resources.selectedLabels(labelResIds: Map<T, Int>, selected: Set<T>): String =
+    labelResIds.filterKeys { it in selected }.values.joinToString { getString(it) }
 
 /** Rechecks the current draft group so rapid edits cannot make it empty. */
 private fun <T> toggleFilterOption(selectedOptions: Set<T>, option: T): Set<T> = when {

@@ -83,12 +83,21 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
             val hasTokenParameter = call.request.queryParameters.contains("token")
             call.response.headers.append("Referrer-Policy", if (hasTokenParameter) "no-referrer" else "same-origin")
             call.response.headers.append("X-Content-Type-Options", "nosniff")
-            if (!hasValidHostHeader(call)) {
-                call.respond(HttpStatusCode.BadRequest)
-                finish()
-            } else if (trustedRequestOrigin(call, listener) == null || !requestHandler.isListenerActive(listener)) {
-                call.respond(HttpStatusCode.Forbidden)
-                finish()
+            when {
+                !hasValidHostHeader(call) -> {
+                    call.respond(HttpStatusCode.BadRequest)
+                    finish()
+                }
+
+                trustedRequestOrigin(call, listener) == null -> {
+                    call.respond(HttpStatusCode.Forbidden)
+                    finish()
+                }
+
+                !requestHandler.isListenerActive(listener) -> {
+                    call.respond(HttpStatusCode.ServiceUnavailable)
+                    finish()
+                }
             }
         }
         val routing = application.routing {
@@ -128,7 +137,8 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
                         call.respond(HttpStatusCode.TooManyRequests)
                     }
 
-                    HttpAccess.PinResult.Wrong, null -> call.respond(HttpStatusCode.Forbidden)
+                    HttpAccess.PinResult.Wrong -> call.respond(HttpStatusCode.Forbidden)
+                    null -> call.respond(HttpStatusCode.ServiceUnavailable)
                 }
             }
             mediaRoute("/jpeg", listener, MediaFormat.Jpeg)
@@ -138,10 +148,10 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
                 val defaultSessionJob = checkNotNull(coroutineContext[Job])
                 try {
                     if (!hasSameOrigin(call, listener, refererAllowed = false)) {
-                        closeAndAwaitTermination(CloseReason.Codes.VIOLATED_POLICY, "Origin rejected")
+                        closeAndAwaitDefaultSession(CloseReason.Codes.VIOLATED_POLICY, "Origin rejected")
                         return@webSocket
                     }
-                    serveWebSocketState(listener)
+                    serveWebSocketState(listener, requestJob)
                 } finally {
                     // Cancel raw transport before joining Ktor's detached default-session job;
                     // request cancellation also prevents the upgrade's final flush from waiting indefinitely.
@@ -234,12 +244,12 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
         return referrers != null && referrers.singleOrNull()?.let { parseOrigin(it, allowPath = true) } != expectedOrigin
     }
 
-    private suspend fun DefaultWebSocketServerSession.serveWebSocketState(listener: HttpListener) {
+    private suspend fun DefaultWebSocketServerSession.serveWebSocketState(listener: HttpListener, requestJob: Job) {
         val admission = requestHandler.admitWebSocket(
             listener = listener,
             accessCookie = call.request.cookies[COOKIE_NAME],
             peerIp = call.request.local.remoteAddress,
-            requestJob = checkNotNull(call.coroutineContext[Job]),
+            requestJob = requestJob,
         )
         val credentialGeneration = when (admission) {
             is WebSocketAdmission.Denied -> {
@@ -249,7 +259,7 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
                     if (retryAfterMs != null) put("retryAfterMs", retryAfterMs)
                 }
                 sendStateSnapshot(deniedState.toString())
-                closeAndAwaitTermination(CloseReason.Codes.NORMAL, "Access required")
+                closeAndAwaitDefaultSession(CloseReason.Codes.NORMAL, "Access required")
                 return
             }
 
@@ -259,7 +269,7 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
             launch {
                 try {
                     if (incoming.receiveCatching().isSuccess) {
-                        closeAndAwaitTermination(CloseReason.Codes.VIOLATED_POLICY, "Read-only connection")
+                        closeAndAwaitDefaultSession(CloseReason.Codes.VIOLATED_POLICY, "Read-only connection")
                     }
                 } finally {
                     // Incoming close/error also ends a collector waiting for the next state.
@@ -287,7 +297,7 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
     internal suspend fun DefaultWebSocketSession.sendStateSnapshot(jsonState: String) {
         val frame = Frame.Text(jsonState)
         if (frame.data.size > 256 * 1024) {
-            closeAndAwaitTermination(CloseReason.Codes.INTERNAL_ERROR, "Page settings exceed snapshot limit")
+            closeAndAwaitDefaultSession(CloseReason.Codes.INTERNAL_ERROR, "Page settings exceed snapshot limit")
             throw CancellationException("Page settings exceed snapshot limit")
         }
         withTimeout(SEND_TIMEOUT) {
@@ -297,7 +307,7 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
         }
     }
 
-    private suspend fun DefaultWebSocketSession.closeAndAwaitTermination(code: CloseReason.Codes, reason: String) {
+    private suspend fun DefaultWebSocketSession.closeAndAwaitDefaultSession(code: CloseReason.Codes, reason: String) {
         // Capture before withTimeout introduces its own coroutine context.
         val defaultSessionJob = checkNotNull(coroutineContext[Job])
         withTimeout(SEND_TIMEOUT) {
@@ -335,28 +345,28 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
         val hostHeader = call.request.headers.getAll(HttpHeaders.Host)?.singleOrNull() ?: return null
         val requestOrigin = parseOrigin("http://$hostHeader", allowPath = false) ?: return null
         if (requestOrigin.port != listener.port) return null
-        val listenerAddress = parseIpAddressBytes(listener.host.substringBefore('%')) ?: return null
-        val requestAddress = parseIpAddressBytes(requestOrigin.host)
-        val isLoopbackAlias = requestOrigin.host == "localhost" && InetAddress.getByName(listener.host).isLoopbackAddress
+        val listenerAddress = parseIpLiteral(listener.host.substringBefore('%')) ?: return null
+        val requestAddress = parseIpLiteral(requestOrigin.host)
+        val isLoopbackAlias = requestOrigin.host == "localhost" && listenerAddress.isLoopbackAddress
         return if (requestAddress == listenerAddress || isLoopbackAlias) requestOrigin else null
     }
 
     private fun parseOrigin(url: String, allowPath: Boolean): Origin? {
-        try {
+        return try {
             val uri = URI(url)
             if (uri.scheme != "http" || uri.rawUserInfo != null || uri.rawFragment != null) return null
             if (!allowPath && (!uri.rawPath.isNullOrEmpty() || uri.rawQuery != null)) return null
             val host = uri.host?.lowercase()?.removeSurrounding("[", "]") ?: return null
-            if (host != "localhost" && parseIpAddressBytes(host) == null) return null
-            return Origin(host, if (uri.port == -1) 80 else uri.port)
+            if (host != "localhost" && parseIpLiteral(host) == null) return null
+            Origin(host, if (uri.port == -1) 80 else uri.port)
         } catch (_: IllegalArgumentException) {
-            return null
+            null
         } catch (_: java.net.URISyntaxException) {
-            return null
+            null
         }
     }
 
-    private fun parseIpAddressBytes(host: String): List<Byte>? = try {
+    private fun parseIpLiteral(host: String): InetAddress? = try {
         val addressLiteral = host.removeSurrounding("[", "]")
         val isIpv6 = addressLiteral.contains(':') && addressLiteral.all { it in "0123456789abcdefABCDEF:." }
         val isIpv4 = addressLiteral.split('.').let { parts ->
@@ -365,7 +375,7 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
             }
         }
         if (isIpv6 || isIpv4) {
-            InetAddress.getByName(addressLiteral).address.toList()
+            InetAddress.getByName(addressLiteral)
         } else {
             null
         }
@@ -380,10 +390,12 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
 
         fun exchangeToken(listener: HttpListener, token: String?): SecretValue?
 
+        /** Returns null only when the listener is inactive. For an active listener, passes even a null [pin] to [HttpAccess.verifyPin]. */
         fun verifyPin(listener: HttpListener, pin: String?, peerIp: String): HttpAccess.PinResult?
 
         suspend fun respondMedia(call: ApplicationCall, listener: HttpListener, format: MediaFormat, token: String?, accessCookie: String?)
 
+        /** Throws [CancellationException] if the listener or request is inactive. [WebSocketAdmission.Denied] describes an access decision. */
         fun admitWebSocket(listener: HttpListener, accessCookie: String?, peerIp: String, requestJob: Job): WebSocketAdmission
 
         fun isWebSocketCurrent(listener: HttpListener, credentialGeneration: Long): Boolean

@@ -19,6 +19,7 @@ import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.StreamBehaviorSettings
 import io.screenstream.mjpeg.ui.settings.SettingEditor
 import io.screenstream.mjpeg.ui.settings.SettingInfo
+import io.screenstream.mjpeg.ui.settings.SettingNote
 import io.screenstream.mjpeg.ui.settings.SettingNumberField
 import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
@@ -80,7 +81,11 @@ private fun StopAfterAddressLossEditor(
     val numberFormat = rememberSettingNumberFormat(inputLocale)
     val initialTimeoutSeconds = retain { timeoutSeconds }
     var timeoutInput by retain { mutableStateOf(TextFieldValue(numberFormat.format(initialTimeoutSeconds))) }
-    val errorText = if (parseSettingInteger(timeoutInput.text, numberFormat) !in 10..1800) {
+
+    fun validTimeoutSeconds(): Int? = parseSettingInteger(timeoutInput.text, numberFormat)
+        ?.takeIf { it in StreamBehaviorSettings.ADDRESS_LOSS_TIMEOUT_SECONDS_RANGE }
+
+    val errorText = if (validTimeoutSeconds() == null) {
         stringResource(R.string.mjpeg_pref_automation_address_loss_timeout_error)
     } else null
 
@@ -88,20 +93,18 @@ private fun StopAfterAddressLossEditor(
         title = stringResource(StopAfterAddressLossSearch.info.titleRes),
         description = stringResource(StopAfterAddressLossSearch.info.summaryRes),
         onDismiss = {
-            val seconds = parseSettingInteger(timeoutInput.text, numberFormat)?.takeIf { it in 10..1800 }
+            val seconds = validTimeoutSeconds()
             if (seconds != null && seconds != initialTimeoutSeconds) {
-                onBehaviorChange { copy(stopAfterNetworkLossSeconds = seconds) }
+                onBehaviorChange { copy(addressLossTimeoutSeconds = seconds) }
             }
             onDismiss()
         },
     ) {
-        Text(
+        SettingNote(
             stringResource(
                 R.string.mjpeg_pref_automation_address_loss_timeout_default,
-                numberFormat.format(StreamBehaviorSettings.DEFAULT_STOP_AFTER_NETWORK_LOSS_SECONDS),
+                numberFormat.format(StreamBehaviorSettings.DEFAULT_ADDRESS_LOSS_TIMEOUT_SECONDS),
             ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
         )
         SettingNumberField(
             value = timeoutInput,

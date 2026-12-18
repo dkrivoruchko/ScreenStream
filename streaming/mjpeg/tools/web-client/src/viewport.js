@@ -6,10 +6,10 @@ function createViewportLayout() {
         const visual = window.visualViewport;
         const unzoomed = !visual || Math.abs(visual.scale - 1) < .01;
         // Percentage heights can stay at the small viewport after browser bars retract.
-        // Keep the canvas at layout size; a keyboard constrains its usable rectangle below.
-        if (unzoomed) {
-            const height = Math.max(document.documentElement.clientHeight, window.innerHeight || 0);
-            if (height > 0) shell.style.height = height + 'px';
+        // The layout viewport can resize even while zoomed. The keyboard limits the usable area below.
+        const layoutHeight = Math.max(document.documentElement.clientHeight, window.innerHeight || 0);
+        if (layoutHeight > 0 && shell.style.height !== layoutHeight + 'px') {
+            shell.style.height = layoutHeight + 'px';
         }
         const origin = shell.getBoundingClientRect(), width = shell.clientWidth, height = shell.clientHeight;
         let left = 0, top = 0, right = width, bottom = height;

@@ -11,7 +11,7 @@
     "mediaFailed": "Image indisponible",
     "viewing": "Affichée",
     "pinTitle": "Saisir le code PIN",
-    "pinRequired": "Saisissez le code PIN à six chiffres affiché sur l’appareil émetteur :",
+    "pinRequired": "Saisissez le code PIN à six chiffres fourni par l’appareil émetteur :",
     "pinBlockedTitle": "Saisie du code PIN temporairement bloquée",
     "pinBlocked": "Réessayez à la fin du compte à rebours.",
     "pinBlockedAnnouncementSecond": "La saisie du code PIN est temporairement bloquée. Réessayez dans 1 seconde.",

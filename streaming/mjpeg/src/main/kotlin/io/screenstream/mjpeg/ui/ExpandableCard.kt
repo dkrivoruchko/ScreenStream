@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,65 +36,51 @@ internal fun ExpandableCard(
     headerContent: @Composable BoxScope.() -> Unit,
     modifier: Modifier = Modifier,
     contentModifier: Modifier = Modifier,
-    expandable: Boolean = true,
-    content: @Composable ColumnScope.() -> Unit
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     ElevatedCard(modifier = modifier) {
-        val contentVisible = expandable && expanded
-        val expansionStateDescription = stringResource(if (contentVisible) R.string.mjpeg_expanded else R.string.mjpeg_collapsed)
-        val animatedAlpha = animateFloatAsState(
-            targetValue = if (contentVisible) 1F else 0F,
+        val expansionStateDescription = stringResource(if (expanded) R.string.mjpeg_expanded else R.string.mjpeg_collapsed)
+        val dividerAlpha = animateFloatAsState(
+            targetValue = if (expanded) 1F else 0F,
             animationSpec = tween(easing = EaseInOutCubic),
-            label = "ExpandableCardAlpha"
+            label = "ExpandableCardAlpha",
         )
-        val animatedRotation = animateFloatAsState(
+        val chevronRotation = animateFloatAsState(
             targetValue = when {
-                !contentVisible -> 0F
+                !expanded -> 0F
                 LocalLayoutDirection.current == LayoutDirection.Rtl -> -90F
                 else -> 90F
             },
             animationSpec = tween(easing = EaseInOutCubic),
-            label = "ExpandableCardRotation"
+            label = "ExpandableCardRotation",
         )
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Box(
+
+        Box(
+            modifier = Modifier
+                .clickable(role = Role.Button) { onExpandedChange(!expanded) }
+                .semantics { stateDescription = expansionStateDescription }
+                .defaultMinSize(minHeight = 48.dp)
+                .fillMaxWidth(),
+        ) {
+            headerContent()
+
+            HorizontalDivider(
                 modifier = Modifier
-                    .then(
-                        if (expandable) {
-                            Modifier
-                                .clickable(role = Role.Button) { onExpandedChange(expanded.not()) }
-                                .semantics { stateDescription = expansionStateDescription }
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .defaultMinSize(minHeight = 48.dp)
-                    .fillMaxWidth()
-            ) {
-                headerContent.invoke(this)
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer { alpha = dividerAlpha.value },
+            )
 
-                HorizontalDivider(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .graphicsLayer { alpha = animatedAlpha.value }
-                )
-
-                if (expandable) {
-                    Icon(
-                        painter = painterResource(R.drawable.mjpeg_icon_chevron),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .graphicsLayer { rotationZ = animatedRotation.value }
-                            .align(Alignment.CenterStart)
-                    )
-                }
-            }
+            Icon(
+                painter = painterResource(R.drawable.mjpeg_icon_chevron),
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .graphicsLayer { rotationZ = chevronRotation.value }
+                    .align(Alignment.CenterStart),
+            )
         }
-        AnimatedVisibility(visible = contentVisible) {
-            Column(modifier = contentModifier) {
-                content.invoke(this)
-            }
+        AnimatedVisibility(visible = expanded) {
+            Column(modifier = contentModifier, content = content)
         }
     }
 }

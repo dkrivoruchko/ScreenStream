@@ -100,7 +100,7 @@ internal fun JpegQualitySettingItem(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(16.dp)
+                            .padding(16.dp),
                     ) {
                         Text(
                             stringResource(R.string.mjpeg_pref_image_quality_popup_description, numberFormat.format(ImageSettings.DEFAULT_JPEG_QUALITY)),

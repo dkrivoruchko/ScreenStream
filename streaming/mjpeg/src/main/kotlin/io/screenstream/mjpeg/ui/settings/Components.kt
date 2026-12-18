@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,14 +43,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -62,11 +63,16 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hintText
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -85,7 +91,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
-import java.math.BigDecimal
 import java.text.DecimalFormat
 import java.text.NumberFormat
 import java.text.ParsePosition
@@ -120,7 +125,7 @@ internal fun rememberMjpegSettingsSave(
 
 internal class SettingOpenerFocus {
     val requester: FocusRequester = FocusRequester()
-    private var restorationPending by mutableStateOf(false)
+    private var restorationPending = false
 
     fun markDismissed() {
         restorationPending = true
@@ -226,6 +231,66 @@ internal fun SettingsItem(
 }
 
 @Composable
+internal fun SettingSwitchItem(
+    info: SettingSearchInfo,
+    @DrawableRes iconRes: Int,
+    checked: Boolean,
+    onToggle: () -> Unit,
+) {
+    SettingsItem(
+        title = stringResource(info.titleRes),
+        summary = stringResource(info.summaryRes),
+        iconRes = iconRes,
+        onClick = onToggle,
+        modifier = Modifier.semantics {
+            role = Role.Switch
+            toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+        },
+        trailingContent = { SettingSwitch(checked = checked, compact = true) },
+    )
+}
+
+@Composable
+internal fun SettingTrailingSwitch(
+    checked: Boolean,
+    label: String,
+    enabled: Boolean = true,
+    onToggle: () -> Unit,
+) {
+    val switchInteractions = remember { MutableInteractionSource() }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painterResource(R.drawable.mjpeg_icon_chevron),
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        VerticalDivider(Modifier.height(32.dp))
+        Box(
+            modifier = Modifier
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    interactionSource = switchInteractions,
+                    indication = null,
+                    onValueChange = { if (enabled) onToggle() },
+                )
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            SettingSwitch(
+                checked = checked,
+                enabled = enabled,
+                interactionSource = switchInteractions,
+                compact = true,
+            )
+        }
+    }
+}
+
+@Composable
 internal fun SettingEditor(
     title: String,
     onDismiss: () -> Unit,
@@ -303,8 +368,7 @@ internal fun SettingNumberField(
     errorText: String?,
     inputLocale: Locale,
     modifier: Modifier = Modifier,
-    maximumValue: Int? = null,
-    allowDecimal: Boolean = false,
+    maxDigitsBeforeSeparator: Int? = null,
     imeAction: ImeAction = ImeAction.Done,
     showSupportingError: Boolean = true,
     enabled: Boolean = true,
@@ -317,16 +381,19 @@ internal fun SettingNumberField(
             value = value,
             onValueChange = { next ->
                 if (!enabled) return@OutlinedTextField
-                if (
-                    next.text == value.text ||
-                    acceptsSettingNumberInput(next.text, numberFormat, allowDecimal = allowDecimal, maximumValue = maximumValue)
-                ) {
-                    onValueChange(next)
+                when {
+                    next.text == value.text -> onValueChange(next)
+                    maxDigitsBeforeSeparator != null -> {
+                        val text = decimalDraft(next.text, numberFormat, maxDigitsBeforeSeparator) ?: return@OutlinedTextField
+                        onValueChange(if (text == next.text) next else next.copy(text = text))
+                    }
+
+                    acceptsIntegerDraft(next.text, numberFormat) -> onValueChange(next)
                 }
             },
             modifier = fieldModifier.semantics {
                 if (errorText != null) error(errorText)
-                if (labelAbove) contentDescription = label
+                if (labelAbove) hintText = label
             },
             enabled = enabled,
             label = if (labelAbove) null else ({ Text(label) }),
@@ -335,7 +402,10 @@ internal fun SettingNumberField(
                 { Text(errorText) }
             } else null,
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = if (allowDecimal) KeyboardType.Decimal else KeyboardType.Number, imeAction = imeAction),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (maxDigitsBeforeSeparator != null) KeyboardType.Decimal else KeyboardType.Number,
+                imeAction = imeAction,
+            ),
             keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }, onNext = { focusManager.moveFocus(FocusDirection.Next) }),
         )
     }
@@ -354,6 +424,22 @@ internal fun SettingNumberField(
     } else {
         field(modifier)
     }
+}
+
+/** Validate the entire edit before localizing the separator so an invalid paste never changes the value. */
+private fun decimalDraft(text: String, numberFormat: NumberFormat, maxDigitsBeforeSeparator: Int): String? {
+    val maxFractionDigits = numberFormat.maximumFractionDigits
+    if (text.length > maxDigitsBeforeSeparator + 1 + maxFractionDigits) return null
+    val index = text.indexOfFirst { !it.isDigit() }
+    if (index < 0) return text.takeIf { it.length <= maxDigitsBeforeSeparator }
+    if (index > maxDigitsBeforeSeparator || text.lastIndex - index > maxFractionDigits) return null
+    if (text.substring(index + 1).any { !it.isDigit() }) return null
+
+    val separator = (numberFormat as? DecimalFormat)?.decimalFormatSymbols?.decimalSeparator ?: '.'
+    val enteredSeparator = text[index]
+    if (enteredSeparator == separator) return text
+    if (enteredSeparator !in ".,\u066B") return null
+    return text.replace(enteredSeparator, separator)
 }
 
 @Composable
@@ -428,6 +514,11 @@ internal fun SettingSliderThumb(
 }
 
 @Composable
+internal fun SettingNote(text: String) {
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
 internal fun SettingInfo(
     text: String,
     @DrawableRes iconRes: Int = R.drawable.mjpeg_icon_info,
@@ -458,8 +549,7 @@ internal fun SettingInfo(
 internal fun rememberSettingNumberFormat(locale: Locale = LocalConfiguration.current.locales[0]): NumberFormat = remember(locale) {
     NumberFormat.getNumberInstance(locale).apply {
         isGroupingUsed = false
-        maximumFractionDigits = 340
-        if (this is DecimalFormat) isParseBigDecimal = true
+        maximumFractionDigits = 2
     }
 }
 
@@ -470,52 +560,18 @@ private fun parseSettingNumber(text: String, numberFormat: NumberFormat): Number
     return parsed.takeIf { position.index == text.length && position.errorIndex < 0 }
 }
 
-internal fun parseSettingInteger(text: String, numberFormat: NumberFormat): Int? = try {
-    when (val parsed = parseSettingNumber(text, numberFormat)) {
-        null -> null
-        is BigDecimal -> parsed.intValueExact()
-        else -> parsed.toString().toBigDecimalOrNull()?.intValueExact()
-    }
-} catch (_: ArithmeticException) {
-    null
+internal fun parseSettingInteger(text: String, numberFormat: NumberFormat): Int? {
+    if (text.any { !it.isDigit() }) return null
+    val parsed = parseSettingNumber(text, numberFormat) as? Long ?: return null
+    return parsed.takeIf { it in 0L..Int.MAX_VALUE.toLong() }?.toInt()
 }
 
-internal fun parseSettingDecimal(text: String, numberFormat: NumberFormat): Double? =
-    parseSettingNumber(text, numberFormat)?.toDouble()?.takeIf(Double::isFinite)
-
-/** Allows incomplete numeric drafts (empty text or a lone decimal separator) during editing. */
-internal fun acceptsSettingNumberInput(
-    text: String,
-    numberFormat: NumberFormat,
-    allowDecimal: Boolean = false,
-    maximumValue: Int? = null,
-): Boolean {
-    val separator = if (allowDecimal && numberFormat is DecimalFormat) {
-        numberFormat.decimalFormatSymbols.decimalSeparator
-    } else '.'
-    if (!text.all { it.isDigit() || (allowDecimal && it == separator) }) {
-        return false
-    }
-    if (allowDecimal && text.count { it == separator } > 1) {
-        return false
-    }
-    if (text.isEmpty() || (allowDecimal && text == separator.toString())) {
-        return true
-    }
-    if (!allowDecimal) {
-        val integerValue = parseSettingInteger(text, numberFormat) ?: return false
-        return integerValue in 0..(maximumValue ?: Int.MAX_VALUE)
-    }
-
-    val parsed = parseSettingNumber(text, numberFormat) ?: return false
-    val numericValue = parsed.toDouble()
-    if (!numericValue.isFinite() || numericValue < 0) {
-        return false
-    }
-    if (maximumValue == null) {
-        return true
-    }
-
-    val exactValue = parsed as? BigDecimal ?: parsed.toString().toBigDecimalOrNull() ?: return false
-    return exactValue <= maximumValue.toBigDecimal()
+internal fun parseSettingDecimal(text: String, numberFormat: NumberFormat, maxDigitsBeforeSeparator: Int): Double? {
+    val draft = decimalDraft(text, numberFormat, maxDigitsBeforeSeparator) ?: return null
+    if (draft.none { it.isDigit() }) return null
+    return parseSettingNumber(draft, numberFormat)?.toDouble()
 }
+
+/** Allows an empty integer draft while editing. */
+private fun acceptsIntegerDraft(text: String, numberFormat: NumberFormat): Boolean =
+    text.isEmpty() || (parseSettingInteger(text, numberFormat) ?: -1) >= 0

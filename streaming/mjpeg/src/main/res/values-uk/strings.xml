@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">Розгорнуто</string>
     <string name="mjpeg_collapsed">Згорнуто</string>
 
-    <string name="mjpeg_action_close">Закрити</string>
-
     <string name="mjpeg_pref_value_on">Увімк.</string>
     <string name="mjpeg_pref_value_off">Вимк.</string>
     <string name="mjpeg_pref_value_automatic">Авто</string>
     <string name="mjpeg_pref_value_not_set">Не задано</string>
-    <string name="mjpeg_pref_value_unavailable">Поки недоступно</string>
     <string name="mjpeg_pref_default_option">%1$s (типово)</string>
     <string name="mjpeg_pref_default_value">Типово: %1$s</string>
     <string name="mjpeg_pref_setup_locked">Доступно після повної зупинки трансляції</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">Статистика рушія</string>
     <string name="mjpeg_stats_frame_rate">Частота кадрів</string>
     <string name="mjpeg_stats_recently_disconnected">Нещодавно відключені: %1$s</string>
-    <string name="mjpeg_stats_no_clients">Немає підключень глядачів</string>
     <string name="mjpeg_stats_slow_reader">Відстає</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s кадр/с</string>
@@ -72,7 +68,7 @@
     <string name="mjpeg_stats_mean_read">Середній час зчитування кадру</string>
     <string name="mjpeg_stats_mean_encode">Середній час кодування</string>
     <string name="mjpeg_stats_last_jpeg">Розмір останнього JPEG</string>
-    <string name="mjpeg_stats_skipped_frames">Відкинуті кадри</string>
+    <string name="mjpeg_stats_skipped_frames">Пропуски й помилки</string>
     <string name="mjpeg_stats_production_stale">Створення · застарілі</string>
     <string name="mjpeg_stats_production_failed">Створення · помилки</string>
     <string name="mjpeg_stats_production_total">Створення · усього</string>
@@ -94,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">Зупинити трансляцію</string>
     <string name="mjpeg_stream_skipped_frames_warning">Пропущено кадри</string>
     <string name="mjpeg_stream_stop_delayed">Трансляція ще зупиняється…</string>
-    <string name="mjpeg_capture_error">Не вдалося захопити екран</string>
+    <string name="mjpeg_error_start_invalid_request">Перевірте налаштування зображення й знову почніть трансляцію.</string>
     <string name="mjpeg_error_suspension_invalid_request">Трансляцію призупинено: налаштування зображення не підходять для трансльованого вмісту</string>
     <string name="mjpeg_error_suspension_unavailable">Трансляцію призупинено: захоплення екрана зараз недоступне</string>
     <string name="mjpeg_error_suspension_resources">Трансляцію призупинено: недостатньо ресурсів пристрою. Спробуйте менший розмір зображення.</string>
@@ -109,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">Неприватна IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">Неприватна IPv6</string>
 
-    <string name="mjpeg_address_open">Відкрити</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">Відкрити %1$s</string>
     <string name="mjpeg_address_copy_url">Копіювати посилання</string>
     <string name="mjpeg_address_copied">Посилання скопійовано</string>
     <string name="mjpeg_address_copy_description">Копіювати посилання на %1$s</string>
@@ -121,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">Копіювати посилання на зображення (JPEG)</string>
     <string name="mjpeg_address_share">Поділитися</string>
     <string name="mjpeg_address_share_description">Поділитися посиланням на %1$s</string>
-    <string name="mjpeg_address_qr_code">Показати QR-код</string>
     <string name="mjpeg_address_qr_code_description">Показати QR-код для %1$s</string>
     <string name="mjpeg_address_qr_image_description">QR-код для відкриття трансляції</string>
 
@@ -139,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">Доступ заборонено</string>
     <string name="mjpeg_server_io_failure">Сервер недоступний</string>
     <string name="mjpeg_server_unknown_failure">Помилка сервера</string>
-    <string name="mjpeg_server_retry">Повторити</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">Повторити запуск сервера за адресою %1$s</string>
 
@@ -221,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">Прагне підтримувати найвищу частоту кадрів</string>
 
     <string name="mjpeg_pref_image_rate_fps">Ліміт FPS</string>
-    <string name="mjpeg_pref_image_rate_fps_description">Обмежує кількість кадрів за секунду</string>
+    <string name="mjpeg_pref_image_rate_fps_description">Обмежує кількість нових кадрів екрана, захоплених за секунду</string>
     <string name="mjpeg_pref_image_rate_fps_value">До %1$d кадр/с</string>
     <string name="mjpeg_pref_image_rate_fps_label">Кадрів за секунду (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">Введіть ціле число від 1 до 120</string>
@@ -251,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Затримка (10–1800 секунд)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">Типово: %1$s секунд</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">Введіть ціле число від 10 до 1800</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">Якщо адреса вчасно повернеться, цю автоматичну зупинку буде скасовано.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">Якщо вчасно виявлено адресу, що відповідає фільтру мережі, автоматичну зупинку буде скасовано.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Зображення неактивної трансляції</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">Що бачать глядачі, коли немає зображення в реальному часі</string>
@@ -261,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">Не вимикати екран</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">За можливості не вимикати екран під час трансляції</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Зупиняти після вимкнення екрана</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Зупиняти трансляцію, коли екран вимикається</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Зупиняти трансляцію, коли пристрій переходить у режим сну</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Коли екран блокується, Android може припинити захоплення, навіть якщо цю опцію вимкнено.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Попереджати про пропущені кадри</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">Показувати повідомлення, коли глядач відстає</string>
@@ -306,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">Назва трансляції</string>
     <string name="mjpeg_pref_web_stream_name_summary">Задайте назву для глядачів</string>
     <string name="mjpeg_pref_web_stream_name_label">Назва трансляції (до 64 символів)</string>
-    <string name="mjpeg_pref_web_stream_name_error">Використовуйте не більше %1$d символів</string>
     <string name="mjpeg_pref_web_stream_name_help">Також використовується як заголовок вкладки браузера, навіть коли назву приховано</string>
     <string name="mjpeg_pref_web_stream_name_enabled">Показувати назву трансляції</string>
     <string name="mjpeg_pref_web_stream_name_empty">Без назви</string>
