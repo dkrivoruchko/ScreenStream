@@ -18,6 +18,7 @@ import info.dvkr.screenstream.review.attachAppReview
 import info.dvkr.screenstream.settings.AppSettings
 import info.dvkr.screenstream.ui.AppTheme
 import info.dvkr.screenstream.ui.home.AppScreen
+import info.dvkr.screenstream.ui.settings.displayedNightMode
 import info.dvkr.screenstream.update.AppUpdate
 import io.screenstream.core.StreamingModuleManager
 import io.screenstream.core.compose.RuntimePermissionHost
@@ -115,8 +116,11 @@ public class SingleActivity : AppCompatActivity() {
                     else -> UiModeManager.MODE_NIGHT_AUTO
                 }
                 getSystemService(UiModeManager::class.java).setApplicationNightMode(systemMode)
-            } else if (AppCompatDelegate.getDefaultNightMode() != mode) {
-                AppCompatDelegate.setDefaultNightMode(mode)
+            } else {
+                val effectiveMode = displayedNightMode(mode)
+                if (AppCompatDelegate.getDefaultNightMode() != effectiveMode) {
+                    AppCompatDelegate.setDefaultNightMode(effectiveMode)
+                }
             }
         } catch (error: RuntimeException) {
             if (error is CancellationException) throw error

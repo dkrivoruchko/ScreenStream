@@ -54,7 +54,7 @@ internal fun AppHeader(
                     modifier = Modifier
                         .weight(1f)
                         .padding(end = 12.dp),
-                    inlineWithActions = true
+                    inlineWithActions = true,
                 )
             } else {
                 Text(

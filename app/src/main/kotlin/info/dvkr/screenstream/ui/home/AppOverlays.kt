@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,7 +47,8 @@ private val StreamingModuleManager.State.allowsMethodSelection: Boolean
     get() = when (this) {
         is StreamingModuleManager.State.Running,
         is StreamingModuleManager.State.Unresponsive,
-        is StreamingModuleManager.State.Failed -> true
+        is StreamingModuleManager.State.Failed,
+            -> true
 
         else -> false
     }
@@ -110,7 +113,7 @@ internal fun AppHeaderWithOverlays(
             onOpenSettings = dropUnlessResumed { openOverlay(PrimaryPaneOverlay.Settings) },
             onOpenAbout = dropUnlessResumed { openOverlay(PrimaryPaneOverlay.About) },
             onRequestExit = dropUnlessResumed { openOverlay(PrimaryPaneOverlay.ExitConfirmation) },
-            modifier = Modifier.padding(horizontal = 12.dp)
+            modifier = Modifier.padding(horizontal = 12.dp),
         )
     }
 
@@ -158,11 +161,13 @@ internal fun AppHeaderWithOverlays(
 private fun ExitConfirmationModal(onDismissRequest: () -> Unit, onConfirm: () -> Unit, dialogBounds: DpRect?) {
     AppDialog(title = stringResource(R.string.app_exit_dialog_title), onDismissRequest = onDismissRequest, dialogBounds = dialogBounds) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(R.string.app_exit_dialog_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.app_exit_dialog_message), modifier = Modifier.weight(1f, fill = false))
+            Text(stringResource(R.string.app_exit_dialog_message))
             FlowRow(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onDismissRequest) { Text(stringResource(CoreR.string.core_cancel)) }
                 Button(onClick = onConfirm) { Text(stringResource(R.string.app_action_exit)) }

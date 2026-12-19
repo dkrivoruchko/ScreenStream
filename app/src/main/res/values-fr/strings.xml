@@ -49,10 +49,10 @@
     <string name="app_pref_notifications_summary">Gérer les notifications dans les paramètres système</string>
     <string name="app_pref_notifications_open_error">Impossible d’ouvrir les paramètres de notification</string>
 
-    <string name="app_pref_add_tile">Ajouter une tuile aux Réglages rapides</string>
+    <string name="app_pref_add_tile">Ajouter un bloc aux Réglages rapides</string>
     <string name="app_pref_add_tile_summary">Ouvrir l’application ou arrêter une diffusion en cours</string>
-    <string name="app_pref_tile_already_added">Tuile déjà ajoutée aux Réglages rapides</string>
-    <string name="app_pref_add_tile_error">Impossible d’ajouter la tuile aux Réglages rapides</string>
+    <string name="app_pref_tile_already_added">Bloc déjà ajouté aux Réglages rapides</string>
+    <string name="app_pref_add_tile_error">Impossible d’ajouter le bloc aux Réglages rapides</string>
 
     <string name="app_pref_save_error">Impossible d’enregistrer le paramètre</string>
 

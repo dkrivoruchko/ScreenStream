@@ -1,5 +1,6 @@
 import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 import com.google.gms.googleservices.GoogleServicesPlugin
+import com.google.gms.googleservices.GoogleServicesTask
 import java.util.Properties
 
 plugins {
@@ -51,9 +52,25 @@ android {
         generateLocaleConfig = true
     }
 
+    // The in-app language picker can select a language absent from the device's locale list.
+    bundle.language.enableSplit = false
+
     buildFeatures {
         buildConfig = true
         compose = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.maxHeapSize = "2g"
+            it.jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
+            it.javaLauncher.set(
+                javaToolchains.launcherFor {
+                    languageVersion = JavaLanguageVersion.of(21)
+                },
+            )
+        }
     }
 
     buildTypes {
@@ -105,8 +122,16 @@ android {
 }
 
 googleServices {
-    // Play Store variants provide google-services.json; FDroid variants do not.
+    // Local debug builds can run without Firebase configuration.
     missingGoogleServicesStrategy = GoogleServicesPlugin.MissingGoogleServicesStrategy.IGNORE
+}
+
+androidComponents {
+    onVariants(selector().withName("PlayStoreRelease")) { variant ->
+        tasks.named<GoogleServicesTask>("process${variant.name}GoogleServices") {
+            missingGoogleServicesStrategy.set(GoogleServicesPlugin.MissingGoogleServicesStrategy.ERROR)
+        }
+    }
 }
 
 configurations.configureEach {
@@ -138,6 +163,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material3.adaptive)
     debugImplementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.androidx.activity)
     implementation(libs.androidx.activity.compose)
@@ -166,16 +192,19 @@ dependencies {
     "PlayStoreImplementation"(libs.user.messaging.platform)
     constraints {
         addProvider("PlayStoreImplementation", libs.androidx.work.runtime) {
-            because("The Ads SDK requests WorkManager 2.7.0 for offline pings. " +
-                "WorkManager 2.11.2 includes background networking fixes for Android 15 and later.")
+            because("The Ads SDK requests WorkManager 2.7.0 for offline pings. WorkManager 2.11.2 includes background networking fixes for Android 15 and later.")
         }
         addProvider("PlayStoreImplementation", libs.play.services.basement) {
-            because("Play Services Basement 18.12.1 fixes NoClassDefFoundError " +
-                "and VerifyError crashes on older devices.")
+            because("Play Services Basement 18.12.1 fixes NoClassDefFoundError and VerifyError crashes on older devices.")
         }
     }
     "PlayStoreImplementation"(platform(libs.firebase.bom))
     "PlayStoreImplementation"(libs.firebase.analytics)
     "PlayStoreImplementation"(libs.firebase.crashlytics.ndk)
     "PlayStoreImplementation"(libs.kermit.crashlytics)
+
+    testImplementation(libs.kotlin.test.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

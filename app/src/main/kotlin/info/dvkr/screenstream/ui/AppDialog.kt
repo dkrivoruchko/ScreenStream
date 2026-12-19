@@ -4,6 +4,7 @@ import android.os.Build
 import android.view.KeyEvent
 import androidx.activity.ComponentDialog
 import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -48,6 +50,7 @@ internal fun AppDialog(
     title: String?,
     onDismissRequest: () -> Unit,
     dialogBounds: DpRect? = null,
+    @StringRes scrimLabelRes: Int = R.string.app_action_close,
     content: @Composable () -> Unit,
 ) {
     val usePlatformFrame = title == null && dialogBounds == null
@@ -89,7 +92,7 @@ internal fun AppDialog(
             val imeInsets = WindowInsets.ime
             // The platform resizes Compose dialog windows for the IME through Android 11.
             val paneInsets = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) systemInsets.union(imeInsets) else systemInsets
-            val dismissLabel = stringResource(R.string.app_action_close)
+            val scrimLabel = stringResource(scrimLabelRes)
             Box(
                 Modifier
                     .fillMaxSize()
@@ -102,7 +105,10 @@ internal fun AppDialog(
                         .matchParentSize()
                         .focusProperties { if (title != null) canFocus = false }
                         .clickable(interactionSource = null, indication = null, onClick = onDismissRequest)
-                        .semantics { contentDescription = dismissLabel },
+                        .semantics {
+                            contentDescription = scrimLabel
+                            traversalIndex = 1f
+                        },
                 )
 
                 dialogSurface(

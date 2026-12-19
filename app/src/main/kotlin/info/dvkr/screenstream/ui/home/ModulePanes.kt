@@ -2,29 +2,34 @@ package info.dvkr.screenstream.ui.home
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.nonInteractiveScrollbar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
@@ -44,8 +49,8 @@ internal fun PrimaryModulePane(
     dialogBounds: DpRect?,
     showSettings: Boolean,
     shortHeader: (@Composable () -> Unit)?,
-    fixedHeaderModifier: Modifier,
     modifier: Modifier,
+    fixedHeaderModifier: Modifier,
 ) {
     val instanceId = streamingModuleManagerState.instanceId
     Column(modifier.clipToBounds()) {
@@ -87,72 +92,85 @@ internal fun PrimaryModulePane(
                     )
                 } ?: Modifier
 
-                val contentPadding = remember {
-                    object : PaddingValues by PaddingValues(0.dp) {
-                        var bottom by mutableStateOf(0.dp)
-                        override fun calculateBottomPadding() = bottom
-                    }
-                }
                 val background = MaterialTheme.colorScheme.background
                 StreamingModule.Ui.ModalHost.Provide(PaneModalHost(dialogBounds)) {
-                    Layout(
+                    Scaffold(
                         modifier = Modifier
                             .fillMaxSize()
                             .then(scrollbar),
-                        content = {
-                            Column(
-                                Modifier
-                                    .fillMaxSize()
-                                    .verticalScroll(scrollState)
-                                    .padding(contentPadding),
-                            ) {
-                                shortHeader?.invoke()
-                                Column(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(
-                                            start = 12.dp,
-                                            top = if (shortHeader != null) 12.dp else 4.dp,
-                                            end = 12.dp,
-                                            bottom = 4.dp,
-                                        ),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    if (streamingModuleManagerState is StreamingModuleManager.State.Unresponsive || streamError != null) {
-                                        ModuleRecoveryCard(
-                                            { streamingModuleManager.restartModule(instanceId) },
-                                            streamError?.message,
-                                        )
-                                    }
-                                    streamingModuleUiSections.forEach {
-                                        if (showSettings || it.role == StreamingModule.Ui.Section.Role.Overview) it.content()
-                                    }
-                                }
-                            }
+                        containerColor = Color.Transparent,
+                        contentColor = LocalContentColor.current,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                        bottomBar = {
                             Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .background(
-                                        Brush.verticalGradient(listOf(background.copy(alpha = 0f), background.copy(alpha = 0.9f)))
-                                    )
+                                    .background(Brush.verticalGradient(listOf(background.copy(alpha = 0f), background.copy(alpha = 0.9f))))
+                                    // Block taps on settings behind the entire fade, including the button margins.
+                                    .pointerInput(Unit) {}
                                     .padding(vertical = 12.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 streamingModuleUi.CaptureActionButton(Modifier.padding(horizontal = 12.dp))
                             }
                         },
-                    ) { (scrollContent, actionContent), constraints ->
-                        val action = actionContent.measure(constraints.copy(minHeight = 0))
-                        // Include the overlay in the scroll range from the first measure.
-                        contentPadding.bottom = action.height.toDp()
-                        val scroll = scrollContent.measure(constraints)
-                        layout(scroll.width, scroll.height) {
-                            scroll.place(0, 0)
-                            action.place(0, scroll.height - action.height)
+                    ) { padding ->
+                        PrimaryScrollColumn(scrollState, padding) {
+                            shortHeader?.invoke()
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        start = 12.dp,
+                                        top = if (shortHeader != null) 12.dp else 4.dp,
+                                        end = 12.dp,
+                                        bottom = 4.dp,
+                                    ),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (streamingModuleManagerState is StreamingModuleManager.State.Unresponsive || streamError != null) {
+                                    ModuleRecoveryCard(
+                                        { streamingModuleManager.restartModule(instanceId) },
+                                        streamError?.message,
+                                    )
+                                }
+                                streamingModuleUiSections.forEach {
+                                    if (showSettings || it.role == StreamingModule.Ui.Section.Role.Overview) it.content()
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PrimaryScrollColumn(
+    scrollState: ScrollState,
+    padding: PaddingValues,
+    content: @Composable () -> Unit,
+) {
+    val inherited = LocalBringIntoViewSpec.current
+    val density = LocalDensity.current
+    val scrollSpec = remember(inherited, padding, density) {
+        object : BringIntoViewSpec by inherited {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val actionHeight = with(density) { padding.calculateBottomPadding().roundToPx() }
+                return inherited.calculateScrollDistance(offset, size, (containerSize - actionHeight).coerceAtLeast(0f))
+            }
+        }
+    }
+    // Only the outer scroll area needs to keep focus above the capture action.
+    CompositionLocalProvider(LocalBringIntoViewSpec provides scrollSpec) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(padding),
+        ) {
+            CompositionLocalProvider(LocalBringIntoViewSpec provides inherited, content = content)
         }
     }
 }

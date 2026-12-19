@@ -254,7 +254,7 @@ private fun AdaptiveAppScreenLayout(
                         VerticalDivider(
                             Modifier
                                 .absolutePadding(left = it.left, top = it.top)
-                                .size(it.width, it.height)
+                                .size(it.width, it.height),
                         )
                     }
                 }

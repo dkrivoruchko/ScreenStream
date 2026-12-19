@@ -117,10 +117,9 @@ internal class ReviewEligibility(context: Context, private val streamingModuleMa
         updateHistory { policy.markReviewRequestPending() }
     }
 
-    private fun isCaptureKnownIdle(): Boolean = when (val state = streamingModuleManager.state.value) {
-        is StreamingModuleManager.State.Running -> !state.status.isStreaming && state.status.captureAttempt == null
-        StreamingModuleManager.State.NoModule -> true
-        else -> false
+    private fun isCaptureKnownIdle(): Boolean {
+        val status = (streamingModuleManager.state.value as? StreamingModuleManager.State.Running)?.status ?: return false
+        return !status.isStreaming && status.captureAttempt == null && status.error == null
     }
 
     private inline fun updateHistory(update: () -> Unit) {
@@ -177,13 +176,15 @@ private class ReviewEligibilityPolicy(initialHistory: History) {
 
             StreamingModuleManager.State.Opening,
             StreamingModuleManager.State.Closing,
-            StreamingModuleManager.State.Closed -> {
+            StreamingModuleManager.State.Closed,
+                -> {
                 closeUsefulSegment(nowUptimeMs)
                 finishSession()
             }
 
             StreamingModuleManager.State.NoModule,
-            is StreamingModuleManager.State.Failed -> {
+            is StreamingModuleManager.State.Failed,
+                -> {
                 // An uncertain closure is not evidence that the open useful interval continued.
                 finishSession()
             }

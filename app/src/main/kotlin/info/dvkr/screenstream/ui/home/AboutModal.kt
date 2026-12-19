@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -78,14 +79,14 @@ internal fun AboutModal(onDismissRequest: () -> Unit, dialogBounds: DpRect?) {
                 modifier = Modifier
                     .padding(top = 8.dp)
                     .size(104.dp)
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(MaterialTheme.shapes.medium),
             )
 
             Text(
                 text = stringResource(id = R.string.app_name),
                 modifier = Modifier.padding(top = 16.dp),
                 maxLines = 1,
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall,
             )
 
             val versionName = runCatching {
@@ -94,12 +95,12 @@ internal fun AboutModal(onDismissRequest: () -> Unit, dialogBounds: DpRect?) {
             Text(
                 text = stringResource(id = R.string.app_about_version, versionName),
                 modifier = Modifier.padding(16.dp),
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
             )
 
             Text(
                 text = stringResource(id = R.string.app_about_developer),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
 
             Column(modifier = Modifier.width(IntrinsicSize.Max)) {
@@ -148,6 +149,7 @@ internal fun AboutModal(onDismissRequest: () -> Unit, dialogBounds: DpRect?) {
                     key(labelRes) {
                         TextButton(
                             onClick = onClick,
+                            enabled = labelRes != R.string.app_about_privacy_options || adMob.isPrivacyOptionsEnabled,
                             modifier = Modifier
                                 .padding(vertical = 4.dp)
                                 .fillMaxWidth(),
@@ -157,7 +159,7 @@ internal fun AboutModal(onDismissRequest: () -> Unit, dialogBounds: DpRect?) {
                                 contentDescription = null,
                                 modifier = Modifier.padding(end = 8.dp),
                             )
-                            Text(text = stringResource(labelRes), maxLines = 1)
+                            Text(text = stringResource(labelRes), textAlign = TextAlign.Center)
                         }
                     }
                 }

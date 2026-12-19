@@ -1,11 +1,12 @@
 # Adaptive layout on Android
 
-ScreenStream adapts to the current app window in portrait and landscape. Layout follows the window dimensions and the first eligible separating or occluding fold. Content respects system bars, display cutouts and desktop window controls.
+ScreenStream adapts to the current app window in portrait and landscape. The first eligible separating or occluding fold takes priority over the main screen’s width rules. Content respects system bars, display cutouts and desktop window controls.
 
 | Window or transition | ScreenStream behavior |
 | --- | --- |
-| Window with no separating or occluding fold dividing its usable area | The main screen uses one scroll area for the overview and settings below 840 dp of app window width, as on most phones and foldable cover displays. At 840 dp or wider, it uses side-by-side overview and settings panes regardless of height. Tablets and unfolded foldables follow the same rule. |
-| Book posture or vertical hinge | When both regions are usable, the overview and settings sit on opposite sides of the hinge. The hinge takes priority over the width rule. |
+| App window below 840 dp wide with no dividing hinge | The overview and settings share one scroll area. |
+| App window at least 840 dp wide with no dividing hinge | The overview and settings sit side by side regardless of height. The two panes and their divider use up to 1440 dp in total, centered in the usable area. The app window can grow wider. The outer margins are outside both scroll areas. |
+| Book posture or vertical hinge | When both regions are usable, the overview and settings sit on opposite sides of the hinge. |
 | Tabletop posture or horizontal hinge | When both regions are usable, the header sits above the hinge and the main scroll area and capture action sit below it. A banner can appear above the hinge if at least half of the upper region remains available for the header. |
 | Hinge leaves only one usable region | The main screen uses that region for either hinge orientation, including on a flat dual-screen device. |
 | Desktop, freeform or split-screen window | The layout follows the current app window as it is resized, maximized or restored. The same width, height and hinge rules apply. |
@@ -14,8 +15,8 @@ ScreenStream adapts to the current app window in portrait and landscape. Layout 
 | Resizing or folding with an adaptive overlay open | The open overlay applies the same rules to the current window and can switch between a dialog and a bottom sheet. |
 | QR previews, exit and update confirmation | These overlays always use dialogs. |
 | Pressing Escape with an adaptive overlay open in a desktop window | Escape dismisses the overlay or goes back one page if the overlay has its own Back action. Editors that save on dismissal can apply valid changes when closed with Escape. |
-| Rotating, folding, unfolding or resizing | The goal is to preserve the current task, draft input and scroll position through reflow and Android screen recreation. When unfolding switches to the split layout, the settings pane uses its own scroll position. When a view returns, it reuses its saved scroll position within the available scroll range. |
-| Showing the on-screen keyboard or changing window insets | Keep the active input and its controls reachable. The goal is to restore editing focus and the keyboard when a transition interrupts typing. A posture change can preserve an editor’s draft while the field loses focus and the keyboard closes. |
+| Rotating, folding, unfolding or resizing | The goal is to preserve the current task, draft input and scroll position through reflow and Android screen recreation. The combined view and each split pane keep separate scroll positions, so switching layouts can change which section is visible. If the scroll range shrinks, the previous position may no longer be reachable. |
+| Showing the on-screen keyboard or changing window insets | Keep the active input and its controls reachable. The goal is to restore editing focus and the keyboard when a transition interrupts typing. A change in posture or overlay presentation can move focus or close the keyboard even when the draft is preserved. |
 | Changing size or posture during active capture | Capture should continue through supported rotation, fold and unfold transitions and window resizing while the Android projection stays active. The output should follow the orientation and proportions of the captured region, accounting for the user’s framing, rotation and sizing choices. |
 
 The combined, overview and settings scroll areas show a transient scrollbar while their content scrolls. The capture action, when available, stays fixed over a fade at the bottom of the primary scroll area, and the last item can scroll clear of it. The app update bar appears at the top of the main screen header when needed.

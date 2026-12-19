@@ -39,7 +39,9 @@ internal fun ModuleRecoveryCard(
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
@@ -64,7 +66,10 @@ internal fun ModuleRecoveryCard(
             // FlowRow uses the minimum intrinsic width of weighted items. Reserve the full label before wrapping.
             Button(
                 onClick = onRestart,
-                modifier = Modifier.weight(1f).wrapContentWidth(Alignment.End).width(IntrinsicSize.Max),
+                modifier = Modifier
+                    .weight(1f)
+                    .wrapContentWidth(Alignment.End)
+                    .width(IntrinsicSize.Max),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Text(text = stringResource(R.string.app_module_error_restart), textAlign = TextAlign.Center)

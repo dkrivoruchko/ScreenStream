@@ -100,9 +100,9 @@ internal val dynamicThemeAvailable: Boolean = Build.VERSION.SDK_INT >= Build.VER
 
 @Composable
 internal fun AppTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
     appSettings: AppSettings,
-    content: @Composable () -> Unit
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
 ) {
     val appSettingsState = appSettings.data.collectAsStateWithLifecycle()
 

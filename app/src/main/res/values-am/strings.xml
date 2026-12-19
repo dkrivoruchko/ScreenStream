@@ -49,10 +49,10 @@
     <string name="app_pref_notifications_summary">ማሳወቂያዎችን በሥርዓት ቅንብሮች ውስጥ ያስተዳድሩ</string>
     <string name="app_pref_notifications_open_error">የማሳወቂያ ቅንብሮችን መክፈት አልተቻለም</string>
 
-    <string name="app_pref_add_tile">የፈጣን ቅንብሮች ንጣፍ ያክሉ</string>
+    <string name="app_pref_add_tile">ሰቅን ወደ ፈጣን ቅንብሮች ያክሉ</string>
     <string name="app_pref_add_tile_summary">መተግበሪያውን ይክፈቱ ወይም ንቁ ስርጭትን ያቁሙ</string>
-    <string name="app_pref_tile_already_added">የፈጣን ቅንብሮች ንጣፍ አስቀድሞ ታክሏል</string>
-    <string name="app_pref_add_tile_error">የፈጣን ቅንብሮች ንጣፍን ማከል አልተቻለም</string>
+    <string name="app_pref_tile_already_added">ሰቁ ወደ ፈጣን ቅንብሮች አስቀድሞ ታክሏል</string>
+    <string name="app_pref_add_tile_error">ሰቁን ወደ ፈጣን ቅንብሮች ማከል አልተቻለም</string>
 
     <string name="app_pref_save_error">ቅንብሩን ማስቀመጥ አልተቻለም</string>
 

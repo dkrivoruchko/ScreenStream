@@ -68,7 +68,7 @@ internal class StreamingModuleNotificationsImpl(context: Context) : StreamingMod
                 when (channel) {
                     StreamingModuleNotifications.Channel.Streaming -> R.string.app_notification_channel_streaming
                     StreamingModuleNotifications.Channel.Error -> R.string.app_notification_channel_error
-                }
+                },
             )
             val existing = notificationManager.getNotificationChannel(channel.id)
             if (existing?.name == name) continue
@@ -137,7 +137,7 @@ internal class StreamingModuleNotificationsImpl(context: Context) : StreamingMod
                 .putExtra(Settings.EXTRA_CHANNEL_ID, channel.id)
         } else {
             appDetailsIntent()
-        }
+        },
     )
 
     private fun buildError(content: StreamingModuleNotifications.ErrorContent): Notification = with(localizedContext) {

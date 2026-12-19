@@ -94,7 +94,7 @@ internal class AdMob(private val context: Context) : KoinComponent {
     private var startupFormHost: ComponentActivity? = null
     private val resumedHosts = mutableListOf<ComponentActivity>()
     private var sdkState = SdkState.IDLE
-    private val debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    private val debuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     private val requestConfiguration = if (debuggable) RequestConfiguration.Builder().setTestDeviceIds(listOf(TEST_DEVICE_HASH)).build() else null
     private val consentParameters = ConsentRequestParameters.Builder().apply {
         if (debuggable) {
@@ -102,13 +102,16 @@ internal class AdMob(private val context: Context) : KoinComponent {
                 ConsentDebugSettings.Builder(context)
                     .setDebugGeography(ConsentDebugSettings.DebugGeography.DEBUG_GEOGRAPHY_OTHER)
                     .addTestDeviceHashedId(TEST_DEVICE_HASH)
-                    .build()
+                    .build(),
             )
         }
     }.build()
 
     var isPrivacyOptionsRequired: Boolean by mutableStateOf(consent.privacyOptionsRequirementStatus == REQUIRED)
         private set
+
+    val isPrivacyOptionsEnabled: Boolean
+        get() = isPrivacyOptionsRequired && availability != Availability.PENDING
 
     @MainThread
     fun beginAppLaunch() {
@@ -136,22 +139,24 @@ internal class AdMob(private val context: Context) : KoinComponent {
         log.d("init", "${activity.hashCode()}")
         // Adding the observer can immediately deliver ON_RESUME.
         requestConsentInfoUpdate(activity)
-        activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
-            when (event) {
-                ON_RESUME -> {
-                    resumedHosts.removeAll { it === activity }
-                    resumedHosts.add(activity)
-                    advanceConsent()
-                }
+        activity.lifecycle.addObserver(
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    ON_RESUME -> {
+                        resumedHosts.removeAll { it === activity }
+                        resumedHosts.add(activity)
+                        advanceConsent()
+                    }
 
-                ON_PAUSE, ON_DESTROY -> {
-                    resumedHosts.removeAll { it === activity }
-                    if (event == ON_DESTROY) onHostDestroyed(activity)
-                }
+                    ON_PAUSE, ON_DESTROY -> {
+                        resumedHosts.removeAll { it === activity }
+                        if (event == ON_DESTROY) onHostDestroyed(activity)
+                    }
 
-                else -> Unit
-            }
-        })
+                    else -> Unit
+                }
+            },
+        )
         activity.window.decorView.doOnAttach { advanceConsent() }
     }
 
@@ -242,16 +247,18 @@ internal class AdMob(private val context: Context) : KoinComponent {
         val token = Any()
         formToken = token
         try {
-            show(ConsentForm.OnConsentFormDismissedListener { formError ->
-                scope.launch {
-                    if (formToken !== token) return@launch
-                    if (formError != null && onPrivacyFailure != null) {
-                        log.w("showPrivacyOptionsForm", "Error: ${formError.errorCode} ${formError.message}")
-                        completeConsent()
-                        onPrivacyFailure()
-                    } else completeConsent(formError)
-                }
-            })
+            show(
+                ConsentForm.OnConsentFormDismissedListener { formError ->
+                    scope.launch {
+                        if (formToken !== token) return@launch
+                        if (formError != null && onPrivacyFailure != null) {
+                            log.w("showPrivacyOptionsForm", "Error: ${formError.errorCode} ${formError.message}")
+                            completeConsent()
+                            onPrivacyFailure()
+                        } else completeConsent(formError)
+                    }
+                },
+            )
         } catch (_: BadTokenException) {
             completeConsent()
             onPrivacyFailure?.invoke()
