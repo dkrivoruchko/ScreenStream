@@ -1,6 +1,6 @@
 # Testing Streaming Core
 
-[Maintainer guide](README.md) · [Host integration](../README.md#integrate-core-into-the-app) · [Inspect results](#inspect-results)
+[Maintainer guide](README.md) · [Host integration](../README.md#integrate-core-into-the-app) · [Packaged app](#interactive-checks-in-the-packaged-app) · [Inspect results](#inspect-results)
 
 Choose the smallest check that can distinguish the outcomes. Use a real Core owner with controlled collaborators. Keep the expected behavior, the assertions in a test, a fresh run and evidence from Android separate.
 
@@ -58,6 +58,15 @@ For real threads, including Default cleanup and store I/O, wait for entry at a n
 A supplied Android outcome establishes Core’s response. Check the host graph, merged manifest and process startup separately. Verify actual Service admission, type enforcement, delivery, system permission and consent UI, projection and media shutdown on an authorized device with a recorded build and target SDK. Record cleanup and any unverified steps.
 
 Core has no `src/androidTest` suite. An app integration run must exercise the relevant mode. A fake controller returning true cannot establish media release. Check the original Service and any surviving resources independently. For process startup, distinguish [clearing old error cards](../docs/notifications.md#clear-errors-at-process-startup) from recreating an Activity.
+
+### Interactive checks in the packaged app
+
+Use the actual system UI for the outcome under test. Record the starting grants and distinguish an in-app explanation from a system decision. If the required prompt cannot be reached or identified, leave that interaction unverified.
+
+1. **Capture consent.** Declining the system request leaves the mode usable without starting capture. After approval, confirm the selected scope at the viewer. On API 34+ every new session needs fresh consent. On API 24–33 a successful user Stop with confirmed cleanup can allow [one reuse](../docs/screen-capture.md#reuse-and-invalidation) in the same process. A new prompt is also valid.
+2. **Notifications and Stop.** When [delivery is enabled](../docs/notifications.md#delivery-and-permissions), expect Exit while waiting, Stop after capture is confirmed and Exit again on return to waiting. Check that Stop ends the current capture and the app allows another start. From API 33, denying notification permission must leave in-app controls usable. Hidden notifications alone cannot establish that the Service stopped.
+3. **System stop.** End an active projection through an available Android control. Confirm that the app leaves active capture and no new source changes reach the viewer. For a lock test, distinguish Android's automatic stop from a mode's own stop-on-sleep setting.
+4. **Local network.** Core requires [local network permission](../docs/runtime-permissions.md#permission-meanings) only when both the device API and target SDK are 37 or higher. Compare denial and grant on a route that needs it. Verify the mode's response and reachability separately. Revocation can kill the process.
 
 ## Inspect results
 

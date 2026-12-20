@@ -1,6 +1,6 @@
 # Testing MJPEG
 
-[Maintainer guide](README.md) · [Local tests](#running-local-tests) · [Android](#running-device-tests) · [External client](#lan-peer-runner) · [Results](#inspect-results)
+[Maintainer guide](README.md) · [Packaged app](#check-the-packaged-app-in-a-browser) · [Local tests](#running-local-tests) · [Android](#running-device-tests) · [External client](#lan-peer-runner) · [Results](#inspect-results)
 
 ## Choose a check
 
@@ -16,6 +16,37 @@ Choose the smallest environment that can observe the contract. Use the [module b
 | Will a browser display the result? | [Viewer tools and browser checks](../tools/web-client/README.md#browser-checks) |
 
 The [library test host](../src/androidTest/kotlin/io/screenstream/mjpeg/MjpegStreamingModuleServiceTest.kt) supplies collaborators for notifications, analytics and permission requests. Check the packaged app separately for its full graph, Android declarations and permission UI. MJPEG owns the boundary between [capture](../../../capture/engine/docs/usage.md#run-a-capture-session), [borrowed JPEGs](../../../capture/encoder-jpeg/docs/usage.md#keep-a-frame) and HTTP. The SDKs own their image and encoder checks.
+
+## Check the packaged app in a browser
+
+Use only the observations relevant to the question. For a full run, combine these with [Core's system checks](../../core/internal/06-testing.md#interactive-checks-in-the-packaged-app) in the same app and browser session. Confirm that the route actually exercises the requested viewer scenario. Use a trusted test network and safe screen content. The app serves [unencrypted HTTP](../docs/server.md#links-the-app-shares).
+
+### Browser access
+
+Open the viewer page at the address and port shown in the app before Start. It can already show the configured inactive picture. With [PIN protection](../README.md#who-can-watch) enabled, the plain page address must prompt for a PIN in a clean browser session. A protected link or existing cookie can bypass the prompt. One wrong PIN must leave the picture inaccessible. The correct PIN admits the viewer, who should see live content once capture starts. Hide the PIN before sharing.
+
+For LAN permission checks, select a matching Wi-Fi or Ethernet address and use an external viewer. With access denied the app must not serve that endpoint. After grant, confirm the endpoint becomes ready and delivers a live picture. A listed address does not guarantee reachability. If it is unreachable, check the network path, filter and permissions before assigning a failure. Record an unconfirmed route as unverified. Forwarding to loopback checks only the local listener. The default [network filter](../README.md#connection) excludes loopback.
+
+### Live picture
+
+On every Start across all Android versions, distinguish consent when required, app readiness, the first decoded live marker visible at the viewer and a later change in that marker. A connected page, rising counter or retained picture cannot prove freshness. If startup fails, record the last confirmed stage. For restart checks, keep the page open and compare the initial Start with Start after Stop.
+
+1. Check both continuous MJPEG and individual JPEGs using the viewer's streaming methods or the [media links](../docs/server.md#images).
+2. For rotation or live scaling, compare orientation, visible edges, proportions and decoded dimensions with the captured region and [image settings](../README.md#image). Account for crop, deliberate stretching and browser zoom. Confirm a new marker after the change.
+3. For encoder coverage, compare Auto and Standard across starts. Change the encoder only while fully stopped. Each choice should produce fresh decodable JPEGs.
+
+Browser output from a Release APK demonstrates integration through HTTP. It cannot establish exact RGBA pixels, the backend selected by Auto, coverage of other ABIs or resource release. For interpretation, consult the Engine's [coverage limits](../../../capture/engine/internal/07-testing.md#choose-a-check) and [projected frames](../../../capture/engine/internal/08-image-oracles.md#real-projection-rgba), or the encoder's [native evidence](../../../capture/encoder-jpeg/internal/05-testing.md#native-artifact-evidence) and [freshness checks](../../../capture/encoder-jpeg/internal/06-image-oracles.md#establish-freshness).
+
+### Stop, restart and Exit
+
+With address and access unchanged, leave the viewer open. After [Stop](../README.md#stop-sharing), further source changes must not appear. Expect the selected app logo or last frame. The server stays available. Restart should bring back new live content without a page reload. Exit or switching modes disconnects MJPEG viewers and closes the server. Check a fresh request to the old endpoint separately from any picture the browser still displays.
+
+### Browser compatibility
+
+Only compare browsers when requested. For broad compatibility coverage use desktop Edge, Safari and Firefox, Safari and Chrome on iPhone, and Chrome on another available Android phone. Keep the same source where possible. Limit focused checks to the requested viewers and behaviors.
+
+1. In each browser, check continuous MJPEG and individual JPEGs, image dimensions, available controls and return from the background. Record what appears during the transition, whether fresh content returns and whether a reload was needed. For picture in picture, distinguish opening the window from seeing continued updates inside it.
+2. Exercise shared state and authorization transitions once. Investigate differences by varying one side at a time, keeping either the source or the viewer fixed.
 
 ## Running local tests
 

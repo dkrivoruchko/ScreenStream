@@ -42,8 +42,8 @@ android {
         applicationId = "info.dvkr.screenstream"
         minSdk = rootProject.extra["minSdkVersion"] as Int
         targetSdk = rootProject.extra["targetSdkVersion"] as Int
-        versionCode = 45004
-        versionName = "4.5.4"
+        versionCode = 45005
+        versionName = "4.5.5"
 
         ndk.abiFilters.addAll(listOf("armeabi-v7a", "x86", "arm64-v8a", "x86_64"))
     }
@@ -51,9 +51,6 @@ android {
     androidResources {
         generateLocaleConfig = true
     }
-
-    // The in-app language picker can select a language absent from the device's locale list.
-    bundle.language.enableSplit = false
 
     buildFeatures {
         buildConfig = true
