@@ -27,6 +27,7 @@ internal fun AccessSettingsGroup(
     accessSettings: AccessSettings,
     mjpegSettings: MjpegSettings,
     editPolicy: MjpegSettings.EditPolicy,
+    hidePinOnCapture: Boolean,
     visibleSettings: Set<SettingSearchInfo>?,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
@@ -41,7 +42,7 @@ internal fun AccessSettingsGroup(
 
     fun updateAccess(transform: AccessSettings.() -> AccessSettings) = save {
         val proposed = copy(access = access.transform())
-        if (currentEditPolicy.allows(this, proposed)) proposed else this
+        currentEditPolicy.resolveUiEdit(this, proposed)
     }
 
     SettingsGroupCard(
@@ -62,21 +63,22 @@ internal fun AccessSettingsGroup(
                             accessSettings.pinEnabled,
                             accessSettings.pinPolicy,
                             editPolicy.canEditStreamSetup,
-                            ::updateAccess
+                            ::updateAccess,
                         )
 
                         PinSearch.info -> PinSettingItem(
                             accessSettings.pin,
                             accessSettings.pinPolicy,
-                            editPolicy.canEditStreamSetup,
-                            ::updateAccess,
+                            canEditStreamSetup = editPolicy.canEditStreamSetup,
+                            hidePinOnCapture = hidePinOnCapture,
+                            onAccessChange = ::updateAccess,
                         )
 
                         LimitPinAttemptsSearch.info -> LimitPinAttemptsSettingItem(
                             accessSettings.limitWrongPins,
                             accessSettings.blockMinutes,
                             editPolicy.canEditStreamSetup,
-                            ::updateAccess
+                            ::updateAccess,
                         )
 
                         HidePinWhenCaptureStartsSearch.info -> HidePinWhenCaptureStartsSettingItem(

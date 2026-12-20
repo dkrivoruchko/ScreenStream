@@ -1,19 +1,11 @@
 package io.screenstream.mjpeg.ui.settings.access
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.AccessSettings
 import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
-import io.screenstream.mjpeg.ui.settings.SettingSwitch
-import io.screenstream.mjpeg.ui.settings.SettingsItem
+import io.screenstream.mjpeg.ui.settings.SettingSwitchItem
 
 internal object HidePinWhenCaptureStartsSearch {
     val info: SettingSearchInfo = SettingSearchInfo(
@@ -28,22 +20,10 @@ internal fun HidePinWhenCaptureStartsSettingItem(
     hidePinOnCaptureStart: Boolean,
     onAccessChange: (AccessSettings.() -> AccessSettings) -> Unit,
 ) {
-    SettingsItem(
-        title = stringResource(HidePinWhenCaptureStartsSearch.info.titleRes),
-        summary = stringResource(HidePinWhenCaptureStartsSearch.info.summaryRes),
+    SettingSwitchItem(
+        info = HidePinWhenCaptureStartsSearch.info,
         iconRes = R.drawable.mjpeg_icon_password,
-        onClick = {
-            onAccessChange { copy(hidePinOnCaptureStart = !this.hidePinOnCaptureStart) }
-        },
-        modifier = Modifier.semantics {
-            role = Role.Switch
-            toggleableState = if (hidePinOnCaptureStart) ToggleableState.On else ToggleableState.Off
-        },
-        trailingContent = {
-            SettingSwitch(
-                checked = hidePinOnCaptureStart,
-                compact = true,
-            )
-        },
+        checked = hidePinOnCaptureStart,
+        onToggle = { onAccessChange { copy(hidePinOnCaptureStart = !this.hidePinOnCaptureStart) } },
     )
 }

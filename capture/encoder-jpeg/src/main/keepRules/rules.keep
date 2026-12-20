@@ -1,0 +1,11 @@
+# JNI_OnLoad registers the private natives by name. nativeCompress looks up the synchronous segment callback.
+-keepnames class io.screenstream.capture.jpeg.internal.encoding.NativeJpegCompressor
+-keepclassmembers,allowoptimization,includedescriptorclasses class io.screenstream.capture.jpeg.internal.encoding.NativeJpegCompressor {
+    private boolean nativeIsCompressorAvailable();
+    private int nativeCompress(java.nio.ByteBuffer, int, int, int, io.screenstream.capture.jpeg.internal.encoding.NativeSegmentSink);
+}
+
+-keepnames class io.screenstream.capture.jpeg.internal.encoding.NativeSegmentSink
+-keepclassmembers,allowoptimization,includedescriptorclasses class io.screenstream.capture.jpeg.internal.encoding.NativeSegmentSink {
+    private boolean copyNativeSegment(java.nio.ByteBuffer, int);
+}

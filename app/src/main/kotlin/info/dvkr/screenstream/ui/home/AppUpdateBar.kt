@@ -40,6 +40,7 @@ import info.dvkr.screenstream.R
 import info.dvkr.screenstream.ui.AppDialog
 import info.dvkr.screenstream.update.AppUpdate
 import info.dvkr.screenstream.update.AppUpdate.State
+import io.screenstream.core.R as CoreR
 
 @Composable
 internal fun AppUpdateBar(appUpdate: AppUpdate, dialogBounds: DpRect?) {
@@ -142,7 +143,7 @@ internal fun AppUpdateBar(appUpdate: AppUpdate, dialogBounds: DpRect?) {
                     Text(stringResource(R.string.app_update_message))
                     FlowRow(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = appUpdate::dismissInstallConfirmation) {
-                            Text(stringResource(android.R.string.cancel))
+                            Text(stringResource(CoreR.string.core_cancel))
                         }
                         Button(onClick = appUpdate::confirmInstall, enabled = moduleStateAllowsInstall) { Text(installLabel) }
                     }

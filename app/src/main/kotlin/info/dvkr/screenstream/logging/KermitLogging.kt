@@ -18,7 +18,7 @@ internal class KermitLogging(context: Context) {
     val logger: KermitLogger
 
     init {
-        val isDebuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val writers = buildList {
             add(LogcatWriter())
             if (!isDebuggable) addAll(releaseLogWriters())

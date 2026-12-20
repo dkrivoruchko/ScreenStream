@@ -5,18 +5,11 @@ import io.screenstream.core.module.StreamingModuleNotifications
 import io.screenstream.core.module.StreamingModuleService
 import org.koin.core.annotation.Singleton
 
-/**
- * Lists native MJPEG metadata and its Android Service component.
- * Selection starts that Service; this process singleton creates no controller or resources.
- */
+/** Describes MJPEG and identifies the Service that Core starts when opening this mode. */
 @Suppress("unused")
 @Singleton(binds = [StreamingModule::class])
 internal class MjpegStreamingModule : StreamingModule {
-    internal companion object {
-        internal val Id: StreamingModule.Id = StreamingModule.Id("MJPEG")
-    }
-
-    override val id: StreamingModule.Id = Id
+    override val id: StreamingModule.Id = StreamingModule.Id("MJPEG")
     override val priority: Int = 40
     override val description: StreamingModule.Description = StreamingModule.Description(
         iconRes = R.drawable.mjpeg_method_24px,
@@ -28,7 +21,5 @@ internal class MjpegStreamingModule : StreamingModule {
         thingsToKnowRes = R.array.mjpeg_method_things_to_know,
     )
     override val serviceClass: Class<out StreamingModuleService> = MjpegStreamingModuleService::class.java
-    override val foregroundSlot: StreamingModuleNotifications.ForegroundSlot = object : StreamingModuleNotifications.ForegroundSlot {
-        override val id: Int = 400
-    }
+    override val foregroundSlot: StreamingModuleNotifications.ForegroundSlot = StreamingModuleNotifications.ForegroundSlot(400)
 }

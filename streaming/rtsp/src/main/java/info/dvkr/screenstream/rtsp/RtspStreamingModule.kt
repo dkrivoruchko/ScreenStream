@@ -20,7 +20,5 @@ internal class RtspStreamingModule : StreamingModule {
         thingsToKnowRes = R.array.rtsp_method_things_to_know,
     )
     override val serviceClass: Class<out StreamingModuleService> = RtspModuleService::class.java
-    override val foregroundSlot: StreamingModuleNotifications.ForegroundSlot = object : StreamingModuleNotifications.ForegroundSlot {
-        override val id: Int = 300
-    }
+    override val foregroundSlot: StreamingModuleNotifications.ForegroundSlot = StreamingModuleNotifications.ForegroundSlot(300)
 }

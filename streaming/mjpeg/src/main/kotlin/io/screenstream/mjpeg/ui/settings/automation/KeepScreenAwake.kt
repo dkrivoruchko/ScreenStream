@@ -1,19 +1,11 @@
 package io.screenstream.mjpeg.ui.settings.automation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.StreamBehaviorSettings
 import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
-import io.screenstream.mjpeg.ui.settings.SettingSwitch
-import io.screenstream.mjpeg.ui.settings.SettingsItem
+import io.screenstream.mjpeg.ui.settings.SettingSwitchItem
 
 internal object KeepScreenAwakeSearch {
     val info: SettingSearchInfo = SettingSearchInfo(
@@ -28,20 +20,10 @@ internal fun KeepScreenAwakeSettingItem(
     keepScreenAwake: Boolean,
     onBehaviorChange: (StreamBehaviorSettings.() -> StreamBehaviorSettings) -> Unit,
 ) {
-    SettingsItem(
-        title = stringResource(KeepScreenAwakeSearch.info.titleRes),
-        summary = stringResource(KeepScreenAwakeSearch.info.summaryRes),
+    SettingSwitchItem(
+        info = KeepScreenAwakeSearch.info,
         iconRes = R.drawable.mjpeg_icon_bedtime_off,
-        onClick = { onBehaviorChange { copy(keepScreenAwake = !this.keepScreenAwake) } },
-        modifier = Modifier.semantics {
-            role = Role.Switch
-            toggleableState = if (keepScreenAwake) ToggleableState.On else ToggleableState.Off
-        },
-        trailingContent = {
-            SettingSwitch(
-                checked = keepScreenAwake,
-                compact = true,
-            )
-        },
+        checked = keepScreenAwake,
+        onToggle = { onBehaviorChange { copy(keepScreenAwake = !this.keepScreenAwake) } },
     )
 }

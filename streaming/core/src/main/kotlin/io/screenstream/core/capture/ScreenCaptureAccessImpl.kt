@@ -27,7 +27,7 @@ import org.koin.core.component.inject
 import org.koin.core.parameter.parametersOf
 import kotlin.uuid.Uuid
 
-/** Owns pending consent correlation and the guard around synchronous Android projection creation. */
+/** Matches consent results to pending requests and guards projection creation through handoff or rollback. */
 @Singleton(binds = [ScreenCaptureAccess::class])
 internal class ScreenCaptureAccessImpl(
     context: Context,
@@ -35,47 +35,56 @@ internal class ScreenCaptureAccessImpl(
 ) : ScreenCaptureAccess, KoinComponent {
     private val log: Logger by inject { parametersOf(this) }
 
-    internal class Request(val key: String, val intent: Intent?) {
-        val submitted: Boolean get() = intent == null
+    /**
+     * Submission clears [launchIntent] but retains [key] so a restored host can receive the result
+     * without relaunching.
+     */
+    internal class ConsentRequestState(val key: String, val launchIntent: Intent?) {
+        val submitted: Boolean get() = launchIntent == null
     }
 
     private class ConsentGrant(
         val owner: Any,
         val attempt: StreamingModule.CaptureAttemptId,
-        val job: Job,
+        val attemptJob: Job,
         val consentResultIntent: Intent,
     ) : ScreenCaptureAccess.Grant {
         var consumed: Boolean = false
-        var foregroundStartedAtElapsedMillis: Long? = null
+        var foregroundPreparedAtElapsedMillis: Long? = null
     }
 
     private class PendingConsent(
         val attempt: StreamingModule.CaptureAttemptId,
-        val job: Job,
+        val attemptJob: Job,
         val waiter: CancellableContinuation<ScreenCaptureAccess.ConsentResult>,
-        var request: Request,
+        var request: ConsentRequestState,
         val prepareForeground: () -> Boolean,
     )
 
-    private class ProjectionCreation(val attempt: StreamingModule.CaptureAttemptId) {
-        var inFlight: Boolean = true
+    private class ProjectionCreationGuard(val attempt: StreamingModule.CaptureAttemptId) {
+        var isCreatingProjection: Boolean = true
     }
 
     private val projectionManager = checkNotNull(context.applicationContext.getSystemService(MediaProjectionManager::class.java))
     private val gate = Any()
-    private val mutableRequest = MutableStateFlow<Request?>(null)
-    internal val currentRequest: StateFlow<Request?> = mutableRequest.asStateFlow()
+    private val mutableRequest = MutableStateFlow<ConsentRequestState?>(null)
+    internal val currentRequest: StateFlow<ConsentRequestState?> = mutableRequest.asStateFlow()
 
-    // Under gate: resumed hosts by identity, most recently resumed last. The last one is selected;
-    // when it leaves, another resumed host becomes selectable.
+    // Under gate, track hosts by identity. The last token belongs to the most recently resumed active host.
     private val resumedHostTokens = mutableListOf<Any>()
     private val selectedHostToken: Any? get() = resumedHostTokens.lastOrNull()
     private var pendingConsent: PendingConsent? = null
-    private var preparingConsent: CancellableContinuation<ScreenCaptureAccess.ConsentResult>? = null
-    private var projectionCreation: ProjectionCreation? = null
-    private val acquisitionPending: Boolean get() = pendingConsent != null || preparingConsent != null || projectionCreation != null
+
+    // Keep admission closed while reporting saved consent or preparing capture foreground.
+    // Only this waiter can clear the reservation.
+    private var grantPreparationWaiter: CancellableContinuation<ScreenCaptureAccess.ConsentResult>? = null
+    private var creationGuard: ProjectionCreationGuard? = null
+    private val isBusy: Boolean get() = pendingConsent != null || grantPreparationWaiter != null || creationGuard != null
+    private val supportsConsentReuse: Boolean get() = Build.VERSION.SDK_INT in Build.VERSION_CODES.N..Build.VERSION_CODES.TIRAMISU
     private var savedConsentIntent: Intent? = null
-    private var latestAttemptId: StreamingModule.CaptureAttemptId? = null
+
+    // A new consent request supersedes the previous save opportunity on admission, even if no grant follows.
+    private var latestAdmittedAttemptId: StreamingModule.CaptureAttemptId? = null
 
     override suspend fun requestConsent(
         attempt: StreamingModule.CaptureAttemptId,
@@ -105,21 +114,21 @@ internal class ScreenCaptureAccessImpl(
                 )
             }
         }
-        var cachedGrant: ConsentGrant? = null
+        var grantFromSavedConsent: ConsentGrant? = null
         val immediate: Result<ScreenCaptureAccess.ConsentResult>? = synchronized(gate) {
             if (!waiter.isActive || !attemptJob.isActive) {
                 return@synchronized Result.failure(CancellationException("Capture attempt is no longer active"))
             }
-            if (acquisitionPending) {
+            if (isBusy) {
                 return@synchronized Result.success(ScreenCaptureAccess.ConsentResult.NotGranted(ScreenCaptureAccess.NoGrantReason.Busy))
             }
 
-            val saved = savedConsentIntent?.takeIf { Build.VERSION.SDK_INT in Build.VERSION_CODES.N..Build.VERSION_CODES.TIRAMISU }
+            val saved = savedConsentIntent?.takeIf { supportsConsentReuse }
             if (saved != null) {
-                cachedGrant = ConsentGrant(gate, attempt, attemptJob, saved)
+                grantFromSavedConsent = ConsentGrant(gate, attempt, attemptJob, saved)
                 savedConsentIntent = null
-                latestAttemptId = attempt
-                preparingConsent = waiter
+                latestAdmittedAttemptId = attempt
+                grantPreparationWaiter = waiter
                 return@synchronized null
             }
             if (selectedHostToken == null) {
@@ -127,154 +136,156 @@ internal class ScreenCaptureAccessImpl(
             }
 
             try {
-                val request = Request(Uuid.random().toString(), projectionManager.createScreenCaptureIntent())
+                val request = ConsentRequestState(Uuid.random().toString(), projectionManager.createScreenCaptureIntent())
                 if (!waiter.isActive || !attemptJob.isActive) {
                     return@synchronized Result.failure(CancellationException("Capture attempt is no longer active"))
                 }
                 pendingConsent = PendingConsent(attempt, attemptJob, waiter, request, prepareForeground)
-                latestAttemptId = attempt
+                latestAdmittedAttemptId = attempt
                 mutableRequest.value = request
                 null
             } catch (cause: Throwable) {
                 Result.failure(cause)
             }
         }
-        val cached = cachedGrant
-        if (cached != null) {
+        val grant = grantFromSavedConsent
+        if (grant != null) {
             completeConsent(waiter) {
-                // Report the committed take before cancellation checks so every consumed saved consent is observed.
-                observe { requestObserver.savedConsentTaken(attempt) }
-                runCatching { prepareGrant(cached, waiter, prepareForeground) }
+                // Notify the observer before checking cancellation so every use of saved consent is reported.
+                notifyObserver { requestObserver.savedConsentTaken(attempt) }
+                runCatching { prepareGrant(grant, waiter, prepareForeground) }
             }
         } else if (immediate != null) {
             waiter.resumeWith(immediate)
         }
     }
 
-    override fun createProjection(grant: ScreenCaptureAccess.Grant, retryAfterRecentForegroundStart: Boolean): MediaProjection {
-        val accepted = grant as? ConsentGrant ?: error("Invalid screen capture consent")
-        val creation = synchronized(gate) {
-            check(accepted.owner === gate) { "Consent belongs to another coordinator" }
-            accepted.job.ensureActive()
-            check(!accepted.consumed) { "Consent has already been consumed" }
-            check(!acquisitionPending) { "Another capture acquisition is still pending" }
-            accepted.consumed = true
-            ProjectionCreation(accepted.attempt).also { projectionCreation = it }
+    override fun createProjection(grant: ScreenCaptureAccess.Grant, retryAfterRecentForegroundPreparation: Boolean): MediaProjection {
+        val consentGrant = grant as? ConsentGrant ?: error("Invalid screen capture consent")
+        val guard = synchronized(gate) {
+            check(consentGrant.owner === gate) { "Consent belongs to another coordinator" }
+            consentGrant.attemptJob.ensureActive()
+            check(!consentGrant.consumed) { "Consent has already been consumed" }
+            check(!isBusy) { "Another capture acquisition is still pending" }
+            consentGrant.consumed = true
+            ProjectionCreationGuard(consentGrant.attempt).also { creationGuard = it }
         }
-        val foregroundDelay = accepted.foregroundStartedAtElapsedMillis?.let { SystemClock.elapsedRealtime() - it }
+        val millisSinceForegroundPreparation = consentGrant.foregroundPreparedAtElapsedMillis?.let { SystemClock.elapsedRealtime() - it }
         return try {
             val projection = try {
-                projectionManager.getMediaProjection(Activity.RESULT_OK, accepted.consentResultIntent)
+                projectionManager.getMediaProjection(Activity.RESULT_OK, consentGrant.consentResultIntent)
             } catch (cause: SecurityException) {
-                if (!retryAfterRecentForegroundStart || Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE || foregroundDelay == null ||
-                    foregroundDelay !in 0L..PROJECTION_ACQUIRE_RETRY_WINDOW_MILLIS
+                if (!retryAfterRecentForegroundPreparation || Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+                    millisSinceForegroundPreparation == null ||
+                    millisSinceForegroundPreparation !in 0L..PROJECTION_ACQUIRE_RETRY_WINDOW_MILLIS
                 ) {
                     log.w(
                         "ScreenCaptureAccess",
-                        "Projection acquisition denied: attemptId=${accepted.attempt.uuid}, foregroundToAcquireMs=${foregroundDelay ?: "none"}",
+                        "Projection acquisition denied: attemptId=${consentGrant.attempt.uuid}, foregroundToAcquireMs=${millisSinceForegroundPreparation ?: "none"}",
                     )
                     throw cause
                 }
-                accepted.job.ensureActive()
+                consentGrant.attemptJob.ensureActive()
                 SystemClock.sleep(PROJECTION_ACQUIRE_RETRY_DELAY_MILLIS)
-                accepted.job.ensureActive()
-                projectionManager.getMediaProjection(Activity.RESULT_OK, accepted.consentResultIntent)
+                consentGrant.attemptJob.ensureActive()
+                projectionManager.getMediaProjection(Activity.RESULT_OK, consentGrant.consentResultIntent)
             }
-            // No cancellation check after creation: the caller takes ownership of the returned projection.
+            // Return the projection even after cancellation so the caller can release it.
             checkNotNull(projection)
         } finally {
-            synchronized(gate) { creation.inFlight = false }
+            synchronized(gate) { guard.isCreatingProjection = false }
         }
     }
 
     override fun finishProjectionCreation(attempt: StreamingModule.CaptureAttemptId) {
         synchronized(gate) {
-            val creation = projectionCreation ?: return
-            if (creation.attempt == attempt && !creation.inFlight) projectionCreation = null
+            val guard = creationGuard ?: return
+            if (guard.attempt == attempt && !guard.isCreatingProjection) creationGuard = null
         }
     }
 
     override fun saveConsentForReuse(grant: ScreenCaptureAccess.Grant) {
-        val completed = grant as? ConsentGrant ?: return
+        val consentGrant = grant as? ConsentGrant ?: return
         synchronized(gate) {
-            if (completed.owner !== gate) return
-            if (latestAttemptId != completed.attempt || !completed.consumed) return
-            latestAttemptId = null
-            if (Build.VERSION.SDK_INT in Build.VERSION_CODES.N..Build.VERSION_CODES.TIRAMISU) {
-                savedConsentIntent = completed.consentResultIntent
+            if (consentGrant.owner !== gate) return
+            if (latestAdmittedAttemptId != consentGrant.attempt || !consentGrant.consumed) return
+            latestAdmittedAttemptId = null
+            if (supportsConsentReuse) {
+                savedConsentIntent = consentGrant.consentResultIntent
             }
         }
     }
 
-    /** A request awaiting submission belongs to the selected host; selection changes end that request. */
     @MainThread
-    internal fun onHostResumed(token: Any) {
-        val abandoned = synchronized(gate) {
-            val previous = selectedHostToken
-            resumedHostTokens.removeAll { it === token }
-            resumedHostTokens.add(token)
-            if (previous !== token && pendingConsent?.request?.submitted == false) removePending() else null
-        }
-        abandoned?.let { completeWithoutGrant(it, ScreenCaptureAccess.NoGrantReason.HostUnavailable) }
+    internal fun onHostResumed(hostToken: Any) {
+        updateHost(hostToken, resumed = true)
     }
 
     @MainThread
-    internal fun onHostInactive(token: Any) {
+    internal fun onHostInactive(hostToken: Any) {
+        updateHost(hostToken, resumed = false)
+    }
+
+    /** A change of selected host ends only a request still awaiting submission. */
+    private fun updateHost(hostToken: Any, resumed: Boolean) {
         val abandoned = synchronized(gate) {
             val previous = selectedHostToken
-            resumedHostTokens.removeAll { it === token }
+            resumedHostTokens.removeAll { it === hostToken }
+            if (resumed) resumedHostTokens.add(hostToken)
             if (previous !== selectedHostToken && pendingConsent?.request?.submitted == false) removePending() else null
         }
         abandoned?.let { completeWithoutGrant(it, ScreenCaptureAccess.NoGrantReason.HostUnavailable) }
     }
 
     @MainThread
-    internal fun canSubmit(key: String, token: Any): Boolean = synchronized(gate) {
-        selectedHostToken === token && pendingConsent?.let {
-            it.request.key == key && !it.request.submitted && it.waiter.isActive && it.job.isActive
-        } == true
+    internal fun canSubmit(requestKey: String, hostToken: Any): Boolean = synchronized(gate) {
+        if (selectedHostToken !== hostToken) return@synchronized false
+        val pending = pendingConsent ?: return@synchronized false
+        pending.request.key == requestKey && !pending.request.submitted && pending.waiter.isActive && pending.attemptJob.isActive
     }
 
     @MainThread
-    internal fun cancelBeforeSubmission(key: String, token: Any) {
+    internal fun declineEducation(requestKey: String, hostToken: Any) {
         val declined = synchronized(gate) {
-            if (!canSubmit(key, token)) return
+            if (!canSubmit(requestKey, hostToken)) return
             removePending()
         }
         declined?.let { completeWithoutGrant(it, ScreenCaptureAccess.NoGrantReason.EducationDeclined) }
     }
 
     @MainThread
-    internal fun failEducationRead(key: String, token: Any, cause: Exception) {
+    internal fun handleEducationReadFailure(requestKey: String, hostToken: Any, cause: Exception) {
         val failed = synchronized(gate) {
-            if (!canSubmit(key, token)) return
+            if (!canSubmit(requestKey, hostToken)) return
             removePending()
         } ?: return
-        failed.waiter.resumeWith(runCatching {
-            failed.job.ensureActive()
-            throw cause
-        })
+        failed.waiter.resumeWith(
+            runCatching {
+                failed.attemptJob.ensureActive()
+                throw cause
+            },
+        )
     }
 
     /**
-     * Marks the request submitted before observing or launching, so a recreated host never launches it
-     * again. Returns the intent to launch, or null when the request must not be launched.
+     * Mark the pending request submitted before notifying the observer to prevent a second submission. The
+     * observer can cancel the request and start another one. Recheck the original request before publishing
+     * its submitted state to [currentRequest]. Launch only the returned intent, if any.
      */
     @MainThread
-    internal fun submit(key: String, token: Any, educationAccepted: Boolean): Intent? {
-        val (pending, intent) = synchronized(gate) {
-            if (!canSubmit(key, token)) return null
-            val pending = checkNotNull(pendingConsent)
-            val intent = checkNotNull(pending.request.intent)
-            val submitted = Request(key, null)
-            val accepted = pending to intent
-            pending.request = submitted
-            accepted
+    internal fun submit(requestKey: String, hostToken: Any, educationAccepted: Boolean): Intent? {
+        val pending: PendingConsent
+        val intent: Intent
+        synchronized(gate) {
+            if (!canSubmit(requestKey, hostToken)) return null
+            pending = checkNotNull(pendingConsent)
+            intent = checkNotNull(pending.request.launchIntent)
+            pending.request = ConsentRequestState(requestKey, null)
         }
-        observe { requestObserver.systemConsentSubmitted(pending.attempt, educationAccepted) }
-        try {
-            pending.job.ensureActive()
-            return synchronized(gate) {
+        notifyObserver { requestObserver.systemConsentSubmitted(pending.attempt, educationAccepted) }
+        return try {
+            pending.attemptJob.ensureActive()
+            synchronized(gate) {
                 if (pendingConsent !== pending || !pending.waiter.isActive) return@synchronized null
                 mutableRequest.value = pending.request
                 intent
@@ -285,45 +296,44 @@ internal class ScreenCaptureAccessImpl(
                 removePending()
             }
             pending.waiter.resumeWith(Result.failure(cause))
-            return null
+            null
         }
     }
 
-    /** Settle only this submitted request when its mounted submitting Activity is finishing. */
+    /** Ends the matching submitted request when a finishing Activity disposes its original or restored launcher. */
     @MainThread
-    internal fun abandonSubmitted(key: String) {
-        val abandoned = synchronized(gate) {
-            val pending = pendingConsent ?: return
-            if (pending.request.key != key || !pending.request.submitted) return
-            removePending()
-        } ?: return
+    internal fun abandonSubmittedRequest(requestKey: String) {
+        val abandoned = removeSubmittedRequest(requestKey) ?: return
         completeWithoutGrant(abandoned, ScreenCaptureAccess.NoGrantReason.HostUnavailable)
         log.w("ScreenCaptureAccess", "Submitted consent abandoned because its Activity is finishing")
     }
 
-    /** Successful results immediately prepare the original foreground Service, including while paused. */
+    /**
+     * Ignores stale keys. A matching result must follow submission. For a successful result with data on an
+     * active request, prepare capture foreground even while the Activity is paused.
+     */
     @MainThread
-    internal fun deliver(key: String, result: ActivityResult) {
+    internal fun deliverActivityResult(requestKey: String, result: ActivityResult) {
         val consentIntent = result.data
         val pending = synchronized(gate) {
             val matched = pendingConsent ?: return
-            if (matched.request.key != key) return
+            if (matched.request.key != requestKey) return
             if (matched.request.submitted && result.resultCode == Activity.RESULT_OK && consentIntent != null) {
-                preparingConsent = matched.waiter
+                grantPreparationWaiter = matched.waiter
             }
             removePending()
             matched
         }
         completeConsent(pending.waiter) {
             runCatching {
-                pending.job.ensureActive()
+                pending.attemptJob.ensureActive()
                 if (!pending.waiter.isActive) throw CancellationException("Consent request is no longer active")
                 check(pending.request.submitted) { "Consent result arrived before submission" }
                 if (result.resultCode != Activity.RESULT_OK) {
                     ScreenCaptureAccess.ConsentResult.NotGranted(ScreenCaptureAccess.NoGrantReason.Declined)
                 } else {
                     val copiedConsentIntent = Intent(checkNotNull(consentIntent) { "Screen consent returned no result data" })
-                    val grant = ConsentGrant(gate, pending.attempt, pending.job, copiedConsentIntent)
+                    val grant = ConsentGrant(gate, pending.attempt, pending.attemptJob, copiedConsentIntent)
                     prepareGrant(grant, pending.waiter, pending.prepareForeground)
                 }
             }
@@ -338,26 +348,25 @@ internal class ScreenCaptureAccessImpl(
             outcome()
         } finally {
             synchronized(gate) {
-                if (preparingConsent === waiter) preparingConsent = null
+                if (grantPreparationWaiter === waiter) grantPreparationWaiter = null
             }
         }
         waiter.resumeWith(result)
     }
 
-    /** Claims a matching submitted launcher failure. The host handles unclaimed failures. */
+    /**
+     * Returns true if Core claimed the matching submitted request for this failure.
+     * Otherwise the host handles [cause].
+     */
     @MainThread
-    internal fun failLaunch(key: String, cause: Throwable): Boolean {
-        val failed = synchronized(gate) {
-            val pending = pendingConsent ?: return false
-            if (pending.request.key != key || !pending.request.submitted) return false
-            removePending()
-        } ?: return false
+    internal fun handleLaunchFailure(requestKey: String, cause: Throwable): Boolean {
+        val failed = removeSubmittedRequest(requestKey) ?: return false
         val outcome = runCatching<ScreenCaptureAccess.ConsentResult> {
-            failed.job.ensureActive()
+            failed.attemptJob.ensureActive()
             if (!failed.waiter.isActive) throw CancellationException("Consent request is no longer active")
             if (cause is CancellationException) throw cause
             val failure = ConsentLaunchException(cause)
-            log.w("ScreenCaptureAccess", "Screen capture consent launcher failed: attempt=${failed.attempt}, request=$key", failure)
+            log.w("ScreenCaptureAccess", "Screen capture consent launcher failed: attempt=${failed.attempt}, request=$requestKey", failure)
             throw failure
         }
         failed.waiter.resumeWith(outcome)
@@ -369,22 +378,24 @@ internal class ScreenCaptureAccessImpl(
         waiter: CancellableContinuation<ScreenCaptureAccess.ConsentResult>,
         prepareForeground: () -> Boolean,
     ): ScreenCaptureAccess.ConsentResult {
-        grant.job.ensureActive()
+        grant.attemptJob.ensureActive()
         if (!waiter.isActive) throw CancellationException("Consent request is no longer active")
         if (!prepareForeground()) return ScreenCaptureAccess.ConsentResult.NotGranted(ScreenCaptureAccess.NoGrantReason.ForegroundRejected)
-        grant.foregroundStartedAtElapsedMillis = SystemClock.elapsedRealtime()
+        grant.foregroundPreparedAtElapsedMillis = SystemClock.elapsedRealtime()
         return ScreenCaptureAccess.ConsentResult.Granted(grant)
     }
 
     private fun completeWithoutGrant(pending: PendingConsent, reason: ScreenCaptureAccess.NoGrantReason) {
-        pending.waiter.resumeWith(runCatching {
-            pending.job.ensureActive()
-            if (!pending.waiter.isActive) throw CancellationException("Consent request is no longer active")
-            ScreenCaptureAccess.ConsentResult.NotGranted(reason)
-        })
+        pending.waiter.resumeWith(
+            runCatching {
+                pending.attemptJob.ensureActive()
+                if (!pending.waiter.isActive) throw CancellationException("Consent request is no longer active")
+                ScreenCaptureAccess.ConsentResult.NotGranted(reason)
+            },
+        )
     }
 
-    private inline fun observe(callback: () -> Unit) {
+    private inline fun notifyObserver(callback: () -> Unit) {
         try {
             callback()
         } catch (cause: Throwable) {
@@ -392,7 +403,13 @@ internal class ScreenCaptureAccessImpl(
         }
     }
 
-    /** Called under gate; clear correlation before resuming callers or installing another dialog. */
+    private fun removeSubmittedRequest(requestKey: String): PendingConsent? = synchronized(gate) {
+        val pending = pendingConsent ?: return@synchronized null
+        if (pending.request.key != requestKey || !pending.request.submitted) return@synchronized null
+        removePending()
+    }
+
+    /** Call under [gate] to detach the request before resuming its caller or accepting another request. */
     private fun removePending(): PendingConsent? = pendingConsent.also {
         pendingConsent = null
         mutableRequest.value = null

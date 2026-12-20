@@ -4,14 +4,14 @@ agp = "9.5.3"
 android-tools-desugar = "2.1.5"
 crashlytics-gradle = "3.0.8"
 google-services = "4.6.0"
-koin-plugin = "1.2.3"
+koin-plugin = "1.2.4"
 kotlin = "2.4.21"
 
 # AndroidX
-androidx-activity = "1.13.0"
+androidx-activity = "1.13.1"
 androidx-annotation = "1.11.0"
 androidx-appcompat = "1.8.0"
-androidx-core = "1.19.1"
+androidx-core = "1.20.0"
 androidx-core-splashscreen = "1.2.0"
 androidx-datastore = "1.3.0"
 androidx-lifecycle = "2.11.1"
@@ -31,21 +31,22 @@ kotlinx-serialization = "1.13.0"
 koin = "4.2.2"
 
 # Ktor
-ktor = "3.6.2"
+ktor = "3.6.3"
 
 # Logging
-kermit = "2.2.0"
+kermit = "2.2.1"
 
 # Google Play and ads
 ads-mobile-sdk = "1.7.0"
 play-app-review = "2.0.2"
 play-app-update = "2.1.0"
-play-integrity = "1.6.0"
+play-integrity = "1.7.0"
 play-services-base = "18.11.1"
+play-services-basement = "18.12.1"
 user-messaging-platform = "4.0.0"
 
 # Firebase
-firebase-bom = "35.2.0"
+firebase-bom = "35.3.0"
 
 # Networking
 okhttp = "5.5.1"
@@ -87,6 +88,8 @@ androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-material3-adaptive = { module = "androidx.compose.material3.adaptive:adaptive" }
 androidx-compose-runtime = { module = "androidx.compose.runtime:runtime" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }
+androidx-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
+androidx-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 
@@ -125,6 +128,7 @@ play-app-review = { module = "com.google.android.play:review-ktx", version.ref =
 play-app-update = { module = "com.google.android.play:app-update", version.ref = "play-app-update" }
 play-integrity = { module = "com.google.android.play:integrity", version.ref = "play-integrity" }
 play-services-base = { module = "com.google.android.gms:play-services-base", version.ref = "play-services-base" }
+play-services-basement = { module = "com.google.android.gms:play-services-basement", version.ref = "play-services-basement" }
 user-messaging-platform = { module = "com.google.android.ump:user-messaging-platform", version.ref = "user-messaging-platform" }
 
 # Firebase

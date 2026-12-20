@@ -11,7 +11,7 @@
     "mediaFailed": "Beeld nie beskikbaar nie",
     "viewing": "Word vertoon",
     "pinTitle": "Voer PIN in",
-    "pinRequired": "Voer die sessyfer-PIN in wat op die stroomtoestel verskyn:",
+    "pinRequired": "Voer die sessyfer-PIN van die stroomtoestel in:",
     "pinBlockedTitle": "PIN-invoer tydelik geblokkeer",
     "pinBlocked": "Probeer weer wanneer die aftelling eindig.",
     "pinBlockedAnnouncementSecond": "PIN-invoer is tydelik geblokkeer. Probeer weer oor 1 sekonde.",

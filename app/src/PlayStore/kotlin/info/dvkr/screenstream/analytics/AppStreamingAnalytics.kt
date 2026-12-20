@@ -68,13 +68,13 @@ public class AppStreamingAnalytics(context: Context) : StreamingAnalytics, KoinC
                         putString(StreamingAnalyticsSchema.ParamName.ENTRY_POINT, event.entryPoint.analyticsValue)
                         putLong(
                             StreamingAnalyticsSchema.ParamName.USED_CACHED_PERMISSION,
-                            StreamingAnalyticsMappers.toFlag(event.usedCachedPermission).toLong()
+                            StreamingAnalyticsMappers.toFlag(event.usedCachedPermission).toLong(),
                         )
                         putLong(
                             StreamingAnalyticsSchema.ParamName.PERMISSION_EDUCATION_SHOWN,
-                            StreamingAnalyticsMappers.toFlag(event.permissionEducationShown).toLong()
+                            StreamingAnalyticsMappers.toFlag(event.permissionEducationShown).toLong(),
                         )
-                    }
+                    },
                 )
             }
 
@@ -86,13 +86,13 @@ public class AppStreamingAnalytics(context: Context) : StreamingAnalytics, KoinC
                         putString(StreamingAnalyticsSchema.ParamName.ENTRY_POINT, event.entryPoint.analyticsValue)
                         putLong(
                             StreamingAnalyticsSchema.ParamName.USED_CACHED_PERMISSION,
-                            StreamingAnalyticsMappers.toFlag(event.usedCachedPermission).toLong()
+                            StreamingAnalyticsMappers.toFlag(event.usedCachedPermission).toLong(),
                         )
                         putLong(
                             StreamingAnalyticsSchema.ParamName.PERMISSION_EDUCATION_SHOWN,
-                            StreamingAnalyticsMappers.toFlag(event.permissionEducationShown).toLong()
+                            StreamingAnalyticsMappers.toFlag(event.permissionEducationShown).toLong(),
                         )
-                    }
+                    },
                 )
             }
 
@@ -104,14 +104,14 @@ public class AppStreamingAnalytics(context: Context) : StreamingAnalytics, KoinC
                         putString(StreamingAnalyticsSchema.ParamName.ENTRY_POINT, event.entryPoint.analyticsValue)
                         putLong(
                             StreamingAnalyticsSchema.ParamName.USED_CACHED_PERMISSION,
-                            StreamingAnalyticsMappers.toFlag(event.usedCachedPermission).toLong()
+                            StreamingAnalyticsMappers.toFlag(event.usedCachedPermission).toLong(),
                         )
                         putLong(
                             StreamingAnalyticsSchema.ParamName.PERMISSION_EDUCATION_SHOWN,
-                            StreamingAnalyticsMappers.toFlag(event.permissionEducationShown).toLong()
+                            StreamingAnalyticsMappers.toFlag(event.permissionEducationShown).toLong(),
                         )
                         putString(StreamingAnalyticsSchema.ParamName.START_FAIL_GROUP, event.startFailGroup.analyticsValue)
-                    }
+                    },
                 )
             }
 
@@ -123,13 +123,13 @@ public class AppStreamingAnalytics(context: Context) : StreamingAnalytics, KoinC
                         putString(StreamingAnalyticsSchema.ParamName.ENTRY_POINT, event.entryPoint.analyticsValue)
                         putLong(
                             StreamingAnalyticsSchema.ParamName.USED_CACHED_PERMISSION,
-                            StreamingAnalyticsMappers.toFlag(event.usedCachedPermission).toLong()
+                            StreamingAnalyticsMappers.toFlag(event.usedCachedPermission).toLong(),
                         )
                         putLong(
                             StreamingAnalyticsSchema.ParamName.PERMISSION_EDUCATION_SHOWN,
-                            StreamingAnalyticsMappers.toFlag(event.permissionEducationShown).toLong()
+                            StreamingAnalyticsMappers.toFlag(event.permissionEducationShown).toLong(),
                         )
-                    }
+                    },
                 )
             }
 
@@ -139,7 +139,7 @@ public class AppStreamingAnalytics(context: Context) : StreamingAnalytics, KoinC
                     Bundle().apply {
                         putString(StreamingAnalyticsSchema.ParamName.STREAM_MODE, event.streamMode.analyticsValue)
                         putString(StreamingAnalyticsSchema.ParamName.ENTRY_POINT, event.entryPoint.analyticsValue)
-                    }
+                    },
                 )
             }
 
@@ -153,17 +153,17 @@ public class AppStreamingAnalytics(context: Context) : StreamingAnalytics, KoinC
                         putString(StreamingAnalyticsSchema.ParamName.DURATION_BUCKET, event.durationBucket.analyticsValue)
                         putString(
                             StreamingAnalyticsSchema.ParamName.MAX_ACTIVE_CONSUMERS_BUCKET,
-                            event.maxActiveConsumersBucket.analyticsValue
+                            event.maxActiveConsumersBucket.analyticsValue,
                         )
                         putLong(
                             StreamingAnalyticsSchema.ParamName.HAD_ACTIVE_CONSUMER,
-                            StreamingAnalyticsMappers.toFlag(event.hadActiveConsumer).toLong()
+                            StreamingAnalyticsMappers.toFlag(event.hadActiveConsumer).toLong(),
                         )
                         putLong(
                             StreamingAnalyticsSchema.ParamName.SUCCESSFUL_SESSION,
-                            StreamingAnalyticsMappers.toFlag(event.successfulSession).toLong()
+                            StreamingAnalyticsMappers.toFlag(event.successfulSession).toLong(),
                         )
-                    }
+                    },
                 )
             }
         }

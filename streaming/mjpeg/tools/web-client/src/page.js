@@ -6,6 +6,7 @@ const access = createAccessPanel(viewportLayout, {
 });
 const presentation = createPresentation(viewportLayout, {
     notice: key => application.notice(key),
+    dismissNotice: key => application.dismissNotice(key),
     retry: () => application.retry(),
     switchMethod: () => application.switchMethod(),
     selectMethod: value => application.selectMethod(value)

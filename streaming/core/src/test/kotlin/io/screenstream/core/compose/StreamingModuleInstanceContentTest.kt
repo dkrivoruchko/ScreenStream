@@ -8,9 +8,8 @@ import android.os.SystemClock
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,6 +29,7 @@ import io.screenstream.core.module.StreamingModuleNotifications
 import io.screenstream.core.module.StreamingModuleService
 import io.screenstream.core.settings.CoreSettingsTestContext
 import io.screenstream.core.settings.StreamingSettingsStore
+import io.screenstream.core.settings.seedCoreSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -45,12 +45,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private val LocalControllerUi = staticCompositionLocalOf<StreamingModule.Ui?> { null }
@@ -71,9 +74,8 @@ internal class StreamingModuleInstanceContentTest {
     private val scheduler = TestCoroutineScheduler()
     private val dispatcher = StandardTestDispatcher(scheduler)
     private val module = ContentModule()
-    private val requested = mutableStateOf(StreamingModule.InstanceId(module.id))
-    private val checkpoint = mutableIntStateOf(0)
-    private val contentLifecycle = mutableStateOf<LifecycleOwner?>(null)
+    private val requestedInstanceId = mutableStateOf(StreamingModule.InstanceId(module.id))
+    private val contentLifecycleOwner = mutableStateOf<LifecycleOwner?>(null)
     private val fallback = mutableStateOf<@Composable () -> Unit>({ Text("fallback") })
     private val controllers = mutableListOf<ContentController>()
     private var startIntent: Intent? = null
@@ -83,22 +85,26 @@ internal class StreamingModuleInstanceContentTest {
     @Before
     fun setUp() {
         val application = RuntimeEnvironment.getApplication()
-        val settings = StreamingSettingsStore(CoreSettingsTestContext(application, temporaryFolder.newFolder()))
+        val settingsContext = CoreSettingsTestContext(application, temporaryFolder.newFolder())
+        runBlocking { withTimeout(5.seconds) { seedCoreSettings(settingsContext, """{"selectedModuleId":{"value":"content"}}""") } }
+        val settings = StreamingSettingsStore(settingsContext)
         val context = object : ContextWrapper(application) {
             override fun startService(service: Intent): ComponentName {
+                check(startIntent == null) { "Second dispatch before delivery" }
                 startIntent = Intent(service)
                 return checkNotNull(service.component)
             }
         }
         manager = StreamingModuleManagerImpl(listOf(module), context, settings, ContentNotifications(), dispatcher)
         scenario = launchCoreComposeHost {
-            val owner = contentLifecycle.value ?: LocalLifecycleOwner.current
+            val owner = contentLifecycleOwner.value ?: LocalLifecycleOwner.current
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                key(checkpoint.intValue) {
-                    manager.InstanceContent(requested.value, fallback = fallback.value) { ui ->
-                        assertSame(LocalControllerUi.current, ui)
-                        ui.sections.single().content()
-                    }
+                manager.InstanceContent(requestedInstanceId.value, fallback = fallback.value) { ui ->
+                    assertSame(LocalControllerUi.current, ui)
+                    // Remembered layout state must never survive a change of launch.
+                    val initialUi = remember { ui }
+                    assertSame(initialUi, ui)
+                    ui.sections.single().content()
                 }
             }
         }
@@ -120,44 +126,95 @@ internal class StreamingModuleInstanceContentTest {
                 }
             }
         } finally {
-            if (::scenario.isInitialized) scenario.close()
-            CoreComposeTestActivity.content = null
+            try {
+                if (::scenario.isInitialized) scenario.close()
+            } finally {
+                CoreComposeTestActivity.content = null
+            }
         }
     }
 
-    // Cases: CORE-UI-11
     @Test
     fun absentAndUnknownInstanceUseFallbackWhileAdmittedControllerSuppliesItsUiToLayout() {
         compose.onNodeWithText("fallback").assertExists()
         compose.onNodeWithTag("module-content").assertDoesNotExist()
         val controller = open()
-        show(StreamingModule.InstanceId(StreamingModule.Id("unknown")))
+        show(controller.instanceId.copy(moduleId = StreamingModule.Id("unknown")))
         compose.onNodeWithText("fallback").assertExists()
         compose.onNodeWithTag("module-content").assertDoesNotExist()
 
-        show(controller.instanceId)
+        show(StreamingModule.InstanceId(module.id))
+        compose.onNodeWithText("fallback").assertExists()
+        compose.onNodeWithTag("module-content").assertDoesNotExist()
+
+        show(controller.instanceId.copy())
         compose.onNodeWithText(controller.label).assertExists()
         compose.onNodeWithTag("module-content").assertExists()
         compose.onNodeWithText("fallback").assertDoesNotExist()
     }
 
-    // Cases: CORE-UI-11
     @Test
     fun controllerFactoryFailureLeavesExactFailedIdentityOnFallback() {
+        beginOpening()
+        var factoryId: StreamingModule.InstanceId? = null
         compose.runOnIdle {
-            runBlocking { withTimeout(5.seconds) { manager.selectModule() } }
-            scheduler.runCurrent()
-            manager.onServiceStart(ContentService(), null, checkNotNull(startIntent)) { error("Fixture factory failure") }
+            manager.onServiceStart(ContentService(), null, checkNotNull(startIntent)) { handle ->
+                factoryId = handle.instanceId
+                error("Fixture factory failure")
+            }
             scheduler.runCurrent()
         }
         val failed = assertIs<StreamingModuleManager.State.Failed>(manager.state.value)
+        assertEquals(failed.instanceId, factoryId)
         show(failed.instanceId)
         compose.onNodeWithText("fallback").assertExists()
         compose.onNodeWithTag("module-content").assertDoesNotExist()
         assertTrue(controllers.isEmpty())
     }
 
-    // Cases: CORE-UI-12
+    @Test
+    fun admittedContentIsAvailableBeforeFirstStatusAndAfterHeartbeatExpires() {
+        beginOpening()
+        val controller = deliver(reportImmediately = false)
+        show(controller.instanceId)
+        assertEquals(StreamingModuleManager.State.Opening, manager.state.value)
+        compose.onNodeWithText(controller.label).assertExists()
+        compose.onNodeWithText("fallback").assertDoesNotExist()
+
+        compose.runOnIdle {
+            controller.reportIdle()
+            scheduler.runCurrent()
+            assertEquals(controller.instanceId, assertIs<StreamingModuleManager.State.Running>(manager.state.value).instanceId)
+            ShadowSystemClock.advanceBy(Duration.ofMillis(3001))
+            scheduler.advanceTimeBy(3001.milliseconds)
+            scheduler.runCurrent()
+            assertEquals(controller.instanceId, assertIs<StreamingModuleManager.State.Unresponsive>(manager.state.value).instanceId)
+            assertTrue(controller.handle.isAdmitted())
+            fallback.value = { Text("unresponsive fallback") }
+        }
+        compose.onNodeWithText(controller.label).assertExists()
+        compose.onNodeWithText("unresponsive fallback").assertDoesNotExist()
+    }
+
+    @Test
+    fun resumingCollectionObservesRevocationWithoutChangingLayoutInputs() {
+        val controller = open()
+        val lifecycle = pauseCollection()
+        show(controller.instanceId)
+        compose.onNodeWithText(controller.label).assertExists()
+        compose.runOnIdle {
+            controller.handle.reportTerminalFailure()
+            scheduler.runCurrent()
+            assertFalse(controller.handle.isAdmitted())
+        }
+        // With stable layout inputs, the stopped collector has not invalidated the mounted content.
+        compose.onNodeWithText(controller.label).assertExists()
+        compose.onNodeWithText("fallback").assertDoesNotExist()
+        compose.runOnIdle { lifecycle.currentState = Lifecycle.State.STARTED }
+        compose.onNodeWithText("fallback").assertExists()
+        compose.onNodeWithTag("module-content").assertDoesNotExist()
+    }
+
     @Test
     fun activeCollectionRevokesMountedContentWhenTheInstanceFails() {
         val controller = open()
@@ -167,9 +224,9 @@ internal class StreamingModuleInstanceContentTest {
         compose.onNodeWithText("fallback").assertDoesNotExist()
 
         compose.runOnIdle {
-            controller.handle.reportFailed()
+            controller.handle.reportTerminalFailure()
             scheduler.runCurrent()
-            assertFalse(controller.handle.isCurrent())
+            assertFalse(controller.handle.isAdmitted())
             assertEquals(StreamingModuleManager.State.Failed(controller.instanceId), manager.state.value)
         }
 
@@ -179,17 +236,16 @@ internal class StreamingModuleInstanceContentTest {
         assertFalse(controller.cleanup.isCompleted)
     }
 
-    // Cases: CORE-UI-12
     @Test
-    fun failureShowsFallbackEvenWhileCollectionIsPaused() {
+    fun recompositionShowsFallbackAfterFailureWhileCollectionIsPaused() {
         val controller = open()
         pauseCollection()
         show(controller.instanceId)
         compose.onNodeWithText(controller.label).assertExists()
         compose.runOnIdle {
-            controller.handle.reportFailed()
+            controller.handle.reportTerminalFailure()
             scheduler.runCurrent()
-            assertFalse(controller.handle.isCurrent())
+            assertFalse(controller.handle.isAdmitted())
             // Change the fallback input without replacing the composition or restarting the collector.
             fallback.value = { Text("failed fallback") }
         }
@@ -198,7 +254,6 @@ internal class StreamingModuleInstanceContentTest {
         assertIs<StreamingModuleManager.State.Failed>(manager.state.value)
     }
 
-    // Cases: CORE-UI-12
     @Test
     fun closingAndReplacedControllerCannotRenderForStaleIdentity() {
         val old = open()
@@ -207,7 +262,7 @@ internal class StreamingModuleInstanceContentTest {
         compose.runOnIdle {
             manager.restartModule(old.instanceId)
             scheduler.runCurrent()
-            assertFalse(old.handle.isCurrent())
+            assertFalse(old.handle.isAdmitted())
         }
         compose.onNodeWithText("fallback").assertExists()
         compose.onNodeWithText(old.label).assertDoesNotExist()
@@ -215,28 +270,28 @@ internal class StreamingModuleInstanceContentTest {
             old.cleanup.complete(true)
             scheduler.runCurrent()
         }
-        compose.waitUntil(5_000) {
+        compose.waitUntil("replacement Service start after controller cleanup", 5_000) {
             scheduler.runCurrent()
             startIntent != null
         }
         val replacement = deliver()
         assertNotEquals(old.instanceId, replacement.instanceId)
-        show(old.instanceId)
-        compose.onNodeWithText("fallback").assertExists()
+        // Recompose at the same site with the stale launch still requested.
+        compose.runOnIdle { fallback.value = { Text("stale fallback") } }
+        compose.onNodeWithText("stale fallback").assertExists()
         compose.onNodeWithText(replacement.label).assertDoesNotExist()
         show(replacement.instanceId)
         compose.onNodeWithText(replacement.label).assertExists()
-        compose.onNodeWithText("fallback").assertDoesNotExist()
+        compose.onNodeWithText("stale fallback").assertDoesNotExist()
 
         compose.runOnIdle {
-            manager.exit(replacement.instanceId)
+            assertTrue(manager.exit())
             scheduler.runCurrent()
         }
-        compose.onNodeWithText("fallback").assertExists()
+        compose.onNodeWithText("stale fallback").assertExists()
         compose.onNodeWithText(replacement.label).assertDoesNotExist()
     }
 
-    // Cases: CORE-UI-12
     @Test
     fun directIdentityChangeUsesTheReplacementWithoutWaitingForCollection() {
         val old = open()
@@ -248,60 +303,72 @@ internal class StreamingModuleInstanceContentTest {
             old.cleanup.complete(true)
             scheduler.runCurrent()
         }
-        compose.waitUntil(5_000) {
+        compose.waitUntil("replacement Service start after controller cleanup", 5_000) {
             scheduler.runCurrent()
             startIntent != null
         }
         val replacement = deliver()
 
         // Keep the same composition checkpoint and a stopped collector as the requested launch changes.
-        compose.runOnIdle { requested.value = replacement.instanceId }
+        compose.runOnIdle { requestedInstanceId.value = replacement.instanceId }
         compose.onNodeWithText(replacement.label).assertExists()
         compose.onNodeWithText(old.label).assertDoesNotExist()
     }
 
-    private fun pauseCollection() {
+    private fun pauseCollection(): LifecycleRegistry =
         compose.runOnIdle {
-            contentLifecycle.value = object : LifecycleOwner {
+            val owner = object : LifecycleOwner {
                 override val lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.CREATED }
             }
+            contentLifecycleOwner.value = owner
+            owner.lifecycle
         }
-    }
 
     private fun show(instanceId: StreamingModule.InstanceId) {
         compose.runOnIdle {
-            requested.value = instanceId
-            checkpoint.intValue++
+            requestedInstanceId.value = instanceId
         }
         compose.waitForIdle()
     }
 
-    private fun open(): ContentController {
+    private fun beginOpening() {
         compose.runOnIdle {
-            runBlocking { withTimeout(5.seconds) { manager.selectModule() } }
+            runBlocking { withTimeout(5.seconds) { assertFalse(manager.openInitialModule()) } }
             scheduler.runCurrent()
+            assertEquals(StreamingModuleManager.State.Opening, manager.state.value)
+            checkNotNull(startIntent)
         }
+    }
+
+    private fun open(): ContentController {
+        beginOpening()
         return deliver()
     }
 
-    private fun deliver(): ContentController {
+    private fun deliver(reportImmediately: Boolean = true): ContentController {
         lateinit var controller: ContentController
         compose.runOnIdle {
             val intent = checkNotNull(startIntent).also { startIntent = null }
             // Admit at the real manager callback; Service lifecycle has its own dedicated suite.
             manager.onServiceStart(ContentService(), null, intent) { handle ->
-                ContentController(handle, "controller-${controllers.size}").also {
+                ContentController(handle, "controller-${controllers.size}", reportImmediately).also {
                     controller = it
                     controllers.add(it)
                 }
             }
             scheduler.runCurrent()
-            assertEquals(controller.instanceId, assertIs<StreamingModuleManager.State.Running>(manager.state.value).instanceId)
+            if (reportImmediately) {
+                assertEquals(controller.instanceId, assertIs<StreamingModuleManager.State.Running>(manager.state.value).instanceId)
+            }
         }
         return controller
     }
 
-    private class ContentController(val handle: StreamingModule.Controller.ManagerHandle, val label: String) : StreamingModule.Controller {
+    private class ContentController(
+        val handle: StreamingModule.Controller.ManagerHandle,
+        val label: String,
+        private val reportImmediately: Boolean,
+    ) : StreamingModule.Controller {
         override val instanceId = handle.instanceId
         val cleanup = CompletableDeferred<Boolean>()
         private val ui = object : StreamingModule.Ui {
@@ -315,16 +382,18 @@ internal class StreamingModuleInstanceContentTest {
             override fun CaptureActionButton(modifier: Modifier) = Unit
         }
 
-        override fun startModule() = handle.reportRunning(
+        fun reportIdle() = handle.reportStatus(
             StreamingModule.Status(isStreaming = false, hasConsumer = false, captureAttempt = null, error = null),
             SystemClock.uptimeMillis()
         )
 
-        override fun requestStreamStart() = Unit
+        override fun startModule() {
+            if (reportImmediately) reportIdle()
+        }
+
         override fun requestStreamStop(attempt: StreamingModule.CaptureAttemptId, fromNotification: Boolean) = Unit
         override fun requestModuleShutdown() = Unit
         override suspend fun awaitCleanup(): Boolean = cleanup.await()
-        override fun onServiceDestroyed() = Unit
 
         @Composable
         override fun Content(layout: @Composable (StreamingModule.Ui) -> Unit) {
@@ -339,9 +408,7 @@ internal class StreamingModuleInstanceContentTest {
         override val priority = 1
         override val description = StreamingModule.Description(0, 0, 0, 0, 0, 0, 0)
         override val serviceClass = ContentService::class.java
-        override val foregroundSlot = object : StreamingModuleNotifications.ForegroundSlot {
-            override val id = 1
-        }
+        override val foregroundSlot = StreamingModuleNotifications.ForegroundSlot(1)
     }
 
     private class ContentService : StreamingModuleService() {

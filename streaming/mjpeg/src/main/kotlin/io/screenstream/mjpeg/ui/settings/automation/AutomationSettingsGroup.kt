@@ -52,7 +52,7 @@ internal fun AutomationSettingsGroup(
                 key(searchInfo) {
                     if (index > 0) HorizontalDivider()
                     when (searchInfo) {
-                        StopAfterAddressLossSearch.info -> StopAfterAddressLossSettingItem(behaviorSettings.stopAfterNetworkLossSeconds, ::updateBehavior)
+                        StopAfterAddressLossSearch.info -> StopAfterAddressLossSettingItem(behaviorSettings.addressLossTimeoutSeconds, ::updateBehavior)
                         ImageAfterStopSearch.info -> ImageAfterStopSettingItem(behaviorSettings.postStopImage, ::updateBehavior)
                         KeepScreenAwakeSearch.info -> KeepScreenAwakeSettingItem(behaviorSettings.keepScreenAwake, ::updateBehavior)
                         StopWhenScreenTurnsOffSearch.info -> StopWhenScreenTurnsOffSettingItem(behaviorSettings.stopOnScreenOff, ::updateBehavior)

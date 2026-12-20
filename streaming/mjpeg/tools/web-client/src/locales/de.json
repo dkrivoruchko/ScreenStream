@@ -11,7 +11,7 @@
     "mediaFailed": "Bild nicht verfügbar",
     "viewing": "Angezeigt",
     "pinTitle": "PIN eingeben",
-    "pinRequired": "Auf dem übertragenden Gerät angezeigte sechsstellige PIN eingeben:",
+    "pinRequired": "Sechsstellige PIN vom übertragenden Gerät eingeben:",
     "pinBlockedTitle": "PIN-Eingabe vorübergehend gesperrt",
     "pinBlocked": "Nach Ablauf des Countdowns erneut versuchen.",
     "pinBlockedAnnouncementSecond": "PIN-Eingabe vorübergehend gesperrt. In 1 Sekunde erneut versuchen.",

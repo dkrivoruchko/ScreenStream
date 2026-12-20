@@ -45,8 +45,8 @@ internal enum class AddressCategory {
 
 /**
  * Matches one selected value in each group; an empty group selects nothing. Copies the input sets
- * so later caller mutations cannot change the filter. Unspecified, multicast and IPv6 link-local
- * addresses remain excluded regardless of criteria.
+ * so later caller mutations cannot change the filter. The monitor excludes unspecified, multicast
+ * and IPv6 link-local addresses before selection.
  */
 internal class NetworkAddressFilter(
     families: Set<AddressFamily>,
@@ -66,19 +66,19 @@ internal class NetworkAddressFilter(
 
 /** Identifies the same IP and IPv6 scope even when interface details change. */
 internal class IpAddressKey(ip: InetAddress) {
-    val bytes: List<Byte> = Collections.unmodifiableList(ip.address.toList())
+    val addressHex: String = ip.address.toHexString()
     val scopeId: Int? = (ip as? Inet6Address)?.scopeId
     val scopeInterface: String? = (ip as? Inet6Address)?.scopedInterface?.name
 
     override fun equals(other: Any?): Boolean = other is IpAddressKey &&
-            bytes == other.bytes && scopeId == other.scopeId && scopeInterface == other.scopeInterface
+            addressHex == other.addressHex && scopeId == other.scopeId && scopeInterface == other.scopeInterface
 
-    override fun hashCode(): Int = 31 * (31 * bytes.hashCode() + scopeId.hashCode()) + scopeInterface.hashCode()
+    override fun hashCode(): Int = 31 * (31 * addressHex.hashCode() + scopeId.hashCode()) + scopeInterface.hashCode()
 
     companion object {
         val ORDER: Comparator<IpAddressKey> = compareBy(
-            { it.bytes.size },
-            { it.bytes.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) } },
+            { it.addressHex.length },
+            { it.addressHex },
             { it.scopeId ?: 0 },
             { it.scopeInterface.orEmpty() },
         )
@@ -99,6 +99,7 @@ internal class NetworkAddress(
     val interfaceName: String,
     val interfaceType: InterfaceType,
 ) {
+    /** App policy treats unknown interfaces as local and exempts loopback. */
     val requiresLocalNetworkPermission: Boolean
         get() = !ip.isLoopbackAddress && interfaceType.requiresLocalNetworkPermission
 
@@ -146,8 +147,9 @@ internal class NetworkAddressInventory(addressesByIp: Map<IpAddressKey, List<Net
     }
 
     private fun NetworkAddress.category(): AddressCategory {
-        val first = ip.address[0].toInt() and 0xff
-        val second = ip.address[1].toInt() and 0xff
+        val bytes = ip.address
+        val first = bytes[0].toInt() and 0xff
+        val second = bytes[1].toInt() and 0xff
         val privateAddress = if (ip is Inet4Address) {
             first == 10 || first == 172 && second in 16..31 || first == 192 && second == 168
         } else {

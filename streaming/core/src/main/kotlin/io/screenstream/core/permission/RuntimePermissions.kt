@@ -18,128 +18,149 @@ import androidx.core.net.toUri
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Runtime permissions used by streaming modules. Each entry selects a request explanation; entries sharing
- * [androidPermission] share one grant, one [PermissionState] and any active request.
+ * Runtime permissions used by streaming modules. Each entry selects an explanation. Entries with the
+ * same [androidPermission] share a grant and, within a host, a [PermissionState] flow and
+ * any active request.
  *
- * @property androidPermission Android manifest permission name shared by all aliases of the same grant.
+ * @property androidPermission Android manifest permission name used for permission checks and requests.
  */
 @Stable
 @SuppressLint("InlinedApi")
 public enum class RuntimePermission(public val androidPermission: String) {
-    /** POST_NOTIFICATIONS on API 33+; availability also requires app-wide enablement on every API. */
+    /**
+     * Requires `POST_NOTIFICATIONS` on API 33+. [RuntimePermission.isGranted] also checks app-wide
+     * notification settings on every API level.
+     */
     Notifications(Manifest.permission.POST_NOTIFICATIONS),
 
-    /** ACCESS_LOCAL_NETWORK is required when both device and target SDK are API 37+. */
+    /** Core requires `ACCESS_LOCAL_NETWORK` when both the device and target SDK are at API level 37 or higher. */
     LocalNetwork(Manifest.permission.ACCESS_LOCAL_NETWORK),
 
-    /** General RECORD_AUDIO explanation, sharing grant, state and request UI with the audio aliases. */
+    /** Explains why microphone and device audio need `RECORD_AUDIO`. */
     RecordAudio(Manifest.permission.RECORD_AUDIO),
 
-    /** Microphone explanation for the same RECORD_AUDIO grant, state and request. */
+    /** Explains why microphone input needs `RECORD_AUDIO`. */
     Microphone(Manifest.permission.RECORD_AUDIO),
 
-    /** Device-audio explanation for the same RECORD_AUDIO grant, state and request. */
+    /** Explains why capturing device playback needs `RECORD_AUDIO`. */
     DeviceAudio(Manifest.permission.RECORD_AUDIO);
 
     /** Whether this OS and target SDK require a runtime grant for this permission. */
     public fun isRequired(context: Context): Boolean = when (this) {
         Notifications -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        LocalNetwork -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN && context.applicationInfo.targetSdkVersion >= Build.VERSION_CODES.CINNAMON_BUN
+        LocalNetwork -> (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) &&
+                (context.applicationInfo.targetSdkVersion >= Build.VERSION_CODES.CINNAMON_BUN)
+
         RecordAudio, Microphone, DeviceAudio -> true
     }
 
     /**
-     * Whether the runtime grant is held or not required and, for [Notifications], notifications are enabled
-     * app-wide. Channel settings, manifest declarations, and other prerequisites are not checked. Usable from
-     * Services and process work.
+     * Returns `true` if the runtime grant is held or unnecessary and, for [Notifications], the app has
+     * notifications enabled. Services and other code outside the UI can call this directly. It does not
+     * inspect individual channels, manifest declarations or other prerequisites.
      */
     public fun isGranted(context: Context): Boolean =
-        (!isRequired(context) || context.checkSelfPermission(androidPermission) == PackageManager.PERMISSION_GRANTED) &&
+        isRuntimeGrantHeldOrNotRequired(context) &&
                 (this != Notifications || context.getSystemService(NotificationManager::class.java).areNotificationsEnabled())
 
     /**
-     * Whether Android currently recommends a rationale for this required, denied permission. False does not
-     * distinguish a first request from permanent denial.
+     * Returns `true` when the permission is required and denied and Android recommends showing a
+     * rationale. A `false` result alone cannot distinguish a first request from permanent denial.
      */
     public fun shouldShowRationale(activity: Activity): Boolean =
         isRequiredAndDenied(activity) && ActivityCompat.shouldShowRequestPermissionRationale(activity, androidPermission)
 
     /**
-     * Whether a request should open settings. This applies when [Notifications] are disabled app-wide
-     * and the runtime grant is held or unnecessary, or when a required, denied permission in
-     * [permissionsWithObservedRationale] no longer shows a rationale. The history hints at possible
-     * permanent denial.
+     * Suggests opening settings when [Notifications] are disabled app-wide despite a held or unnecessary
+     * runtime grant.
+     *
+     * For a required, denied permission, settings are also suggested if [androidPermission] is in
+     * [permissionsWithObservedRationale] and Android no longer recommends a rationale. This can indicate
+     * permanent denial. Include names for which Android recommended a rationale and remove them on a
+     * confirmed runtime grant.
      */
     public fun suggestsSettings(activity: Activity, permissionsWithObservedRationale: Collection<String>): Boolean =
-        (this == Notifications && !isGranted(activity) &&
-                (!isRequired(activity) || activity.checkSelfPermission(androidPermission) == PackageManager.PERMISSION_GRANTED)) ||
+        (this == Notifications && !isGranted(activity) && isRuntimeGrantHeldOrNotRequired(activity)) ||
                 (androidPermission in permissionsWithObservedRationale && isRequiredAndDenied(activity) &&
                         !ActivityCompat.shouldShowRequestPermissionRationale(activity, androidPermission))
+
+    private fun isRuntimeGrantHeldOrNotRequired(context: Context): Boolean =
+        !isRequired(context) || context.checkSelfPermission(androidPermission) == PackageManager.PERMISSION_GRANTED
 
     private fun isRequiredAndDenied(activity: Activity): Boolean =
         isRequired(activity) && activity.checkSelfPermission(androidPermission) == PackageManager.PERMISSION_DENIED
 
     /**
-     * Opens app notification settings for [Notifications] on API 26+, otherwise app details. The caller
-     * handles launch failure, settles its request on failure or return, and then rechecks availability.
+     * Opens app notification settings for [Notifications] on API 26+ and app details otherwise. Handle
+     * launch failures. When launch fails or the user returns from settings, finish the request and
+     * recheck [isGranted].
      *
      * @throws ActivityNotFoundException if Android finds no Activity for the selected settings destination.
      * @throws SecurityException if Android refuses the settings launch for security reasons.
      */
     @Throws(ActivityNotFoundException::class, SecurityException::class)
     public fun openSettings(activity: Activity) {
-        activity.startActivity(
-            if (this == Notifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
-            } else {
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${activity.packageName}".toUri())
-            },
-        )
+        val intent = if (this == Notifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${activity.packageName}".toUri())
+        }
+        activity.startActivity(intent)
     }
 }
 
-/** Last-known request UI hint; check current availability before protected work. */
+/** Last known state for the request UI. Check [RuntimePermissions.isGranted] before protected work. */
 @Immutable
 public enum class PermissionState {
-    /** The last published check found availability. */
+    /** The last check reported that the permission was available. */
     Granted,
 
-    /** Offer an explanation and request; Android decides whether to show another prompt. */
+    /** The UI can offer a request. The host may be busy and Android decides whether to show a prompt. */
     Requestable,
 
     /** The last published check suggested settings. See [RuntimePermission.suggestsSettings]. */
     SettingsSuggested,
 
-    /** This Android permission owns app request UI; the host may be showing its explanation, system dialog, or settings. */
+    /** The host is handling this Android permission's request through an explanation, system prompt or settings. */
     Requesting,
 }
 
 /**
- * Activity-root permission request capability, separate from screen-capture consent.
+ * Requests runtime permissions at the Activity root. Screen capture consent is handled separately.
  *
- * [io.screenstream.core.compose.RuntimePermissionHost] provides this capability through
- * [io.screenstream.core.compose.LocalRuntimePermissions], keeping admitted requests across screen removal
- * and Activity recreation. Admission is not authorization; check [isGranted] before protected work and
- * decide whether the original action still applies.
+ * [RuntimePermissionHost][io.screenstream.core.compose.RuntimePermissionHost] provides this interface
+ * through [LocalRuntimePermissions][io.screenstream.core.compose.LocalRuntimePermissions]. A request
+ * can outlive its initiating screen. The host restores an active request from saved state when the
+ * Activity is recreated. A pending system prompt also needs its result callback.
+ *
+ * Before proceeding, check [isGranted] and whether the original action still applies.
  */
 public interface RuntimePermissions {
     /**
-     * Last-known UI hint, initialized on first observation and refreshed on Activity resume and around host
-     * requests. [PermissionState.Requesting] remains until the request settles, even if [isGranted] already
-     * reports availability. Entries sharing [RuntimePermission.androidPermission] share one flow.
+     * Returns the last known UI state for [permission] as a flow. Within the host, entries with the same
+     * [RuntimePermission.androidPermission] share a flow initialized on the first call for that name. The
+     * host refreshes it on Activity resume and around permission requests. [PermissionState.Requesting]
+     * persists until the request ends, even if [isGranted] already returns `true`.
      */
     @MainThread
     public fun state(permission: RuntimePermission): StateFlow<PermissionState>
 
-    /** Current availability, as [RuntimePermission.isGranted]; can be true while request UI is still open. */
+    /**
+     * Checks current availability with [RuntimePermission.isGranted]. This can return `true` while request
+     * UI is still open.
+     */
     public fun isGranted(permission: RuntimePermission): Boolean
 
     /**
-     * Requests [permission] on Main. Returns false when the Activity is not resumed, or when the permission
-     * is missing and another request, even for the same Android permission, occupies the slot. Returns true
-     * when already granted, without UI, or when a new explanation is admitted. True is not authorization;
-     * check [isGranted] before protected work. Rejected requests are not queued.
+     * Requests [permission] on the main thread. Returns `false` unless the Activity is resumed.
+     *
+     * While resumed, the host returns `true` without opening new UI if [isGranted] already returns `true`,
+     * even during another request. If the permission is missing, the host accepts the request and returns
+     * `true` when idle. If the permission is missing and another request is active, the host returns
+     * `false`, even for the same Android permission. Rejected requests are never queued.
+     *
+     * Check [isGranted] before protected work. An accepted request can still be denied.
      */
     @MainThread
     public fun tryRequest(permission: RuntimePermission): Boolean

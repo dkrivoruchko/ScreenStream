@@ -125,6 +125,8 @@ function createMedia(stage, imageAlt, callbacks) {
             if (previousMediaEligible) { cancelCandidate(); clearDisplayed(); retries = 0; callbacks.state('idle'); }
             return;
         }
+        // With a frame still visible, start() alone would leave the failure actions on screen.
+        if (refresh && displayed && retries >= delays.length) return retry();
         if (refresh || !previousMediaEligible) { retries = 0; start(); }
         else if (methodChanged) retry();
         else if (method === 'jpeg' && previousImageKind === 'retained' && imageKind === 'live' &&
@@ -137,7 +139,7 @@ function createMedia(stage, imageAlt, callbacks) {
         callbacks.state('retrying');
         start();
     }
-    function pause() { cancelCandidate(); clearDisplayed(); }
+    function pause() { cancelCandidate(); clearDisplayed(); callbacks.state('idle'); }
     function resume() {
         if (mediaEligible && !candidate && (!displayed || !displayed.naturalWidth)) retry();
     }

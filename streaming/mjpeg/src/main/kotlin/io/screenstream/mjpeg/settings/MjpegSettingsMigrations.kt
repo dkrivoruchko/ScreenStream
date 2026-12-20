@@ -79,7 +79,7 @@ internal class MjpegSettingsMigration(context: Context) : DataMigration<Preferen
     override suspend fun cleanUp(): Unit = Unit
 
     private inner class LegacyPreferences(preferences: Preferences) {
-        private val values: Map<String, Any> = preferences.asMap().entries.associate { it.key.name to it.value }
+        private val values: Map<String, Any> = preferences.asMap().mapKeys { (key, _) -> key.name }
 
         private fun has(name: String): Boolean = name in values
         private fun boolean(name: String): Boolean? = values[name] as? Boolean

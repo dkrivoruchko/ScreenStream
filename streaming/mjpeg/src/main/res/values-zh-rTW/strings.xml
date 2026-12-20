@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">已展開</string>
     <string name="mjpeg_collapsed">已收合</string>
 
-    <string name="mjpeg_action_close">關閉</string>
-
     <string name="mjpeg_pref_value_on">開啟</string>
     <string name="mjpeg_pref_value_off">關閉</string>
     <string name="mjpeg_pref_value_automatic">自動</string>
     <string name="mjpeg_pref_value_not_set">未設定</string>
-    <string name="mjpeg_pref_value_unavailable">尚未提供</string>
     <string name="mjpeg_pref_default_option">%1$s (預設)</string>
     <string name="mjpeg_pref_default_value">預設：%1$s</string>
     <string name="mjpeg_pref_setup_locked">串流完全停止後即可使用</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">引擎統計資料</string>
     <string name="mjpeg_stats_frame_rate">影格速率</string>
     <string name="mjpeg_stats_recently_disconnected">最近中斷連線：%1$s</string>
-    <string name="mjpeg_stats_no_clients">沒有觀看者連線</string>
     <string name="mjpeg_stats_slow_reader">接收落後</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -68,19 +64,15 @@
     <string name="mjpeg_stats_frames">影格</string>
     <string name="mjpeg_stats_encoded">已編碼</string>
     <string name="mjpeg_stats_produced">已產生</string>
-    <string name="mjpeg_stats_mean_fps">平均 FPS</string>
     <string name="mjpeg_stats_processing">處理</string>
     <string name="mjpeg_stats_mean_read">平均影格讀取時間</string>
     <string name="mjpeg_stats_mean_encode">平均編碼時間</string>
     <string name="mjpeg_stats_last_jpeg">上一張 JPEG 的大小</string>
-    <string name="mjpeg_stats_mean_jpeg">平均 JPEG 大小</string>
-    <string name="mjpeg_stats_skipped_frames">丟棄的影格</string>
+    <string name="mjpeg_stats_skipped_frames">影格遺失與錯誤</string>
     <string name="mjpeg_stats_production_stale">產生 · 已過期</string>
     <string name="mjpeg_stats_production_failed">產生 · 失敗</string>
     <string name="mjpeg_stats_production_total">產生 · 總計</string>
-    <string name="mjpeg_stats_delivery_busy">交付 · 忙碌</string>
     <string name="mjpeg_stats_delivery_errors">交付 · 錯誤</string>
-    <string name="mjpeg_stats_delivery_total">交付 · 總計</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>
@@ -98,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">停止串流</string>
     <string name="mjpeg_stream_skipped_frames_warning">已略過影格</string>
     <string name="mjpeg_stream_stop_delayed">仍在停止串流…</string>
-    <string name="mjpeg_capture_error">螢幕擷取失敗</string>
+    <string name="mjpeg_error_start_invalid_request">請檢查圖片設定，然後重新開始串流。</string>
     <string name="mjpeg_error_suspension_invalid_request">串流已暫停：圖片設定與正在分享的內容不符</string>
     <string name="mjpeg_error_suspension_unavailable">串流已暫停：目前無法擷取螢幕</string>
     <string name="mjpeg_error_suspension_resources">串流已暫停：裝置資源不足。請嘗試較小的圖片大小。</string>
@@ -113,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">非私人 IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">非私人 IPv6</string>
 
-    <string name="mjpeg_address_open">開啟</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">開啟 %1$s</string>
     <string name="mjpeg_address_copy_url">複製連結</string>
     <string name="mjpeg_address_copied">已複製連結</string>
     <string name="mjpeg_address_copy_description">複製 %1$s 的連結</string>
@@ -125,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">複製圖片連結（JPEG）</string>
     <string name="mjpeg_address_share">分享</string>
     <string name="mjpeg_address_share_description">分享 %1$s 的連結</string>
-    <string name="mjpeg_address_qr_code">顯示 QR 碼</string>
     <string name="mjpeg_address_qr_code_description">顯示 %1$s 的 QR 碼</string>
     <string name="mjpeg_address_qr_image_description">用於開啟串流的 QR 碼</string>
 
@@ -143,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">權限遭拒</string>
     <string name="mjpeg_server_io_failure">伺服器無法使用</string>
     <string name="mjpeg_server_unknown_failure">伺服器發生錯誤</string>
-    <string name="mjpeg_server_retry">重試</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">重試 %1$s 的伺服器</string>
 
@@ -225,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">嘗試維持最高影格速率</string>
 
     <string name="mjpeg_pref_image_rate_fps">FPS 上限</string>
-    <string name="mjpeg_pref_image_rate_fps_description">限制每秒影格數</string>
+    <string name="mjpeg_pref_image_rate_fps_description">限制每秒從螢幕擷取的新影格數</string>
     <string name="mjpeg_pref_image_rate_fps_value">最高 %1$d FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">每秒影格數 (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">請輸入 1 到 120 的整數</string>
@@ -255,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">延遲 (10–1800 秒)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">預設：%1$s 秒</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">請輸入 10 到 1800 的整數</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">如果位址及時恢復，就會取消這次自動停止。</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">只要及時偵測到任何符合網路篩選器條件的位址，就會取消這次自動停止。</string>
 
     <string name="mjpeg_pref_automation_inactive_image">串流閒置圖片</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">沒有即時圖片時觀看者看到的內容</string>
@@ -265,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">保持螢幕開啟</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">串流期間盡可能保持螢幕開啟</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">螢幕關閉時停止</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">螢幕關閉時停止串流</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">裝置進入休眠狀態時停止串流</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">即使關閉此選項，螢幕鎖定時 Android 仍可能停止擷取螢幕。</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">提醒影格遭略過</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">觀看者接收落後時顯示訊息</string>
@@ -310,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">串流名稱</string>
     <string name="mjpeg_pref_web_stream_name_summary">設定觀看者看到的名稱</string>
     <string name="mjpeg_pref_web_stream_name_label">串流名稱 (最多 64 個字元)</string>
-    <string name="mjpeg_pref_web_stream_name_error">請使用不超過 %1$d 個字元</string>
     <string name="mjpeg_pref_web_stream_name_help">即使隱藏名稱，仍會用作瀏覽器分頁標題</string>
     <string name="mjpeg_pref_web_stream_name_enabled">顯示串流名稱</string>
     <string name="mjpeg_pref_web_stream_name_empty">無名稱</string>

@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">बड़ा किया गया</string>
     <string name="mjpeg_collapsed">छोटा किया गया</string>
 
-    <string name="mjpeg_action_close">बंद करें</string>
-
     <string name="mjpeg_pref_value_on">चालू</string>
     <string name="mjpeg_pref_value_off">बंद</string>
     <string name="mjpeg_pref_value_automatic">अपने-आप</string>
     <string name="mjpeg_pref_value_not_set">सेट नहीं है</string>
-    <string name="mjpeg_pref_value_unavailable">अभी उपलब्ध नहीं</string>
     <string name="mjpeg_pref_default_option">%1$s (डिफ़ॉल्ट)</string>
     <string name="mjpeg_pref_default_value">डिफ़ॉल्ट: %1$s</string>
     <string name="mjpeg_pref_setup_locked">स्ट्रीम पूरी तरह बंद होने के बाद उपलब्ध होगा</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">इंजन के आँकड़े</string>
     <string name="mjpeg_stats_frame_rate">फ़्रेम रेट</string>
     <string name="mjpeg_stats_recently_disconnected">हाल ही में डिस्कनेक्ट हुए: %1$s</string>
-    <string name="mjpeg_stats_no_clients">कोई दर्शक कनेक्शन नहीं</string>
     <string name="mjpeg_stats_slow_reader">पीछे रह रहा है</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -68,19 +64,15 @@
     <string name="mjpeg_stats_frames">फ़्रेम</string>
     <string name="mjpeg_stats_encoded">एनकोड किए गए</string>
     <string name="mjpeg_stats_produced">तैयार किए गए</string>
-    <string name="mjpeg_stats_mean_fps">औसत FPS</string>
     <string name="mjpeg_stats_processing">प्रोसेसिंग</string>
     <string name="mjpeg_stats_mean_read">फ़्रेम पढ़ने का औसत समय</string>
     <string name="mjpeg_stats_mean_encode">एनकोडिंग का औसत समय</string>
     <string name="mjpeg_stats_last_jpeg">आखिरी JPEG का साइज़</string>
-    <string name="mjpeg_stats_mean_jpeg">औसत JPEG साइज़</string>
-    <string name="mjpeg_stats_skipped_frames">छोड़े गए फ़्रेम</string>
+    <string name="mjpeg_stats_skipped_frames">छूटे फ़्रेम और त्रुटियां</string>
     <string name="mjpeg_stats_production_stale">निर्माण · पुराना कार्य</string>
     <string name="mjpeg_stats_production_failed">निर्माण · विफल</string>
     <string name="mjpeg_stats_production_total">निर्माण · कुल</string>
-    <string name="mjpeg_stats_delivery_busy">हस्तांतरण · व्यस्त</string>
     <string name="mjpeg_stats_delivery_errors">हस्तांतरण · त्रुटियां</string>
-    <string name="mjpeg_stats_delivery_total">हस्तांतरण · कुल</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>
@@ -98,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">स्ट्रीम बंद करें</string>
     <string name="mjpeg_stream_skipped_frames_warning">कुछ फ़्रेम छूट गए</string>
     <string name="mjpeg_stream_stop_delayed">स्ट्रीम अब भी बंद की जा रही है…</string>
-    <string name="mjpeg_capture_error">स्क्रीन कैप्चर नहीं हो सका</string>
+    <string name="mjpeg_error_start_invalid_request">इमेज सेटिंग जाँचें और स्ट्रीम फिर से शुरू करें।</string>
     <string name="mjpeg_error_suspension_invalid_request">स्ट्रीमिंग रुकी हुई है: इमेज सेटिंग शेयर की जा रही सामग्री के हिसाब से सही नहीं हैं</string>
     <string name="mjpeg_error_suspension_unavailable">स्ट्रीमिंग रुकी हुई है: स्क्रीन कैप्चर अभी उपलब्ध नहीं है</string>
     <string name="mjpeg_error_suspension_resources">स्ट्रीमिंग रुकी हुई है: डिवाइस के संसाधन कम हैं। इमेज का साइज़ छोटा करके देखें।</string>
@@ -113,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">गैर-निजी IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">गैर-निजी IPv6</string>
 
-    <string name="mjpeg_address_open">खोलें</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">%1$s खोलें</string>
     <string name="mjpeg_address_copy_url">लिंक कॉपी करें</string>
     <string name="mjpeg_address_copied">लिंक कॉपी हो गया</string>
     <string name="mjpeg_address_copy_description">%1$s का लिंक कॉपी करें</string>
@@ -125,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">इमेज का लिंक कॉपी करें (JPEG)</string>
     <string name="mjpeg_address_share">शेयर करें</string>
     <string name="mjpeg_address_share_description">%1$s का लिंक शेयर करें</string>
-    <string name="mjpeg_address_qr_code">QR कोड दिखाएं</string>
     <string name="mjpeg_address_qr_code_description">%1$s का QR कोड दिखाएं</string>
     <string name="mjpeg_address_qr_image_description">स्ट्रीम खोलने के लिए QR कोड</string>
 
@@ -143,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">अनुमति नहीं मिली</string>
     <string name="mjpeg_server_io_failure">सर्वर उपलब्ध नहीं है</string>
     <string name="mjpeg_server_unknown_failure">सर्वर में गड़बड़ी हुई</string>
-    <string name="mjpeg_server_retry">फिर कोशिश करें</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">%1$s पर सर्वर फिर चलाने की कोशिश करें</string>
 
@@ -225,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">सबसे ज़्यादा फ़्रेम रेट बनाए रखने की कोशिश करता है</string>
 
     <string name="mjpeg_pref_image_rate_fps">FPS सीमा</string>
-    <string name="mjpeg_pref_image_rate_fps_description">हर सेकंड के फ़्रेम की संख्या सीमित करता है</string>
+    <string name="mjpeg_pref_image_rate_fps_description">हर सेकंड स्क्रीन से कैप्चर किए जाने वाले नए फ़्रेम की संख्या सीमित करता है</string>
     <string name="mjpeg_pref_image_rate_fps_value">अधिकतम %1$d fps</string>
     <string name="mjpeg_pref_image_rate_fps_label">फ़्रेम/सेकंड (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">1 से 120 तक की पूर्ण संख्या डालें</string>
@@ -255,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">देरी (10–1800 सेकंड)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">डिफ़ॉल्ट: %1$s सेकंड</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">10 से 1800 तक की पूर्ण संख्या डालें</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">अगर समय रहते कोई पता वापस आ जाए, तो स्ट्रीम का अपने-आप बंद होना रद्द हो जाता है।</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">अगर समय रहते नेटवर्क फ़िल्टर से मेल खाने वाला कोई पता मिल जाता है, तो स्ट्रीम का अपने-आप बंद होना रद्द हो जाता है।</string>
 
     <string name="mjpeg_pref_automation_inactive_image">निष्क्रिय स्ट्रीम की इमेज</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">लाइव इमेज न होने पर दर्शकों को क्या दिखता है</string>
@@ -265,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">स्क्रीन चालू रखें</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">स्ट्रीमिंग के दौरान, हो सके तो स्क्रीन चालू रखें</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">स्क्रीन बंद होने पर रोकें</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">स्क्रीन बंद होने पर स्ट्रीम रोकें</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">डिवाइस के स्लीप मोड में जाने पर स्ट्रीम बंद करें</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">स्क्रीन लॉक होने पर Android स्क्रीन कैप्चर बंद कर सकता है, भले ही यह विकल्प बंद हो।</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">फ़्रेम छूटने पर चेतावनी दें</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">कोई दर्शक पीछे रह जाए तो संदेश दिखाएं</string>
@@ -310,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">स्ट्रीम का नाम</string>
     <string name="mjpeg_pref_web_stream_name_summary">दर्शकों को दिखने वाला नाम सेट करें</string>
     <string name="mjpeg_pref_web_stream_name_label">स्ट्रीम का नाम (अधिकतम 64 वर्ण)</string>
-    <string name="mjpeg_pref_web_stream_name_error">ज़्यादा से ज़्यादा %1$d वर्ण इस्तेमाल करें</string>
     <string name="mjpeg_pref_web_stream_name_help">ब्राउज़र टैब के शीर्षक के रूप में भी इस्तेमाल होता है, चाहे नाम छिपा हो</string>
     <string name="mjpeg_pref_web_stream_name_enabled">स्ट्रीम का नाम दिखाएं</string>
     <string name="mjpeg_pref_web_stream_name_empty">कोई नाम नहीं</string>

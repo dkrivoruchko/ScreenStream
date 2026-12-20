@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">Expanded</string>
     <string name="mjpeg_collapsed">Collapsed</string>
 
-    <string name="mjpeg_action_close">Close</string>
-
     <string name="mjpeg_pref_value_on">On</string>
     <string name="mjpeg_pref_value_off">Off</string>
     <string name="mjpeg_pref_value_automatic">Auto</string>
     <string name="mjpeg_pref_value_not_set">Not set</string>
-    <string name="mjpeg_pref_value_unavailable">Not available yet</string>
     <string name="mjpeg_pref_default_option">%1$s (default)</string>
     <string name="mjpeg_pref_default_value">Default: %1$s</string>
     <string name="mjpeg_pref_setup_locked">Available after the stream has fully stopped</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">Engine statistics</string>
     <string name="mjpeg_stats_frame_rate">Frame rate</string>
     <string name="mjpeg_stats_recently_disconnected">Recently disconnected: %1$s</string>
-    <string name="mjpeg_stats_no_clients">No viewer connections</string>
     <string name="mjpeg_stats_slow_reader">Falling behind</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -68,19 +64,15 @@
     <string name="mjpeg_stats_frames">Frames</string>
     <string name="mjpeg_stats_encoded">Encoded</string>
     <string name="mjpeg_stats_produced">Produced</string>
-    <string name="mjpeg_stats_mean_fps">Average FPS</string>
     <string name="mjpeg_stats_processing">Processing</string>
     <string name="mjpeg_stats_mean_read">Average frame read time</string>
     <string name="mjpeg_stats_mean_encode">Average encoding time</string>
     <string name="mjpeg_stats_last_jpeg">Last JPEG size</string>
-    <string name="mjpeg_stats_mean_jpeg">Average JPEG size</string>
-    <string name="mjpeg_stats_skipped_frames">Dropped frames</string>
+    <string name="mjpeg_stats_skipped_frames">Drops and errors</string>
     <string name="mjpeg_stats_production_stale">Production · outdated</string>
     <string name="mjpeg_stats_production_failed">Production · failed</string>
     <string name="mjpeg_stats_production_total">Production · total</string>
-    <string name="mjpeg_stats_delivery_busy">Delivery · busy</string>
     <string name="mjpeg_stats_delivery_errors">Delivery · errors</string>
-    <string name="mjpeg_stats_delivery_total">Delivery · total</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>
@@ -98,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">Stop stream</string>
     <string name="mjpeg_stream_skipped_frames_warning">Frames skipped</string>
     <string name="mjpeg_stream_stop_delayed">Still stopping the stream…</string>
-    <string name="mjpeg_capture_error">Screen capture failed</string>
+    <string name="mjpeg_error_start_invalid_request">Check image settings and start the stream again.</string>
     <string name="mjpeg_error_suspension_invalid_request">Streaming is paused: the image settings do not fit what is being shared</string>
     <string name="mjpeg_error_suspension_unavailable">Streaming is paused: screen capture is unavailable right now</string>
     <string name="mjpeg_error_suspension_resources">Streaming is paused: not enough device resources. Try a smaller image size.</string>
@@ -113,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">Non-private IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">Non-private IPv6</string>
 
-    <string name="mjpeg_address_open">Open</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">Open %1$s</string>
     <string name="mjpeg_address_copy_url">Copy link</string>
     <string name="mjpeg_address_copied">Link copied</string>
     <string name="mjpeg_address_copy_description">Copy link for %1$s</string>
@@ -125,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">Copy image link (JPEG)</string>
     <string name="mjpeg_address_share">Share</string>
     <string name="mjpeg_address_share_description">Share link for %1$s</string>
-    <string name="mjpeg_address_qr_code">Show QR code</string>
     <string name="mjpeg_address_qr_code_description">Show QR code for %1$s</string>
     <string name="mjpeg_address_qr_image_description">QR code to open the stream</string>
 
@@ -143,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">Permission denied</string>
     <string name="mjpeg_server_io_failure">Server unavailable</string>
     <string name="mjpeg_server_unknown_failure">Server failed</string>
-    <string name="mjpeg_server_retry">Retry</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">Retry server at %1$s</string>
 
@@ -225,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">Tries to keep the highest frame rate</string>
 
     <string name="mjpeg_pref_image_rate_fps">FPS limit</string>
-    <string name="mjpeg_pref_image_rate_fps_description">Limits frames per second</string>
+    <string name="mjpeg_pref_image_rate_fps_description">Limits the number of new screen frames captured per second</string>
     <string name="mjpeg_pref_image_rate_fps_value">Up to %1$d FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">Frames per second (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">Enter a whole number from 1 to 120</string>
@@ -255,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Delay (10–1800 seconds)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">Default: %1$s seconds</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">Enter a whole number from 10 to 1800</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">If an address comes back in time, this automatic stop is canceled.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">If the app detects any address matching the network filter in time, it cancels the automatic stop.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Inactive stream image</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">What viewers see when there is no live image</string>
@@ -265,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">Keep screen awake</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">Keep the screen on while streaming, when possible</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Stop when screen turns off</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Stop the stream when the screen turns off</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Stop the stream when the device goes to sleep</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Android may stop screen capture when the screen locks, even if this setting is off.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Warn about skipped frames</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">Show a message when a viewer falls behind</string>
@@ -310,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">Stream name</string>
     <string name="mjpeg_pref_web_stream_name_summary">Set the name shown to viewers</string>
     <string name="mjpeg_pref_web_stream_name_label">Stream name (up to 64 characters)</string>
-    <string name="mjpeg_pref_web_stream_name_error">Use no more than %1$d characters</string>
     <string name="mjpeg_pref_web_stream_name_help">Also used as the browser tab title, even when the name is hidden</string>
     <string name="mjpeg_pref_web_stream_name_enabled">Show stream name</string>
     <string name="mjpeg_pref_web_stream_name_empty">No name</string>

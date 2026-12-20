@@ -80,20 +80,20 @@ private fun LanguageRow(
             .padding(vertical = 4.dp)
             .fillMaxWidth()
             .minimumInteractiveComponentSize(),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = displayLanguage,
             modifier = Modifier
                 .padding(start = 8.dp, end = if (selected) 0.dp else 8.dp)
-                .weight(1F)
+                .weight(1F),
         )
         if (selected) {
             Icon(
                 painter = painterResource(R.drawable.app_icon_check_small),
                 contentDescription = null,
                 modifier = Modifier.padding(end = 8.dp),
-                tint = MaterialTheme.colorScheme.primary
+                tint = MaterialTheme.colorScheme.primary,
             )
         }
     }

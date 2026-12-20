@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">Uitgevou</string>
     <string name="mjpeg_collapsed">Ingevou</string>
 
-    <string name="mjpeg_action_close">Maak toe</string>
-
     <string name="mjpeg_pref_value_on">Aan</string>
     <string name="mjpeg_pref_value_off">Af</string>
     <string name="mjpeg_pref_value_automatic">Outomaties</string>
     <string name="mjpeg_pref_value_not_set">Nie gestel nie</string>
-    <string name="mjpeg_pref_value_unavailable">Nog nie beskikbaar nie</string>
     <string name="mjpeg_pref_default_option">%1$s (verstek)</string>
     <string name="mjpeg_pref_default_value">Verstek: %1$s</string>
     <string name="mjpeg_pref_setup_locked">Beskikbaar nadat die stroom heeltemal gestop het</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">Enjinstatistiek</string>
     <string name="mjpeg_stats_frame_rate">Raamtempo</string>
     <string name="mjpeg_stats_recently_disconnected">Onlangs ontkoppel: %1$s</string>
-    <string name="mjpeg_stats_no_clients">Geen kykerverbindings nie</string>
     <string name="mjpeg_stats_slow_reader">Raak agter</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -68,19 +64,15 @@
     <string name="mjpeg_stats_frames">Rame</string>
     <string name="mjpeg_stats_encoded">Geënkodeer</string>
     <string name="mjpeg_stats_produced">Geproduseer</string>
-    <string name="mjpeg_stats_mean_fps">Gemiddelde FPS</string>
     <string name="mjpeg_stats_processing">Verwerking</string>
     <string name="mjpeg_stats_mean_read">Gemiddelde raamleestyd</string>
     <string name="mjpeg_stats_mean_encode">Gemiddelde enkoderingstyd</string>
     <string name="mjpeg_stats_last_jpeg">Laaste JPEG-grootte</string>
-    <string name="mjpeg_stats_mean_jpeg">Gemiddelde JPEG-grootte</string>
-    <string name="mjpeg_stats_skipped_frames">Weggelate rame</string>
+    <string name="mjpeg_stats_skipped_frames">Oorgeslane rame en foute</string>
     <string name="mjpeg_stats_production_stale">Produksie · verouderd</string>
     <string name="mjpeg_stats_production_failed">Produksie · misluk</string>
     <string name="mjpeg_stats_production_total">Produksie · totaal</string>
-    <string name="mjpeg_stats_delivery_busy">Aflewering · besig</string>
     <string name="mjpeg_stats_delivery_errors">Aflewering · foute</string>
-    <string name="mjpeg_stats_delivery_total">Aflewering · totaal</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>
@@ -98,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">Stop stroom</string>
     <string name="mjpeg_stream_skipped_frames_warning">Rame oorgeslaan</string>
     <string name="mjpeg_stream_stop_delayed">Stroom word steeds gestop…</string>
-    <string name="mjpeg_capture_error">Skermvaslegging het misluk</string>
+    <string name="mjpeg_error_start_invalid_request">Gaan die beeldinstellings na en begin die stroom weer.</string>
     <string name="mjpeg_error_suspension_invalid_request">Stroom is onderbreek: die beeldinstellings pas nie by wat gedeel word nie</string>
     <string name="mjpeg_error_suspension_unavailable">Stroom is onderbreek: skermvaslegging is nou nie beskikbaar nie</string>
     <string name="mjpeg_error_suspension_resources">Stroom is onderbreek: nie genoeg toestelhulpbronne nie. Probeer \'n kleiner beeldgrootte.</string>
@@ -113,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">Nie-private IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">Nie-private IPv6</string>
 
-    <string name="mjpeg_address_open">Maak oop</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">Maak %1$s oop</string>
     <string name="mjpeg_address_copy_url">Kopieer skakel</string>
     <string name="mjpeg_address_copied">Skakel gekopieer</string>
     <string name="mjpeg_address_copy_description">Kopieer skakel vir %1$s</string>
@@ -125,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">Kopieer beeldskakel (JPEG)</string>
     <string name="mjpeg_address_share">Deel</string>
     <string name="mjpeg_address_share_description">Deel skakel vir %1$s</string>
-    <string name="mjpeg_address_qr_code">Wys QR-kode</string>
     <string name="mjpeg_address_qr_code_description">Wys QR-kode vir %1$s</string>
     <string name="mjpeg_address_qr_image_description">QR-kode om die stroom oop te maak</string>
 
@@ -143,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">Toestemming geweier</string>
     <string name="mjpeg_server_io_failure">Bediener nie beskikbaar nie</string>
     <string name="mjpeg_server_unknown_failure">Bedienerfout</string>
-    <string name="mjpeg_server_retry">Probeer weer</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">Probeer bediener by %1$s weer</string>
 
@@ -225,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">Probeer die hoogste raamtempo handhaaf</string>
 
     <string name="mjpeg_pref_image_rate_fps">FPS-limiet</string>
-    <string name="mjpeg_pref_image_rate_fps_description">Beperk rame per sekonde</string>
+    <string name="mjpeg_pref_image_rate_fps_description">Beperk hoeveel rame per sekonde vasgelê word</string>
     <string name="mjpeg_pref_image_rate_fps_value">Tot %1$d FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">Rame per sekonde (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">Voer \'n heelgetal van 1 tot 120 in</string>
@@ -255,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Vertraging (10–1800 sekondes)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">Verstek: %1$s sekondes</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">Voer \'n heelgetal van 10 tot 1800 in</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">As \'n adres betyds terugkom, word hierdie outomatiese stop gekanselleer.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">As ’n geskikte adres betyds opgespoor word, word die outomatiese stop gekanselleer.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Onaktiewe stroombeeld</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">Wat kykers sien wanneer daar geen regstreekse beeld is nie</string>
@@ -265,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">Hou skerm aan</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">Hou die skerm aan terwyl jy stroom, indien moontlik</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Stop wanneer die skerm afgaan</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Stop die stroom wanneer die skerm afgaan</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Stop die stroom wanneer die toestel gaan slaap</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Android kan skermvaslegging ook stop wanneer die skerm sluit, selfs as dié opsie af is.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Waarsku oor oorgeslane rame</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">Wys \'n boodskap wanneer \'n kyker agter raak</string>
@@ -310,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">Stroomnaam</string>
     <string name="mjpeg_pref_web_stream_name_summary">Stel die naam wat kykers sien</string>
     <string name="mjpeg_pref_web_stream_name_label">Stroomnaam (tot 64 karakters)</string>
-    <string name="mjpeg_pref_web_stream_name_error">Gebruik hoogstens %1$d karakters</string>
     <string name="mjpeg_pref_web_stream_name_help">Word ook as die blaaieroortjie se titel gebruik, selfs wanneer die naam versteek is</string>
     <string name="mjpeg_pref_web_stream_name_enabled">Wys stroomnaam</string>
     <string name="mjpeg_pref_web_stream_name_empty">Geen naam nie</string>

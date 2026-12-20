@@ -11,7 +11,7 @@
     "mediaFailed": "Obraz niedostępny",
     "viewing": "Wyświetlany",
     "pinTitle": "Wpisz PIN",
-    "pinRequired": "Wpisz sześciocyfrowy PIN wyświetlony na urządzeniu nadającym:",
+    "pinRequired": "Wpisz sześciocyfrowy PIN z urządzenia nadającego:",
     "pinBlockedTitle": "Wpisywanie PIN-u tymczasowo zablokowane",
     "pinBlocked": "Spróbuj ponownie po zakończeniu odliczania.",
     "pinBlockedAnnouncementSecond": "Wpisywanie PIN-u jest tymczasowo zablokowane. Spróbuj ponownie za 1 sekundę.",

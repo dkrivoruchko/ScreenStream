@@ -10,6 +10,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.retain.retain
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.WebPageSettings
 import io.screenstream.mjpeg.ui.settings.SettingEditor
+import io.screenstream.mjpeg.ui.settings.SettingNote
 import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
 import io.screenstream.mjpeg.ui.settings.SettingSwitch
@@ -102,6 +104,7 @@ internal object WebPagePlacementSearch {
 }
 
 @Composable
+@ReadOnlyComposable
 internal fun webPagePlacementSummary(layout: WebPageSettings.BlockLayout): String = stringResource(
     R.string.mjpeg_pref_web_placement_value,
     stringResource(WebPagePlacementSearch.positionLabelResIds.getValue(layout.position)),
@@ -144,11 +147,7 @@ internal fun WebPagePlacementEditor(
             onDismiss()
         },
     ) {
-        Text(
-            stringResource(R.string.mjpeg_pref_default_value, webPagePlacementSummary(defaultLayout)),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        SettingNote(stringResource(R.string.mjpeg_pref_default_value, webPagePlacementSummary(defaultLayout)))
         Text(stringResource(WebPagePlacementSearch.positionLabelRes), style = MaterialTheme.typography.labelLarge)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             WebPagePlacementSearch.positionLabelResIds.entries.forEachIndexed { index, (position, labelRes) ->

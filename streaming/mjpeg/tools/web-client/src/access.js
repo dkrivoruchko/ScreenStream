@@ -35,13 +35,15 @@ function createAccessPanel(viewportLayout, callbacks) {
         message.hidden = !value;
     }
     function formatRemaining(seconds) {
-        return seconds < 60 ? secondsText('countdownSeconds', seconds) : Math.floor(seconds / 60) + ':' + (seconds % 60 < 10 ? '0' : '') + seconds % 60;
+        if (seconds < 60) return secondsText('countdownSeconds', seconds);
+        const remainder = seconds % 60;
+        return Math.floor(seconds / 60) + ':' + (remainder < 10 ? '0' : '') + remainder;
     }
     function formatSpokenRemaining(seconds) {
         return seconds === 1 ? words.pinBlockedAnnouncementSecond : secondsText('pinBlockedAnnouncementSeconds', seconds);
     }
     function showBlocked(seconds, repeated) {
-        if (!repeated) showFieldError('');
+        if (!repeated) input.value = '';
         text(title, words.pinBlockedTitle);
         entry.hidden = true;
         blockCopy.hidden = false;
@@ -60,20 +62,21 @@ function createAccessPanel(viewportLayout, callbacks) {
         panel.hidden = true;
         input.value = '';
     }
-    function result(value) {
-        submitButton.disabled = value === 'pinSending';
+    function showResult(key) {
+        submitButton.disabled = key === 'pinSending';
         showFieldError('');
-        const invalid = value === 'pinWrong' || value === 'pinInvalid';
-        showMessage(invalid ? '' : words[value]);
+        const invalid = key === 'pinWrong' || key === 'pinInvalid';
+        showMessage(invalid ? '' : words[key]);
         if (invalid) {
-            showFieldError(words[value]);
-            if (value === 'pinWrong') input.select();
+            showFieldError(words[key]);
+            if (key === 'pinWrong') input.select();
             input.focus();
         }
     }
     function render(value) {
         const previous = current;
         current = value;
+        input.readOnly = !!(value.result && value.result.key === 'pinSending');
         if (!value.visible) {
             if (!previous || previous.visible) hide();
             retryButton.hidden = true;
@@ -108,7 +111,7 @@ function createAccessPanel(viewportLayout, callbacks) {
                 if (key === 'pinNetwork' && document.activeElement === retryButton) input.focus();
             }
         }
-        if (value.result && (!previous || value.result !== previous.result)) result(value.result.key);
+        if (value.result && (!previous || value.result !== previous.result)) showResult(value.result.key);
         retryButton.hidden = !value.result || value.result.key !== 'pinNetwork';
     }
     function layout(value) {
@@ -141,6 +144,7 @@ function createAccessPanel(viewportLayout, callbacks) {
         input.addEventListener('paste', event => {
             if (!event.clipboardData) return;
             event.preventDefault();
+            if (input.readOnly) return;
             const start = input.selectionStart, end = input.selectionEnd;
             const digits = asciiPinDigits(event.clipboardData.getData('text'));
             const inserted = digits.slice(0, pinLength - input.value.length + end - start);

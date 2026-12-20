@@ -11,7 +11,7 @@
     "mediaFailed": "影像無法使用",
     "viewing": "顯示中",
     "pinTitle": "輸入 PIN 碼",
-    "pinRequired": "輸入串流裝置上顯示的六位數 PIN 碼：",
+    "pinRequired": "輸入從串流裝置取得的六位數 PIN 碼：",
     "pinBlockedTitle": "PIN 碼輸入已暫時封鎖",
     "pinBlocked": "倒數結束後再試一次。",
     "pinBlockedAnnouncementSecond": "PIN 碼輸入已暫時封鎖。請在 1 秒後再試一次。",

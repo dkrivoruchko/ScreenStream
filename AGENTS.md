@@ -9,7 +9,8 @@ ScreenStream has Local (MJPEG, video only), Global (WebRTC), and RTSP modes. RTS
 - `streaming/core`: module lifecycle, capture consent, permissions, and notifications.
 - `streaming/mjpeg`, `streaming/rtsp`, `streaming/webrtc`: mode implementations.
 - `streaming/webrtc-runtime`: vendored Java/JNI runtime; follow its [README](streaming/webrtc-runtime/README.md) before modifying it.
-- `screen-capture-engine`: standalone screen-to-JPEG SDK with its own `AGENTS.md`.
+- `capture/engine`: standalone Capture Engine for transformed screen frames.
+- `capture/encoder-jpeg`: JPEG capture composition, encoding, and delivery. Both libraries have their own `AGENTS.md`.
 
 ## Change Approval
 
@@ -19,7 +20,7 @@ ScreenStream has Local (MJPEG, video only), Global (WebRTC), and RTSP modes. RTS
 
 ## Sources & Verification
 
-- Read relevant module documentation before changing behavior: [Core](streaming/core/internal/README.md), [MJPEG](streaming/mjpeg/internal/README.md), [Capture Engine](screen-capture-engine/internal/README.md). Update the owning documentation when behavior changes; investigate conflicts rather than silently rewriting a promised contract.
+- Read relevant module documentation before changing behavior: [Core](streaming/core/internal/README.md), [MJPEG](streaming/mjpeg/internal/README.md), [Capture Engine](capture/engine/internal/README.md) and [JPEG encoder](capture/encoder-jpeg/internal/README.md). Update the owning documentation when behavior changes; investigate conflicts rather than silently rewriting a promised contract.
 - Use the [adaptive layout contract](docs/adaptive-layout.md) when changing adaptive UI behavior.
 - Build files own SDK, dependency, and toolchain versions: root/module `build.gradle.kts`, `gradle/libs.versions.toml`, and `gradle/gradle-daemon-jvm.properties`. Do not confuse the Gradle/test JVM with the Kotlin compilation toolchain.
 - Build from the repository root: `./gradlew :app:assembleFDroidDebug` or `./gradlew :app:assemblePlayStoreDebug`.

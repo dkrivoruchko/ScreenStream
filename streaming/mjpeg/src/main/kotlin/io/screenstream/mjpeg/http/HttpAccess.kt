@@ -17,7 +17,7 @@ internal class HttpAccess {
     /** Unsaved URL credential; null while access is open. */
     val token: SecretValue? get() = viewingCredentials?.token
 
-    /** Credential incarnation used to fence admitted WebSocket state. */
+    /** WebSocket handlers compare this generation with the one recorded at admission. */
     var credentialGeneration: Long = 0
         private set
 
@@ -46,7 +46,7 @@ internal class HttpAccess {
     }
 
     fun requiresCredentialRotation(settings: AccessSettings): Boolean =
-        pinEnabled != settings.pinEnabled || settings.pinEnabled && appliedSettings.pin != settings.pin
+        pinEnabled != settings.pinEnabled || (settings.pinEnabled && appliedSettings.pin != settings.pin)
 
     /** PIN blocks restrict verification, not existing viewing credentials. */
     fun allowsViewing(token: String?, cookie: String?): Boolean {
@@ -61,10 +61,11 @@ internal class HttpAccess {
     }
 
     /**
-     * Require six ASCII digits. With limiting enabled, the fifth wrong attempt blocks this peer
-     * across all listeners.
-     * Requests during a block cannot extend its deadline or bypass it with the correct PIN.
-     * New peers wait for capacity before PIN comparison; live attempt records are never evicted.
+     * When protection is enabled, require six ASCII digits. With limiting enabled, the fifth wrong
+     * entry from the same peer across listeners starts a block. Before a block, the count resets
+     * on successful PIN entry or after 15 minutes without another wrong entry. Requests during a
+     * block cannot extend it or end it early. When the table is full, new peers wait for capacity
+     * before PIN comparison. Live records are never evicted.
      */
     fun verifyPin(pin: String?, peerIp: String, nowMillis: Long): PinResult {
         val credentials = viewingCredentials ?: return PinResult.Authorized(null)

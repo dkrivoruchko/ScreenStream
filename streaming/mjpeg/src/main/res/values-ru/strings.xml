@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">Развёрнуто</string>
     <string name="mjpeg_collapsed">Свёрнуто</string>
 
-    <string name="mjpeg_action_close">Закрыть</string>
-
     <string name="mjpeg_pref_value_on">Вкл.</string>
     <string name="mjpeg_pref_value_off">Выкл.</string>
     <string name="mjpeg_pref_value_automatic">Авто</string>
     <string name="mjpeg_pref_value_not_set">Не задано</string>
-    <string name="mjpeg_pref_value_unavailable">Пока недоступно</string>
     <string name="mjpeg_pref_default_option">%1$s (по умолчанию)</string>
     <string name="mjpeg_pref_default_value">По умолчанию: %1$s</string>
     <string name="mjpeg_pref_setup_locked">Доступно после полной остановки трансляции</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">Статистика движка</string>
     <string name="mjpeg_stats_frame_rate">Частота кадров</string>
     <string name="mjpeg_stats_recently_disconnected">Недавно отключённые: %1$s</string>
-    <string name="mjpeg_stats_no_clients">Нет подключений зрителей</string>
     <string name="mjpeg_stats_slow_reader">Отстаёт</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s кадр/с</string>
@@ -68,19 +64,15 @@
     <string name="mjpeg_stats_frames">Кадры</string>
     <string name="mjpeg_stats_encoded">Закодировано</string>
     <string name="mjpeg_stats_produced">Создано</string>
-    <string name="mjpeg_stats_mean_fps">Средняя частота, кадр/с</string>
     <string name="mjpeg_stats_processing">Обработка</string>
     <string name="mjpeg_stats_mean_read">Среднее время чтения кадра</string>
     <string name="mjpeg_stats_mean_encode">Среднее время кодирования</string>
     <string name="mjpeg_stats_last_jpeg">Размер последнего JPEG</string>
-    <string name="mjpeg_stats_mean_jpeg">Средний размер JPEG</string>
-    <string name="mjpeg_stats_skipped_frames">Отброшенные кадры</string>
+    <string name="mjpeg_stats_skipped_frames">Пропуски и ошибки</string>
     <string name="mjpeg_stats_production_stale">Создание · устаревшие</string>
     <string name="mjpeg_stats_production_failed">Создание · ошибки</string>
     <string name="mjpeg_stats_production_total">Создание · всего</string>
-    <string name="mjpeg_stats_delivery_busy">Передача · получатель занят</string>
     <string name="mjpeg_stats_delivery_errors">Передача · ошибки</string>
-    <string name="mjpeg_stats_delivery_total">Передача · всего</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>
@@ -98,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">Остановить трансляцию</string>
     <string name="mjpeg_stream_skipped_frames_warning">Пропущены кадры</string>
     <string name="mjpeg_stream_stop_delayed">Трансляция ещё останавливается…</string>
-    <string name="mjpeg_capture_error">Ошибка захвата экрана</string>
+    <string name="mjpeg_error_start_invalid_request">Проверьте настройки изображения и снова запустите трансляцию</string>
     <string name="mjpeg_error_suspension_invalid_request">Трансляция приостановлена: настройки изображения не подходят для транслируемого содержимого</string>
     <string name="mjpeg_error_suspension_unavailable">Трансляция приостановлена: захват экрана сейчас недоступен</string>
     <string name="mjpeg_error_suspension_resources">Трансляция приостановлена: недостаточно ресурсов устройства. Попробуйте уменьшить размер изображения.</string>
@@ -113,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">Нечастный IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">Нечастный IPv6</string>
 
-    <string name="mjpeg_address_open">Открыть</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">Открыть %1$s</string>
     <string name="mjpeg_address_copy_url">Копировать ссылку</string>
     <string name="mjpeg_address_copied">Ссылка скопирована</string>
     <string name="mjpeg_address_copy_description">Копировать ссылку на %1$s</string>
@@ -125,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">Копировать ссылку на изображение (JPEG)</string>
     <string name="mjpeg_address_share">Поделиться</string>
     <string name="mjpeg_address_share_description">Поделиться ссылкой на %1$s</string>
-    <string name="mjpeg_address_qr_code">Показать QR-код</string>
     <string name="mjpeg_address_qr_code_description">Показать QR-код для %1$s</string>
     <string name="mjpeg_address_qr_image_description">QR-код для открытия трансляции</string>
 
@@ -143,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">Доступ запрещён</string>
     <string name="mjpeg_server_io_failure">Сервер недоступен</string>
     <string name="mjpeg_server_unknown_failure">Ошибка сервера</string>
-    <string name="mjpeg_server_retry">Повторить</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">Повторить запуск сервера по адресу %1$s</string>
 
@@ -225,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">Стремится к максимальной частоте кадров</string>
 
     <string name="mjpeg_pref_image_rate_fps">Лимит FPS</string>
-    <string name="mjpeg_pref_image_rate_fps_description">Ограничивает частоту кадров</string>
+    <string name="mjpeg_pref_image_rate_fps_description">Ограничивает число новых кадров экрана, захватываемых за секунду</string>
     <string name="mjpeg_pref_image_rate_fps_value">До %1$d кадр/с</string>
     <string name="mjpeg_pref_image_rate_fps_label">Кадров в секунду (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">Введите целое число от 1 до 120</string>
@@ -255,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Задержка (10–1800 секунд)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">По умолчанию: %1$s секунд</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">Введите целое число от 10 до 1800</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">Если адрес вернётся вовремя, автоматическая остановка отменяется.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">Если вовремя обнаружен адрес, соответствующий сетевому фильтру, автоматическая остановка отменяется.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Изображение неактивной трансляции</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">Что видят зрители, когда нет изображения в реальном времени</string>
@@ -265,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">Не выключать экран</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">По возможности не выключать экран во время трансляции</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Останавливать при выключении экрана</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Останавливать трансляцию при выключении экрана</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Останавливать трансляцию при переходе устройства в спящий режим</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">При блокировке экрана Android может остановить захват, даже если эта настройка выключена.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Предупреждать о пропущенных кадрах</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">Показывать сообщение, когда зритель отстаёт</string>
@@ -310,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">Название трансляции</string>
     <string name="mjpeg_pref_web_stream_name_summary">Задайте название для зрителей</string>
     <string name="mjpeg_pref_web_stream_name_label">Название трансляции (до 64 символов)</string>
-    <string name="mjpeg_pref_web_stream_name_error">Используйте не более %1$d символов</string>
     <string name="mjpeg_pref_web_stream_name_help">Также используется как заголовок вкладки браузера, даже если название скрыто</string>
     <string name="mjpeg_pref_web_stream_name_enabled">Показывать название трансляции</string>
     <string name="mjpeg_pref_web_stream_name_empty">Без названия</string>

@@ -2,12 +2,13 @@ package io.screenstream.mjpeg.http.web
 
 import android.content.Context
 import androidx.annotation.VisibleForTesting
+import io.ktor.http.BadContentTypeFormatException
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.URLDecodeException
 import io.ktor.http.content.OutgoingContent
-import io.ktor.http.parseQueryString
+import io.ktor.http.decodeURLQueryComponent
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
@@ -43,13 +44,14 @@ import io.screenstream.mjpeg.http.HttpDelivery.MediaFormat
 import io.screenstream.mjpeg.http.HttpListener
 import io.screenstream.mjpeg.settings.SecretValue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -83,12 +85,21 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
             val hasTokenParameter = call.request.queryParameters.contains("token")
             call.response.headers.append("Referrer-Policy", if (hasTokenParameter) "no-referrer" else "same-origin")
             call.response.headers.append("X-Content-Type-Options", "nosniff")
-            if (!hasValidHostHeader(call)) {
-                call.respond(HttpStatusCode.BadRequest)
-                finish()
-            } else if (trustedRequestOrigin(call, listener) == null || !requestHandler.isListenerActive(listener)) {
-                call.respond(HttpStatusCode.Forbidden)
-                finish()
+            when {
+                !hasValidHostHeader(call) -> {
+                    call.respond(HttpStatusCode.BadRequest)
+                    finish()
+                }
+
+                trustedRequestOrigin(call, listener) == null -> {
+                    call.respond(HttpStatusCode.Forbidden)
+                    finish()
+                }
+
+                !requestHandler.isListenerActive(listener) -> {
+                    call.respond(HttpStatusCode.ServiceUnavailable)
+                    finish()
+                }
             }
         }
         val routing = application.routing {
@@ -128,7 +139,8 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
                         call.respond(HttpStatusCode.TooManyRequests)
                     }
 
-                    HttpAccess.PinResult.Wrong, null -> call.respond(HttpStatusCode.Forbidden)
+                    HttpAccess.PinResult.Wrong -> call.respond(HttpStatusCode.Forbidden)
+                    null -> call.respond(HttpStatusCode.ServiceUnavailable)
                 }
             }
             mediaRoute("/jpeg", listener, MediaFormat.Jpeg)
@@ -138,10 +150,10 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
                 val defaultSessionJob = checkNotNull(coroutineContext[Job])
                 try {
                     if (!hasSameOrigin(call, listener, refererAllowed = false)) {
-                        closeAndAwaitTermination(CloseReason.Codes.VIOLATED_POLICY, "Origin rejected")
+                        closeAndAwaitDefaultSession(CloseReason.Codes.VIOLATED_POLICY, "Origin rejected")
                         return@webSocket
                     }
-                    serveWebSocketState(listener)
+                    serveWebSocketState(listener, requestJob)
                 } finally {
                     // Cancel raw transport before joining Ktor's detached default-session job;
                     // request cancellation also prevents the upgrade's final flush from waiting indefinitely.
@@ -186,7 +198,12 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
     }
 
     private suspend fun receivePin(call: ApplicationCall): String? {
-        if (call.request.contentType().withoutParameters() != ContentType.Application.FormUrlEncoded) return null
+        val contentType = try {
+            call.request.contentType()
+        } catch (_: BadContentTypeFormatException) {
+            return null
+        }
+        if (contentType.withoutParameters() != ContentType.Application.FormUrlEncoded) return null
         val input = call.receiveChannel()
         // One extra byte detects an oversized body without reading an unbounded request.
         val bytes = ByteArray(MAX_PIN_BODY_BYTES + 1)
@@ -199,14 +216,18 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
             }
         }
         if (size > MAX_PIN_BODY_BYTES) return null
-        val fields = try {
-            parseQueryString(bytes.decodeToString(endIndex = size))
+        // Ktor's query parser trims whitespace and loses bare fields when counting repeated names.
+        return try {
+            bytes.decodeToString(endIndex = size).split('&').mapNotNull { field ->
+                val name = field.substringBefore('=').decodeURLQueryComponent(plusIsSpace = true)
+                val value = field.substringAfter('=', "").decodeURLQueryComponent(plusIsSpace = true)
+                value.takeIf { name == "pin" }
+            }.singleOrNull()
         } catch (_: URLDecodeException) {
-            return null
+            null
         } catch (_: IllegalArgumentException) {
-            return null
+            null
         }
-        return fields.getAll("pin")?.singleOrNull()
     }
 
     private fun setAccessCookie(call: ApplicationCall, accessCookie: String) {
@@ -234,12 +255,12 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
         return referrers != null && referrers.singleOrNull()?.let { parseOrigin(it, allowPath = true) } != expectedOrigin
     }
 
-    private suspend fun DefaultWebSocketServerSession.serveWebSocketState(listener: HttpListener) {
+    private suspend fun DefaultWebSocketServerSession.serveWebSocketState(listener: HttpListener, requestJob: Job) {
         val admission = requestHandler.admitWebSocket(
             listener = listener,
             accessCookie = call.request.cookies[COOKIE_NAME],
             peerIp = call.request.local.remoteAddress,
-            requestJob = checkNotNull(call.coroutineContext[Job]),
+            requestJob = requestJob,
         )
         val credentialGeneration = when (admission) {
             is WebSocketAdmission.Denied -> {
@@ -249,36 +270,54 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
                     if (retryAfterMs != null) put("retryAfterMs", retryAfterMs)
                 }
                 sendStateSnapshot(deniedState.toString())
-                closeAndAwaitTermination(CloseReason.Codes.NORMAL, "Access required")
+                closeAndAwaitDefaultSession(CloseReason.Codes.NORMAL, "Access required")
                 return
             }
 
             is WebSocketAdmission.Accepted -> admission.credentialGeneration
         }
         coroutineScope {
-            launch {
-                try {
-                    if (incoming.receiveCatching().isSuccess) {
-                        closeAndAwaitTermination(CloseReason.Codes.VIOLATED_POLICY, "Read-only connection")
+            val writer = async(start = CoroutineStart.LAZY) { sendAuthorizedSnapshots(listener, credentialGeneration) }
+            select<Unit> {
+                // Handle a Close or data already queued during admission before onAwait starts the writer.
+                incoming.onReceiveCatching { result ->
+                    writer.cancel()
+                    if (result.isSuccess) {
+                        closeAndAwaitDefaultSession(CloseReason.Codes.VIOLATED_POLICY, "Read-only connection")
+                    } else if (result.exceptionOrNull() == null) {
+                        awaitPeerCloseReply()
                     }
-                } finally {
-                    // Incoming close/error also ends a collector waiting for the next state.
-                    this@coroutineScope.cancel()
                 }
+                // A cancelled writer (including a send timeout) must also end the wait for input.
+                writer.onAwait { }
             }
-            while (true) {
-                val state = requestHandler.webState.value
-                if (state == null || state.credentialGeneration != credentialGeneration) {
-                    throw CancellationException("Viewing access unavailable")
-                }
-                val jsonState = state.encodeJson().toString()
-                if (!requestHandler.isWebSocketCurrent(listener, credentialGeneration)) {
-                    throw CancellationException("Viewing access revoked")
-                }
-                sendStateSnapshot(jsonState)
-                withTimeoutOrNull(STATE_KEEPALIVE_INTERVAL) {
-                    requestHandler.webState.first { it != state }
-                }
+        }
+    }
+
+    private suspend fun DefaultWebSocketSession.awaitPeerCloseReply() {
+        val defaultSessionJob = checkNotNull(coroutineContext[Job])
+        withTimeout(SEND_TIMEOUT) {
+            // Ktor also closes incoming on EOF. Only a real Close has an automatic reply to drain.
+            val reason = closeReason.await() ?: return@withTimeout
+            if (reason.code == ABNORMAL_CLOSURE) return@withTimeout
+            defaultSessionJob.join()
+            flush()
+        }
+    }
+
+    private suspend fun DefaultWebSocketSession.sendAuthorizedSnapshots(listener: HttpListener, credentialGeneration: Long) {
+        while (true) {
+            val state = requestHandler.webState.value
+            if (state == null || state.credentialGeneration != credentialGeneration) {
+                throw CancellationException("Viewing access unavailable")
+            }
+            val jsonState = state.encodeJson().toString()
+            if (!requestHandler.isWebSocketCurrent(listener, credentialGeneration)) {
+                throw CancellationException("Viewing access revoked")
+            }
+            sendStateSnapshot(jsonState)
+            withTimeoutOrNull(STATE_KEEPALIVE_INTERVAL) {
+                requestHandler.webState.first { it != state }
             }
         }
     }
@@ -287,7 +326,7 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
     internal suspend fun DefaultWebSocketSession.sendStateSnapshot(jsonState: String) {
         val frame = Frame.Text(jsonState)
         if (frame.data.size > 256 * 1024) {
-            closeAndAwaitTermination(CloseReason.Codes.INTERNAL_ERROR, "Page settings exceed snapshot limit")
+            closeAndAwaitDefaultSession(CloseReason.Codes.INTERNAL_ERROR, "Page settings exceed snapshot limit")
             throw CancellationException("Page settings exceed snapshot limit")
         }
         withTimeout(SEND_TIMEOUT) {
@@ -297,7 +336,7 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
         }
     }
 
-    private suspend fun DefaultWebSocketSession.closeAndAwaitTermination(code: CloseReason.Codes, reason: String) {
+    private suspend fun DefaultWebSocketSession.closeAndAwaitDefaultSession(code: CloseReason.Codes, reason: String) {
         // Capture before withTimeout introduces its own coroutine context.
         val defaultSessionJob = checkNotNull(coroutineContext[Job])
         withTimeout(SEND_TIMEOUT) {
@@ -335,28 +374,28 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
         val hostHeader = call.request.headers.getAll(HttpHeaders.Host)?.singleOrNull() ?: return null
         val requestOrigin = parseOrigin("http://$hostHeader", allowPath = false) ?: return null
         if (requestOrigin.port != listener.port) return null
-        val listenerAddress = parseIpAddressBytes(listener.host.substringBefore('%')) ?: return null
-        val requestAddress = parseIpAddressBytes(requestOrigin.host)
-        val isLoopbackAlias = requestOrigin.host == "localhost" && InetAddress.getByName(listener.host).isLoopbackAddress
+        val listenerAddress = parseIpLiteral(listener.host.substringBefore('%')) ?: return null
+        val requestAddress = parseIpLiteral(requestOrigin.host)
+        val isLoopbackAlias = requestOrigin.host == "localhost" && listenerAddress.isLoopbackAddress
         return if (requestAddress == listenerAddress || isLoopbackAlias) requestOrigin else null
     }
 
     private fun parseOrigin(url: String, allowPath: Boolean): Origin? {
-        try {
+        return try {
             val uri = URI(url)
             if (uri.scheme != "http" || uri.rawUserInfo != null || uri.rawFragment != null) return null
             if (!allowPath && (!uri.rawPath.isNullOrEmpty() || uri.rawQuery != null)) return null
             val host = uri.host?.lowercase()?.removeSurrounding("[", "]") ?: return null
-            if (host != "localhost" && parseIpAddressBytes(host) == null) return null
-            return Origin(host, if (uri.port == -1) 80 else uri.port)
+            if (host != "localhost" && parseIpLiteral(host) == null) return null
+            Origin(host, if (uri.port == -1) 80 else uri.port)
         } catch (_: IllegalArgumentException) {
-            return null
+            null
         } catch (_: java.net.URISyntaxException) {
-            return null
+            null
         }
     }
 
-    private fun parseIpAddressBytes(host: String): List<Byte>? = try {
+    private fun parseIpLiteral(host: String): InetAddress? = try {
         val addressLiteral = host.removeSurrounding("[", "]")
         val isIpv6 = addressLiteral.contains(':') && addressLiteral.all { it in "0123456789abcdefABCDEF:." }
         val isIpv4 = addressLiteral.split('.').let { parts ->
@@ -365,7 +404,7 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
             }
         }
         if (isIpv6 || isIpv4) {
-            InetAddress.getByName(addressLiteral).address.toList()
+            InetAddress.getByName(addressLiteral)
         } else {
             null
         }
@@ -380,10 +419,12 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
 
         fun exchangeToken(listener: HttpListener, token: String?): SecretValue?
 
+        /** Returns null only when the listener is inactive. For an active listener, passes even a null [pin] to [HttpAccess.verifyPin]. */
         fun verifyPin(listener: HttpListener, pin: String?, peerIp: String): HttpAccess.PinResult?
 
         suspend fun respondMedia(call: ApplicationCall, listener: HttpListener, format: MediaFormat, token: String?, accessCookie: String?)
 
+        /** Throws [CancellationException] if the listener or request is inactive. [WebSocketAdmission.Denied] describes an access decision. */
         fun admitWebSocket(listener: HttpListener, accessCookie: String?, peerIp: String, requestJob: Job): WebSocketAdmission
 
         fun isWebSocketCurrent(listener: HttpListener, credentialGeneration: Long): Boolean
@@ -399,6 +440,7 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
     private companion object {
         const val COOKIE_NAME = "screenstream_access"
         const val MAX_PIN_BODY_BYTES = 256
+        const val ABNORMAL_CLOSURE: Short = 1006 // RFC 6455 §7.4.1, reserved for local use.
         val HOST_AUTHORITY = Regex("""(\[[^\[\]]+]|[^:\[\]]+)(?::[0-9]*)?""")
         val IPV_FUTURE_HOST = Regex("""\[[vV][0-9a-fA-F]+\.[a-zA-Z0-9._~!$&'()*+,;=:-]+]""")
         val SEND_TIMEOUT = 5.seconds

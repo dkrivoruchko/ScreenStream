@@ -81,7 +81,7 @@ internal fun SettingsModal(
     onDismissRequest: () -> Unit,
     dialogBounds: DpRect?,
     appSettings: AppSettings = koinInject(),
-    scope: CoroutineScope = rememberCoroutineScope()
+    scope: CoroutineScope = rememberCoroutineScope(),
 ) {
     val settingsData = appSettings.data.collectAsStateWithLifecycle().value
     val context = LocalContext.current
@@ -158,7 +158,7 @@ internal fun SettingsModal(
         Column(
             if (showLanguages) body
                 .selectableGroup()
-                .padding(horizontal = 16.dp, vertical = 8.dp) else body
+                .padding(horizontal = 16.dp, vertical = 8.dp) else body,
         ) {
             if (showLanguages) {
                 LanguageOptions { language ->
@@ -238,7 +238,8 @@ internal fun SettingsModal(
 
                                 StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED,
                                 StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED,
-                                StatusBarManager.TILE_ADD_REQUEST_ERROR_REQUEST_IN_PROGRESS -> Unit
+                                StatusBarManager.TILE_ADD_REQUEST_ERROR_REQUEST_IN_PROGRESS,
+                                    -> Unit
 
                                 else -> showMessage(R.string.app_pref_add_tile_error)
                             }

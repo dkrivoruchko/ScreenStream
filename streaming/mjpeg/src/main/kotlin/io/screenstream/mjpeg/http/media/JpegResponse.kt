@@ -30,6 +30,7 @@ internal class JpegResponse(
     @Volatile
     var progress: Progress = Progress()
         private set
+
     private var lastObservedPublicationVersion = 0L
     private var skippedPublications = 0
 
@@ -42,44 +43,42 @@ internal class JpegResponse(
     }
 
     /**
-     * Use once per call; JPEG headers describe the frame pinned at admission. Closure before its
-     * writer handoff cancels the incomplete response instead of completing its pinned length normally.
+     * Use once per call. Admission pins the first frame for both formats. For a single JPEG,
+     * revocation before writer handoff cancels the fixed-length response.
      */
     suspend fun respond(call: ApplicationCall) {
         try {
-            call.respondBytesWriter(
-                contentType = if (format == MediaFormat.Jpeg) {
-                    ContentType.Image.JPEG
-                } else {
-                    ContentType.parse("multipart/x-mixed-replace; boundary=$BOUNDARY")
-                },
-                contentLength = if (format == MediaFormat.Jpeg) reader.initialByteCount.toLong() else null,
-            ) {
-                writeResponseBody(this)
+            when (format) {
+                MediaFormat.Jpeg -> call.respondBytesWriter(contentType = ContentType.Image.JPEG, contentLength = reader.initialByteCount.toLong()) {
+                    writeSingleJpeg(this)
+                }
+
+                MediaFormat.Mjpeg -> call.respondBytesWriter(contentType = ContentType.parse("multipart/x-mixed-replace; boundary=$BOUNDARY")) {
+                    writeMjpegStream(this)
+                }
             }
         } finally {
             // The engine can fail before invoking the writer, leaving its initial lease unclaimed.
-            reader.close()
+            reader.finishWriting()
         }
     }
 
-    private suspend fun writeResponseBody(channel: ByteWriteChannel) {
-        if (format == MediaFormat.Jpeg) {
-            currentCoroutineContext().ensureActive()
-            val frame = reader.acquireFrame() ?: throw CancellationException("JPEG response revoked")
-            try {
-                writeJpegPayload(channel, frame)
-            } finally {
-                reader.releaseFrame(frame)
-            }
-            channel.flush()
-            return
+    private suspend fun writeSingleJpeg(channel: ByteWriteChannel) {
+        currentCoroutineContext().ensureActive()
+        val frame = reader.acquireFrame() ?: throw CancellationException("JPEG response revoked")
+        try {
+            writeJpegPayload(channel, frame)
+        } finally {
+            reader.releaseFrame(frame)
         }
+        channel.flush()
+    }
 
+    private suspend fun writeMjpegStream(channel: ByteWriteChannel) {
         val changeRevision = reader.changeRevision
         var lastWrittenPublicationVersion = -1L
         var nextRepeatAtMillis = 0L
-        channel.writeFully(PART_BEGIN)
+        channel.writeFully(firstPartDelimiter)
         while (true) {
             currentCoroutineContext().ensureActive()
             // Observe before acquisition so a selection change cannot be lost before suspension.
@@ -98,13 +97,13 @@ internal class JpegResponse(
                 } else {
                     updateSlowStatus(frame)
                     channel.writeFully(
-                        "Content-Type: image/jpeg\r\nContent-Length: ${frame.byteCount}\r\n\r\n".toByteArray(Charsets.US_ASCII)
+                        "Content-Type: image/jpeg\r\nContent-Length: ${frame.byteCount}\r\n\r\n".toByteArray(Charsets.US_ASCII),
                     )
                     writeJpegPayload(channel, frame)
                     true
                 }
             } finally {
-                // Footer and flush never read the frame; no lease survives an I/O failure or wait.
+                // Release before the footer, explicit flush and repeat delay. Payload writes may suspend while holding the lease.
                 reader.releaseFrame(frame)
             }
             if (!wrotePayload) {
@@ -114,7 +113,7 @@ internal class JpegResponse(
                 }
                 continue
             }
-            channel.writeFully(PART_END)
+            channel.writeFully(nextPartDelimiter)
             channel.flush()
             lastWrittenPublicationVersion = publicationVersion
             nextRepeatAtMillis = SystemClock.elapsedRealtime() + 1_000L
@@ -141,13 +140,13 @@ internal class JpegResponse(
     private fun updateSlowStatus(frame: Frame) {
         if (frame.captureGeneration == null) return
         val previous = progress
-        if (previous.observedCaptureGeneration !== frame.captureGeneration) {
-            skippedPublications = 0
+        skippedPublications = if (previous.observedCaptureGeneration !== frame.captureGeneration) {
+            0
         } else if (lastObservedPublicationVersion == frame.publicationVersion) {
             return
         } else {
             val skippedSinceLastObservation = (frame.publicationVersion - lastObservedPublicationVersion - 1).coerceAtLeast(0)
-            skippedPublications = if (skippedSinceLastObservation == 0L) {
+            if (skippedSinceLastObservation == 0L) {
                 0
             } else {
                 minOf(SLOW_FRAME_THRESHOLD.toLong(), skippedPublications + skippedSinceLastObservation).toInt()
@@ -163,6 +162,7 @@ internal class JpegResponse(
     /**
      * Completed JPEG payload counts advance before footer/flush. Repeats count; framing and
      * partial writes do not.
+     *
      * [observedCaptureGeneration] remains the baseline even when [isSlow] is false. Retained frames may
      * update an obsolete baseline. Runtime displays slow status only for the current generation; store
      * and progress samples can observe adjacent moments.
@@ -177,7 +177,7 @@ internal class JpegResponse(
     private companion object {
         const val SLOW_FRAME_THRESHOLD = 5
         const val BOUNDARY = "screenstream-jpeg"
-        val PART_BEGIN = "--$BOUNDARY\r\n".toByteArray(Charsets.US_ASCII)
-        val PART_END = "\r\n--$BOUNDARY\r\n".toByteArray(Charsets.US_ASCII)
+        val firstPartDelimiter = "--$BOUNDARY\r\n".toByteArray(Charsets.US_ASCII)
+        val nextPartDelimiter = "\r\n--$BOUNDARY\r\n".toByteArray(Charsets.US_ASCII)
     }
 }

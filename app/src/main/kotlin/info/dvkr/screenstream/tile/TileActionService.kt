@@ -77,7 +77,7 @@ public class TileActionService : TileService() {
                         ContextCompat.getString(this@TileActionService, labelRes)
                     }
                     icon = Icon.createWithResource(this@TileActionService, R.drawable.ic_tile_24dp)
-                    state = if (isStreaming == null) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
+                    state = if (isStreaming == true) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
                     label = tileLabel
                     contentDescription = tileLabel
                     updateTile()
@@ -91,14 +91,6 @@ public class TileActionService : TileService() {
         super.onStopListening()
         coroutineScope?.cancel()
         coroutineScope = null
-
-        qsTile?.apply {
-            icon = Icon.createWithResource(this@TileActionService, R.drawable.ic_tile_24dp)
-            state = Tile.STATE_INACTIVE
-            label = getString(R.string.app_name)
-            contentDescription = getString(R.string.app_name)
-            runCatching { updateTile() }
-        }
     }
 
     override fun onClick() {

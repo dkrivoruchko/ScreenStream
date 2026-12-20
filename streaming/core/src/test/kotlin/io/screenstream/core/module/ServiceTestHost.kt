@@ -3,12 +3,10 @@ package io.screenstream.core.module
 import android.app.AppOpsManager
 import android.app.Notification
 import android.app.NotificationManager
-import android.app.Service
 import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
@@ -16,37 +14,52 @@ import androidx.core.app.NotificationCompat
 import io.screenstream.core.StreamingModuleManager
 import io.screenstream.core.manager.StreamingModuleManagerImpl
 import io.screenstream.core.settings.StreamingSettingsStore
+import io.screenstream.core.settings.seedCoreSettings
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import org.koin.core.context.loadKoinModules
 import org.koin.dsl.module
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
-import org.robolectric.annotation.Implementation
-import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
-import org.robolectric.shadows.ShadowAppOpsManager
-import org.robolectric.shadows.ShadowNotificationManager
-import org.robolectric.shadows.ShadowService
 import java.io.File
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-/** Real manager delivery and Android lifecycle; the controller's cleanup result is a supplied input. */
+/**
+ * Uses the real Core manager, intercepted Service dispatch and a Robolectric-driven Service lifecycle.
+ * The fixture supplies the controller’s cleanup result.
+ */
 internal class ServiceTestHost(private val directory: File) : AutoCloseable {
     val scheduler = TestCoroutineScheduler()
     val notifications = ServiceNotifications()
     lateinit var manager: StreamingModuleManagerImpl
         private set
     private lateinit var lifecycle: ServiceController<CoreServiceHost>
-    private var previousFactory: ((StreamingModule.Controller.ManagerHandle) -> StreamingModule.Controller)? = null
+    var factoryCalls = 0
+        private set
+    var foregroundIdAtFactory: Int? = null
+        private set
+    var notificationAtFactory: Notification? = null
+        private set
     val service: CoreServiceHost get() = lifecycle.get()
     val startIntent: Intent get() = lifecycle.getIntent()
     private var createdController: ServiceControllerProbe? = null
@@ -76,6 +89,11 @@ internal class ServiceTestHost(private val directory: File) : AutoCloseable {
 
             override fun startForegroundService(service: Intent): ComponentName = error("Expected ordinary Service dispatch")
         }
+        runBlocking {
+            withTimeout(5.seconds) {
+                seedCoreSettings(context, """{"selectedModuleId":{"value":"service-test"}}""")
+            }
+        }
         manager = StreamingModuleManagerImpl(
             listOf(ServiceDescriptor), context, StreamingSettingsStore(context), notifications, StandardTestDispatcher(scheduler),
         )
@@ -84,11 +102,16 @@ internal class ServiceTestHost(private val directory: File) : AutoCloseable {
             single<StreamingModuleManager> { manager }
             single<StreamingModuleNotifications> { notifications }
         })
-        previousFactory = CoreServiceHost.factory
-        CoreServiceHost.factory = { handle -> ServiceControllerProbe(handle).also { createdController = it } }
-        runBlocking { withTimeout(5.seconds) { manager.selectModule(ServiceDescriptor.id) } }
+        runBlocking { withTimeout(5.seconds) { check(!manager.openInitialModule()) } }
         scheduler.runCurrent()
-        lifecycle = Robolectric.buildService(CoreServiceHost::class.java, starts.removeFirst())
+        check(manager.state.value == StreamingModuleManager.State.Opening)
+        lifecycle = Robolectric.buildService(CoreServiceHost::class.java, starts.single())
+        service.factory = { handle ->
+            factoryCalls++
+            foregroundIdAtFactory = platform.lastForegroundNotificationId
+            if (platform.isLastForegroundNotificationAttached) notificationAtFactory = platform.lastForegroundNotification
+            ServiceControllerProbe(handle).also { createdController = it }
+        }
         lifecycle.create()
         if (startImmediately) {
             deliverStart()
@@ -102,7 +125,19 @@ internal class ServiceTestHost(private val directory: File) : AutoCloseable {
     }
 
     fun attempt(): StreamingModule.CaptureAttemptId = StreamingModule.CaptureAttemptId(controller.instanceId)
-    fun drainRefresh() = shadowOf(Looper.getMainLooper()).idle()
+
+    fun lastPostedAction(): StreamingModuleNotifications.ForegroundAction {
+        val post = posts.successful.last()
+        check(post.id == ServiceDescriptor.foregroundSlot.id)
+        return notifications.actionsByTitle.getValue(checkNotNull(post.title))
+    }
+
+    fun foregroundEffectCounts(): List<Int> = listOf(
+        notifications.buildAttempts.size, notifications.builtTitles.size, platform.promotionAttempts.size,
+        posts.attempts.size, notifications.channelChecks.size,
+    )
+
+    fun drainMain() = shadowOf(Looper.getMainLooper()).idle()
 
     fun destroy() {
         if (destroyed) return
@@ -121,43 +156,72 @@ internal class ServiceTestHost(private val directory: File) : AutoCloseable {
             }
         }
 
-        try {
-            cleanUp { createdController?.onDestroyed = {} }
-            if (::lifecycle.isInitialized) {
-                cleanUp { platform.stopFailure = null }
-                cleanUp { appOps.unwatchFailure = null }
-            }
-            cleanUp { createdController?.cleanup?.complete(true) }
-            if (::manager.isInitialized) cleanUp { manager.exit() }
-            if (::lifecycle.isInitialized) cleanUp { destroy() }
-            if (::manager.isInitialized) cleanUp { awaitClosed() }
-        } finally {
-            previousFactory?.let { CoreServiceHost.factory = it }
+        cleanUp { createdController?.onDestroyed = {} }
+        cleanUp { createdController?.onShutdown = {} }
+        if (::lifecycle.isInitialized) {
+            cleanUp { platform.stopFailure = null }
+            cleanUp { appOps.unwatchFailure = null }
         }
+        cleanUp { createdController?.cleanup?.complete(true) }
+        if (::manager.isInitialized) cleanUp { manager.exit() }
+        if (::lifecycle.isInitialized) cleanUp { destroy() }
+        if (::manager.isInitialized) cleanUp { awaitClosed() }
         failure?.let { throw it }
     }
 
-    private fun awaitClosed() {
-        // Keep both deadline clocks fixed so Closed follows the cleanup report from Dispatchers.Default.
+    fun awaitClosed() {
+        // A deadline can close the manager before its cleanup worker has submitted its final report.
         val closed = runBlocking {
             withTimeoutOrNull(5.seconds) {
                 scheduler.runCurrent()
-                while (manager.state.value != StreamingModuleManager.State.Closed) {
-                    delay(1.milliseconds)
+                while (manager.state.value != StreamingModuleManager.State.Closed ||
+                    (controllerCreated && controller.cleanupWorker?.isCompleted != true)
+                ) {
+                    yield()
                     scheduler.runCurrent()
                 }
+                scheduler.runCurrent()
             }
         }
         checkNotNull(closed) { "Timed out waiting for Service host manager to close, state=${manager.state.value}" }
     }
 }
 
-internal class CoreServiceHost : StreamingModuleService() {
-    override fun createController(managerHandle: StreamingModule.Controller.ManagerHandle): StreamingModule.Controller = factory(managerHandle)
-
-    companion object {
-        var factory: (StreamingModule.Controller.ManagerHandle) -> StreamingModule.Controller = { error("No factory") }
+internal suspend fun <T> ServiceTestHost.withQueuedWorker(
+    operation: suspend () -> T,
+    verify: suspend (Deferred<T>) -> Unit,
+): Unit = coroutineScope {
+    val scope = this
+    var pending: Deferred<T>? = null
+    var failure: Throwable? = null
+    try {
+        val worker = withTimeout(5.seconds) {
+            withContext(Dispatchers.Default) {
+                // Reach the first suspension on the worker. A timeout can discard the return value.
+                scope.async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) { operation() }.also { pending = it }
+            }
+        }
+        verify(worker)
+    } catch (cause: Throwable) {
+        failure = cause
+        throw cause
+    } finally {
+        try {
+            pending?.cancel()
+            // A NonCancellable operation queued on paused Main still needs the looper to run.
+            drainMain()
+            withContext(NonCancellable) { withTimeout(5.seconds) { pending?.join() } }
+        } catch (cleanup: Throwable) {
+            val original = failure ?: throw cleanup
+            if (original !== cleanup) original.addSuppressed(cleanup)
+        }
     }
+}
+
+internal class CoreServiceHost : StreamingModuleService() {
+    lateinit var factory: (StreamingModule.Controller.ManagerHandle) -> StreamingModule.Controller
+
+    override fun createController(managerHandle: StreamingModule.Controller.ManagerHandle): StreamingModule.Controller = factory(managerHandle)
 }
 
 internal object ServiceDescriptor : StreamingModule {
@@ -165,38 +229,44 @@ internal object ServiceDescriptor : StreamingModule {
     override val priority = 1
     override val description = StreamingModule.Description(1, 2, 3, 4, 5, 6, 7)
     override val serviceClass: Class<out StreamingModuleService> = CoreServiceHost::class.java
-    override val foregroundSlot = object : StreamingModuleNotifications.ForegroundSlot {
-        override val id = 417
-    }
+    override val foregroundSlot = StreamingModuleNotifications.ForegroundSlot(417)
 }
 
 internal class ServiceControllerProbe(val handle: StreamingModule.Controller.ManagerHandle) : StreamingModule.Controller {
     override val instanceId = handle.instanceId
     var started = false
-    val shutdown = CompletableDeferred<Unit>()
+
+    @Volatile
+    var cleanupWorker: Job? = null
+        private set
+    val shutdownRequested = CompletableDeferred<Unit>()
     val cleanup = CompletableDeferred<Boolean>()
-    val destroyed = CompletableDeferred<Unit>()
+    val destructionHookEntered = CompletableDeferred<Unit>()
     val stopRequests = mutableListOf<Pair<StreamingModule.CaptureAttemptId, Boolean>>()
     var onShutdown: () -> Unit = {}
     var onDestroyed: () -> Unit = {}
+
     override fun startModule() {
         started = true
-        handle.reportRunning(StreamingModule.Status(isStreaming = false, hasConsumer = false, captureAttempt = null, error = null), SystemClock.uptimeMillis())
+        handle.reportStatus(StreamingModule.Status(isStreaming = false, hasConsumer = false, captureAttempt = null, error = null), SystemClock.uptimeMillis())
     }
 
-    override fun requestStreamStart() = Unit
     override fun requestStreamStop(attempt: StreamingModule.CaptureAttemptId, fromNotification: Boolean) {
         stopRequests.add(attempt to fromNotification)
     }
 
     override fun requestModuleShutdown() {
-        shutdown.complete(Unit)
+        shutdownRequested.complete(Unit)
         onShutdown()
     }
 
-    override suspend fun awaitCleanup(): Boolean = cleanup.await()
+    override suspend fun awaitCleanup(): Boolean {
+        cleanupWorker = currentCoroutineContext().job
+        return cleanup.await()
+    }
+
     override fun onServiceDestroyed() {
-        destroyed.complete(Unit)
+        destructionHookEntered.complete(Unit)
         onDestroyed()
     }
 
@@ -205,26 +275,29 @@ internal class ServiceControllerProbe(val handle: StreamingModule.Controller.Man
 }
 
 internal class ServiceNotifications : StreamingModuleNotifications {
-    val actions = mutableListOf<StreamingModuleNotifications.ForegroundAction>()
-    val builtTitles = mutableListOf<String>()
+    val buildAttempts = mutableListOf<StreamingModuleNotifications.ForegroundAction>()
+    val actionsByTitle = mutableMapOf<String, StreamingModuleNotifications.ForegroundAction>()
+    val builtTitles: Set<String> get() = actionsByTitle.keys
     val channelChecks = mutableListOf<StreamingModuleNotifications.Channel>()
     var enabled = true
     var buildFailure: RuntimeException? = null
     var availabilityFailure: RuntimeException? = null
     var onNextForegroundBuild: (() -> Unit)? = null
     var onNextStreamingChannelCheck: (() -> Unit)? = null
+
     override fun buildForeground(action: StreamingModuleNotifications.ForegroundAction): Notification {
-        actions.add(action)
+        buildAttempts.add(action)
         val callback = onNextForegroundBuild
         onNextForegroundBuild = null
         callback?.invoke()
         buildFailure?.let { throw it }
         val title = "Service ${builtTitles.size}"
         return NotificationCompat.Builder(RuntimeEnvironment.getApplication(), "service-test")
-            .setSmallIcon(1).setContentTitle(title).build().also { builtTitles.add(title) }
+            .setSmallIcon(1).setContentTitle(title).build().also { actionsByTitle[title] = action }
     }
 
     override fun updateError(notificationId: Int, content: StreamingModuleNotifications.ErrorContent?) = Unit
+
     override fun areNotificationsEnabled(channel: StreamingModuleNotifications.Channel): Boolean {
         channelChecks.add(channel)
         availabilityFailure?.let { throw it }
@@ -239,78 +312,7 @@ internal class ServiceNotifications : StreamingModuleNotifications {
     override fun channelSettingsIntent(channel: StreamingModuleNotifications.Channel): Intent? = null
 }
 
-/** Records framework calls; failures and callback delivery are supplied inputs, not Android enforcement. */
-@Implements(Service::class)
-internal class ServicePlatformShadow : ShadowService() {
-    data class Promotion(val id: Int, val notification: Notification, val types: Int?)
-
-    val promotions = mutableListOf<Promotion>()
-    val events = mutableListOf<String>()
-    var stopFailure: RuntimeException? = null
-    var ignoreTypedForegroundPromotion = false
-
-    @Implementation
-    override fun startForeground(id: Int, notification: Notification) {
-        if (Build.VERSION.SDK_INT < 29) promotions.add(Promotion(id, notification, null))
-        super.startForeground(id, notification)
-    }
-
-    @Implementation(minSdk = 29)
-    override fun startForeground(id: Int, notification: Notification, foregroundServiceType: Int) {
-        promotions.add(Promotion(id, notification, foregroundServiceType))
-        if (!ignoreTypedForegroundPromotion) super.startForeground(id, notification, foregroundServiceType)
-    }
-
-    @Implementation
-    override fun stopSelf() {
-        events.add("stop")
-        stopFailure?.let { throw it }
-        super.stopSelf()
-    }
-}
-
-@Implements(NotificationManager::class)
-internal class ServiceNotificationShadow : ShadowNotificationManager() {
-    data class Post(val id: Int, val title: String?)
-
-    val posts = mutableListOf<Post>()
-    var postFailure: RuntimeException? = null
-
-    @Implementation
-    override fun notify(id: Int, notification: Notification) {
-        posts.add(Post(id, notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()))
-        postFailure?.let { throw it }
-        super.notify(id, notification)
-    }
-}
-
-@Implements(AppOpsManager::class)
-internal class ServiceAppOpsShadow : ShadowAppOpsManager() {
-    data class Watch(val op: String, val packageName: String?, val listener: AppOpsManager.OnOpChangedListener)
-
-    val watches = mutableListOf<Watch>()
-    val removals = mutableListOf<AppOpsManager.OnOpChangedListener>()
-    var unwatchFailure: RuntimeException? = null
-
-    @Implementation
-    fun startWatchingMode(op: String, packageName: String?, callback: AppOpsManager.OnOpChangedListener) {
-        watches.add(Watch(op, packageName, callback))
-        watchFailure?.let { throw it }
-    }
-
-    @Implementation
-    override fun stopWatchingMode(callback: AppOpsManager.OnOpChangedListener) {
-        removals.add(callback)
-        unwatchFailure?.let { throw it }
-        super.stopWatchingMode(callback)
-    }
-
-    fun emit(changedPackage: String?) {
-        val watch = watches.single()
-        watch.listener.onOpChanged(watch.op, changedPackage)
-    }
-
-    companion object {
-        var watchFailure: Throwable? = null
-    }
+internal fun assertCause(expected: Throwable, actual: Throwable?) {
+    assertNotNull(actual)
+    assertTrue(generateSequence(actual) { it.cause }.any { it === expected })
 }

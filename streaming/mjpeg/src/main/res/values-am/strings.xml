@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">ተዘርግቷል</string>
     <string name="mjpeg_collapsed">ተሰብስቧል</string>
 
-    <string name="mjpeg_action_close">ዝጋ</string>
-
     <string name="mjpeg_pref_value_on">በርቷል</string>
     <string name="mjpeg_pref_value_off">ጠፍቷል</string>
     <string name="mjpeg_pref_value_automatic">ራስ-ሰር</string>
     <string name="mjpeg_pref_value_not_set">አልተዋቀረም</string>
-    <string name="mjpeg_pref_value_unavailable">ገና አይገኝም</string>
     <string name="mjpeg_pref_default_option">%1$s (ነባሪ)</string>
     <string name="mjpeg_pref_default_value">ነባሪ፦ %1$s</string>
     <string name="mjpeg_pref_setup_locked">ስርጭቱ ሙሉ በሙሉ ከቆመ በኋላ ይገኛል</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">የሞተር ስታቲስቲክስ</string>
     <string name="mjpeg_stats_frame_rate">የፍሬም ፍጥነት</string>
     <string name="mjpeg_stats_recently_disconnected">በቅርቡ የተቋረጡ፦ %1$s</string>
-    <string name="mjpeg_stats_no_clients">ምንም የተመልካች ግንኙነት የለም</string>
     <string name="mjpeg_stats_slow_reader">ወደ ኋላ እየቀረ ነው</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -68,19 +64,15 @@
     <string name="mjpeg_stats_frames">ፍሬሞች</string>
     <string name="mjpeg_stats_encoded">ኢንኮድ የተደረጉ</string>
     <string name="mjpeg_stats_produced">የተመረቱ</string>
-    <string name="mjpeg_stats_mean_fps">አማካይ FPS</string>
     <string name="mjpeg_stats_processing">ማቀናበር</string>
     <string name="mjpeg_stats_mean_read">አማካይ የፍሬም ንባብ ጊዜ</string>
     <string name="mjpeg_stats_mean_encode">አማካይ የኢንኮዲንግ ጊዜ</string>
     <string name="mjpeg_stats_last_jpeg">የመጨረሻው JPEG መጠን</string>
-    <string name="mjpeg_stats_mean_jpeg">አማካይ የJPEG መጠን</string>
-    <string name="mjpeg_stats_skipped_frames">የተጣሉ ፍሬሞች</string>
+    <string name="mjpeg_stats_skipped_frames">የተዘለሉ ፍሬሞችና ስህተቶች</string>
     <string name="mjpeg_stats_production_stale">ምርት · ጊዜው ያለፈበት</string>
     <string name="mjpeg_stats_production_failed">ምርት · ያልተሳካ</string>
     <string name="mjpeg_stats_production_total">ምርት · ጠቅላላ</string>
-    <string name="mjpeg_stats_delivery_busy">ማስረከብ · ተጠምዷል</string>
     <string name="mjpeg_stats_delivery_errors">ማስረከብ · ስህተቶች</string>
-    <string name="mjpeg_stats_delivery_total">ማስረከብ · ጠቅላላ</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>
@@ -98,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">ስርጭት አቁም</string>
     <string name="mjpeg_stream_skipped_frames_warning">ፍሬሞች ተዘለሉ</string>
     <string name="mjpeg_stream_stop_delayed">ስርጭቱ ገና በመቆም ላይ ነው…</string>
-    <string name="mjpeg_capture_error">የማያ ገጽ ቀረጻ አልተሳካም</string>
+    <string name="mjpeg_error_start_invalid_request">የምስል ቅንብሮቹን ያረጋግጡና ስርጭቱን እንደገና ይጀምሩ።</string>
     <string name="mjpeg_error_suspension_invalid_request">ስርጭቱ ለጊዜው ቆሟል፦ የምስል ቅንብሮቹ ከሚጋራው ጋር አይስማሙም</string>
     <string name="mjpeg_error_suspension_unavailable">ስርጭቱ ለጊዜው ቆሟል፦ የማያ ገጽ ቀረጻ አሁን አይገኝም</string>
     <string name="mjpeg_error_suspension_resources">ስርጭቱ ለጊዜው ቆሟል፦ በቂ የመሣሪያ ሀብቶች የሉም። ያነሰ የምስል መጠን ይሞክሩ።</string>
@@ -113,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">የግል ያልሆነ IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">የግል ያልሆነ IPv6</string>
 
-    <string name="mjpeg_address_open">ክፈት</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">%1$sን ክፈት</string>
     <string name="mjpeg_address_copy_url">አገናኝ ቅዳ</string>
     <string name="mjpeg_address_copied">አገናኝ ተቀድቷል</string>
     <string name="mjpeg_address_copy_description">የ%1$s አገናኝ ቅዳ</string>
@@ -125,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">የምስል አገናኝ ቅዳ (JPEG)</string>
     <string name="mjpeg_address_share">አጋራ</string>
     <string name="mjpeg_address_share_description">የ%1$s አገናኝ አጋራ</string>
-    <string name="mjpeg_address_qr_code">የQR ኮድ አሳይ</string>
     <string name="mjpeg_address_qr_code_description">የ%1$s QR ኮድ አሳይ</string>
     <string name="mjpeg_address_qr_image_description">ስርጭቱን ለመክፈት የQR ኮድ</string>
 
@@ -143,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">ፈቃድ ተከልክሏል</string>
     <string name="mjpeg_server_io_failure">አገልጋዩ አይገኝም</string>
     <string name="mjpeg_server_unknown_failure">የአገልጋይ ስህተት</string>
-    <string name="mjpeg_server_retry">እንደገና ሞክር</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">በ%1$s ያለውን አገልጋይ እንደገና ሞክር</string>
 
@@ -225,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">ከፍተኛውን የፍሬም ፍጥነት ለመጠበቅ ይሞክራል</string>
 
     <string name="mjpeg_pref_image_rate_fps">የFPS ገደብ</string>
-    <string name="mjpeg_pref_image_rate_fps_description">በሰከንድ የሚታዩ ፍሬሞችን ይገድባል</string>
+    <string name="mjpeg_pref_image_rate_fps_description">በሰከንድ የሚቀረጹትን ፍሬሞች ብዛት ይገድባል</string>
     <string name="mjpeg_pref_image_rate_fps_value">እስከ %1$d FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">ፍሬሞች/ሰከንድ (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">ከ1 እስከ 120 ያለ ሙሉ ቁጥር ያስገቡ</string>
@@ -255,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">መዘግየት (10–1800 ሰከንድ)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">ነባሪ፦ %1$s ሰከንድ</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">ከ10 እስከ 1800 ያለ ሙሉ ቁጥር ያስገቡ</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">አድራሻ ጊዜው ከማለቁ በፊት ከተመለሰ፣ ይህ ራስ-ሰር ማቆም ይሰረዛል።</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">ተስማሚ አድራሻ በጊዜው ከተገኘ፣ ራስ-ሰር ማቆሙ ይሰረዛል።</string>
 
     <string name="mjpeg_pref_automation_inactive_image">ያልነቃ ስርጭት ምስል</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">የቀጥታ ምስል በሌለበት ጊዜ ተመልካቾች የሚያዩት</string>
@@ -265,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">ማያ ገጹን በርቶ አቆይ</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">በሚቻልበት ጊዜ በማሰራጨት ላይ ሳለ ማያ ገጹን በርቶ አቆይ</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">ማያ ገጹ ሲጠፋ አቁም</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">ማያ ገጹ ሲጠፋ ስርጭት አቁም</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">መሣሪያው ወደ እንቅልፍ ሁነታ ሲገባ ስርጭቱን አቁም</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">ይህ አማራጭ ቢጠፋም ማያ ገጹ ሲቆለፍ Android ቀረጻውን ሊያቆም ይችላል።</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">ስለተዘለሉ ፍሬሞች አስጠንቅቅ</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">አንድ ተመልካች ወደ ኋላ ሲቀር መልዕክት አሳይ</string>
@@ -310,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">የስርጭት ስም</string>
     <string name="mjpeg_pref_web_stream_name_summary">ለተመልካቾች የሚታየውን ስም ያዘጋጁ</string>
     <string name="mjpeg_pref_web_stream_name_label">የስርጭት ስም (እስከ 64 ቁምፊዎች)</string>
-    <string name="mjpeg_pref_web_stream_name_error">ከ%1$d የማይበልጡ ቁምፊዎችን ይጠቀሙ</string>
     <string name="mjpeg_pref_web_stream_name_help">ስሙ በተደበቀ ጊዜም እንደ አሳሽ ትር ርዕስ ያገለግላል</string>
     <string name="mjpeg_pref_web_stream_name_enabled">የስርጭት ስም አሳይ</string>
     <string name="mjpeg_pref_web_stream_name_empty">ስም የለም</string>

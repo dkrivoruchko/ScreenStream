@@ -17,7 +17,7 @@ internal interface NetworkAddressMonitor {
     fun start()
 
     /**
-     * All waiters receive the same cleanup result; cancelling one does not interrupt cleanup.
+     * Callers that keep waiting receive the same cleanup result. Cancelling a waiter cancels only its wait.
      * Success ends in Closed. Discovery or cleanup failure stays Failed and is thrown with cleanup errors.
      */
     suspend fun close()

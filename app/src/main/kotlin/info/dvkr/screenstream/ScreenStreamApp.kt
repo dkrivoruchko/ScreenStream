@@ -30,14 +30,14 @@ public class ScreenStreamApp : Application() {
     override fun onCreate() {
         super.onCreate()
 
-        val isDebuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
         if (isDebuggable) {
             StrictMode.setThreadPolicy(
                 StrictMode.ThreadPolicy.Builder()
                     .detectAll()
                     .penaltyLog()
-                    .build()
+                    .build(),
             )
 
             StrictMode.setVmPolicy(
@@ -58,7 +58,7 @@ public class ScreenStreamApp : Application() {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) detectImplicitUriPermissionGrant()
                     }
                     .penaltyLog()
-                    .build()
+                    .build(),
             )
         }
 
@@ -78,7 +78,7 @@ public class ScreenStreamApp : Application() {
         val activityManager = getSystemService(ActivityManager::class.java)
 
         streamingModuleManager.state
-            .map { state -> state == StreamingModuleManager.State.Closing || state == StreamingModuleManager.State.Closed }
+            .map { it.isClosingOrClosed }
             .distinctUntilChanged()
             .filter { it }
             .onEach {

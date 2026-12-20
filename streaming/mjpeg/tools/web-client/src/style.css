@@ -84,7 +84,7 @@ button:focus, input:focus, a:focus, #viewport:focus { outline: 3px solid #32628d
 .recovery button { display: block; width: 100%; margin-top: 8px; }
 .panel { position: absolute; z-index: 6; left: 50%; width: 360px; max-width: 96%; max-height: 80%; margin-left: -180px; padding: 20px; overflow: auto; -webkit-overflow-scrolling: touch; border: 1px solid #73777f; border-radius: 15px; background: #e6e8ee; box-shadow: 0 16px 64px rgba(0, 0, 0, .3); }
 .panel button { display: block; width: 100%; margin-top: 8px; }
-#menu { width: 344px; margin-left: -172px; padding: 14px; border: 0; border-radius: 14px; color: #fff; background: #24272b; color-scheme: dark; box-shadow: 0 12px 40px rgba(0, 0, 0, .3); }
+#menu { width: 344px; margin-left: 0; transform: translateX(-50%); padding: 14px; border: 0; border-radius: 14px; color: #fff; background: #24272b; color-scheme: dark; box-shadow: 0 12px 40px rgba(0, 0, 0, .3); }
 #menu:focus { outline: none; }
 .menu-heading { margin: 16px 8px 4px; color: #fff; font-size: 14px; font-weight: 500; line-height: 20px; }
 #method-label { margin-top: 0; margin-bottom: 8px; }

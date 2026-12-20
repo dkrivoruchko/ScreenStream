@@ -1,31 +1,41 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
 const acorn = require('acorn');
 
 const sourceDirectory = path.join(__dirname, 'src');
 const output = path.join(__dirname, '../../src/main/assets/mjpeg/index.html');
-const scriptFiles = ['strings.js', 'connection.js', 'media.js', 'picture-in-picture.js', 'viewport.js', 'access.js', 'presentation.js', 'application.js', 'page.js'];
-const localeIds = ['en', 'af', 'am', 'ar', 'bn', 'de', 'es', 'eu', 'fr', 'hi', 'id', 'it', 'ja', 'jv', 'ka', 'nl', 'pl', 'pt', 'ru', 'tr', 'uk', 'ur', 'uz', 'zh', 'zh-TW'];
+const scriptFiles = [
+    'strings.js', 'connection.js', 'media.js', 'picture-in-picture.js', 'viewport.js',
+    'access.js', 'presentation.js', 'application.js', 'page.js'
+];
+// Keep English first. Its message keys define the required order for every catalog.
+const localeScripts = {
+    en: 'latn', af: 'latn', am: 'ethi', ar: 'arab', bn: 'beng', de: 'latn',
+    es: 'latn', eu: 'latn', fr: 'latn', hi: 'deva', id: 'latn', it: 'latn',
+    ja: 'jpan', jv: 'latn', ka: 'geor', nl: 'latn', pl: 'latn', pt: 'latn',
+    ru: 'cyrl', tr: 'latn', uk: 'cyrl', ur: 'arab', uz: 'latn'
+};
+const localeIds = [...Object.keys(localeScripts), 'zh', 'zh-TW'];
 const localeFiles = localeIds.map(id => 'locales/' + id + '.json');
 const sourceFiles = Object.freeze([...scriptFiles, 'style.css', 'index.html', ...localeFiles]);
 const logoPath = path.join(__dirname, '../../src/main/assets/mjpeg/screenstream-logo.jpg');
 const inputPaths = Object.freeze([...sourceFiles.map(name => path.join(sourceDirectory, name)), logoPath]);
 
-function buildHtml() {
-    const read = name => fs.readFileSync(path.join(sourceDirectory, name), 'utf8');
+function readCatalogs(read) {
     const catalogs = {};
-    let messageKeys;
+    let englishKeys;
     for (const id of localeIds) {
         const catalog = JSON.parse(read('locales/' + id + '.json'));
         const expectedLanguage = id === 'zh' ? 'zh-Hans' : id === 'zh-TW' ? 'zh-Hant' : id;
-        if (!catalog || Object.keys(catalog).sort().join(',') !== 'dir,lang,messages' ||
+        if (!catalog || !isDeepStrictEqual(Object.keys(catalog).sort(), ['dir', 'lang', 'messages']) ||
             catalog.lang !== expectedLanguage || catalog.dir !== (id === 'ar' || id === 'ur' ? 'rtl' : 'ltr') ||
             !catalog.messages || typeof catalog.messages !== 'object' || Array.isArray(catalog.messages)) {
             throw new Error('Invalid locale catalog: ' + id);
         }
         const keys = Object.keys(catalog.messages);
-        if (id === 'en') messageKeys = keys;
-        if (keys.join(',') !== messageKeys.join(',')) throw new Error('Locale keys/order differ from English: ' + id);
+        if (id === 'en') englishKeys = keys;
+        if (!isDeepStrictEqual(keys, englishKeys)) throw new Error('Locale keys/order differ from English: ' + id);
         for (const key of keys) {
             const value = catalog.messages[key];
             const expected = key === 'countdownSeconds' || key === 'pinBlockedAnnouncementSeconds' ? '{seconds}' : '';
@@ -40,7 +50,15 @@ function buildHtml() {
         }
         catalogs[id] = catalog;
     }
-    const source = 'const catalogs = ' + JSON.stringify(catalogs) + ';\n' + scriptFiles.map(read).join('\n');
+    return catalogs;
+}
+
+function buildHtml() {
+    const read = name => fs.readFileSync(path.join(sourceDirectory, name), 'utf8');
+    const catalogs = readCatalogs(read);
+    const source = 'const catalogs = ' + JSON.stringify(catalogs) + ';\n' +
+        'const localeScripts = ' + JSON.stringify(localeScripts) + ';\n' +
+        scriptFiles.map(read).join('\n');
     const script = ('(function () {\n"use strict";\n' + source + '\n}());')
         .replace(/<\/script/gi, match => '<\\/' + match.slice(2))
         .replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');

@@ -11,7 +11,7 @@
     "mediaFailed": "Image unavailable",
     "viewing": "Displayed",
     "pinTitle": "Enter PIN",
-    "pinRequired": "Enter the six-digit PIN shown on the streaming device:",
+    "pinRequired": "Enter the six-digit PIN from the streaming device:",
     "pinBlockedTitle": "PIN entry temporarily blocked",
     "pinBlocked": "Try again when the countdown ends.",
     "pinBlockedAnnouncementSecond": "PIN entry is temporarily blocked. Try again in 1 second.",

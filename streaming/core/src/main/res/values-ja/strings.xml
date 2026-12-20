@@ -1,5 +1,6 @@
 <resources>
     <string name="core_continue">続行</string>
+    <string name="core_cancel">キャンセル</string>
 
     <string name="core_screen_capture_permission_required_title">許可が必要です</string>
     <string name="core_screen_capture_permission_education_message">Android が画面を共有する許可を求めます。この許可がないと配信を開始できません。共有はいつでも停止できます。</string>

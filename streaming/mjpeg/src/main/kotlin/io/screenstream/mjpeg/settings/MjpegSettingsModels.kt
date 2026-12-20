@@ -5,11 +5,11 @@ import androidx.compose.runtime.Immutable
 import io.screenstream.capture.ColorMode
 import io.screenstream.capture.CropInsetsPx
 import io.screenstream.capture.FrameRate
-import io.screenstream.capture.JpegBackendPolicy
 import io.screenstream.capture.Mirror
 import io.screenstream.capture.OutputSize
 import io.screenstream.capture.Rotation
 import io.screenstream.capture.SourceRegion
+import io.screenstream.capture.jpeg.JpegBackendMode
 import io.screenstream.mjpeg.networkaddress.AddressCategory
 import io.screenstream.mjpeg.networkaddress.AddressFamily
 import io.screenstream.mjpeg.networkaddress.InterfaceType
@@ -48,13 +48,15 @@ internal data class ImageSettings(
     val jpegQuality: Int = DEFAULT_JPEG_QUALITY,
     @Serializable(with = FrameRateSerializer::class)
     val frameRate: FrameRate = DEFAULT_FRAME_RATE,
-    val jpegBackendPolicy: JpegBackendPolicy = DEFAULT_JPEG_BACKEND_POLICY,
+    val jpegBackendMode: JpegBackendMode = DEFAULT_JPEG_BACKEND_MODE,
 ) {
     init {
         require(scalePercent.isFinite() && scalePercent / 100.0 > 0) { "Scale must be finite and positive" }
         require(jpegQuality in 0..100) { "JPEG quality must be in 0..100" }
         require(outputSelection != OutputSelection.TargetSize || targetSize != null) { "Target size must be set when selected" }
     }
+
+    val effectiveCropInsets: CropInsetsPx get() = if (cropEnabled) cropInsets else CropInsetsPx.ZERO
 
     @Serializable
     enum class OutputSelection {
@@ -110,7 +112,7 @@ internal data class ImageSettings(
 
             @Serializable
             @SerialName("SamplingInterval")
-            data class SamplingInterval(val interval: String) : Saved
+            data class SamplingInterval(val interval: Duration) : Saved
         }
 
         override val descriptor: SerialDescriptor = Saved.serializer().descriptor
@@ -120,14 +122,14 @@ internal data class ImageSettings(
             when (value) {
                 FrameRate.Auto -> Saved.Auto
                 is FrameRate.MaxFps -> Saved.MaxFps(value.fps)
-                is FrameRate.SamplingInterval -> Saved.SamplingInterval(value.interval.toIsoString())
+                is FrameRate.SamplingInterval -> Saved.SamplingInterval(value.interval)
             },
         )
 
         override fun deserialize(decoder: Decoder): FrameRate = when (val value = decoder.decodeSerializableValue(Saved.serializer())) {
             Saved.Auto -> FrameRate.Auto
             is Saved.MaxFps -> FrameRate.MaxFps(value.fps)
-            is Saved.SamplingInterval -> FrameRate.SamplingInterval(Duration.parseIsoString(value.interval))
+            is Saved.SamplingInterval -> FrameRate.SamplingInterval(value.interval)
         }
     }
 
@@ -143,14 +145,14 @@ internal data class ImageSettings(
         val DEFAULT_COLOR_MODE: ColorMode = ColorMode.Color
         const val DEFAULT_JPEG_QUALITY: Int = 80
         val DEFAULT_FRAME_RATE: FrameRate = FrameRate.Auto
-        val DEFAULT_JPEG_BACKEND_POLICY: JpegBackendPolicy = JpegBackendPolicy.Auto
+        val DEFAULT_JPEG_BACKEND_MODE: JpegBackendMode = JpegBackendMode.Auto
 
         // Draft values for manual modes when no corresponding value has been saved.
         const val UI_DEFAULT_MANUAL_FPS: Int = 30
         val UI_DEFAULT_SAMPLING_INTERVAL: Duration = 1.seconds
         val UI_DEFAULT_TARGET_CONTENT_MODE: OutputSize.ContentMode = OutputSize.ContentMode.AspectFit
 
-        fun uiDefaultTargetDimension(dimensionPx: Int): Int = dimensionPx / 2 + dimensionPx % 2
+        fun uiDefaultTargetDimensionPx(dimensionPx: Int): Int = dimensionPx / 2 + dimensionPx % 2
     }
 }
 
@@ -169,7 +171,7 @@ internal data class NetworkSettings(
         require(filter.families.isNotEmpty() && filter.interfaceTypes.isNotEmpty() && filter.categories.isNotEmpty()) {
             "Saved address filter groups must be nonempty"
         }
-        require(httpPort in 1024..65535) { "HTTP port must be in 1024..65535" }
+        require(httpPort in HTTP_PORT_RANGE) { "HTTP port must be in 1024..65535" }
     }
 
     private object FilterSerializer : KSerializer<NetworkAddressFilter> {
@@ -198,6 +200,7 @@ internal data class NetworkSettings(
             categories = setOf(AddressCategory.Private),
         )
         const val DEFAULT_HTTP_PORT: Int = 8080
+        val HTTP_PORT_RANGE: IntRange = 1024..65535
     }
 }
 
@@ -206,7 +209,8 @@ internal data class NetworkSettings(
  * Random PIN regeneration works for either policy; typed edits require Permanent. Enabling protection
  * without a PIN generates and saves six ASCII digits before protected viewing opens.
  *
- * [hidePinOnCaptureStart] is live-editable and hides the PIN below stream addresses when capture starts.
+ * [hidePinOnCaptureStart] is live-editable. Changes to the active capture hide flag reset PIN visibility
+ * below stream addresses and in access settings, including the editor. Users can reveal it again.
  * [limitWrongPins] blocks after five wrong entries per immediate IP, shared across listening addresses.
  * Existing authorization survives a block; requests do not extend it, and success/expiry resets attempts.
  * [blockMinutes] changes affect later blocks.
@@ -274,7 +278,8 @@ internal class SecretValue(val value: String) {
 
 /**
  * Shared live page settings; browser-local viewing choices remain separate.
- * The default device title is always saved; explicitly empty titles remain empty.
+ * Normal writes include the device title even when it matches the default.
+ * Fresh settings use defaultTitle() until the first changed write. An explicit empty title stays empty.
  */
 @Immutable
 @Serializable
@@ -311,8 +316,18 @@ internal data class WebPageSettings(
     companion object {
         const val DEFAULT_BACKGROUND: String = "#101418"
         const val DEFAULT_TITLE_ENABLED: Boolean = true
-        val DEFAULT_TITLE_LAYOUT: BlockLayout = BlockLayout(Edge.Top, Presentation.Overlay, true)
-        val DEFAULT_CONTROLS_LAYOUT: BlockLayout = BlockLayout(Edge.Bottom, Presentation.Overlay, true)
+        const val MAX_TITLE_LENGTH = 64
+        private val lineBreak = Regex("[\n-\r\u0085\u2028\u2029]")
+
+        /**
+         * Limits device defaults and editor drafts to one line and 64 UTF-16 code units.
+         * Drops trailing high surrogates after truncation.
+         */
+        fun normalizeTitle(text: String): String =
+            text.take(MAX_TITLE_LENGTH).dropLastWhile { it.isHighSurrogate() }.replace(lineBreak, " ")
+
+        val DEFAULT_TITLE_LAYOUT: BlockLayout = BlockLayout(Edge.Top, Presentation.Overlay, autoHide = true)
+        val DEFAULT_CONTROLS_LAYOUT: BlockLayout = BlockLayout(Edge.Bottom, Presentation.Overlay, autoHide = true)
 
         fun defaultTitle(): String {
             val manufacturer = Build.MANUFACTURER.trim()
@@ -320,15 +335,17 @@ internal data class WebPageSettings(
             return when {
                 model.startsWith(manufacturer, ignoreCase = true) -> model
                 else -> listOf(manufacturer, model).filter(String::isNotBlank).joinToString(" ")
-            }.ifBlank { "Android device" }
+            }.ifBlank { "Android device" }.let(::normalizeTitle)
         }
     }
 }
 
 /**
- * Network-loss Stop tracks an empty selected-address list, not HTTP bind failures; returning addresses
- * cancel it. Timeout edits keep the same loss episode. [postStopImage] applies whenever no current
- * capture image exists. Last frame falls back to logo; fallback edits retain the latest real frame.
+ * Address loss means that no selected addresses remain. HTTP bind failures do not count.
+ * Any detected address matching the filter cancels the timer, including at the final check.
+ * Timeout edits keep the same loss episode.
+ * [postStopImage] applies whenever no current capture image exists. Last frame falls back to logo;
+ * fallback edits retain the latest real frame.
  * Screen-off Stop ends capture when the device goes to sleep; waking does not restart it.
  * Notification preferences do not control statistics collection.
  */
@@ -337,12 +354,13 @@ internal data class WebPageSettings(
 internal data class StreamBehaviorSettings(
     val keepScreenAwake: Boolean = DEFAULT_KEEP_SCREEN_AWAKE,
     val stopOnScreenOff: Boolean = DEFAULT_STOP_ON_SCREEN_OFF,
-    val stopAfterNetworkLossSeconds: Int = DEFAULT_STOP_AFTER_NETWORK_LOSS_SECONDS,
+    @SerialName("stopAfterNetworkLossSeconds")
+    val addressLossTimeoutSeconds: Int = DEFAULT_ADDRESS_LOSS_TIMEOUT_SECONDS,
     val postStopImage: PostStopImage = DEFAULT_POST_STOP_IMAGE,
     val notifySlowViewers: Boolean = DEFAULT_NOTIFY_SLOW_VIEWERS,
 ) {
     init {
-        require(stopAfterNetworkLossSeconds in 10..1800) { "Network-loss timeout must be in 10..1800 seconds" }
+        require(addressLossTimeoutSeconds in ADDRESS_LOSS_TIMEOUT_SECONDS_RANGE) { "Network-loss timeout must be in 10..1800 seconds" }
     }
 
     @Serializable
@@ -355,7 +373,8 @@ internal data class StreamBehaviorSettings(
     companion object {
         const val DEFAULT_KEEP_SCREEN_AWAKE: Boolean = false
         const val DEFAULT_STOP_ON_SCREEN_OFF: Boolean = false
-        const val DEFAULT_STOP_AFTER_NETWORK_LOSS_SECONDS: Int = 60
+        const val DEFAULT_ADDRESS_LOSS_TIMEOUT_SECONDS: Int = 60
+        val ADDRESS_LOSS_TIMEOUT_SECONDS_RANGE: IntRange = 10..1800
         val DEFAULT_POST_STOP_IMAGE: PostStopImage = PostStopImage.Placeholder
         const val DEFAULT_NOTIFY_SLOW_VIEWERS: Boolean = true
     }

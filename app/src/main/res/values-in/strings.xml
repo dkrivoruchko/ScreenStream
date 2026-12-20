@@ -49,10 +49,10 @@
     <string name="app_pref_notifications_summary">Kelola notifikasi di setelan sistem</string>
     <string name="app_pref_notifications_open_error">Tidak dapat membuka setelan notifikasi</string>
 
-    <string name="app_pref_add_tile">Tambahkan ubin Setelan Cepat</string>
+    <string name="app_pref_add_tile">Tambahkan kartu Setelan Cepat</string>
     <string name="app_pref_add_tile_summary">Buka aplikasi atau hentikan streaming yang aktif</string>
-    <string name="app_pref_tile_already_added">Ubin Setelan Cepat sudah ditambahkan</string>
-    <string name="app_pref_add_tile_error">Tidak dapat menambahkan ubin Setelan Cepat</string>
+    <string name="app_pref_tile_already_added">Kartu Setelan Cepat sudah ditambahkan</string>
+    <string name="app_pref_add_tile_error">Tidak dapat menambahkan kartu Setelan Cepat</string>
 
     <string name="app_pref_save_error">Tidak dapat menyimpan setelan</string>
 

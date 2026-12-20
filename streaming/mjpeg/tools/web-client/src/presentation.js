@@ -9,9 +9,11 @@ function createPresentation(viewportLayout, callbacks) {
     const infoConnection = byId('info-connection'), infoImage = byId('info-image'), infoSize = byId('info-size');
     const infoNotice = byId('info-notice'), infoNoticeLabel = byId('info-notice-label');
     const methodButtons = ['mjpeg', 'jpeg'].map(method => ({ method, button: byId('method-' + method) }));
-    let tooltipButton = null, hoveredControl = null, touchUntil = 0;
+    const tooltipGap = 8;
+    // The tooltip marks hover over the label or gap. A crossed button can receive clicks while the original button owns the label.
+    let tooltipOwner = null, hoverTarget = null, touchUntil = 0;
     let display = null, mode = 'fit', image = null, width = 0, height = 0;
-    let inactivity = null, interacting = false, menuOpen = false, imageTap = null, tapHidControls = false;
+    let inactivity = null, interacting = false, imageTap = null, tapHidControls = false;
     let fullscreenAttempt = null;
     let selectedMethod = 'mjpeg', started = false, paused = false;
     const fullRequest = shell.requestFullscreen || shell.webkitRequestFullscreen;
@@ -27,22 +29,41 @@ function createPresentation(viewportLayout, callbacks) {
         caption.classList.remove('autohidden'); controls.classList.remove('autohidden');
         if (changed) { shell.classList.remove('hud-hiding'); layout(); }
     }
-    function hideTooltip() { tooltip.hidden = true; tooltipButton = null; }
-    function positionTooltip() {
-        if (!tooltipButton) return;
-        const visible = viewportLayout.bounds();
-        const bounds = tooltipButton.getBoundingClientRect(), origin = shell.getBoundingClientRect();
-        const left = bounds.left - origin.left + (bounds.width - tooltip.offsetWidth) / 2;
-        tooltip.style.left = Math.max(visible.left + 8, Math.min(visible.right - tooltip.offsetWidth - 8, left)) + 'px';
-        const above = bounds.top - origin.top - tooltip.offsetHeight - 8;
-        const top = above >= visible.top + 8 ? above : bounds.bottom - origin.top + 8;
-        tooltip.style.top = Math.max(visible.top, Math.min(visible.bottom - tooltip.offsetHeight, top)) + 'px';
+    function hideTooltip() {
+        if (hoverTarget === tooltip) hoverTarget = null;
+        tooltip.hidden = true; tooltipOwner = null;
+    }
+    function isOverTooltipOrPath(event) {
+        const box = tooltip.getBoundingClientRect(), x = event.clientX, y = event.clientY;
+        if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) return true;
+        const button = tooltipOwner.getBoundingClientRect();
+        if (y < Math.min(box.bottom, button.bottom) || y > Math.max(box.top, button.top)) return false;
+        // Across a wrapped row, leave either side of the intervening button available for hover.
+        if ((y < box.top - tooltipGap || y > box.bottom + tooltipGap) &&
+            (y < button.top - tooltipGap || y > button.bottom + tooltipGap)) {
+            return x >= button.left + button.width / 4 && x <= button.right - button.width / 4;
+        }
+        return x >= Math.min(box.left, button.left) && x <= Math.max(box.right, button.right);
+    }
+    function positionTooltip(visible) {
+        if (!tooltipOwner) return;
+        const bounds = tooltipOwner.getBoundingClientRect(), origin = shell.getBoundingClientRect();
+        tooltip.style.left = '';
+        const w = tooltip.offsetWidth, h = tooltip.offsetHeight;
+        const bar = controls.getBoundingClientRect();
+        const anchor = bar.height >= 2 * bounds.height ? bar : bounds;
+        const above = anchor.top - origin.top - h - tooltipGap, below = anchor.bottom - origin.top + tooltipGap;
+        const aboveSpace = above - visible.top, belowSpace = visible.bottom - below - h;
+        const left = bounds.left - origin.left + (bounds.width - w) / 2;
+        const top = aboveSpace >= 8 || aboveSpace > belowSpace ? above : below;
+        tooltip.style.left = Math.max(visible.left + 8, Math.min(visible.right - w - 8, left)) + 'px';
+        tooltip.style.top = Math.max(visible.top, Math.min(visible.bottom - h, top)) + 'px';
     }
     function showTooltip(button) {
-        if (!button || button.disabled || button.hidden || menuOpen || Date.now() < touchUntil) return;
+        if (!button || button.disabled || button.hidden || !menu.hidden || Date.now() < touchUntil) return;
         const label = button.getAttribute('data-tooltip');
         if (!label) return;
-        tooltipButton = button; text(tooltip, label); tooltip.hidden = false; positionTooltip();
+        tooltipOwner = button; text(tooltip, label); tooltip.hidden = false; positionTooltip(viewportLayout.bounds());
     }
     function holdsFocus() {
         return !shell.classList.contains('pointer-input') &&
@@ -68,12 +89,12 @@ function createPresentation(viewportLayout, callbacks) {
         clearInactivity();
         inactivity = setTimeout(() => {
             inactivity = null;
-            if (interacting || menuOpen || hoveredControl || holdsFocus()) return;
+            if (interacting || !menu.hidden || hoverTarget || holdsFocus()) return;
             hideBlocks(autoHidingBlocks());
         }, 4000);
     }
     function canTapImage() {
-        return image && !paused && !menuOpen && !holdsFocus() && !shell.classList.contains('access-screen');
+        return image && !paused && menu.hidden && !holdsFocus() && !shell.classList.contains('access-screen');
     }
     function rejectImageTap() { if (imageTap) imageTap.valid = false; }
     function clearImageTap() {
@@ -88,7 +109,7 @@ function createPresentation(viewportLayout, callbacks) {
         const point = event.touches.length === 1 ? event.touches[0] : null;
         const candidate = point && point.touchType !== 'stylus' && event.target === image && canTapImage() && autoHidingBlocks().length;
         touchUntil = Date.now() + 1000;
-        shell.classList.add('pointer-input'); hoveredControl = null; hideTooltip(); interacting = true;
+        shell.classList.add('pointer-input'); hoverTarget = null; hideTooltip(); interacting = true;
         if (point) clearImageTap();
         else rejectImageTap();
         if (!candidate) { activity(); return; }
@@ -153,11 +174,25 @@ function createPresentation(viewportLayout, callbacks) {
             image.style.width = image.style.height = '';
         }
     }
+    function layoutMenu(visible, center, fullStackInsets) {
+        menu.style.left = center + 'px';
+        menu.style.maxWidth = Math.max(0, visible.width - 16) + 'px';
+        menu.style.top = menu.style.bottom = '';
+        const edge = display ? display.controlsLayout.position : 'bottom';
+        menu.style[edge] = fullStackInsets[edge] + 4 + 'px';
+        const menuSpace = shell.clientHeight - fullStackInsets.top - fullStackInsets.bottom - 12;
+        if (menuSpace < 48) {
+            // In a very short window the scrollable panel may cover the HUD, but stays reachable.
+            menu.style.bottom = ''; menu.style.top = visible.top + 4 + 'px';
+        }
+        menu.style.maxHeight = Math.max(0, menuSpace < 48 ? visible.height - 8 : menuSpace) + 'px';
+        viewportLayout.keepFocusVisible(menu);
+    }
     function layout(value) {
         const visible = value || viewportLayout.bounds();
         const bottom = shell.clientHeight - visible.bottom, center = visible.left + visible.width / 2;
         const blocks = display ? [{ node: controls, settings: display.controlsLayout }, { node: caption, settings: display.titleLayout }] : [];
-        const reserved = { top: visible.top, bottom };
+        const barInsets = { top: visible.top, bottom };
         // Measure after applying presentation and width; only bars reserve image space.
         blocks.forEach(block => {
             const node = block.node, settings = block.settings;
@@ -166,36 +201,33 @@ function createPresentation(viewportLayout, callbacks) {
             node.style.left = center + 'px';
             const inset = node === caption && settings.presentation !== 'bar' ? (visible.width <= 600 ? 16 : visible.width * .05) : 0;
             node.style.maxWidth = Math.max(0, visible.width - inset) + 'px';
-            block.edge = settings.position === 'top' ? 'top' : 'bottom';
+            block.edge = settings.position;
             block.height = node.offsetHeight;
             node.classList.toggle('at-top', block.edge === 'top');
             node.style[block.edge === 'top' ? 'bottom' : 'top'] = '';
             if (settings.presentation === 'bar') {
-                node.style[block.edge] = reserved[block.edge] + 'px';
-                reserved[block.edge] += block.height;
+                node.style[block.edge] = barInsets[block.edge] + 'px';
+                barInsets[block.edge] += block.height;
             }
         });
-        const totals = { top: reserved.top, bottom: reserved.bottom };
-        const occupied = { top: reserved.top, bottom: reserved.bottom };
+        const fullStackInsets = { top: barInsets.top, bottom: barInsets.bottom };
+        const visibleStackInsets = { top: barInsets.top, bottom: barInsets.bottom };
         // Each group keeps controls outermost. Visible overlays pack inside the bars;
         // hidden overlays retain their full-stack position while fading out.
         blocks.forEach(block => {
             const node = block.node;
             if (node.hidden || block.settings.presentation === 'bar') return;
             const edge = block.edge, hidden = node.classList.contains('autohidden');
-            node.style[edge] = (hidden ? totals[edge] : occupied[edge]) + 'px';
-            totals[edge] += block.height;
-            if (!hidden) occupied[edge] += block.height;
+            node.style[edge] = (hidden ? fullStackInsets[edge] : visibleStackInsets[edge]) + 'px';
+            fullStackInsets[edge] += block.height;
+            if (!hidden) visibleStackInsets[edge] += block.height;
         });
-        topBar.style.height = reserved.top + 'px'; bottomBar.style.height = reserved.bottom + 'px';
-        viewport.style.top = reserved.top + 'px'; viewport.style.bottom = reserved.bottom + 'px';
+        topBar.style.height = barInsets.top + 'px'; bottomBar.style.height = barInsets.bottom + 'px';
+        viewport.style.top = barInsets.top + 'px'; viewport.style.bottom = barInsets.bottom + 'px';
         viewport.style.left = visible.left + 'px'; viewport.style.right = shell.clientWidth - visible.right + 'px';
-        menu.style.left = center + 'px'; menu.style.marginLeft = '0';
-        menu.style.transform = 'translateX(-50%)';
-        menu.style.maxWidth = Math.max(0, visible.width - 16) + 'px';
         if (statusPanel.parentNode === shell) {
-            let statusBottom = occupied.bottom + 8;
-            let statusHeight = Math.max(0, shell.clientHeight - occupied.top - statusBottom - 8);
+            let statusBottom = visibleStackInsets.bottom + 8;
+            let statusHeight = Math.max(0, shell.clientHeight - visibleStackInsets.top - statusBottom - 8);
             if (statusHeight < (recovery.hidden ? 48 : 96)) {
                 // Recovery stays scrollable above the HUD when the free strip is too short.
                 statusBottom = bottom + 4;
@@ -206,22 +238,13 @@ function createPresentation(viewportLayout, callbacks) {
             statusPanel.style.maxHeight = statusHeight + 'px';
             viewportLayout.keepFocusVisible(statusPanel);
         }
-        menu.style.top = menu.style.bottom = '';
-        const edge = display && display.controlsLayout.position === 'top' ? 'top' : 'bottom';
-        menu.style[edge] = totals[edge] + 4 + 'px';
-        const menuSpace = shell.clientHeight - totals.top - totals.bottom - 12;
-        if (menuSpace < 48) {
-            // In a very short window the scrollable panel may cover the HUD, but stays reachable.
-            menu.style.bottom = ''; menu.style.top = visible.top + 4 + 'px';
-        }
-        menu.style.maxHeight = Math.max(0, menuSpace < 48 ? visible.height - 8 : menuSpace) + 'px';
-        viewportLayout.keepFocusVisible(menu);
-        const stateTop = totals.top - reserved.top, stateBottom = totals.bottom - reserved.bottom;
+        if (!menu.hidden) layoutMenu(visible, center, fullStackInsets);
+        const stateTop = fullStackInsets.top - barInsets.top, stateBottom = fullStackInsets.bottom - barInsets.bottom;
         const stateHeight = Math.max(0, viewport.clientHeight - stateTop - stateBottom);
         placeholder.style.top = stateTop + stateHeight / 2 + 'px';
         placeholder.style.maxHeight = Math.max(0, stateHeight - 32) + 'px';
         stateLogo.style.width = Math.max(40, stateHeight - 264) + 'px';
-        sizeImage(); positionTooltip();
+        sizeImage(); positionTooltip(visible);
     }
     function sameLayout(previous, next) {
         return previous.position === next.position && previous.presentation === next.presentation &&
@@ -279,7 +302,7 @@ function createPresentation(viewportLayout, callbacks) {
         shell.classList.remove('access-screen');
         const background = applyBackground();
         const channels = [1, 3, 5].map(offset => {
-            const channel = parseInt(background.substr(offset, 2), 16) / 255;
+            const channel = parseInt(background.slice(offset, offset + 2), 16) / 255;
             return channel <= .04045 ? channel / 12.92 : Math.pow((channel + .055) / 1.055, 2.4);
         });
         const luminance = .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2];
@@ -300,18 +323,21 @@ function createPresentation(viewportLayout, callbacks) {
         placeholder.hidden = !!image;
         sizeImage();
     }
+    function setMenuOpen(open) {
+        menu.hidden = !open;
+        more.setAttribute('aria-expanded', String(open));
+        shell.classList.toggle('menu-open', open);
+    }
     function closeMenu(focus) {
-        menuOpen = false; menu.hidden = true; more.setAttribute('aria-expanded', 'false');
-        shell.classList.remove('menu-open');
+        setMenuOpen(false);
         if (focus) more.focus();
         hideTooltip(); activity();
     }
     function toggleMenu() {
         rejectImageTap();
         hideTooltip();
-        if (menuOpen) { closeMenu(true); return; }
-        menuOpen = true; menu.hidden = false; more.setAttribute('aria-expanded', 'true');
-        shell.classList.add('menu-open');
+        if (!menu.hidden) { closeMenu(true); return; }
+        setMenuOpen(true);
         activity(); layout();
         const method = byId('method-' + selectedMethod);
         (method.disabled ? menu : method).focus();
@@ -376,7 +402,7 @@ function createPresentation(viewportLayout, callbacks) {
                 const active = !!fullscreenElement();
                 fullscreenButton.setAttribute('aria-pressed', active ? 'true' : 'false');
                 labelControl(fullscreenButton, active ? words.leaveFullscreen : words.fullscreen);
-                if (tooltipButton === fullscreenButton) showTooltip(fullscreenButton);
+                if (tooltipOwner === fullscreenButton) showTooltip(fullscreenButton);
             });
         });
         const modes = ['fit', 'original', 'width'];
@@ -388,7 +414,7 @@ function createPresentation(viewportLayout, callbacks) {
         }));
         more.addEventListener('click', toggleMenu);
         document.addEventListener('click', event => {
-            if (menuOpen && !menu.contains(event.target) && !more.contains(event.target)) closeMenu(false);
+            if (!menu.hidden && !menu.contains(event.target) && !more.contains(event.target)) closeMenu(false);
         });
         document.addEventListener('keydown', event => {
             rejectImageTap();
@@ -397,29 +423,46 @@ function createPresentation(viewportLayout, callbacks) {
             activity();
             if (event.key === 'Escape' || event.key === 'BrowserBack') {
                 hideTooltip();
-                if (menuOpen) { event.preventDefault(); closeMenu(true); }
+                if (!menu.hidden) { event.preventDefault(); closeMenu(true); }
                 return;
             }
             if (controls.contains(document.activeElement)) showTooltip(document.activeElement);
         });
-        document.addEventListener('mousemove', activity);
+        document.addEventListener('mousemove', event => {
+            if (hoverTarget && tooltipOwner && hoverTarget !== tooltipOwner && !isOverTooltipOrPath(event)) {
+                hideTooltip();
+                showTooltip(hoverTarget);
+            }
+            activity();
+        });
+        document.documentElement.addEventListener('mouseleave', () => {
+            if (hoverTarget === tooltip) { hideTooltip(); activity(); }
+        });
         document.addEventListener('touchstart', startTouch, { passive: true });
         document.addEventListener('touchmove', moveTouch, { passive: true });
         document.addEventListener('touchend', endTouch, { capture: true, passive: false });
         document.addEventListener('touchcancel', endTouch, true);
-        document.addEventListener('dragstart', rejectImageTap);
+        // Native dragging can suppress the mouseup that normally resumes auto-hide.
+        document.addEventListener('dragstart', () => { rejectImageTap(); interacting = false; activity(); });
         document.addEventListener('contextmenu', rejectImageTap);
         document.addEventListener('mousedown', () => { shell.classList.add('pointer-input'); hideTooltip(); interacting = true; activity(); });
         document.addEventListener('mouseup', () => { interacting = false; activity(); });
         const buttons = controls.querySelectorAll('button');
         for (let i = 0; i < buttons.length; i += 1) {
             const button = buttons[i];
-            button.addEventListener('mouseenter', () => {
+            button.addEventListener('mouseenter', event => {
                 if (Date.now() < touchUntil) return;
-                hoveredControl = button; showTooltip(button); activity();
+                const crossing = hoverTarget === tooltip && isOverTooltipOrPath(event);
+                hoverTarget = button;
+                if (!crossing) { hideTooltip(); showTooltip(button); }
+                activity();
             });
-            button.addEventListener('mouseleave', () => {
-                hoveredControl = null; hideTooltip();
+            button.addEventListener('mouseleave', event => {
+                if (tooltipOwner && event.relatedTarget && isOverTooltipOrPath(event)) {
+                    hoverTarget = tooltip;
+                    return;
+                }
+                hoverTarget = null; hideTooltip();
                 if (!tapHidControls) activity();
             });
             button.addEventListener('focus', () => {
@@ -437,11 +480,11 @@ function createPresentation(viewportLayout, callbacks) {
         resume: () => { paused = false; activity(); },
         pause: () => {
             paused = true; clearImageTap(); clearInactivity(); fullscreenAttempt = null;
-            interacting = false; hoveredControl = null; hideTooltip(); pictureInPicture.stop();
+            interacting = false; hoverTarget = null; hideTooltip(); pictureInPicture.stop();
         },
         accessDenied: () => {
             rejectImageTap();
-            hoveredControl = null;
+            hoverTarget = null;
             shell.classList.add('access-screen');
             shell.style.backgroundColor = '';
             closeMenu(false); controls.hidden = caption.hidden = true; pictureInPicture.stop(); layout();

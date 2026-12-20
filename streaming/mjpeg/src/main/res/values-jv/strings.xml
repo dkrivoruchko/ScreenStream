@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">Dibukak</string>
     <string name="mjpeg_collapsed">Ditutup</string>
 
-    <string name="mjpeg_action_close">Tutup</string>
-
     <string name="mjpeg_pref_value_on">Urip</string>
     <string name="mjpeg_pref_value_off">Mati</string>
     <string name="mjpeg_pref_value_automatic">Otomatis</string>
     <string name="mjpeg_pref_value_not_set">Durung disetel</string>
-    <string name="mjpeg_pref_value_unavailable">Durung kasedhiya</string>
     <string name="mjpeg_pref_default_option">%1$s (standar)</string>
     <string name="mjpeg_pref_default_value">Standar: %1$s</string>
     <string name="mjpeg_pref_setup_locked">Kasedhiya sawise streaming mandheg babar pisan</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">Statistik mesin</string>
     <string name="mjpeg_stats_frame_rate">Laju frame</string>
     <string name="mjpeg_stats_recently_disconnected">Bubar pedhot: %1$s</string>
-    <string name="mjpeg_stats_no_clients">Ora ana sambungan pamirsa</string>
     <string name="mjpeg_stats_slow_reader">Ketinggalan</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -68,19 +64,15 @@
     <string name="mjpeg_stats_frames">Frame</string>
     <string name="mjpeg_stats_encoded">Dienkode</string>
     <string name="mjpeg_stats_produced">Dihasilake</string>
-    <string name="mjpeg_stats_mean_fps">FPS rata-rata</string>
     <string name="mjpeg_stats_processing">Pangolahan</string>
     <string name="mjpeg_stats_mean_read">Rata-rata wektu maca frame</string>
     <string name="mjpeg_stats_mean_encode">Rata-rata wektu enkode</string>
     <string name="mjpeg_stats_last_jpeg">Ukuran JPEG pungkasan</string>
-    <string name="mjpeg_stats_mean_jpeg">Ukuran JPEG rata-rata</string>
-    <string name="mjpeg_stats_skipped_frames">Frame sing dibuwang</string>
+    <string name="mjpeg_stats_skipped_frames">Frame sing dibuwang lan kesalahan</string>
     <string name="mjpeg_stats_production_stale">Produksi · kedaluwarsa</string>
     <string name="mjpeg_stats_production_failed">Produksi · gagal</string>
     <string name="mjpeg_stats_production_total">Produksi · total</string>
-    <string name="mjpeg_stats_delivery_busy">Pangiriman · sibuk</string>
     <string name="mjpeg_stats_delivery_errors">Pangiriman · kesalahan</string>
-    <string name="mjpeg_stats_delivery_total">Pangiriman · total</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>
@@ -98,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">Mungkasi streaming</string>
     <string name="mjpeg_stream_skipped_frames_warning">Frame dilewati</string>
     <string name="mjpeg_stream_stop_delayed">Streaming isih lagi diendhegake…</string>
-    <string name="mjpeg_capture_error">Gagal nangkep layar</string>
+    <string name="mjpeg_error_start_invalid_request">Priksa setelan gambar banjur wiwiti streaming maneh.</string>
     <string name="mjpeg_error_suspension_invalid_request">Streaming dijeda: setelan gambar ora cocog karo sing lagi dienggo bareng</string>
     <string name="mjpeg_error_suspension_unavailable">Streaming dijeda: panangkepan layar saiki ora kasedhiya</string>
     <string name="mjpeg_error_suspension_resources">Streaming dijeda: sumber daya piranti ora cukup. Coba ukuran gambar sing luwih cilik.</string>
@@ -113,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">IPv4 nonprivat</string>
     <string name="mjpeg_address_non_private_ipv6">IPv6 nonprivat</string>
 
-    <string name="mjpeg_address_open">Bukak</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">Bukak %1$s</string>
     <string name="mjpeg_address_copy_url">Salin pranala</string>
     <string name="mjpeg_address_copied">Pranala disalin</string>
     <string name="mjpeg_address_copy_description">Salin pranala kanggo %1$s</string>
@@ -125,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">Salin pranala gambar (JPEG)</string>
     <string name="mjpeg_address_share">Enggo bareng</string>
     <string name="mjpeg_address_share_description">Enggo bareng pranala kanggo %1$s</string>
-    <string name="mjpeg_address_qr_code">Tampilake kode QR</string>
     <string name="mjpeg_address_qr_code_description">Tampilake kode QR kanggo %1$s</string>
     <string name="mjpeg_address_qr_image_description">Kode QR kanggo mbukak streaming</string>
 
@@ -143,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">Idin ditolak</string>
     <string name="mjpeg_server_io_failure">Server ora kasedhiya</string>
     <string name="mjpeg_server_unknown_failure">Server gagal</string>
-    <string name="mjpeg_server_retry">Coba maneh</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">Coba maneh server ing %1$s</string>
 
@@ -225,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">Nyoba njaga laju frame paling dhuwur</string>
 
     <string name="mjpeg_pref_image_rate_fps">Wates FPS</string>
-    <string name="mjpeg_pref_image_rate_fps_description">Matesi frame saben detik</string>
+    <string name="mjpeg_pref_image_rate_fps_description">Matesi jumlah frame anyar sing ditangkep saka layar saben detik</string>
     <string name="mjpeg_pref_image_rate_fps_value">Nganti %1$d fps</string>
     <string name="mjpeg_pref_image_rate_fps_label">Frame saben detik (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">Lebokake wilangan bulat saka 1 nganti 120</string>
@@ -255,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Tundha (10–1800 detik)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">Standar: %1$s detik</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">Lebokake wilangan bulat saka 10 nganti 1800</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">Yen alamat bali tepat wektu, mandheg otomatis iki dibatalake.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">Yen alamat sing cocog karo filter ditemokake pas wektune, mandheg otomatis iki dibatalake.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Gambar streaming ora aktif</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">Apa sing dideleng pamirsa nalika ora ana gambar langsung</string>
@@ -265,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">Layar tetep urip</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">Yen bisa, layar tetep urip nalika streaming</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Mungkasi nalika layar mati</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Mungkasi streaming nalika layar mati</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Mungkasi streaming nalika piranti mlebu mode turu</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Nalika layar dikunci, Android bisa mungkasi panangkepan layar sanajan setelan iki mati.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Elingake babagan frame sing dilewati</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">Tampilake pesen nalika pamirsa ketinggalan</string>
@@ -310,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">Jeneng streaming</string>
     <string name="mjpeg_pref_web_stream_name_summary">Setel jeneng sing dideleng pamirsa</string>
     <string name="mjpeg_pref_web_stream_name_label">Jeneng streaming (maksimal 64 karakter)</string>
-    <string name="mjpeg_pref_web_stream_name_error">Gunakake maksimal %1$d karakter</string>
     <string name="mjpeg_pref_web_stream_name_help">Uga digunakake minangka judhul tab browser, sanajan jenenge didhelikake</string>
     <string name="mjpeg_pref_web_stream_name_enabled">Tampilake jeneng streaming</string>
     <string name="mjpeg_pref_web_stream_name_empty">Ora ana jeneng</string>

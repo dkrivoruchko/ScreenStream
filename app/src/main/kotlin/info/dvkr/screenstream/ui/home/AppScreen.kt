@@ -55,6 +55,7 @@ import info.dvkr.screenstream.update.AppUpdate
 import io.screenstream.core.StreamingModuleManager
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.shared.logging.Logger
+import kotlinx.coroutines.CancellationException
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 
@@ -62,30 +63,32 @@ import org.koin.core.parameter.parametersOf
 internal fun AppScreen(
     streamingModuleManager: StreamingModuleManager,
     appUpdate: AppUpdate,
-    moduleStateAtEntry: StreamingModuleManager.State,
 ) {
     val state = streamingModuleManager.state.collectAsStateWithLifecycle().value
     val activity = LocalActivity.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val initialMethodChooserPending = retain { mutableStateOf(false) }
-    LaunchedEffect(streamingModuleManager, lifecycle) {
-        if (moduleStateAtEntry != StreamingModuleManager.State.NoModule &&
-            moduleStateAtEntry != StreamingModuleManager.State.Closed
-        ) return@LaunchedEffect
-
-        var completed = false
+    LaunchedEffect(streamingModuleManager, lifecycle, activity) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (completed) return@repeatOnLifecycle
-            if (activity?.isFinishing == false && streamingModuleManager.state.value == moduleStateAtEntry && streamingModuleManager.selectModule()) {
+            if (activity?.isFinishing != false) return@repeatOnLifecycle
+            val firstChoice = try {
+                streamingModuleManager.openInitialModule()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Retry a failed settings read on the next resume.
+                return@repeatOnLifecycle
+            }
+            // A synchronous Exit can supersede the opening before openInitialModule returns.
+            if (firstChoice && !activity.isFinishing && !streamingModuleManager.state.value.isClosingOrClosed) {
                 initialMethodChooserPending.value = true
             }
-            completed = true
         }
     }
 
     val colors = MaterialTheme.colorScheme
     Surface(Modifier.fillMaxSize(), color = colors.background, contentColor = colors.onBackground) {
-        if (state == StreamingModuleManager.State.Closing || state == StreamingModuleManager.State.Closed) return@Surface
+        if (state.isClosingOrClosed) return@Surface
         AdaptiveAppScreenLayout(streamingModuleManager, appUpdate, state, initialMethodChooserPending)
     }
 }
@@ -251,7 +254,7 @@ private fun AdaptiveAppScreenLayout(
                         VerticalDivider(
                             Modifier
                                 .absolutePadding(left = it.left, top = it.top)
-                                .size(it.width, it.height)
+                                .size(it.width, it.height),
                         )
                     }
                 }

@@ -17,13 +17,23 @@ internal class AndroidScreenOffObserver(private val context: Context) : KoinComp
     private val log: Logger by inject { parametersOf(this) }
 
     private val gate = Any()
+
+    @Volatile
     private var admissionClosed = false
     private var registration: Registration? = null
     private var cleanupFailure: Exception? = null
 
     enum class RegistrationResult { Registered, ScreenOff, Rejected }
 
-    /** Records the receiver before Android registration; [close] uses the same gate. */
+    /** Reject new registrations without waiting for an in-flight Android call under [gate]. */
+    fun closeAdmission() {
+        admissionClosed = true
+    }
+
+    /**
+     * ScreenOff means the device was non-interactive before or immediately after registration.
+     * The callback runs on the main thread.
+     */
     @SuppressLint("UnspecifiedRegisterReceiverFlag") // ACTION_SCREEN_OFF is exclusively a protected system broadcast.
     fun register(registrationId: Uuid, onScreenOff: () -> Unit): RegistrationResult = synchronized(gate) {
         cleanupFailure?.let { throw it }
@@ -37,11 +47,12 @@ internal class AndroidScreenOffObserver(private val context: Context) : KoinComp
                 if (intent?.action == Intent.ACTION_SCREEN_OFF) onScreenOff()
             }
         }
+        if (admissionClosed) return@synchronized RegistrationResult.Rejected
         val current = Registration(registrationId, receiver)
         registration = current
         try {
             context.registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
-            current.registered = true
+            current.registerReturnedNormally = true
             if (powerManager.isInteractive) {
                 RegistrationResult.Registered
             } else {
@@ -51,8 +62,8 @@ internal class AndroidScreenOffObserver(private val context: Context) : KoinComp
         } catch (failure: Exception) {
             try {
                 unregisterLocked(registrationId)
-            } catch (cleanupFailure: Exception) {
-                if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
+            } catch (rollbackFailure: Exception) {
+                if (rollbackFailure !== failure) failure.addSuppressed(rollbackFailure)
             }
             throw failure
         }
@@ -62,7 +73,7 @@ internal class AndroidScreenOffObserver(private val context: Context) : KoinComp
         synchronized(gate) { unregisterLocked(registrationId) }
     }
 
-    /** Permanently closes registration and performs receiver cleanup synchronously. */
+    /** Permanently closes admission and unregisters synchronously. Returns false if any cleanup failed. */
     fun close(): Boolean = synchronized(gate) {
         admissionClosed = true
         registration?.let { current ->
@@ -82,12 +93,12 @@ internal class AndroidScreenOffObserver(private val context: Context) : KoinComp
             context.unregisterReceiver(current.receiver)
         } catch (failure: Exception) {
             // Registration can throw before Android installs even its local receiver dispatcher.
-            if (!current.registered && failure is IllegalArgumentException) return
+            if (!current.registerReturnedNormally && failure is IllegalArgumentException) return
             cleanupFailure = cleanupFailure ?: failure
             admissionClosed = true
             throw failure
         }
     }
 
-    private class Registration(val id: Uuid, val receiver: BroadcastReceiver, var registered: Boolean = false)
+    private class Registration(val id: Uuid, val receiver: BroadcastReceiver, var registerReturnedNormally: Boolean = false)
 }

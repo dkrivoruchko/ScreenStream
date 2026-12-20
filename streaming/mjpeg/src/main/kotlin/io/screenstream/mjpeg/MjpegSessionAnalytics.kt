@@ -21,6 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -42,130 +43,115 @@ internal class MjpegSessionAnalytics(
     private var handle: StreamingSessionAnalytics? = null
     private var stopSnapshot: StopSnapshot? = null
 
-    /** Called once inside the entered capture worker; the functional call keeps its original outcome. */
+    /** Called at most once per attempt. Returns the original consent result or rethrows the original failure. */
     suspend fun requestConsent(
         access: ScreenCaptureAccess,
         attemptJob: Job,
         prepareForeground: () -> Boolean,
     ): ScreenCaptureAccess.ConsentResult {
         observe {
-            synchronized(gate) {
-                val key = SessionKey(attempt.instanceId.moduleId.value, attempt.instanceId.uuid, attempt.uuid)
-                handle = factory.beginConsent(key, StreamMode.MJPEG, EntryPoint.BUTTON)
-            }
+            val key = SessionKey(attempt.instanceId.moduleId.value, attempt.instanceId.uuid, attempt.uuid)
+            handle = factory.beginConsent(key, StreamMode.MJPEG, EntryPoint.BUTTON)
         }
         try {
             val result = access.requestConsent(attempt, attemptJob) { observeForeground(prepareForeground) }
             if (result is ScreenCaptureAccess.ConsentResult.NotGranted) {
                 observe {
-                    synchronized(gate) {
-                        when (result.reason) {
-                            ScreenCaptureAccess.NoGrantReason.Declined -> handle?.startFailed(StartFailGroup.PERMISSION_DENIED)
-                            ScreenCaptureAccess.NoGrantReason.Busy -> handle?.startFailed(StartFailGroup.BUSY)
-                            ScreenCaptureAccess.NoGrantReason.ForegroundRejected,
-                            ScreenCaptureAccess.NoGrantReason.EducationDeclined,
-                            ScreenCaptureAccess.NoGrantReason.HostUnavailable -> handle?.startAborted()
-                        }
+                    when (result.reason) {
+                        ScreenCaptureAccess.NoGrantReason.Declined -> handle?.startFailed(StartFailGroup.PERMISSION_DENIED)
+                        ScreenCaptureAccess.NoGrantReason.Busy -> handle?.startFailed(StartFailGroup.BUSY)
+                        ScreenCaptureAccess.NoGrantReason.ForegroundRejected,
+                        ScreenCaptureAccess.NoGrantReason.EducationDeclined,
+                        ScreenCaptureAccess.NoGrantReason.HostUnavailable,
+                            -> handle?.startAborted()
                     }
                 }
             }
             return result
         } catch (cause: Throwable) {
             observe {
-                synchronized(gate) {
-                    if (cause is CancellationException) {
-                        handle?.startAborted()
-                    } else {
-                        val group = if (cause is ConsentLaunchException) StartFailGroup.PERMISSION_DENIED else StartFailGroup.UNKNOWN
-                        handle?.startFailed(group)
-                    }
+                if (cause is CancellationException) {
+                    handle?.startAborted()
+                } else {
+                    handle?.startFailed(StartFailGroup.UNKNOWN)
                 }
             }
             throw cause
         } finally {
-            observe { synchronized(gate) { handle?.consentCallFinished() } }
+            observe { handle?.consentCallFinished() }
         }
     }
 
     private fun observeForeground(call: () -> Boolean): Boolean {
-        try {
+        return try {
             val accepted = call()
-            if (!accepted) observe { synchronized(gate) { handle?.startAborted() } }
-            return accepted
+            if (!accepted) observe { handle?.startAborted() }
+            accepted
         } catch (cause: Throwable) {
             observe {
-                synchronized(gate) {
-                    if (cause is CancellationException) {
-                        handle?.startAborted()
-                    } else {
-                        handle?.foregroundFailed(foregroundFailureGroup(cause))
-                    }
+                if (cause is CancellationException) {
+                    handle?.startAborted()
+                } else {
+                    handle?.foregroundFailed(foregroundFailureGroup(cause))
                 }
             }
             throw cause
         }
     }
 
-    fun startupFinished(failure: MjpegCaptureSession.State.Failure?) = observe {
-        synchronized(gate) {
-            if (failure == null) {
-                handle?.startAborted()
-            } else {
-                val group = when {
-                    failure.cause is ConsentLaunchException -> StartFailGroup.PERMISSION_DENIED
-                    failure.stage == "Startup.foreground" -> foregroundFailureGroup(failure.cause)
-                    failure.stage == "Startup.projection" && failure.cause is SecurityException -> StartFailGroup.BLOCKED
-                    failure.stage == "Startup.projection" || failure.stage.startsWith("Engine.") -> StartFailGroup.FATAL
-                    else -> StartFailGroup.UNKNOWN
-                }
-                handle?.startFailed(group)
+    fun finishStartupIfPending(failure: MjpegCaptureSession.State.Failure?) = observe {
+        if (failure == null) {
+            handle?.startAborted()
+        } else {
+            val group = when {
+                failure.cause is ConsentLaunchException -> StartFailGroup.UNKNOWN
+                failure.stage == "Startup.foreground" -> foregroundFailureGroup(failure.cause)
+                failure.stage == "Startup.projection" && failure.cause is SecurityException -> StartFailGroup.BLOCKED
+                failure.stage == "Startup.projection" || failure.stage.startsWith("Engine.") -> StartFailGroup.FATAL
+                else -> StartFailGroup.UNKNOWN
             }
+            handle?.startFailed(group)
         }
     }
 
     /** Called under the session gate, before HTTP sees its first terminal capture transition. */
     fun stopAccepted(reason: MjpegCaptureSession.StopReason, atElapsedRealtimeMs: Long, activeConsumers: () -> Int) = observe {
-        synchronized(gate) {
-            if (stopSnapshot != null) return@synchronized
-            val snapshot = StopSnapshot(reason, activeConsumers())
-            stopSnapshot = snapshot
-            handle?.consumersChanged(snapshot.activeConsumers, atElapsedRealtimeMs)
-        }
+        if (stopSnapshot != null) return@observe
+        val snapshot = StopSnapshot(reason, activeConsumers())
+        stopSnapshot = snapshot
+        handle?.consumersChanged(snapshot.activeConsumers, atElapsedRealtimeMs)
     }
 
     fun started(activeConsumers: () -> Int, atElapsedRealtimeMs: Long) = observe {
-        synchronized(gate) {
-            // A start completing after Stop begins useful time now, never at the earlier cutoff.
-            handle?.started(stopSnapshot?.activeConsumers ?: activeConsumers(), atElapsedRealtimeMs)
-        }
+        handle?.started(activeConsumers(), atElapsedRealtimeMs)
     }
 
     fun observeConsumers(infoProvider: () -> StateFlow<HttpDelivery.Info>, scope: CoroutineScope) {
-        flow { infoProvider().collect { emit(it) } }
-            .map { delivery -> delivery.clients.count { it.state == HttpDelivery.ClientInfo.State.Active } }
+        flow { emitAll(infoProvider()) }
+            .map { it.countActiveConsumers() }
             .distinctUntilChanged()
             .onEach { count -> consumersChanged(count, SystemClock.elapsedRealtime()) }
             .catch { cause -> log.w("MjpegSessionAnalytics", "MJPEG analytics observation failed", cause) }
             .launchIn(scope)
     }
 
-    fun consumersChanged(activeConsumers: Int, atElapsedRealtimeMs: Long) = observe {
-        synchronized(gate) {
-            if (stopSnapshot == null) handle?.consumersChanged(activeConsumers, atElapsedRealtimeMs)
-        }
+    private fun consumersChanged(activeConsumers: Int, atElapsedRealtimeMs: Long) = observe {
+        if (stopSnapshot == null) handle?.consumersChanged(activeConsumers, atElapsedRealtimeMs)
     }
 
-    fun mediaStopped(atElapsedRealtimeMs: Long) = observe {
-        synchronized(gate) {
-            val snapshot = stopSnapshot
-            val rawReason = when (snapshot?.reason) {
-                MjpegCaptureSession.StopReason.User -> "user"
-                MjpegCaptureSession.StopReason.System, MjpegCaptureSession.StopReason.Shutdown -> "system"
-                MjpegCaptureSession.StopReason.Error -> "error"
-                null -> null
-            }
-            handle?.ended(rawReason, snapshot?.activeConsumers ?: 0, atElapsedRealtimeMs)
+    /**
+     * Reports the end of the media stop attempt, even on failure, using the consumer count recorded
+     * at the first Stop. Subscription and foreground cleanup can still be pending.
+     */
+    fun mediaStopAttemptFinished(atElapsedRealtimeMs: Long) = observe {
+        val snapshot = stopSnapshot
+        val rawReason = when (snapshot?.reason) {
+            MjpegCaptureSession.StopReason.User -> "user"
+            MjpegCaptureSession.StopReason.System, MjpegCaptureSession.StopReason.Shutdown -> "system"
+            MjpegCaptureSession.StopReason.Error -> "error"
+            null -> null
         }
+        handle?.ended(rawReason, snapshot?.activeConsumers ?: 0, atElapsedRealtimeMs)
     }
 
     private fun foregroundFailureGroup(cause: Throwable): StartFailGroup = when {
@@ -176,9 +162,11 @@ internal class MjpegSessionAnalytics(
 
     private inline fun observe(action: () -> Unit) {
         try {
-            action()
+            synchronized(gate, action)
         } catch (cause: Throwable) {
             log.w("MjpegSessionAnalytics", "MJPEG analytics observation failed", cause)
         }
     }
 }
+
+internal fun HttpDelivery.Info.countActiveConsumers(): Int = clients.count { it.state == HttpDelivery.ClientInfo.State.Active }

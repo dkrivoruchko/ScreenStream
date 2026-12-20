@@ -16,11 +16,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -64,17 +66,19 @@ internal fun MjpegContent(
     val captureAction by remember(uiState) { computedStateOf { uiState.value.action } }
 
     // Compose retained editors in the first restored frame, before the settings flow emits.
-    var retainedNonSecretSettings by retain { mutableStateOf<MjpegSettings.Data?>(null) }
-    val settingsData by mjpegSettings.data.collectAsStateWithLifecycle(initialValue = retainedNonSecretSettings)
+    var retainedSettingsWithoutPin by retain { mutableStateOf<MjpegSettings.Data?>(null) }
+    val settingsData by mjpegSettings.data.collectAsStateWithLifecycle(initialValue = retainedSettingsWithoutPin)
     SideEffect(settingsData) {
-        retainedNonSecretSettings = settingsData?.let { it.copy(access = it.access.copy(pin = null)) }
+        retainedSettingsWithoutPin = settingsData?.let { it.copy(access = it.access.copy(pin = null)) }
     }
-    val searchQuery = rememberTextFieldState()
+
+    val locale = LocalConfiguration.current.locales[0]
+    val searchQuery = key(locale) { rememberTextFieldState() }
     val matchingSettings = rememberMatchingSettings(searchQuery.text.toString())
     var addressesExpanded by retain { mutableStateOf(true) }
     var statisticsExpanded by retain { mutableStateOf(false) }
     var showClientConnections by retain { mutableStateOf(false) }
-    var expandedGroups by retain { mutableStateOf(emptySet<SettingSearchGroup>()) }
+    var expandedGroups by retain(locale) { mutableStateOf(emptySet<SettingSearchGroup>()) }
 
     if (showClientConnections && !hasClientEntries) {
         SideEffect(Unit) { showClientConnections = false }
@@ -102,15 +106,15 @@ internal fun MjpegContent(
                 },
             )
             if (showClientConnections && hasClientEntries) {
-                val connections = remember(uiState) {
+                val (clients, clientBytesPerSecond) = remember(uiState) {
                     computedStateOf {
                         val statistics = uiState.value.statistics
                         Pair(statistics.clients, statistics.clientBytesPerSecond)
                     }
                 }.value
                 ClientConnectionsEditor(
-                    clients = connections.first,
-                    clientBytesPerSecond = connections.second,
+                    clients = clients,
+                    clientBytesPerSecond = clientBytesPerSecond,
                     onDismiss = { showClientConnections = false },
                 )
             }
@@ -173,6 +177,7 @@ internal fun MjpegContent(
                             accessSettings = settings.access,
                             mjpegSettings = mjpegSettings,
                             editPolicy = editPolicy,
+                            hidePinOnCapture = addressDetails.third,
                             visibleSettings = matchingSettings,
                             expanded = expanded,
                             onExpandedChange = onExpandedChange,
@@ -189,20 +194,27 @@ internal fun MjpegContent(
         @Composable
         override fun CaptureActionButton(modifier: Modifier) {
             val displayedAction = captureAction
-            CaptureButton(action = displayedAction, modifier = modifier) {
-                if (uiController.state.value.action != displayedAction) return@CaptureButton
-                when (displayedAction) {
-                    is UiController.Action.Start -> if (displayedAction.enabled) uiController.send(UiController.Command.Start)
-                    UiController.Action.Busy -> Unit
-                    is UiController.Action.Stop -> uiController.send(UiController.Command.Stop(displayedAction.attempt))
-                }
+            // Cancel an in-flight press before it can trigger a different action.
+            key(displayedAction) {
+                CaptureButton(
+                    action = displayedAction,
+                    onClick = {
+                        if (uiController.state.value.action != displayedAction) return@CaptureButton
+                        when (displayedAction) {
+                            is UiController.Action.Start -> if (displayedAction.enabled) uiController.send(UiController.Command.Start)
+                            UiController.Action.Busy -> Unit
+                            is UiController.Action.Stop -> uiController.send(UiController.Command.Stop(displayedAction.attempt))
+                        }
+                    },
+                    modifier = modifier,
+                )
             }
         }
     })
 }
 
 @Composable
-private fun CaptureButton(action: UiController.Action, modifier: Modifier, onClick: () -> Unit) {
+private fun CaptureButton(action: UiController.Action, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Button(
         onClick = onClick,
         enabled = when (action) {
@@ -238,7 +250,7 @@ private fun SuspensionProblemMessage(problem: MjpegCaptureSession.State.Suspensi
                 MjpegCaptureSession.State.SuspensionProblem.InvalidRequest -> R.string.mjpeg_error_suspension_invalid_request
                 MjpegCaptureSession.State.SuspensionProblem.CaptureUnavailable -> R.string.mjpeg_error_suspension_unavailable
                 MjpegCaptureSession.State.SuspensionProblem.ResourceExhausted -> R.string.mjpeg_error_suspension_resources
-            }
+            },
         ),
         modifier = Modifier.padding(16.dp),
         color = MaterialTheme.colorScheme.error,

@@ -1,8 +1,8 @@
 package io.screenstream.mjpeg.ui
 
 import androidx.compose.runtime.Immutable
-import io.screenstream.capture.ScreenCaptureStats
 import io.screenstream.core.module.StreamingModule
+import io.screenstream.mjpeg.MjpegCaptureSession.SessionStatistics
 import io.screenstream.mjpeg.MjpegCaptureSession.State.SuspensionProblem
 import io.screenstream.mjpeg.http.HttpDelivery
 import io.screenstream.mjpeg.networkaddress.AddressFamily
@@ -51,7 +51,7 @@ internal interface UiController {
         val outgoingBytesPerSecond: Double? = null,
         val clients: List<HttpDelivery.ClientInfo> = emptyList(),
         val clientBytesPerSecond: Map<Long, Double> = emptyMap(),
-        val engineStats: ScreenCaptureStats? = null,
+        val sessionStatistics: SessionStatistics? = null,
         val history: List<HistoryPoint> = emptyList(),
     ) {
         companion object {
@@ -69,8 +69,8 @@ internal interface UiController {
     /**
      * [addressId] identifies the discovery row; [serverId] identifies its planned HTTP incarnation,
      * including Pending/Failed, and is absent without a permitted plan.
-     * Address actions use the supplied row snapshot: [accessUrl] when available, otherwise its public endpoint.
-     * UI does not reread discovery identity or Listening state before using that URL.
+     * Opening uses the public endpoint. Copy, share and QR use [accessUrl] when available, otherwise the public endpoint,
+     * even before Listening. These actions use the supplied row without rechecking discovery or server status.
      * Retry sends the supplied [serverId]; the owning module controls retry admission.
      */
     @Immutable
@@ -87,7 +87,15 @@ internal interface UiController {
         val accessUrl: SecretValue?,
         val isLoopback: Boolean,
         val isLinkLocal: Boolean,
-    )
+        val isPortable: Boolean = false,
+    ) {
+        val publicUrl: String
+            get() {
+                val host = if (isPortable) address.substringBefore('%') else address
+                val authority = if (family == AddressFamily.Ipv6) "[$host]" else host
+                return "http://$authority:$port/"
+            }
+    }
 
     /** Local availability; a failure does not stop other servers or capture. */
     @Immutable
@@ -116,7 +124,7 @@ internal interface UiController {
     sealed interface Action {
         data class Start(val enabled: Boolean) : Action
 
-        /** No capture action is offered during consent, startup or cleanup. */
+        /** No capture action during consent, ordinary startup or cleanup. Suspension allows Stop before Ready. */
         data object Busy : Action
 
         data class Stop(val attempt: StreamingModule.CaptureAttemptId) : Action

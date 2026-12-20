@@ -49,10 +49,10 @@
     <string name="app_pref_notifications_summary">在系统设置中管理通知</string>
     <string name="app_pref_notifications_open_error">无法打开通知设置</string>
 
-    <string name="app_pref_add_tile">添加快捷设置图块</string>
+    <string name="app_pref_add_tile">添加快捷设置功能块</string>
     <string name="app_pref_add_tile_summary">打开应用或停止进行中的串流</string>
-    <string name="app_pref_tile_already_added">已添加快捷设置图块</string>
-    <string name="app_pref_add_tile_error">无法添加快捷设置图块</string>
+    <string name="app_pref_tile_already_added">已添加快捷设置功能块</string>
+    <string name="app_pref_add_tile_error">无法添加快捷设置功能块</string>
 
     <string name="app_pref_save_error">无法保存设置</string>
 

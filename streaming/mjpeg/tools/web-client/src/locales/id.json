@@ -11,7 +11,7 @@
     "mediaFailed": "Gambar tidak tersedia",
     "viewing": "Ditampilkan",
     "pinTitle": "Masukkan PIN",
-    "pinRequired": "Masukkan PIN enam digit yang ditampilkan di perangkat yang melakukan streaming:",
+    "pinRequired": "Masukkan PIN enam digit dari perangkat yang melakukan streaming:",
     "pinBlockedTitle": "Entri PIN diblokir sementara",
     "pinBlocked": "Coba lagi setelah hitung mundur selesai.",
     "pinBlockedAnnouncementSecond": "Entri PIN diblokir sementara. Coba lagi dalam 1 detik.",

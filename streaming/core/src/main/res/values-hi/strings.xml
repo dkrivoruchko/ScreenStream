@@ -1,5 +1,6 @@
 <resources>
     <string name="core_continue">जारी रखें</string>
+    <string name="core_cancel">रद्द करें</string>
 
     <string name="core_screen_capture_permission_required_title">अनुमति आवश्यक</string>
     <string name="core_screen_capture_permission_education_message">Android आपकी स्क्रीन शेयर करने की अनुमति मांगेगा। इसके बिना स्ट्रीमिंग शुरू नहीं हो सकती। आप कभी भी शेयर करना बंद कर सकते हैं।</string>

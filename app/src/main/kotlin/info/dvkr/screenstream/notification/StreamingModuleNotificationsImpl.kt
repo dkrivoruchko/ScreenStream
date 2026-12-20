@@ -1,6 +1,5 @@
 package info.dvkr.screenstream.notification
 
-import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,7 +8,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -20,11 +18,17 @@ import androidx.core.graphics.drawable.toBitmap
 import info.dvkr.screenstream.R
 import info.dvkr.screenstream.SingleActivity
 import io.screenstream.core.module.StreamingModuleNotifications
+import io.screenstream.core.permission.RuntimePermission
 import io.screenstream.shared.logging.Logger
 import org.koin.core.annotation.Singleton
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.koin.core.parameter.parametersOf
+
+// Temporarily duplicate the legacy RTSP and WebRTC error notification IDs for startup cleanup.
+// Remove each ID and its cleanup call when that mode uses Core-managed error notifications like MJPEG.
+private const val NOTIFICATION_ID_RTSP_ERROR = 310
+private const val NOTIFICATION_ID_WEBRTC_ERROR = 210
 
 @Singleton(binds = [StreamingModuleNotifications::class])
 internal class StreamingModuleNotificationsImpl(context: Context) : StreamingModuleNotifications, KoinComponent {
@@ -36,6 +40,11 @@ internal class StreamingModuleNotificationsImpl(context: Context) : StreamingMod
         get() = ContextCompat.getContextForLanguage(appContext)
 
     init {
+        // Clear errors left by the previous process before any new module can post one.
+        updateError(StreamingModuleNotifications.NOTIFICATION_ID_MODULE_ERROR, null)
+        updateError(NOTIFICATION_ID_RTSP_ERROR, null)
+        updateError(NOTIFICATION_ID_WEBRTC_ERROR, null)
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             ContextCompat.registerReceiver(
                 appContext,
@@ -59,7 +68,7 @@ internal class StreamingModuleNotificationsImpl(context: Context) : StreamingMod
                 when (channel) {
                     StreamingModuleNotifications.Channel.Streaming -> R.string.app_notification_channel_streaming
                     StreamingModuleNotifications.Channel.Error -> R.string.app_notification_channel_error
-                }
+                },
             )
             val existing = notificationManager.getNotificationChannel(channel.id)
             if (existing?.name == name) continue
@@ -115,12 +124,7 @@ internal class StreamingModuleNotificationsImpl(context: Context) : StreamingMod
     }
 
     override fun areNotificationsEnabled(channel: StreamingModuleNotifications.Channel): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return false
-        }
-        if (!notificationManager.areNotificationsEnabled()) return false
+        if (!RuntimePermission.Notifications.isGranted(appContext)) return false
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
         val importance = notificationManager.getNotificationChannel(channel.id)?.importance ?: NotificationManager.IMPORTANCE_NONE
         return importance > NotificationManager.IMPORTANCE_NONE
@@ -133,7 +137,7 @@ internal class StreamingModuleNotificationsImpl(context: Context) : StreamingMod
                 .putExtra(Settings.EXTRA_CHANNEL_ID, channel.id)
         } else {
             appDetailsIntent()
-        }
+        },
     )
 
     private fun buildError(content: StreamingModuleNotifications.ErrorContent): Notification = with(localizedContext) {

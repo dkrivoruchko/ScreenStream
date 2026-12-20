@@ -32,9 +32,11 @@ android {
         unitTests.all {
             it.maxHeapSize = "2g"
             it.jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
-            it.javaLauncher.set(javaToolchains.launcherFor {
-                languageVersion = JavaLanguageVersion.of(21)
-            })
+            it.javaLauncher.set(
+                javaToolchains.launcherFor {
+                    languageVersion = JavaLanguageVersion.of(21)
+                },
+            )
         }
     }
 }
@@ -46,6 +48,8 @@ dependencies {
     api(libs.androidx.compose.runtime)
     api(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
+    debugImplementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core)
@@ -54,7 +58,7 @@ dependencies {
 
     api(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.serialization.core)
+    api(libs.kotlinx.serialization.core)
 
     api(libs.koin.core)
     implementation(libs.koin.android)

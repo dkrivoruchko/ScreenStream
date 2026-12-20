@@ -39,7 +39,7 @@ internal fun ConnectionSettingsGroup(
 
     fun updateNetwork(transform: NetworkSettings.() -> NetworkSettings) = save {
         val proposed = copy(network = network.transform())
-        if (currentEditPolicy.allows(this, proposed)) proposed else this
+        currentEditPolicy.resolveUiEdit(this, proposed)
     }
 
     SettingsGroupCard(

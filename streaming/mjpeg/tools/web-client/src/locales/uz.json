@@ -11,7 +11,7 @@
     "mediaFailed": "Tasvir mavjud emas",
     "viewing": "Koʻrsatilmoqda",
     "pinTitle": "PINni kiriting",
-    "pinRequired": "Translatsiya qilayotgan qurilmada koʻrsatilgan olti xonali PINni kiriting:",
+    "pinRequired": "Translatsiya qilayotgan qurilmadan olingan olti xonali PINni kiriting:",
     "pinBlockedTitle": "PIN kiritish vaqtincha bloklangan",
     "pinBlocked": "Teskari sanoq tugagach, qayta urinib koʻring.",
     "pinBlockedAnnouncementSecond": "PIN kiritish vaqtincha bloklangan. 1 soniyadan keyin qayta urinib koʻring.",

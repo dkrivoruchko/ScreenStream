@@ -191,7 +191,7 @@ internal fun WebRtcMainScreenUI(
                     requestStart()
                 }) { Text(stringResource(R.string.webrtc_error_try_again)) }
             },
-            dismissButton = { TextButton(onClick = dismissCaptureRetry) { Text(stringResource(android.R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = dismissCaptureRetry) { Text(stringResource(CoreR.string.core_cancel)) } },
             title = { Text(stringResource(CoreR.string.core_screen_capture_permission_required_title)) },
             text = { Text(stringResource(R.string.webrtc_error_screen_capture_permission_denied_message)) },
         )

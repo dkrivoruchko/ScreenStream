@@ -1,5 +1,6 @@
 <resources>
     <string name="core_continue">Continuar</string>
+    <string name="core_cancel">Cancelar</string>
 
     <string name="core_screen_capture_permission_required_title">Permiso requerido</string>
     <string name="core_screen_capture_permission_education_message">Android pedirá permiso para compartir tu pantalla. Sin él, la transmisión no puede iniciarse. Puedes dejar de compartir en cualquier momento.</string>

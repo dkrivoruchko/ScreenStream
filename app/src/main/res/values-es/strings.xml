@@ -49,10 +49,10 @@
     <string name="app_pref_notifications_summary">Gestionar notificaciones en los ajustes del sistema</string>
     <string name="app_pref_notifications_open_error">No se han podido abrir los ajustes de notificaciones</string>
 
-    <string name="app_pref_add_tile">Añadir mosaico de Ajustes rápidos</string>
+    <string name="app_pref_add_tile">Añadir un recuadro a ajustes rápidos</string>
     <string name="app_pref_add_tile_summary">Abrir la app o detener una transmisión activa</string>
-    <string name="app_pref_tile_already_added">El mosaico de Ajustes rápidos ya está añadido</string>
-    <string name="app_pref_add_tile_error">No se ha podido añadir el mosaico de Ajustes rápidos</string>
+    <string name="app_pref_tile_already_added">El recuadro ya se ha añadido a ajustes rápidos</string>
+    <string name="app_pref_add_tile_error">No se ha podido añadir el recuadro a ajustes rápidos</string>
 
     <string name="app_pref_save_error">No se ha podido guardar el ajuste</string>
 

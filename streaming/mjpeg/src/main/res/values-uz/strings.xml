@@ -23,13 +23,10 @@
     <string name="mjpeg_expanded">Yoyilgan</string>
     <string name="mjpeg_collapsed">Yigʻilgan</string>
 
-    <string name="mjpeg_action_close">Yopish</string>
-
     <string name="mjpeg_pref_value_on">Yoqilgan</string>
     <string name="mjpeg_pref_value_off">Oʻchirilgan</string>
     <string name="mjpeg_pref_value_automatic">Avtomatik</string>
     <string name="mjpeg_pref_value_not_set">Belgilanmagan</string>
-    <string name="mjpeg_pref_value_unavailable">Hali mavjud emas</string>
     <string name="mjpeg_pref_default_option">%1$s (birlamchi)</string>
     <string name="mjpeg_pref_default_value">Birlamchi: %1$s</string>
     <string name="mjpeg_pref_setup_locked">Translatsiya toʻliq toʻxtagach mavjud boʻladi</string>
@@ -50,7 +47,6 @@
     <string name="mjpeg_stats_engine_title">Dvigatel statistikasi</string>
     <string name="mjpeg_stats_frame_rate">Kadr tezligi</string>
     <string name="mjpeg_stats_recently_disconnected">Yaqinda uzilganlar: %1$s</string>
-    <string name="mjpeg_stats_no_clients">Tomoshabin ulanishlari yoʻq</string>
     <string name="mjpeg_stats_slow_reader">Ortda qolmoqda</string>
     <string name="mjpeg_stats_unavailable">—</string>
     <string name="mjpeg_stats_fps_value">%1$s FPS</string>
@@ -68,19 +64,15 @@
     <string name="mjpeg_stats_frames">Kadrlar</string>
     <string name="mjpeg_stats_encoded">Kodlangan</string>
     <string name="mjpeg_stats_produced">Yaratilgan</string>
-    <string name="mjpeg_stats_mean_fps">Oʻrtacha FPS</string>
     <string name="mjpeg_stats_processing">Qayta ishlash</string>
     <string name="mjpeg_stats_mean_read">Kadrni oʻqishning oʻrtacha vaqti</string>
     <string name="mjpeg_stats_mean_encode">Kodlashning oʻrtacha vaqti</string>
     <string name="mjpeg_stats_last_jpeg">Oxirgi JPEG oʻlchami</string>
-    <string name="mjpeg_stats_mean_jpeg">Oʻrtacha JPEG oʻlchami</string>
-    <string name="mjpeg_stats_skipped_frames">Tashlab yuborilgan kadrlar</string>
+    <string name="mjpeg_stats_skipped_frames">Kadr yoʻqotishlari va xatolar</string>
     <string name="mjpeg_stats_production_stale">Yaratish · eskirgan</string>
     <string name="mjpeg_stats_production_failed">Yaratish · xato</string>
     <string name="mjpeg_stats_production_total">Yaratish · jami</string>
-    <string name="mjpeg_stats_delivery_busy">Yetkazish · band</string>
     <string name="mjpeg_stats_delivery_errors">Yetkazish · xatolar</string>
-    <string name="mjpeg_stats_delivery_total">Yetkazish · jami</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>
@@ -98,7 +90,7 @@
     <string name="mjpeg_stream_stop_capture">Translatsiyani toʻxtatish</string>
     <string name="mjpeg_stream_skipped_frames_warning">Kadrlar oʻtkazib yuborildi</string>
     <string name="mjpeg_stream_stop_delayed">Translatsiya hali toʻxtatilmoqda…</string>
-    <string name="mjpeg_capture_error">Ekran tasvirini olib boʻlmadi</string>
+    <string name="mjpeg_error_start_invalid_request">Tasvir sozlamalarini tekshirib, translatsiyani qayta boshlang.</string>
     <string name="mjpeg_error_suspension_invalid_request">Translatsiya toʻxtatib turildi: tasvir sozlamalari ulashilayotgan kontentga mos emas</string>
     <string name="mjpeg_error_suspension_unavailable">Translatsiya toʻxtatib turildi: ekran tasvirini olish hozir mavjud emas</string>
     <string name="mjpeg_error_suspension_resources">Translatsiya toʻxtatib turildi: qurilma resurslari yetarli emas. Kichikroq tasvir oʻlchamini sinab koʻring.</string>
@@ -113,9 +105,6 @@
     <string name="mjpeg_address_non_private_ipv4">Xususiy boʻlmagan IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">Xususiy boʻlmagan IPv6</string>
 
-    <string name="mjpeg_address_open">Ochish</string>
-    <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_address_open_description">%1$s manzilini ochish</string>
     <string name="mjpeg_address_copy_url">Havolani nusxalash</string>
     <string name="mjpeg_address_copied">Havola nusxalandi</string>
     <string name="mjpeg_address_copy_description">%1$s havolasini nusxalash</string>
@@ -125,7 +114,6 @@
     <string name="mjpeg_address_copy_jpeg">Rasm havolasini nusxalash (JPEG)</string>
     <string name="mjpeg_address_share">Ulashish</string>
     <string name="mjpeg_address_share_description">%1$s havolasini ulashish</string>
-    <string name="mjpeg_address_qr_code">QR kodni koʻrsatish</string>
     <string name="mjpeg_address_qr_code_description">%1$s uchun QR kodni koʻrsatish</string>
     <string name="mjpeg_address_qr_image_description">Translatsiyani ochish uchun QR kod</string>
 
@@ -143,7 +131,6 @@
     <string name="mjpeg_server_permission_denied">Ruxsat berilmadi</string>
     <string name="mjpeg_server_io_failure">Server mavjud emas</string>
     <string name="mjpeg_server_unknown_failure">Server xatosi</string>
-    <string name="mjpeg_server_retry">Qayta urinish</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">%1$s manzilidagi serverga qayta urinish</string>
 
@@ -225,7 +212,7 @@
     <string name="mjpeg_pref_image_rate_auto_description">Eng yuqori kadr tezligini saqlashga harakat qiladi</string>
 
     <string name="mjpeg_pref_image_rate_fps">FPS chegarasi</string>
-    <string name="mjpeg_pref_image_rate_fps_description">Soniyadagi kadrlar sonini cheklaydi</string>
+    <string name="mjpeg_pref_image_rate_fps_description">Ekrandan har soniyada olinadigan yangi kadrlar sonini cheklaydi</string>
     <string name="mjpeg_pref_image_rate_fps_value">Koʻpi bilan %1$d FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">Kadr/soniya (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">1 dan 120 gacha butun son kiriting</string>
@@ -255,7 +242,7 @@
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Kechikish (10–1800 soniya)</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_default">Birlamchi: %1$s soniya</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">10 dan 1800 gacha butun son kiriting</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">Agar manzil oʻz vaqtida qaytsa, bu avtomatik toʻxtatish bekor qilinadi.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">Tarmoq filtriga mos biror manzil oʻz vaqtida aniqlansa, avtomatik toʻxtatish bekor qilinadi.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Faol boʻlmagan translatsiya tasviri</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">Jonli tasvir boʻlmaganda tomoshabinlar nimani koʻradi</string>
@@ -265,8 +252,8 @@
     <string name="mjpeg_pref_automation_keep_awake">Ekranni yoniq saqlash</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">Imkon boʻlsa, translatsiya vaqtida ekranni yoniq saqlash</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Ekran oʻchganda toʻxtatish</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Ekran oʻchganda translatsiyani toʻxtatish</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Qurilma uyqu rejimiga oʻtganda translatsiyani toʻxtatish</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Bu parametr oʻchiq boʻlsa ham, ekran qulflanganda Android ekran tasvirini olishni toʻxtatishi mumkin.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Oʻtkazib yuborilgan kadrlar haqida ogohlantirish</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">Tomoshabin ortda qolganda xabar koʻrsatish</string>
@@ -310,7 +297,6 @@
     <string name="mjpeg_pref_web_stream_name">Translatsiya nomi</string>
     <string name="mjpeg_pref_web_stream_name_summary">Tomoshabinlarga koʻrsatiladigan nomni belgilang</string>
     <string name="mjpeg_pref_web_stream_name_label">Translatsiya nomi (64 tagacha belgi)</string>
-    <string name="mjpeg_pref_web_stream_name_error">Koʻpi bilan %1$d ta belgi ishlating</string>
     <string name="mjpeg_pref_web_stream_name_help">Nom yashirilgan boʻlsa ham, brauzer varagʻi sarlavhasi sifatida ishlatiladi</string>
     <string name="mjpeg_pref_web_stream_name_enabled">Translatsiya nomini koʻrsatish</string>
     <string name="mjpeg_pref_web_stream_name_empty">Nomsiz</string>

@@ -29,6 +29,7 @@ internal class AudioEncoder(
         val audioSource: AudioSource?,
         val g711Codec: G711Codec?,
         val audioEncoder: MediaCodec?,
+        val codecStarted: Boolean,
         val handler: Handler?,
         val handlerThread: HandlerThread?
     )
@@ -43,8 +44,11 @@ internal class AudioEncoder(
     private var audioSource: AudioSource? = null
     private var g711Codec: G711Codec? = null
     private var audioEncoder: MediaCodec? = null
+    private var codecStarted = false
     private var handlerThread: HandlerThread? = null
     private var handler: Handler? = null
+    // The RTSP owner calls stop again after preparation rollback or failed audio-only shutdown.
+    private var cleanupFailure: Throwable? = null
 
     private val frameQueue = ArrayBlockingQueue<AudioSource.Frame>(16)
 
@@ -126,24 +130,27 @@ internal class AudioEncoder(
                 }
 
                 val encoder = MediaCodec.createByCodecName(codecInfo.name)
+                audioEncoder = encoder
                 encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
 
                 handlerThread = HandlerThread("AudioEncoderHandler", Process.THREAD_PRIORITY_AUDIO).apply { start() }
                 handler = Handler(handlerThread!!.looper)
                 encoder.setCallback(createCodecCallback(), handler)
 
-                audioEncoder = encoder
                 currentState = State.PREPARED
                 onAudioInfo(audioParams)
             }
         }.onFailure { cause ->
             stopInternal(force = true, logTag = "cleanupAfterPrepareFailure")
             onError(cause)
+            // Abort startup with the original error. The owner's rollback collects the cleanup failure via stop().
+            if (cleanupFailure != null) throw cause
         }
 
         val configurationError = audioSourceConfigurationError ?: return
         stopInternal(force = true, logTag = "cleanupAfterPrepareFailure")
         onAudioCaptureError(configurationError)
+        if (cleanupFailure != null) throw configurationError
     }
 
     internal fun start(): Unit = synchronized(encoderLock) {
@@ -159,7 +166,10 @@ internal class AudioEncoder(
         }
 
         g711Codec?.startEncoding(handler!!)
-        audioEncoder?.start()
+        audioEncoder?.let {
+            it.start()
+            codecStarted = true
+        }
         audioSource!!.start()
 
         currentState = State.RUNNING
@@ -169,8 +179,8 @@ internal class AudioEncoder(
 
     internal fun stop() {
         log.v("AudioEncoder.stop")
-        if (stopInternal(force = false, logTag = "stopInternal").not()) return
-        log.v("AudioEncoder.stop", "Done")
+        if (stopInternal(force = false, logTag = "stopInternal")) log.v("AudioEncoder.stop", "Done")
+        cleanupFailure?.let { throw it }
     }
 
     private fun stopInternal(force: Boolean, logTag: String): Boolean {
@@ -186,41 +196,48 @@ internal class AudioEncoder(
 
             currentState = State.STOPPED
 
-            StopSnapshot(audioSource, g711Codec, audioEncoder, handler, handlerThread).also {
+            StopSnapshot(audioSource, g711Codec, audioEncoder, codecStarted, handler, handlerThread).also {
                 audioSource = null
                 g711Codec = null
                 audioEncoder = null
+                codecStarted = false
                 handler = null
                 handlerThread = null
             }
         } ?: return false
 
-        runCatching { snapshot.audioSource?.stop() }
-
-        snapshot.g711Codec?.stopEncoding()
-
-        snapshot.audioEncoder?.runCatching {
-            stop()
-            release()
-        }?.onFailure {
-            log.w("AudioEncoder.$logTag", "Codec stop failed", it)
+        fun cleanup(action: () -> Unit): Throwable? = runCatching(action).exceptionOrNull()?.also { cause ->
+            val previous = cleanupFailure
+            if (previous == null) cleanupFailure = cause
+            else if (previous !== cause) previous.addSuppressed(cause)
         }
 
-        snapshot.handler?.removeCallbacksAndMessages(null)
+        cleanup { snapshot.audioSource?.stop() }
+        cleanup { snapshot.g711Codec?.stopEncoding() }
+        snapshot.audioEncoder?.let { encoder ->
+            val stopFailure = if (snapshot.codecStarted) cleanup { encoder.stop() } else null
+            val releaseFailure = cleanup { encoder.release() }
+            (stopFailure ?: releaseFailure)?.let {
+                log.w("AudioEncoder.$logTag", "Codec stop failed", it)
+            }
+        }
+
+        cleanup { snapshot.handler?.removeCallbacksAndMessages(null) }
 
         snapshot.handlerThread?.apply {
-            quitSafely()
-            runCatching { join(250) }.onFailure {
+            cleanup { quitSafely() }
+            cleanup { join(250) }?.let {
                 log.w("AudioEncoder.$logTag", "handlerThread.join() interrupted", it)
             }
             if (isAlive) {
                 log.w("AudioEncoder.$logTag", "handlerThread.join() took too long, forcing a shutdown")
-                quit()
-                runCatching { join(250) }.onFailure {
+                cleanup { quit() }
+                cleanup { join(250) }?.let {
                     log.w("AudioEncoder.$logTag", "handlerThread forced join interrupted", it)
                 }
                 if (isAlive) {
                     log.w("AudioEncoder.$logTag", "Worker still alive after forced shutdown: name=$name, state=$state")
+                    cleanup { error("Audio encoder callback thread did not stop") }
                 }
             }
         }

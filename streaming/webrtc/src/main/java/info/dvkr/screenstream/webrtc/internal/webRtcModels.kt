@@ -18,7 +18,7 @@ internal open class WebRtcEvent(val priority: Int) {
         internal const val DESTROY_IGNORE: Int = 30
     }
 
-    internal data class StopStream(val reason: String, val expectedGeneration: Long? = null) : WebRtcEvent(Priority.RECOVER_IGNORE)
+    internal data class StopStream(val reason: String, val expectedGeneration: Long? = null) : WebRtcEvent(Priority.STOP_IGNORE)
     internal data class RecoverError(val errorToken: Uuid) : WebRtcEvent(Priority.RECOVER_IGNORE)
     internal data object GetNewStreamId : WebRtcEvent(Priority.DESTROY_IGNORE)
     internal data object CreateNewPassword : WebRtcEvent(Priority.DESTROY_IGNORE)

@@ -1,6 +1,7 @@
 package io.screenstream.mjpeg.ui.main
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.os.Build
 import android.os.PersistableBundle
 import android.widget.Toast
@@ -18,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,6 +43,7 @@ import kotlinx.coroutines.launch
 internal fun StreamPinContent(
     pin: SecretValue,
     hidePinOnCapture: Boolean,
+    showAccessHint: Boolean,
 ) {
     var pinRevealed by remember(pin, hidePinOnCapture) { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
@@ -48,12 +51,14 @@ internal fun StreamPinContent(
     val coroutineScope = rememberCoroutineScope()
     val copyLabel = stringResource(R.string.mjpeg_stream_pin_copy)
     val hiddenPinDescription = stringResource(R.string.mjpeg_stream_pin_hidden)
-    val revealActionDescription = stringResource(if (pinRevealed) R.string.mjpeg_pin_hide_description else R.string.mjpeg_pin_show_description)
+    val revealActionDescription = stringResource(
+        if (pinRevealed) R.string.mjpeg_pin_hide_description else R.string.mjpeg_pin_show_description,
+    )
     val onCopyPin: () -> Unit = {
         coroutineScope.launch {
             val clip = ClipData.newPlainText(copyLabel, pin.value)
             clip.description.extras = PersistableBundle().apply {
-                putBoolean("android.content.extra.IS_SENSITIVE", true)
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
             }
             clipboard.setClipEntry(ClipEntry(clip))
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -71,19 +76,22 @@ internal fun StreamPinContent(
     ) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .padding(end = 8.dp),
+                    .heightIn(min = 48.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.mjpeg_stream_pin_label), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = stringResource(R.string.mjpeg_stream_pin_label),
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
                 Text(
                     text = if (pinRevealed) pin.value else stringResource(R.string.mjpeg_pin_mask),
                     modifier = Modifier.clearAndSetSemantics {
@@ -94,17 +102,21 @@ internal fun StreamPinContent(
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(
-                    onClick = { pinRevealed = !pinRevealed },
-                    modifier = Modifier
-                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics { contentDescription = revealActionDescription },
-                ) {
-                    Text(stringResource(if (pinRevealed) R.string.mjpeg_pin_hide_label else R.string.mjpeg_pin_show_label))
+                // Cancel an in-flight Hide press when the PIN is remasked so releasing it cannot reveal the PIN.
+                key(pin, hidePinOnCapture) {
+                    TextButton(
+                        onClick = { pinRevealed = !pinRevealed },
+                        modifier = Modifier
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = revealActionDescription },
+                    ) {
+                        Text(stringResource(if (pinRevealed) R.string.mjpeg_pin_hide_label else R.string.mjpeg_pin_show_label))
+                    }
                 }
                 TextButton(
                     onClick = onCopyPin,
@@ -114,10 +126,12 @@ internal fun StreamPinContent(
                 }
             }
         }
-        Text(
-            text = stringResource(R.string.mjpeg_stream_pin_hint_access),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        if (showAccessHint) {
+            Text(
+                text = stringResource(R.string.mjpeg_stream_pin_hint_access),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }

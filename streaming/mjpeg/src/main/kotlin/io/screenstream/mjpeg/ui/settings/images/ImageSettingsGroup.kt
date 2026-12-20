@@ -47,7 +47,7 @@ internal fun ImageSettingsGroup(
     fun updateImage(transform: ImageSettings.() -> ImageSettings) = save {
         val proposed = copy(image = image.transform())
         // The UI policy is advisory; the controller independently freezes running setup.
-        if (currentEditPolicy.allows(this, proposed)) proposed else this
+        currentEditPolicy.resolveUiEdit(this, proposed)
     }
 
     SettingsGroupCard(
@@ -72,7 +72,7 @@ internal fun ImageSettingsGroup(
                         GrayscaleSearch.info -> GrayscaleSettingItem(imageSettings.colorMode, ::updateImage)
                         JpegQualitySearch.info -> JpegQualitySettingItem(imageSettings.jpegQuality, ::updateImage)
                         FrameRateSearch.info -> FrameRateSettingItem(imageSettings.frameRate, ::updateImage)
-                        JpegBackendSearch.info -> JpegBackendSettingItem(imageSettings.jpegBackendPolicy, editPolicy.canEditStreamSetup, ::updateImage)
+                        JpegBackendSearch.info -> JpegBackendSettingItem(imageSettings.jpegBackendMode, editPolicy.canEditStreamSetup, ::updateImage)
                         else -> Unit
                     }
                 }

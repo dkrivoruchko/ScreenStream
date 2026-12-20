@@ -4,8 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +52,7 @@ internal fun AdaptiveAppModal(
     val isAtLeastMediumWidth = windowSize.width >= WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp
     val isAtLeastMediumHeight = windowSize.height >= WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND.dp
     val onBackOrDismiss = onBack ?: onDismissRequest
+    val backOrDismissLabelRes = if (onBack != null) R.string.app_action_back else R.string.app_action_close
     val titledContent: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth()) {
             Row(
@@ -58,7 +64,7 @@ internal fun AdaptiveAppModal(
             ) {
                 if (onBack != null) {
                     IconButton(onClick = onBackOrDismiss) {
-                        Icon(painterResource(R.drawable.app_icon_arrow_back), stringResource(R.string.app_action_back))
+                        Icon(painterResource(R.drawable.app_icon_arrow_back), stringResource(backOrDismissLabelRes))
                     }
                 }
                 Text(
@@ -70,7 +76,7 @@ internal fun AdaptiveAppModal(
                 )
                 if (onBack == null) {
                     IconButton(onClick = onBackOrDismiss) {
-                        Icon(painterResource(R.drawable.app_icon_close), stringResource(R.string.app_action_close))
+                        Icon(painterResource(R.drawable.app_icon_close), stringResource(backOrDismissLabelRes))
                     }
                 }
             }
@@ -79,7 +85,13 @@ internal fun AdaptiveAppModal(
     }
 
     if (dialogBounds != null || (isAtLeastMediumWidth && isAtLeastMediumHeight)) {
-        AppDialog(title = title, onDismissRequest = onBackOrDismiss, dialogBounds = dialogBounds, content = titledContent)
+        AppDialog(
+            title = title,
+            onDismissRequest = onBackOrDismiss,
+            dialogBounds = dialogBounds,
+            scrimLabelRes = backOrDismissLabelRes,
+            content = titledContent,
+        )
     } else {
         AppModalBottomSheet(
             onDismissRequest = onDismissRequest,
@@ -108,6 +120,7 @@ private fun AppModalBottomSheet(
     var isSheetMounted by remember { mutableStateOf(false) }
     ModalBottomSheet(
         onDismissRequest = { if (isSheetMounted && !sheetState.isVisible) currentOnDismissRequest() },
+        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         dragHandle = null,
         sheetMaxWidth = maxWidth,
         sheetState = sheetState,

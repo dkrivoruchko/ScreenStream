@@ -186,6 +186,7 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
         streamId: StreamId,
         mediaProjection: MediaProjection,
         onCaptureFatal: (Throwable) -> Unit,
+        onRollbackFailed: () -> Unit,
         isStartupStillValid: () -> Boolean
     ): Boolean {
         checkOwnerThread()
@@ -286,6 +287,8 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
                             audioSource = newAudioSource
                         )
                     } catch (cleanupFailure: Throwable) {
+                        // A later stop only sees resources that were transferred to this instance.
+                        onRollbackFailed()
                         val cause = startupFailure
                         if (cause == null) throw cleanupFailure
                         if (cause !== cleanupFailure) runCatching { cause.addSuppressed(cleanupFailure) }
