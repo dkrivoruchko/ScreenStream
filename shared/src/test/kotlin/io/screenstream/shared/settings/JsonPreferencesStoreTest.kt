@@ -1,5 +1,6 @@
 package io.screenstream.shared.settings
 
+import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -43,6 +44,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
@@ -51,234 +53,304 @@ class JsonPreferencesStoreTest {
     @get:Rule
     val temporaryFolder: TemporaryFolder = TemporaryFolder.builder().assureDeletion().build()
 
+    private val failureReports = ConcurrentLinkedQueue<FailureReport>()
+
     @Test
-    fun missingPayloadEmitsDefaultThenUpdatesTheExistingSubscriber() = runStoreTest {
-        val store = store(newFile())
-        val values = Channel<Settings>(Channel.UNLIMITED)
-        val collection = launch(start = CoroutineStart.UNDISPATCHED) { store.data.collect { values.send(it) } }
+    fun missingPayloadEmitsDefaultAndNoOpUpdateLeavesItAbsent() = runStoreTest {
+        val file = newStoreFilePath()
+        val initialPreferences = mutablePreferencesOf(stringPreferencesKey("UNRELATED") to "keep")
+        seedPreferences(file, initialPreferences)
+        val store = createStore(file)
+        val emissions = Channel<Settings>(Channel.UNLIMITED)
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { store.data.collect { emissions.send(it) } }
         try {
-            assertEquals(Settings(), values.receive())
+            assertEquals(Settings(), emissions.receive())
+            store.updateData { this }
+            assertEquals(initialPreferences, readPersistedPreferences(file))
             store.updateData { copy(count = 4) }
-            assertEquals(Settings(4), values.receive())
+            assertEquals(Settings(4), emissions.receive())
         } finally {
-            collection.cancelAndJoin()
+            collector.cancelAndJoin()
         }
     }
 
     @Test
-    fun firstEmissionUsesMigratedCustomPayloadAndIgnoresUnknownFields() = runStoreTest {
-        val file = newFile()
-        val customKey = stringPreferencesKey("CUSTOM")
-        seed(file, mutablePreferencesOf(payloadKey to "{\"count\":99}", customKey to "{\"count\":3}"))
-        val store = store(file, key = customKey.name, migrations = listOf(migration { preferences ->
+    fun readsMigratedJsonWithUnknownFieldsAndUpdatesOnlyTheCustomKey() = runStoreTest {
+        val file = newStoreFilePath()
+        val customPayloadKey = stringPreferencesKey("CUSTOM")
+        seedPreferences(file, mutablePreferencesOf(defaultPayloadKey to "{\"count\":99}", customPayloadKey to "{\"count\":3}"))
+        val store = createStore(file, payloadKeyName = customPayloadKey.name, migrations = listOf(migration { preferences ->
             preferences.toMutablePreferences().apply {
-                this[customKey] = "{\"count\":7,\"futureField\":true}"
+                this[customPayloadKey] = "{\"count\":7,\"futureField\":true}"
             }
         }))
 
         assertEquals(Settings(7), store.data.first())
-        assertEquals("{\"count\":99}", snapshot(file)[payloadKey])
+        store.updateData { copy(count = count + 1) }
+        val savedPreferences = readPersistedPreferences(file)
+        assertEquals("{\"count\":99}", savedPreferences[defaultPayloadKey])
+        assertEquals(Settings(8), Json.decodeFromString(SettingsSerializer, checkNotNull(savedPreferences[customPayloadKey])))
     }
 
     @Test
-    fun writingSerializerDefaultsOmitsTheirProperties() = runStoreTest {
-        val file = newFile()
-        val store = store(file)
+    fun writingDefaultsPersistsAnEmptyJsonObject() = runStoreTest {
+        val file = newStoreFilePath()
+        val store = createStore(file)
         store.updateData { Settings(5) }
         store.updateData { Settings() }
 
-        assertEquals(JsonObject(emptyMap()), Json.parseToJsonElement(checkNotNull(snapshot(file)[payloadKey])))
+        assertEquals(JsonObject(emptyMap()), Json.parseToJsonElement(checkNotNull(readPersistedPreferences(file)[defaultPayloadKey])))
         assertEquals(Settings(), store.data.first())
     }
 
     @Test
     fun unchangedPayloadReusesDecodedModelAcrossReadsAndNoOpUpdate() = runStoreTest {
-        val file = newFile()
+        val file = newStoreFilePath()
         val payload = "{ \"count\": 7 }"
-        seed(file, mutablePreferencesOf(payloadKey to payload))
-        val decodes = AtomicInteger()
-        val serializer = object : KSerializer<Settings> by SettingsSerializer {
+        seedPreferences(file, mutablePreferencesOf(defaultPayloadKey to payload))
+        val decodeCount = AtomicInteger()
+        val countingSerializer = object : KSerializer<Settings> by SettingsSerializer {
             override fun deserialize(decoder: Decoder): Settings {
-                decodes.incrementAndGet()
+                decodeCount.incrementAndGet()
                 return SettingsSerializer.deserialize(decoder)
             }
         }
-        val store = store(file, serializer = serializer)
-        val first = store.data.first()
-        assertEquals(Settings(7), first)
-        assertSame(first, store.data.first())
+        val store = createStore(file, serializer = countingSerializer)
+        val firstModel = store.data.first()
+        assertEquals(Settings(7), firstModel)
+        assertSame(firstModel, store.data.first())
         store.updateData { this }
 
-        assertSame(first, store.data.first())
-        assertEquals(1, decodes.get())
-        assertEquals(payload, snapshot(file)[payloadKey])
+        assertSame(firstModel, store.data.first())
+        assertEquals(1, decodeCount.get())
+        assertEquals(payload, readPersistedPreferences(file)[defaultPayloadKey])
     }
 
     @Test
-    fun concurrentTransformsUseLatestValueAndCompletedWritesAreDurable() = runStoreTest {
-        val file = newFile()
-        val store = store(file)
-        val start = CompletableDeferred<Unit>()
+    fun concurrentIncrementsAreAllAppliedAndPersisted() = runStoreTest {
+        val file = newStoreFilePath()
+        val store = createStore(file)
+        val startUpdates = CompletableDeferred<Unit>()
         val updates = List(32) {
             async(Dispatchers.Default) {
-                start.await()
+                startUpdates.await()
                 store.updateData { copy(count = count + 1) }
             }
         }
-        start.complete(Unit)
+        startUpdates.complete(Unit)
         updates.awaitAll()
 
         assertEquals(Settings(32), store.data.first())
-        assertEquals(Settings(32), decodeSnapshot(file))
+        assertEquals(Settings(32), readPersistedSettings(file))
     }
 
     @Test
     fun transformFailuresIncludingCancellationPropagateWithoutChangingStoredValue() = runStoreTest {
-        val file = newFile()
-        seed(file, mutablePreferencesOf(payloadKey to "{\"count\":7}"))
-        val store = store(file)
+        val file = newStoreFilePath()
+        seedPreferences(file, mutablePreferencesOf(defaultPayloadKey to "{\"count\":7}"))
+        val store = createStore(file)
         val failures = listOf(IOException("transform"), IllegalArgumentException("transform"), CancellationException("transform"))
         for (failure in failures) {
-            assertFailureMatches(failure, failureFrom { store.updateData { throw failure } })
+            assertFailureTypeAndMessage(failure, failureFrom { store.updateData { throw failure } })
             assertEquals(Settings(7), store.data.first())
-            assertEquals(Settings(7), decodeSnapshot(file))
+            assertEquals(Settings(7), readPersistedSettings(file))
         }
     }
 
     @Test
-    fun encodingFailurePropagatesAndAbortsTheTransaction() = runStoreTest {
-        val file = newFile()
-        seed(file, mutablePreferencesOf(payloadKey to "{\"count\":7}"))
+    fun encodingFailurePropagatesWithoutCommittingAndTheNextUpdateSucceeds() = runStoreTest {
+        val file = newStoreFilePath()
+        seedPreferences(file, mutablePreferencesOf(defaultPayloadKey to "{\"count\":7}"))
         val failure = SerializationException("cannot encode")
-        val serializer = object : KSerializer<Settings> by SettingsSerializer {
+        val failingSerializer = object : KSerializer<Settings> by SettingsSerializer {
             override fun serialize(encoder: Encoder, value: Settings) {
                 if (value.count == 8) throw failure
                 SettingsSerializer.serialize(encoder, value)
             }
         }
-        val store = store(file, serializer = serializer)
+        val store = createStore(file, serializer = failingSerializer)
 
-        assertFailureMatches(failure, failureFrom { store.updateData { Settings(8) } })
+        assertFailureTypeAndMessage(failure, failureFrom { store.updateData { Settings(8) } })
         assertEquals(Settings(7), store.data.first())
-        assertEquals(Settings(7), decodeSnapshot(file))
+        assertEquals(Settings(7), readPersistedSettings(file))
         store.updateData { copy(count = count + 2) }
-        assertEquals(Settings(9), decodeSnapshot(file))
+        assertEquals(Settings(9), readPersistedSettings(file))
     }
 
     @Test
-    fun invalidJsonAndWrongPreferenceTypeAreRemovedWithoutLosingOtherPreferences() = runStoreTest {
-        val untouchedKey = stringPreferencesKey("UNRELATED")
+    fun readRemovesOnlyTheInvalidPayloadAndOmitsPrivateJsonFromTheReport() = runStoreTest {
+        val unrelatedKey = stringPreferencesKey("UNRELATED")
         val invalidPreferences = listOf(
-            mutablePreferencesOf(payloadKey to "{broken", untouchedKey to "keep"),
-            mutablePreferencesOf(intPreferencesKey(payloadKey.name) to 42, untouchedKey to "keep"),
+            mutablePreferencesOf(defaultPayloadKey to """{"future":"PRIVATE_MARKER","count":}""", unrelatedKey to "keep"),
+            mutablePreferencesOf(intPreferencesKey(defaultPayloadKey.name) to 42, unrelatedKey to "keep"),
         )
         for (preferences in invalidPreferences) {
-            val file = newFile()
-            seed(file, preferences)
-            assertEquals(Settings(), store(file).data.first())
-            val repaired = snapshot(file)
-            assertFalse(repaired.asMap().containsKey(payloadKey))
-            assertEquals("keep", repaired[untouchedKey])
+            val file = newStoreFilePath()
+            seedPreferences(file, preferences)
+            assertEquals(Settings(), createStore(file).data.first())
+            val cause = expectSingleDecodeFailure("decode")
+            assertFalse(cause.stackTraceToString().contains("PRIVATE_MARKER"))
+            val repairedPreferences = readPersistedPreferences(file)
+            assertFalse(repairedPreferences.asMap().containsKey(defaultPayloadKey))
+            assertEquals("keep", repairedPreferences[unrelatedKey])
         }
     }
 
     @Test
-    fun invalidPayloadUpdateUsesDefaultAndPersistsEvenAnEqualDefaultResult() = runStoreTest {
+    fun decoderIllegalArgumentExceptionTriggersRepairButIllegalStateExceptionPropagates() = runStoreTest {
+        for (failure in listOf(IllegalArgumentException("invalid count"), IllegalStateException("decoder bug"))) {
+            val file = newStoreFilePath()
+            seedPreferences(file, mutablePreferencesOf(defaultPayloadKey to "{\"count\":7}"))
+            val failingSerializer = object : KSerializer<Settings> by SettingsSerializer {
+                override fun deserialize(decoder: Decoder): Settings = throw failure
+            }
+            val store = createStore(file, serializer = failingSerializer)
+
+            if (failure is IllegalArgumentException) {
+                assertEquals(Settings(), store.data.first())
+                assertSame(failure, expectSingleDecodeFailure("decode").cause)
+                assertFalse(readPersistedPreferences(file).asMap().containsKey(defaultPayloadKey))
+            } else {
+                assertFailureTypeAndMessage(failure, failureFrom { store.data.first() })
+                assertTrue(failureReports.isEmpty())
+                assertEquals(Settings(7), readPersistedSettings(file))
+            }
+        }
+    }
+
+    @Test
+    fun identityTransformReplacesInvalidPayloadWithEncodedDefaults() = runStoreTest {
         for (preferences in listOf(
-            mutablePreferencesOf(payloadKey to "{broken"),
-            mutablePreferencesOf(intPreferencesKey(payloadKey.name) to 42),
+            mutablePreferencesOf(defaultPayloadKey to "{broken"),
+            mutablePreferencesOf(intPreferencesKey(defaultPayloadKey.name) to 42),
         )) {
-            val file = newFile()
-            seed(file, preferences)
-            val store = store(file)
+            val file = newStoreFilePath()
+            seedPreferences(file, preferences)
+            val store = createStore(file)
             store.updateData {
                 assertEquals(Settings(), this)
                 this
             }
 
-            assertEquals(JsonObject(emptyMap()), Json.parseToJsonElement(checkNotNull(snapshot(file)[payloadKey])))
+            expectSingleDecodeFailure("update/decode")
+            assertEquals(JsonObject(emptyMap()), Json.parseToJsonElement(checkNotNull(readPersistedPreferences(file)[defaultPayloadKey])))
             assertEquals(Settings(), store.data.first())
         }
     }
 
     @Test
-    fun corruptPreferencesFileIsReplacedWithDefaults() = runStoreTest {
-        val file = newFile()
+    fun corruptFileIsReportedAndReplacedWithEmptyPreferences() = runStoreTest {
+        val file = newStoreFilePath()
         file.writeBytes(byteArrayOf(0)) // Invalid protobuf tag, rather than malformed JSON inside valid preferences.
 
-        assertEquals(Settings(), store(file).data.first())
-        assertTrue(snapshot(file).asMap().isEmpty())
+        assertEquals(Settings(), createStore(file).data.first())
+        val report = failureReports.single()
+        assertEquals("read", report.stage)
+        assertEquals("type=CorruptionException. Attempting to restore defaults", report.message)
+        assertTrue(report.cause is CorruptionException)
+        assertTrue(readPersistedPreferences(file).asMap().isEmpty())
     }
 
     @Test
-    fun successfulReadRepairEmitsTheStoredValueWithoutATransientDefault() = runStoreTest {
-        val file = newFile()
-        seed(file, mutablePreferencesOf(payloadKey to "{\"count\":7}"))
-        val attempts = AtomicInteger()
-        val store = store(file, migrations = listOf(migration { preferences ->
-            if (attempts.incrementAndGet() == 1) throw IOException("temporarily unavailable")
+    fun migrationCorruptionSkipsRepairAndAllowsTheNextCollectionToRetry() = runStoreTest {
+        val file = newStoreFilePath()
+        seedPreferences(file, mutablePreferencesOf(defaultPayloadKey to "{\"count\":7}"))
+        val migrationAttempts = AtomicInteger()
+        val failure = CorruptionException("migration")
+        val store = createStore(file, migrations = listOf(migration { preferences ->
+            if (migrationAttempts.incrementAndGet() == 1) throw failure
+            preferences
+        }))
+
+        assertEquals(Settings(), store.data.first())
+        assertEquals(1, migrationAttempts.get())
+        val report = failureReports.single()
+        assertEquals("read", report.stage)
+        assertEquals("type=CorruptionException. Failed to restore defaults", report.message)
+        assertFailureTypeAndMessage(failure, report.cause)
+        assertEquals(Settings(7), readPersistedSettings(file))
+        assertEquals(Settings(7), store.data.first())
+        assertEquals(2, migrationAttempts.get())
+    }
+
+    @Test
+    fun successfulRepairAfterReadFailureEmitsTheStoredValueFirst() = runStoreTest {
+        val file = newStoreFilePath()
+        seedPreferences(file, mutablePreferencesOf(defaultPayloadKey to "{\"count\":7}"))
+        val migrationAttempts = AtomicInteger()
+        val store = createStore(file, migrations = listOf(migration { preferences ->
+            if (migrationAttempts.incrementAndGet() == 1) throw IOException("temporarily unavailable")
             preferences
         }))
 
         assertEquals(Settings(7), store.data.first())
-        assertEquals(Settings(7), decodeSnapshot(file))
+        assertEquals(Settings(7), readPersistedSettings(file))
     }
 
     @Test
-    fun failedReadAndRepairEmitDefaultThenSuccessfulUpdateResumesTheSameSubscriber() = runStoreTest {
-        val file = newFile()
-        seed(file, mutablePreferencesOf(payloadKey to "{\"count\":7}"))
-        val attempts = AtomicInteger()
-        val store = store(file, migrations = listOf(migration { preferences ->
-            if (attempts.incrementAndGet() <= 2) throw IOException("migration unavailable")
+    fun failedReadAndRepairEmitDefaultThenNoOpUpdateResumesTheSameSubscriber() = runStoreTest {
+        val file = newStoreFilePath()
+        seedPreferences(file, mutablePreferencesOf(defaultPayloadKey to "{\"count\":7}"))
+        val migrationAttempts = AtomicInteger()
+        val store = createStore(file, migrations = listOf(migration { preferences ->
+            when (migrationAttempts.incrementAndGet()) {
+                1 -> throw IOException("read unavailable")
+                2 -> throw IOException("repair unavailable")
+            }
             preferences
         }))
-        val values = Channel<Settings>(Channel.UNLIMITED)
-        val collection = launch(start = CoroutineStart.UNDISPATCHED) { store.data.collect { values.send(it) } }
+        val emissions = Channel<Settings>(Channel.UNLIMITED)
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { store.data.collect { emissions.send(it) } }
         try {
-            assertEquals(Settings(), values.receive())
-            assertEquals(2, attempts.get())
+            assertEquals(Settings(), emissions.receive())
+            assertEquals(2, migrationAttempts.get())
+            assertEquals(listOf("read", "repair"), failureReports.map { it.stage })
+            assertEquals(listOf("read unavailable", "repair unavailable"), failureReports.map { it.cause.message })
+            assertEquals("type=IOException. Failed to restore defaults", failureReports.last().message)
+            store.updateData { this }
+            assertEquals(Settings(7), emissions.receive())
             store.updateData { copy(count = count + 1) }
-            assertEquals(Settings(8), values.receive())
-            assertEquals(Settings(8), decodeSnapshot(file))
+            assertEquals(Settings(8), emissions.receive())
+            assertEquals(Settings(8), readPersistedSettings(file))
         } finally {
-            collection.cancelAndJoin()
+            collector.cancelAndJoin()
         }
     }
 
     @Test
     fun newCollectionRetriesAfterFailedRepair() = runStoreTest {
-        val file = newFile()
-        seed(file, mutablePreferencesOf(payloadKey to "{\"count\":7}"))
-        val attempts = AtomicInteger()
-        val store = store(file, migrations = listOf(migration { preferences ->
-            if (attempts.incrementAndGet() <= 2) throw IOException("migration unavailable")
+        val file = newStoreFilePath()
+        seedPreferences(file, mutablePreferencesOf(defaultPayloadKey to "{\"count\":7}"))
+        val migrationAttempts = AtomicInteger()
+        val store = createStore(file, migrations = listOf(migration { preferences ->
+            if (migrationAttempts.incrementAndGet() <= 2) throw IOException("migration unavailable")
             preferences
         }))
 
         assertEquals(Settings(), store.data.first())
-        assertEquals(2, attempts.get())
+        assertEquals(2, migrationAttempts.get())
         assertEquals(Settings(7), store.data.first())
     }
 
     @Test
-    fun unrelatedReadFailurePropagatesWithoutRepair() = runStoreTest {
+    fun unexpectedMigrationFailurePropagatesWithoutRepairOrReporting() = runStoreTest {
         val failure = IllegalStateException("migration")
-        val attempts = AtomicInteger()
-        val store = store(newFile(), migrations = listOf(migration {
-            attempts.incrementAndGet()
+        val migrationAttempts = AtomicInteger()
+        val store = createStore(newStoreFilePath(), migrations = listOf(migration {
+            migrationAttempts.incrementAndGet()
             throw failure
         }))
 
-        assertFailureMatches(failure, failureFrom { store.data.first() })
-        assertEquals(1, attempts.get())
+        assertFailureTypeAndMessage(failure, failureFrom { store.data.first() })
+        assertEquals(1, migrationAttempts.get())
+        assertTrue(failureReports.isEmpty())
     }
 
     @Test
-    fun actualStorageFailurePropagatesAndALaterUpdateCanRecover() = runStoreTest {
-        val file = newFile()
+    fun directoryAtFilePathCausesUpdateToFailWithIOExceptionUntilRemoved() = runStoreTest {
+        val file = newStoreFilePath()
         assertTrue(file.mkdir())
-        val store = store(file)
+        val store = createStore(file)
 
         assertTrue(failureFrom { store.updateData { Settings(3) } } is IOException)
         assertTrue(file.delete())
@@ -286,81 +358,120 @@ class JsonPreferencesStoreTest {
             assertEquals(Settings(), this)
             Settings(4)
         }
-        assertEquals(Settings(4), decodeSnapshot(file))
+        assertEquals(Settings(4), readPersistedSettings(file))
     }
 
     @Test
-    fun cancellingACollectorDuringInitialReadPreservesSubsequentReadsAndWrites() = runStoreTest {
-        val file = newFile()
-        seed(file, mutablePreferencesOf(payloadKey to "{\"count\":7}"))
-        val entered = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-        val store = store(file, migrations = listOf(migration { preferences ->
-            entered.complete(Unit)
-            release.await()
+    fun cancellingCollectorDuringMigrationPreventsEmissionAndAllowsLaterReadsAndWrites() = runStoreTest {
+        val file = newStoreFilePath()
+        seedPreferences(file, mutablePreferencesOf(defaultPayloadKey to "{\"count\":7}"))
+        val migrationStarted = CompletableDeferred<Unit>()
+        val resumeMigration = CompletableDeferred<Unit>()
+        val store = createStore(file, migrations = listOf(migration { preferences ->
+            migrationStarted.complete(Unit)
+            resumeMigration.await()
             preferences
         }))
-        val values = Channel<Settings>(Channel.UNLIMITED)
-        val collection = launch(start = CoroutineStart.UNDISPATCHED) {
-            store.data.collect { values.send(it) }
+        val emissions = Channel<Settings>(Channel.UNLIMITED)
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            store.data.collect { emissions.send(it) }
         }
         try {
-            entered.await()
-            collection.cancel()
-            release.complete(Unit)
-            collection.join()
-            assertTrue(collection.isCancelled)
-            assertTrue(values.tryReceive().isFailure)
+            migrationStarted.await()
+            collector.cancel()
+            resumeMigration.complete(Unit)
+            collector.join()
+            assertTrue(collector.isCancelled)
+            assertTrue(emissions.tryReceive().isFailure)
             assertEquals(Settings(7), store.data.first())
             store.updateData { Settings(6) }
             assertEquals(Settings(6), store.data.first())
         } finally {
-            release.complete(Unit)
-            collection.cancelAndJoin()
+            resumeMigration.complete(Unit)
+            collector.cancelAndJoin()
         }
     }
 
-    private fun store(
+    @Test
+    fun incrementUsesCommittedValueAfterCancellationDuringMigration() = runStoreTest {
+        val file = newStoreFilePath()
+        seedPreferences(file, mutablePreferencesOf(defaultPayloadKey to "{\"count\":7}"))
+        val migrationStarted = CompletableDeferred<Unit>()
+        val resumeMigration = CompletableDeferred<Unit>()
+        val store = createStore(file, migrations = listOf(migration { preferences ->
+            migrationStarted.complete(Unit)
+            resumeMigration.await()
+            preferences
+        }))
+        val updateJob = launch { store.updateData { Settings(9) } }
+        try {
+            migrationStarted.await()
+            updateJob.cancel()
+        } finally {
+            resumeMigration.complete(Unit)
+            updateJob.join()
+        }
+        assertTrue(updateJob.isCancelled)
+
+        // Cancellation alone cannot establish whether the write committed. Wait behind it in the edit queue.
+        store.updateData { this }
+        val committed = readPersistedSettings(file)
+        assertTrue(committed == Settings(7) || committed == Settings(9))
+        assertEquals(committed, store.data.first())
+        store.updateData { copy(count = count + 1) }
+        assertEquals(Settings(committed.count + 1), readPersistedSettings(file))
+    }
+
+    private fun createStore(
         file: File,
         serializer: KSerializer<Settings> = SettingsSerializer,
-        key: String = payloadKey.name,
+        payloadKeyName: String = defaultPayloadKey.name,
         migrations: List<DataMigration<Preferences>> = emptyList(),
     ): JsonPreferencesStore<Settings> = JsonPreferencesStore(
         serializer = serializer,
         defaultValue = Settings(),
         produceFile = { file },
-        failureReporter = { _, _, _ -> },
-        key = key,
+        failureReporter = { stage, message, cause -> failureReports.add(FailureReport(stage, message, cause)) },
+        payloadKeyName = payloadKeyName,
         migrations = migrations,
     )
 
-    private fun newFile(): File = File(temporaryFolder.newFolder(), "settings.preferences_pb")
+    private fun expectSingleDecodeFailure(expectedStage: String): Throwable {
+        val report = failureReports.remove()
+        assertTrue(failureReports.isEmpty())
+        assertEquals(expectedStage, report.stage)
+        assertTrue(report.cause is SerializationException)
+        assertEquals("type=${report.cause.javaClass.simpleName}. Attempting to restore defaults", report.message)
+        return report.cause
+    }
 
-    private suspend fun seed(file: File, preferences: Preferences) {
+    private fun newStoreFilePath(): File = File(temporaryFolder.newFolder(), "settings.preferences_pb")
+
+    private suspend fun seedPreferences(file: File, preferences: Preferences) {
         withPreferencesStore(file) { it.updateData { preferences } }
     }
 
-    private suspend fun snapshot(file: File): Preferences {
+    private suspend fun readPersistedPreferences(file: File): Preferences {
         // The wrapper owns its DataStore for life. Inspect a completed write through a different file.
-        val copy = newFile()
-        file.copyTo(copy)
-        return withPreferencesStore(copy) { it.data.first() }
+        val fileCopy = newStoreFilePath()
+        file.copyTo(fileCopy)
+        return withPreferencesStore(fileCopy) { it.data.first() }
     }
 
-    private suspend fun decodeSnapshot(file: File): Settings =
-        Json.decodeFromString(SettingsSerializer, checkNotNull(snapshot(file)[payloadKey]))
+    private suspend fun readPersistedSettings(file: File): Settings =
+        Json.decodeFromString(SettingsSerializer, checkNotNull(readPersistedPreferences(file)[defaultPayloadKey]))
 
     private suspend fun <T> withPreferencesStore(file: File, block: suspend (DataStore<Preferences>) -> T): T {
-        val job = Job()
+        val dataStoreJob = Job()
         val dataStore = PreferenceDataStoreFactory.create(
-            scope = CoroutineScope(Dispatchers.IO + job),
+            scope = CoroutineScope(Dispatchers.IO + dataStoreJob),
             produceFile = { file },
         )
         try {
             return block(dataStore)
         } finally {
             // Release the seeded file before the wrapper opens it; never overlap DataStore instances.
-            withContext(NonCancellable) { withTimeout(5.seconds) { job.cancelAndJoin() } }
+            withContext(NonCancellable) { withTimeout(5.seconds) { dataStoreJob.cancelAndJoin() } }
         }
     }
 
@@ -384,12 +495,13 @@ class JsonPreferencesStoreTest {
         throw AssertionError("Expected operation to fail")
     }
 
-    private fun assertFailureMatches(expected: Throwable, actual: Throwable) {
+    private fun assertFailureTypeAndMessage(expected: Throwable, actual: Throwable) {
         assertEquals(expected.javaClass, actual.javaClass)
         assertEquals(expected.message, actual.message)
     }
 
     private data class Settings(val count: Int = 0)
+    private data class FailureReport(val stage: String, val message: String, val cause: Throwable)
 
     // A default-aware schema fixture, without a serialization compiler plugin just for this test.
     private object SettingsSerializer : KSerializer<Settings> {
@@ -418,6 +530,6 @@ class JsonPreferencesStoreTest {
     }
 
     private companion object {
-        private val payloadKey = stringPreferencesKey("DATA")
+        private val defaultPayloadKey = stringPreferencesKey("DATA")
     }
 }
