@@ -34,7 +34,7 @@ internal class JpegBackendTest {
     private val edits = mutableListOf<ImageSettings.() -> ImageSettings>()
 
     @Test
-    fun lockedEditorExplainsRestrictionAndAcceptsOneEditAfterUnlock() {
+    fun lockedEditorAcceptsOneEditAfterUnlock() {
         openEncoder()
         assertEncoderLocked()
         compose.runOnIdle { canEdit.value = true }
@@ -72,7 +72,7 @@ internal class JpegBackendTest {
     }
 
     private fun assertEncoderLocked() {
-        compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_pref_image_encoder_locked)).assertExists()
+        compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_pref_image_encoder_auto_description)).assertExists()
         automatic().assertIsNotEnabled()
         standard().assertIsNotEnabled().performScrollTo().performTouchInput { click() }
         standard().assertIsNotEnabled()

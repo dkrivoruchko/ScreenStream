@@ -7,7 +7,7 @@ import java.security.SecureRandom
 import kotlin.io.encoding.Base64
 import kotlin.time.Duration.Companion.minutes
 
-/** Viewing credentials and peer PIN blocks. Every operation requires the runtime's control monitor. */
+/** Viewing credentials and peer PIN blocks. Every operation requires the delivery's control monitor. */
 internal class HttpAccess {
     private val random = SecureRandom()
     private var appliedSettings = AccessSettings()
@@ -111,6 +111,7 @@ internal class HttpAccess {
     }
 
     sealed interface PinResult {
+        /** [cookie] is null while access is open. */
         data class Authorized(val cookie: SecretValue?) : PinResult
         data object Wrong : PinResult
         data class Blocked(val retryAfterMs: Long) : PinResult

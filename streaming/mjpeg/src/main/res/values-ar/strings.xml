@@ -2,26 +2,37 @@
 <resources>
     <!-- Mode -->
     <string name="mjpeg_method_title">MJPEG: مشاهدة مباشرة في المتصفح</string>
-    <string name="mjpeg_method_summary">يشاهد المشاهدون البث في متصفح وهم متصلون مباشرةً بهذا الجهاز. لا حاجة إلى الإنترنت.</string>
+    <string name="mjpeg_method_summary">يتصل المشاهدون بهذا الجهاز مباشرةً من المتصفح. لا حاجة إلى الإنترنت.</string>
     <string name="mjpeg_method_conditions">بلا صوت · شبكة موثوقة يمكن الوصول إليها · HTTP غير مشفّر</string>
     <string name="mjpeg_method_intro">يعرض MJPEG شاشتك كسلسلة سريعة من الصور. يفتح المشاهدون رابطًا في متصفح ويتصلون مباشرةً بهذا الجهاز.</string>
     <string-array name="mjpeg_method_benefits">
         <item>يكفي أن يفتح المشاهدون رابطًا. لا حاجة إلى تطبيق أو حساب.</item>
         <item>يعمل دون إنترنت عندما يتمكن المشاهدون من الوصول إلى هذا الجهاز.</item>
         <item>اقتص الصورة أو غيّر حجمها أو دوّرها أو اعكسها.</item>
-        <item>احمِ المشاهدة برمز PIN اختياري. تتيح روابط الوصول للمشاهدين المدعوين الدخول دون كتابته.</item>
-        <item>يمكن للتطبيقات الأخرى التي تقبل روابط MJPEG أو JPEG عرض البث أيضًا.</item>
+        <item>احمِ المشاهدة برمز PIN اختياري. تتيح روابط الوصول للمشاهدين الدخول دون كتابته.</item>
+        <item>يمكن للتطبيقات المتوافقة فتح بث MJPEG أو صورة JPEG واحدة.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>صور فقط. بلا صوت.</item>
-        <item>يجب أن يتصل المشاهدون بهذا الجهاز مباشرةً، مثلاً على شبكة Wi-Fi نفسها أو عبر VPN. غالبًا ما تحظر شبكات الضيوف والشبكات العامة ذلك.</item>
+        <item>يجب أن يتصل المشاهدون بهذا الجهاز مباشرةً، مثلًا على شبكة Wi-Fi نفسها أو عبر VPN. غالبًا ما تحظر شبكات الضيوف والشبكات العامة ذلك.</item>
         <item>الاتصال غير مشفّر. استخدم شبكة تثق بها.</item>
         <item>يتلقى كل مشاهد صورًا منفصلة، لذا يستهلك المزيد من المشاهدين بيانات أكثر.</item>
     </string-array>
 
+    <string name="mjpeg_mode_unresponsive">لا يستجيب وضع MJPEG. انتظر قليلًا أو أعِد تشغيل الوضع.</string>
+    <string name="mjpeg_mode_unavailable">وضع MJPEG غير متاح. حاوِل مرة أخرى بعد قليل.</string>
+
     <!-- Shared UI and settings -->
-    <string name="mjpeg_expanded">موسَّع</string>
+    <string name="mjpeg_expanded">موسَّع</string>
     <string name="mjpeg_collapsed">مطويّ</string>
+    <string name="mjpeg_value_unavailable">غير متاح</string>
+
+    <string name="mjpeg_copy_label">نسخ</string>
+
+    <string name="mjpeg_pin_show_label">عرض</string>
+    <string name="mjpeg_pin_show_description">عرض رمز PIN</string>
+    <string name="mjpeg_pin_hide_label">إخفاء</string>
+    <string name="mjpeg_pin_hide_description">إخفاء رمز PIN</string>
 
     <string name="mjpeg_pref_value_on">مفعّل</string>
     <string name="mjpeg_pref_value_off">غير مفعّل</string>
@@ -29,7 +40,6 @@
     <string name="mjpeg_pref_value_not_set">غير محدّد</string>
     <string name="mjpeg_pref_default_option">%1$s (افتراضي)</string>
     <string name="mjpeg_pref_default_value">الافتراضي: %1$s</string>
-    <string name="mjpeg_pref_setup_locked">متاح بعد توقف البث تمامًا</string>
 
     <string name="mjpeg_pref_search_placeholder">البحث في الإعدادات</string>
     <string name="mjpeg_pref_search_clear">محو البحث</string>
@@ -41,37 +51,38 @@
     <string name="mjpeg_stats_show_full_list">عرض الكل</string>
     <string name="mjpeg_stats_more_connections_count">المزيد: %1$s</string>
     <string name="mjpeg_stats_view_all_connections">عرض كل الاتصالات</string>
-    <string name="mjpeg_stats_connected_clients_count">الاتصالات النشطة: %1$s</string>
-    <string name="mjpeg_stats_active_connections_count">نشطة: %1$s</string>
+    <string name="mjpeg_stats_active_connections_full">الاتصالات النشطة: %1$s</string>
+    <string name="mjpeg_stats_active_connections_short">نشطة: %1$s</string>
     <string name="mjpeg_stats_outgoing_traffic">حركة البيانات الصادرة</string>
     <string name="mjpeg_stats_engine_title">إحصاءات المحرّك</string>
     <string name="mjpeg_stats_frame_rate">معدّل الإطارات</string>
     <string name="mjpeg_stats_recently_disconnected">منقطعة مؤخرًا: %1$s</string>
     <string name="mjpeg_stats_slow_reader">متأخر</string>
     <string name="mjpeg_stats_unavailable">—</string>
-    <string name="mjpeg_stats_fps_value">%1$s إطار/ث</string>
+    <string name="mjpeg_stats_fps_value">%1$s\u00A0إطار/\u2060ث</string>
     <string name="mjpeg_stats_mbps_value">%1$s\u00A0ميغابت/\u2060ث</string>
-    <string name="mjpeg_stats_sent_value">المُرسَل: %1$s MB</string>
+    <string name="mjpeg_stats_sent_value">المُرسَل: \u2066%1$s\u00A0MB\u2069</string>
     <string name="mjpeg_stats_client_current_value">حاليًا: %1$s</string>
     <string name="mjpeg_stats_chart_title">%1$s: %2$s</string>
     <string name="mjpeg_stats_chart_recorded_range">%1$s. النطاق المسجّل: من %2$s إلى %3$s.</string>
-    <string name="mjpeg_stats_ms_value">%1$s ملي ث</string>
-    <string name="mjpeg_stats_kb_value">%1$s kB</string>
-    <string name="mjpeg_stats_chart_start">−60 ث</string>
-    <string name="mjpeg_stats_chart_middle">−30 ث</string>
+    <string name="mjpeg_stats_ms_value">%1$s\u00A0ملي\u00A0ث</string>
+    <string name="mjpeg_stats_less_than_ms_value">\u2066&lt;%1$s\u2069\u00A0ملي\u00A0ث</string>
+    <string name="mjpeg_stats_kb_value">\u2066%1$s\u00A0kB\u2069</string>
+    <string name="mjpeg_stats_chart_start">\u2066−60\u2069\u00A0ث</string>
+    <string name="mjpeg_stats_chart_middle">\u2066−30\u2069\u00A0ث</string>
     <string name="mjpeg_stats_chart_now">الآن</string>
 
     <string name="mjpeg_stats_frames">الإطارات</string>
-    <string name="mjpeg_stats_encoded">المرمّزة</string>
+    <string name="mjpeg_stats_encoded_frames">المرمّزة</string>
     <string name="mjpeg_stats_produced">المنتَجة</string>
     <string name="mjpeg_stats_processing">المعالجة</string>
     <string name="mjpeg_stats_mean_read">متوسط وقت قراءة الإطار</string>
     <string name="mjpeg_stats_mean_encode">متوسط وقت الترميز</string>
     <string name="mjpeg_stats_last_jpeg">حجم آخر JPEG</string>
-    <string name="mjpeg_stats_skipped_frames">إطارات متخطاة وأخطاء</string>
-    <string name="mjpeg_stats_production_stale">الإنتاج · متقادم</string>
+    <string name="mjpeg_stats_drops_and_errors">إطارات متخطاة وأخطاء</string>
+    <string name="mjpeg_stats_production_stale">الإنتاج · إطارات قديمة</string>
     <string name="mjpeg_stats_production_failed">الإنتاج · فشل</string>
-    <string name="mjpeg_stats_production_total">الإنتاج · الإجمالي</string>
+    <string name="mjpeg_stats_production_drop_reasons_total">الإنتاج · كل الأسباب</string>
     <string name="mjpeg_stats_delivery_errors">التسليم · أخطاء</string>
 
     <!-- Shared network labels -->
@@ -85,12 +96,18 @@
     <string name="mjpeg_network_loopback">الاسترجاع المحلي</string>
     <string name="mjpeg_network_ipv4_link_local">IPv4 link-local</string>
 
-    <!-- Stream screen and shared PIN controls -->
+    <!-- Stream screen and access controls -->
     <string name="mjpeg_stream_start_capture">بدء البث</string>
     <string name="mjpeg_stream_stop_capture">إيقاف البث</string>
+    <string name="mjpeg_stream_stop_countdown">إيقاف الآن\u00A0· بقي\u00A0%1$d\u00A0ث</string>
     <string name="mjpeg_stream_skipped_frames_warning">تم تخطّي إطارات</string>
     <string name="mjpeg_stream_stop_delayed">لا يزال إيقاف البث جاريًا…</string>
-    <string name="mjpeg_error_start_invalid_request">تحقّق من إعدادات الصورة وابدأ البث من جديد.</string>
+    <string name="mjpeg_error_capture_failed">تعذّر التقاط الشاشة. حاوِل بدء البث مرة أخرى.</string>
+    <string name="mjpeg_error_invalid_image_settings">لم تناسب إعدادات الصورة المنطقة المحدّدة. تحقّق من «منطقة الالتقاط» و«الاقتصاص» و«حجم الصورة»، ثم حاوِل مرة أخرى.</string>
+    <string name="mjpeg_suspension_title">البث متوقف مؤقتًا</string>
+    <string name="mjpeg_suspension_invalid_request">إعدادات الصورة لا تناسب ما تتم مشاركته</string>
+    <string name="mjpeg_suspension_unavailable">التقاط الشاشة غير متاح حاليًا</string>
+    <string name="mjpeg_suspension_resources">موارد الجهاز غير كافية. جرّب حجم صورة أصغر.</string>
     <string name="mjpeg_error_suspension_invalid_request">البث متوقف مؤقتًا: إعدادات الصورة لا تناسب ما تتم مشاركته</string>
     <string name="mjpeg_error_suspension_unavailable">البث متوقف مؤقتًا: التقاط الشاشة غير متاح حاليًا</string>
     <string name="mjpeg_error_suspension_resources">البث متوقف مؤقتًا: موارد الجهاز غير كافية. جرّب حجم صورة أصغر.</string>
@@ -105,16 +122,16 @@
     <string name="mjpeg_address_non_private_ipv4">IPv4 غير خاص</string>
     <string name="mjpeg_address_non_private_ipv6">IPv6 غير خاص</string>
 
-    <string name="mjpeg_address_copy_url">نسخ الرابط</string>
+    <string name="mjpeg_address_link">رابط البث</string>
     <string name="mjpeg_address_copied">تم نسخ الرابط</string>
-    <string name="mjpeg_address_copy_description">نسخ رابط %1$s</string>
-    <string name="mjpeg_address_copy_options_description">اختر رابطًا لنسخه لـ %1$s</string>
+    <string name="mjpeg_address_copy_description">نسخ رابط \u2066%1$s\u2069</string>
+    <string name="mjpeg_address_copy_options_description">اختيار رابط لنسخه للعنوان \u2066%1$s\u2069</string>
     <string name="mjpeg_address_copy_page">نسخ رابط الصفحة</string>
     <string name="mjpeg_address_copy_mjpeg">نسخ رابط البث (MJPEG)</string>
     <string name="mjpeg_address_copy_jpeg">نسخ رابط الصورة (JPEG)</string>
     <string name="mjpeg_address_share">مشاركة</string>
-    <string name="mjpeg_address_share_description">مشاركة رابط %1$s</string>
-    <string name="mjpeg_address_qr_code_description">عرض رمز QR لعنوان %1$s</string>
+    <string name="mjpeg_address_share_description">مشاركة رابط \u2066%1$s\u2069</string>
+    <string name="mjpeg_address_qr_code_description">عرض رمز QR لعنوان \u2066%1$s\u2069</string>
     <string name="mjpeg_address_qr_image_description">رمز QR لفتح البث</string>
 
     <string name="mjpeg_address_error_browser_not_found">لم يتم العثور على متصفح ويب</string>
@@ -127,23 +144,18 @@
     <string name="mjpeg_local_network_permission_required">يلزم إذن الوصول إلى الشبكة المحلية</string>
 
     <string name="mjpeg_server_pending">جارٍ التحضير…</string>
-    <string name="mjpeg_server_address_unavailable">العنوان غير متاح</string>
+    <string name="mjpeg_server_address_unavailable">العنوان أو المنفذ غير متاح</string>
     <string name="mjpeg_server_permission_denied">تم رفض الإذن</string>
     <string name="mjpeg_server_io_failure">الخادم غير متاح</string>
     <string name="mjpeg_server_unknown_failure">تعطّل الخادم</string>
     <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_server_retry_description">إعادة محاولة تشغيل الخادم على %1$s</string>
+    <string name="mjpeg_server_retry_description">إعادة محاولة تشغيل الخادم على \u2066%1$s\u2069</string>
 
-    <string name="mjpeg_stream_pin_label">PIN:</string>
-    <string name="mjpeg_pin_mask">••••••</string>
+    <string name="mjpeg_stream_pin_label">رمز PIN:</string>
     <string name="mjpeg_stream_pin_hidden">رمز PIN مخفي</string>
-    <string name="mjpeg_pin_show_label">عرض</string>
-    <string name="mjpeg_pin_show_description">عرض PIN</string>
-    <string name="mjpeg_pin_hide_label">إخفاء</string>
-    <string name="mjpeg_pin_hide_description">إخفاء PIN</string>
-    <string name="mjpeg_stream_pin_copy">نسخ PIN</string>
-    <string name="mjpeg_stream_pin_copied">تم نسخ PIN</string>
-    <string name="mjpeg_stream_pin_hint_access">شارك رابطًا أو رمز QR من الأعلى.\nيُدخل المشاهدون رمز PIN هذا إذا طُلب منهم.</string>
+    <string name="mjpeg_stream_pin_copy_description">نسخ رمز PIN</string>
+    <string name="mjpeg_stream_pin_copied">تم نسخ رمز PIN</string>
+    <string name="mjpeg_stream_access_hint">شارِك رابطًا أو رمز QR من الأعلى.\nيُدخل المشاهدون رمز PIN هذا إذا طُلب منهم.</string>
 
     <!-- Image settings -->
     <string name="mjpeg_pref_image_group">إعدادات الصورة</string>
@@ -172,19 +184,18 @@
     <string name="mjpeg_pref_image_size_scale_value">%1$s%%</string>
     <string name="mjpeg_pref_image_size_stretch">تمديد الصورة</string>
     <string name="mjpeg_pref_image_size_stretch_value">تمديد</string>
-    <string name="mjpeg_pref_image_size_fit_description">تلائم حدود العرض والارتفاع مع الحفاظ على النسب</string>
-    <string name="mjpeg_pref_image_size_stretch_description">يملأ العرض والارتفاع المحدّدين تمامًا. قد تبدو الصورة ممدودة.</string>
+    <string name="mjpeg_pref_image_size_fit_description">تتلاءم الصورة مع العرض والارتفاع المحدّدين مع الحفاظ على تناسب أبعادها</string>
+    <string name="mjpeg_pref_image_size_stretch_description">تملأ الصورة العرض والارتفاع المحدّدين تمامًا. قد تبدو ممدودة.</string>
     <string name="mjpeg_pref_image_size_estimate_note">تقدير حسب الشاشة؛ قد يختلف حجم التطبيق المُشارَك</string>
     <string name="mjpeg_pref_image_size_source">الشاشة: %1$s</string>
     <string name="mjpeg_pref_image_size_result">حجم الصورة المقدّر: %1$s</string>
-    <string name="mjpeg_pref_image_size_estimate_unavailable">غير متاح</string>
     <string name="mjpeg_pref_image_size_scale">المقياس</string>
     <string name="mjpeg_pref_image_size_target">الحجم</string>
     <string name="mjpeg_pref_image_size_default">الافتراضي: %1$s %2$s</string>
     <string name="mjpeg_pref_image_size_scale_label" formatted="false">المقياس (حتى 200%)</string>
-    <string name="mjpeg_pref_image_size_width_label">العرض (1–8192 px)</string>
-    <string name="mjpeg_pref_image_size_height_label">الارتفاع (1–8192 px)</string>
-    <string name="mjpeg_pref_image_size_scale_error">أدخل عددًا أكبر من 0 ولا يتجاوز 200</string>
+    <string name="mjpeg_pref_image_size_width_label">العرض (\u20661–\u20608192\u00A0px\u2069)</string>
+    <string name="mjpeg_pref_image_size_height_label">الارتفاع (\u20661–\u20608192\u00A0px\u2069)</string>
+    <string name="mjpeg_pref_image_size_scale_error">أدخل عددًا من 0.01 إلى 200</string>
     <string name="mjpeg_pref_image_size_dimension_error">أدخل عددًا صحيحًا من 1 إلى 8192</string>
     <string name="mjpeg_pref_image_size_enlargement_warning">تكبير الصورة لا يضيف تفاصيل وقد يبطئ البث</string>
     <string name="mjpeg_pref_image_size_value">%1$d × %2$d</string>
@@ -212,23 +223,22 @@
     <string name="mjpeg_pref_image_rate_auto_description">يحاول الحفاظ على أعلى معدّل إطارات</string>
 
     <string name="mjpeg_pref_image_rate_fps">حدّ FPS</string>
-    <string name="mjpeg_pref_image_rate_fps_description">يحد من عدد الإطارات الملتقطة في الثانية</string>
-    <string name="mjpeg_pref_image_rate_fps_value">حتى %1$d إطار/ث</string>
-    <string name="mjpeg_pref_image_rate_fps_label">إطارات/ثانية (1–120)</string>
+    <string name="mjpeg_pref_image_rate_fps_description">يحدّ من عدد إطارات الشاشة الجديدة الملتقطة في الثانية</string>
+    <string name="mjpeg_pref_image_rate_fps_value">حتى %1$d\u00A0إطار/\u2060ث</string>
+    <string name="mjpeg_pref_image_rate_fps_label">إطارات/ثانية (\u20661–120\u2069)</string>
     <string name="mjpeg_pref_image_rate_fps_error">أدخل عددًا صحيحًا من 1 إلى 120</string>
     <string name="mjpeg_pref_image_rate_fps_help">قد يكون معدّل الإطارات الفعلي أقل من الحدّ</string>
 
     <string name="mjpeg_pref_image_rate_interval">الفاصل الزمني</string>
-    <string name="mjpeg_pref_image_rate_interval_description">يحدّد الحد الأدنى للفاصل بين اللقطات</string>
-    <string name="mjpeg_pref_image_rate_interval_value">%1$s ث</string>
-    <string name="mjpeg_pref_image_rate_interval_label">الفاصل الزمني (1–3600 ثانية)</string>
+    <string name="mjpeg_pref_image_rate_interval_description">يحدّد الحد الأدنى للوقت بين الإطارات</string>
+    <string name="mjpeg_pref_image_rate_interval_value">%1$s\u00A0ث</string>
+    <string name="mjpeg_pref_image_rate_interval_label">الفاصل الزمني (\u20661–3600\u2069 ثانية)</string>
     <string name="mjpeg_pref_image_rate_interval_error">أدخل فاصلًا زمنيًا من 1 إلى 3600 ثانية</string>
-    <string name="mjpeg_pref_image_rate_interval_help">يحدّ الفاصل الزمني عدد مرات التقاط إطارات جديدة</string>
+    <string name="mjpeg_pref_image_rate_interval_help">يحدّ الفاصل الزمني من عدد مرات التقاط إطارات جديدة</string>
 
     <string name="mjpeg_pref_image_encoder">برنامج ترميز JPEG</string>
     <string name="mjpeg_pref_image_encoder_summary">اختر طريقة إنشاء صور JPEG</string>
     <string name="mjpeg_pref_image_encoder_standard">قياسي</string>
-    <string name="mjpeg_pref_image_encoder_locked">متاح بعد توقف البث تمامًا</string>
     <string name="mjpeg_pref_image_encoder_auto_description">ترميز محسّن عند توفّره</string>
     <string name="mjpeg_pref_image_encoder_standard_description">يوقف تحسين الترميز</string>
 
@@ -236,13 +246,13 @@
     <string name="mjpeg_pref_automation_group">إعدادات الأتمتة</string>
     <string name="mjpeg_pref_automation_save_error">تعذّر حفظ إعدادات الأتمتة</string>
 
-    <string name="mjpeg_pref_automation_address_loss_timeout">إيقاف البث بعد فقدان العناوين</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_summary">إيقاف البث عندما لا يبقى أي عنوان بث</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_value">بعد %1$d ث</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_label">التأخير (10–1800 ثانية)</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_default">الافتراضي: %1$s ثانية</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout">إيقاف البث تلقائيًا</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_summary">حدّد متى يتوقف البث إذا لم يكن أي عنوان جاهزًا</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_value">بعد %1$d\u00A0ث</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_label">التأخير (\u206610–1800\u2069 ثانية)</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_default">الافتراضي: %1$s\u00A0ثانية</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">أدخل عددًا صحيحًا من 10 إلى 1800</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">إذا اكتشف التطبيق في الوقت المناسب عنوانًا يطابق الفلتر، يُلغى الإيقاف التلقائي.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">إذا أصبح أي عنوان بث جاهزًا في الوقت المحدد، يستمر البث. وإلا، يتوقف للجميع.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">صورة البث غير النشط</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">ما يراه المشاهدون عند عدم وجود صورة مباشرة</string>
@@ -252,8 +262,8 @@
     <string name="mjpeg_pref_automation_keep_awake">إبقاء الشاشة مضاءة</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">إبقاء الشاشة مضاءة أثناء البث، إن أمكن</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">إيقاف البث عند دخول الجهاز في وضع السكون</string>
-    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">قد يوقف Android التقاط الشاشة عند قفلها حتى إذا كان هذا الخيار معطلاً.</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">الإيقاف عند سكون الجهاز</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off_summary">قد يوقف Android التقاط الشاشة عند قفلها حتى إذا كان هذا الخيار معطّلًا.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">التحذير من الإطارات المتخطّاة</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">عرض رسالة عندما يتأخر أحد المشاهدين</string>
@@ -275,7 +285,7 @@
 
     <string name="mjpeg_pref_connection_http_port">منفذ HTTP</string>
     <string name="mjpeg_pref_connection_http_port_summary">حدّد المنفذ الذي يتصل به المشاهدون</string>
-    <string name="mjpeg_pref_connection_http_port_label">المنفذ (1024–65535)</string>
+    <string name="mjpeg_pref_connection_http_port_label">المنفذ (\u20661024–65535\u2069)</string>
     <string name="mjpeg_pref_connection_http_port_error">أدخل عددًا صحيحًا من 1024 إلى 65535</string>
     <string name="mjpeg_pref_connection_http_port_help">يؤدي تغيير المنفذ إلى تغيير كل عناوين البث. ستتوقف الروابط التي تمت مشاركتها سابقًا عن العمل.</string>
 
@@ -286,13 +296,13 @@
     <string name="mjpeg_pref_web_background">الخلفية</string>
     <string name="mjpeg_pref_web_background_summary">اختر لون خلفية صفحة الويب</string>
     <string name="mjpeg_pref_web_background_hex_label">لون سداسي عشري</string>
-    <string name="mjpeg_pref_web_background_hex_error">استخدم 6 رموز: 0–9، A–F</string>
+    <string name="mjpeg_pref_web_background_hex_error">استخدم 6 رموز: \u20660–9\u2069، A–F</string>
     <string name="mjpeg_pref_web_background_red">أحمر</string>
     <string name="mjpeg_pref_web_background_green">أخضر</string>
     <string name="mjpeg_pref_web_background_blue">أزرق</string>
-    <string name="mjpeg_pref_web_background_palette">ألوان مسبقة</string>
-    <string name="mjpeg_pref_web_background_color_option">اللون %1$s</string>
-    <string name="mjpeg_pref_web_background_color_preview">اللون المحدّد %1$s</string>
+    <string name="mjpeg_pref_web_background_palette">ألوان معدّة مسبقًا</string>
+    <string name="mjpeg_pref_web_background_color_option">اللون \u2066%1$s\u2069</string>
+    <string name="mjpeg_pref_web_background_color_preview">اللون المحدّد \u2066%1$s\u2069</string>
 
     <string name="mjpeg_pref_web_stream_name">اسم البث</string>
     <string name="mjpeg_pref_web_stream_name_summary">حدّد الاسم الذي يظهر للمشاهدين</string>
@@ -307,11 +317,11 @@
     <string name="mjpeg_pref_web_controls_placement">موضع عناصر التحكّم</string>
     <string name="mjpeg_pref_web_controls_placement_summary">اختر مكان عناصر التحكّم وطريقة عرضها</string>
 
-    <string name="mjpeg_pref_web_placement_value">%1$s · %2$s · %3$s</string>
+    <string name="mjpeg_pref_web_placement_value">%1$s، %2$s، %3$s</string>
     <string name="mjpeg_pref_web_position">الموضع</string>
     <string name="mjpeg_pref_web_position_top">الأعلى</string>
     <string name="mjpeg_pref_web_position_bottom">الأسفل</string>
-    <string name="mjpeg_pref_web_presentation">العرض كـ</string>
+    <string name="mjpeg_pref_web_presentation">طريقة العرض</string>
     <string name="mjpeg_pref_web_presentation_overlay">فوق الصورة</string>
     <string name="mjpeg_pref_web_presentation_bar">شريط منفصل</string>
     <string name="mjpeg_pref_web_auto_hide_on">إخفاء تلقائي</string>
@@ -323,29 +333,30 @@
     <string name="mjpeg_pref_access_save_error">تعذّر حفظ إعدادات الوصول</string>
 
     <string name="mjpeg_pref_access_protection">حماية برمز PIN</string>
-    <string name="mjpeg_pref_access_protection_summary">طلب PIN أو رابط وصول لمشاهدة البث</string>
-    <string name="mjpeg_pref_access_protection_default">الافتراضي: %1$s · %2$s</string>
-    <string name="mjpeg_pref_access_policy_label">سياسة PIN</string>
-    <string name="mjpeg_pref_access_policy_new_on_module_start">PIN جديد عند الفتح</string>
-    <string name="mjpeg_pref_access_policy_permanent">PIN دائم</string>
-    <string name="mjpeg_pref_access_policy_help">عند تفعيل الحماية برمز PIN، يُنشئ خيار «PIN جديد عند الفتح» رمز PIN جديدًا في كل مرة تفتح فيها وضع MJPEG. لا يغيّر بدء البث رمز PIN.</string>
+    <string name="mjpeg_pref_access_protection_summary">طلب رمز PIN أو رابط وصول لمشاهدة البث. إذا غيّرت هذا الإعداد، سينقطع اتصال جميع المشاهدين.</string>
 
     <string name="mjpeg_pref_access_pin">PIN</string>
-    <string name="mjpeg_pref_access_pin_summary">رمز PIN محفوظ للوصول إلى البث</string>
-    <string name="mjpeg_pref_access_pin_unavailable">لا يوجد PIN محفوظ</string>
-    <string name="mjpeg_pref_access_pin_label">PIN (6 أرقام)</string>
-    <string name="mjpeg_pref_access_pin_error">أدخل ستة أرقام (0–9)</string>
-    <string name="mjpeg_pref_access_pin_regenerate">إنشاء PIN جديد</string>
-    <string name="mjpeg_pref_access_pin_permanent_help">لإدخال رمز PIN خاص بك، اختر «PIN دائم» في حماية برمز PIN</string>
+    <string name="mjpeg_pref_access_pin_summary">ضبط رمز PIN للوصول إلى البث أو إنشاؤه</string>
+    <string name="mjpeg_pref_access_policy_label">سياسة رمز PIN</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start">رمز PIN جديد عند الفتح</string>
+    <string name="mjpeg_pref_access_policy_permanent">رمز PIN دائم</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start_short">جديد عند الفتح</string>
+    <string name="mjpeg_pref_access_policy_permanent_short">دائم</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start_help">عند تفعيل الحماية برمز PIN، يتم إنشاء رمز PIN جديد كلما فتحت وضع MJPEG. لا يغيّر بدء البث رمز PIN.</string>
+    <string name="mjpeg_pref_access_policy_permanent_help">يظل رمز PIN كما هو إلى أن تغيّره.</string>
+    <string name="mjpeg_pref_access_pin_label">رمز PIN (6 أرقام)</string>
+    <string name="mjpeg_pref_access_pin_error">أدخل ستة أرقام (\u20660–9\u2069)</string>
+    <string name="mjpeg_pref_access_pin_change_effect">إذا غيّرت رمز PIN، سينقطع اتصال جميع المشاهدين عند إغلاق هذا المحرّر.</string>
+    <string name="mjpeg_pref_access_pin_regenerate">إنشاء رمز PIN جديد</string>
 
-    <string name="mjpeg_pref_access_wrong_pins">تقييد محاولات PIN</string>
-    <string name="mjpeg_pref_access_wrong_pins_summary">حظر إدخال رمز PIN بعد خمس محاولات خاطئة</string>
-    <string name="mjpeg_pref_access_wrong_pins_value">%1$d د</string>
-    <string name="mjpeg_pref_access_wrong_pins_label">مدة الحظر (1–60 دقيقة)</string>
-    <string name="mjpeg_pref_access_wrong_pins_default">الافتراضي: %1$s · %2$s د</string>
-    <string name="mjpeg_pref_access_wrong_pins_error">أدخل عددًا صحيحًا من 1 إلى 60</string>
-    <string name="mjpeg_pref_access_wrong_pins_help">يحظر إدخال رمز PIN من عنوان IP الذي أجرى المحاولات. يظل المشاهدون الذين يشاهدون بالفعل متصلين.</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit">تقييد محاولات إدخال رمز PIN</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_summary">حظر إدخال رمز PIN مؤقتًا من عنوان IP بعد 5 محاولات خاطئة من العنوان نفسه</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_value">%1$d\u00A0د</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_label">مدة الحظر (\u20661–60\u2069 دقيقة)</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_default">الافتراضي: %1$s · %2$s\u00A0د</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_error">أدخل عددًا صحيحًا من 1 إلى 60</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_help">يظل المشاهدون الحاليون متصلين.</string>
 
-    <string name="mjpeg_pref_access_hide_pin_on_start">إخفاء PIN عند بدء البث</string>
-    <string name="mjpeg_pref_access_hide_pin_on_start_summary">يمكنك عرض PIN مجددًا</string>
+    <string name="mjpeg_pref_access_hide_pin_on_start">إخفاء رمز PIN عند بدء البث</string>
+    <string name="mjpeg_pref_access_hide_pin_on_start_summary">يمكنك عرض رمز PIN مجددًا</string>
 </resources>

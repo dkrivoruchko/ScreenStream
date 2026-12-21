@@ -2,15 +2,15 @@
 <resources>
     <!-- Mode -->
     <string name="mjpeg_method_title">MJPEG：瀏覽器直接觀看</string>
-    <string name="mjpeg_method_summary">觀看者在瀏覽器中觀看，直接連線到此裝置。不需要網際網路。</string>
+    <string name="mjpeg_method_summary">觀看者透過瀏覽器直接連線到此裝置，不需要網際網路。</string>
     <string name="mjpeg_method_conditions">無音訊 · 可連上的可信任網路 · 未加密的 HTTP</string>
     <string name="mjpeg_method_intro">MJPEG 以快速連續的圖片顯示您的螢幕。觀看者在瀏覽器中開啟連結，直接連線到此裝置。</string>
     <string-array name="mjpeg_method_benefits">
         <item>觀看者只要開啟連結，不需要應用程式或帳戶。</item>
         <item>只要觀看者能連上此裝置，不需網際網路即可使用。</item>
         <item>可裁剪、調整大小、旋轉或鏡像圖片。</item>
-        <item>可使用選用的 PIN 碼保護觀看。受邀觀看者可透過存取連結進入，不必輸入 PIN 碼。</item>
-        <item>其他支援 MJPEG 或 JPEG 連結的應用程式也能顯示串流。</item>
+        <item>可設定 PIN 碼來限制觀看權限。使用存取連結的觀看者不必輸入 PIN 碼。</item>
+        <item>相容的應用程式可開啟 MJPEG 串流或單張 JPEG 圖片。</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>只有圖片，沒有音訊。</item>
@@ -19,9 +19,20 @@
         <item>每位觀看者會分別接收圖片，因此觀看者越多，數據用量越大。</item>
     </string-array>
 
+    <string name="mjpeg_mode_unresponsive">MJPEG 沒有回應。請稍候或重新啟動模式。</string>
+    <string name="mjpeg_mode_unavailable">MJPEG 模式無法使用。請稍後再試。</string>
+
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">已展開</string>
     <string name="mjpeg_collapsed">已收合</string>
+    <string name="mjpeg_value_unavailable">無法使用</string>
+
+    <string name="mjpeg_copy_label">複製</string>
+
+    <string name="mjpeg_pin_show_label">顯示</string>
+    <string name="mjpeg_pin_show_description">顯示 PIN 碼</string>
+    <string name="mjpeg_pin_hide_label">隱藏</string>
+    <string name="mjpeg_pin_hide_description">隱藏 PIN 碼</string>
 
     <string name="mjpeg_pref_value_on">開啟</string>
     <string name="mjpeg_pref_value_off">關閉</string>
@@ -29,7 +40,6 @@
     <string name="mjpeg_pref_value_not_set">未設定</string>
     <string name="mjpeg_pref_default_option">%1$s (預設)</string>
     <string name="mjpeg_pref_default_value">預設：%1$s</string>
-    <string name="mjpeg_pref_setup_locked">串流完全停止後即可使用</string>
 
     <string name="mjpeg_pref_search_placeholder">搜尋設定</string>
     <string name="mjpeg_pref_search_clear">清除搜尋</string>
@@ -41,37 +51,38 @@
     <string name="mjpeg_stats_show_full_list">查看全部</string>
     <string name="mjpeg_stats_more_connections_count">還有 %1$s 個</string>
     <string name="mjpeg_stats_view_all_connections">查看所有連線</string>
-    <string name="mjpeg_stats_connected_clients_count">作用中的連線：%1$s</string>
-    <string name="mjpeg_stats_active_connections_count">作用中：%1$s</string>
+    <string name="mjpeg_stats_active_connections_full">作用中的連線：%1$s</string>
+    <string name="mjpeg_stats_active_connections_short">作用中：%1$s</string>
     <string name="mjpeg_stats_outgoing_traffic">傳出流量</string>
     <string name="mjpeg_stats_engine_title">引擎統計資料</string>
     <string name="mjpeg_stats_frame_rate">影格速率</string>
     <string name="mjpeg_stats_recently_disconnected">最近中斷連線：%1$s</string>
     <string name="mjpeg_stats_slow_reader">接收落後</string>
     <string name="mjpeg_stats_unavailable">—</string>
-    <string name="mjpeg_stats_fps_value">%1$s FPS</string>
-    <string name="mjpeg_stats_mbps_value">%1$s Mbps</string>
-    <string name="mjpeg_stats_sent_value">已傳送：%1$s MB</string>
+    <string name="mjpeg_stats_fps_value">%1$s\u00A0FPS</string>
+    <string name="mjpeg_stats_mbps_value">%1$s\u00A0Mbps</string>
+    <string name="mjpeg_stats_sent_value">已傳送：%1$s\u00A0MB</string>
     <string name="mjpeg_stats_client_current_value">目前：%1$s</string>
     <string name="mjpeg_stats_chart_title">%1$s：%2$s</string>
     <string name="mjpeg_stats_chart_recorded_range">%1$s。記錄範圍：%2$s 至 %3$s。</string>
-    <string name="mjpeg_stats_ms_value">%1$s 毫秒</string>
-    <string name="mjpeg_stats_kb_value">%1$s kB</string>
-    <string name="mjpeg_stats_chart_start">−60 秒</string>
-    <string name="mjpeg_stats_chart_middle">−30 秒</string>
+    <string name="mjpeg_stats_ms_value">%1$s\u00A0毫秒</string>
+    <string name="mjpeg_stats_less_than_ms_value">&lt;%1$s\u00A0毫秒</string>
+    <string name="mjpeg_stats_kb_value">%1$s\u00A0kB</string>
+    <string name="mjpeg_stats_chart_start">−60\u00A0秒</string>
+    <string name="mjpeg_stats_chart_middle">−30\u00A0秒</string>
     <string name="mjpeg_stats_chart_now">現在</string>
 
     <string name="mjpeg_stats_frames">影格</string>
-    <string name="mjpeg_stats_encoded">已編碼</string>
+    <string name="mjpeg_stats_encoded_frames">已編碼</string>
     <string name="mjpeg_stats_produced">已產生</string>
     <string name="mjpeg_stats_processing">處理</string>
     <string name="mjpeg_stats_mean_read">平均影格讀取時間</string>
     <string name="mjpeg_stats_mean_encode">平均編碼時間</string>
-    <string name="mjpeg_stats_last_jpeg">上一張 JPEG 的大小</string>
-    <string name="mjpeg_stats_skipped_frames">影格遺失與錯誤</string>
-    <string name="mjpeg_stats_production_stale">產生 · 已過期</string>
+    <string name="mjpeg_stats_last_jpeg">最新 JPEG 圖片的大小</string>
+    <string name="mjpeg_stats_drops_and_errors">影格遺失與錯誤</string>
+    <string name="mjpeg_stats_production_stale">產生 · 已過時</string>
     <string name="mjpeg_stats_production_failed">產生 · 失敗</string>
-    <string name="mjpeg_stats_production_total">產生 · 總計</string>
+    <string name="mjpeg_stats_production_drop_reasons_total">產生 · 所有原因</string>
     <string name="mjpeg_stats_delivery_errors">交付 · 錯誤</string>
 
     <!-- Shared network labels -->
@@ -85,15 +96,21 @@
     <string name="mjpeg_network_loopback">本機迴路</string>
     <string name="mjpeg_network_ipv4_link_local">IPv4 link-local</string>
 
-    <!-- Stream screen and shared PIN controls -->
+    <!-- Stream screen and access controls -->
     <string name="mjpeg_stream_start_capture">開始串流</string>
     <string name="mjpeg_stream_stop_capture">停止串流</string>
+    <string name="mjpeg_stream_stop_countdown">立即停止\u00A0· 剩餘\u00A0%1$d\u00A0秒</string>
     <string name="mjpeg_stream_skipped_frames_warning">已略過影格</string>
     <string name="mjpeg_stream_stop_delayed">仍在停止串流…</string>
-    <string name="mjpeg_error_start_invalid_request">請檢查圖片設定，然後重新開始串流。</string>
+    <string name="mjpeg_error_capture_failed">螢幕擷取失敗。請嘗試重新開始串流。</string>
+    <string name="mjpeg_error_invalid_image_settings">圖片設定不適用於所選範圍。請檢查「擷取範圍」、「裁剪」和「圖片大小」，然後再試一次。</string>
+    <string name="mjpeg_suspension_title">串流已暫停</string>
+    <string name="mjpeg_suspension_invalid_request">圖片設定與正在分享的內容不符</string>
+    <string name="mjpeg_suspension_unavailable">目前無法擷取螢幕</string>
+    <string name="mjpeg_suspension_resources">裝置資源不足。請嘗試縮小圖片尺寸。</string>
     <string name="mjpeg_error_suspension_invalid_request">串流已暫停：圖片設定與正在分享的內容不符</string>
     <string name="mjpeg_error_suspension_unavailable">串流已暫停：目前無法擷取螢幕</string>
-    <string name="mjpeg_error_suspension_resources">串流已暫停：裝置資源不足。請嘗試較小的圖片大小。</string>
+    <string name="mjpeg_error_suspension_resources">串流已暫停：裝置資源不足。請嘗試縮小圖片尺寸。</string>
 
     <string name="mjpeg_address_list_title">串流位址</string>
     <string name="mjpeg_address_list_empty">沒有可用的串流位址。\n請連線至網路，或檢查連線設定中的網路篩選器。</string>
@@ -105,13 +122,13 @@
     <string name="mjpeg_address_non_private_ipv4">非私人 IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">非私人 IPv6</string>
 
-    <string name="mjpeg_address_copy_url">複製連結</string>
+    <string name="mjpeg_address_link">串流連結</string>
     <string name="mjpeg_address_copied">已複製連結</string>
     <string name="mjpeg_address_copy_description">複製 %1$s 的連結</string>
     <string name="mjpeg_address_copy_options_description">選擇要複製的 %1$s 連結</string>
     <string name="mjpeg_address_copy_page">複製頁面連結</string>
-    <string name="mjpeg_address_copy_mjpeg">複製串流連結（MJPEG）</string>
-    <string name="mjpeg_address_copy_jpeg">複製圖片連結（JPEG）</string>
+    <string name="mjpeg_address_copy_mjpeg">複製串流連結 (MJPEG)</string>
+    <string name="mjpeg_address_copy_jpeg">複製圖片連結 (JPEG)</string>
     <string name="mjpeg_address_share">分享</string>
     <string name="mjpeg_address_share_description">分享 %1$s 的連結</string>
     <string name="mjpeg_address_qr_code_description">顯示 %1$s 的 QR 碼</string>
@@ -127,23 +144,18 @@
     <string name="mjpeg_local_network_permission_required">需要區域網路權限</string>
 
     <string name="mjpeg_server_pending">準備中…</string>
-    <string name="mjpeg_server_address_unavailable">位址無法使用</string>
+    <string name="mjpeg_server_address_unavailable">位址或連接埠無法使用</string>
     <string name="mjpeg_server_permission_denied">權限遭拒</string>
     <string name="mjpeg_server_io_failure">伺服器無法使用</string>
     <string name="mjpeg_server_unknown_failure">伺服器發生錯誤</string>
     <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_server_retry_description">重試 %1$s 的伺服器</string>
+    <string name="mjpeg_server_retry_description">重新嘗試在 %1$s 啟動伺服器</string>
 
     <string name="mjpeg_stream_pin_label">PIN 碼：</string>
-    <string name="mjpeg_pin_mask">••••••</string>
     <string name="mjpeg_stream_pin_hidden">PIN 碼已隱藏</string>
-    <string name="mjpeg_pin_show_label">顯示</string>
-    <string name="mjpeg_pin_show_description">顯示 PIN 碼</string>
-    <string name="mjpeg_pin_hide_label">隱藏</string>
-    <string name="mjpeg_pin_hide_description">隱藏 PIN 碼</string>
-    <string name="mjpeg_stream_pin_copy">複製 PIN 碼</string>
+    <string name="mjpeg_stream_pin_copy_description">複製 PIN 碼</string>
     <string name="mjpeg_stream_pin_copied">已複製 PIN 碼</string>
-    <string name="mjpeg_stream_pin_hint_access">請分享上方的連結或 QR 碼。\n如有提示，觀看者需輸入此 PIN 碼。</string>
+    <string name="mjpeg_stream_access_hint">請分享上方的連結或 QR 碼。\n如有提示，觀看者需輸入此 PIN 碼。</string>
 
     <!-- Image settings -->
     <string name="mjpeg_pref_image_group">圖片設定</string>
@@ -158,7 +170,7 @@
     <string name="mjpeg_pref_image_crop">裁剪</string>
     <string name="mjpeg_pref_image_crop_summary">裁剪圖片邊緣</string>
     <string name="mjpeg_pref_image_crop_purpose">輸入要從各邊移除的像素數</string>
-    <string name="mjpeg_pref_image_crop_empty_warning">請保留部分可見的圖片，否則無法擷取新影格。</string>
+    <string name="mjpeg_pref_image_crop_empty_warning">請保留部分畫面，否則無法擷取新影格。</string>
     <string name="mjpeg_pref_image_crop_enabled">啟用裁剪</string>
     <string name="mjpeg_pref_image_crop_left">左側 (px)</string>
     <string name="mjpeg_pref_image_crop_top">頂部 (px)</string>
@@ -177,14 +189,13 @@
     <string name="mjpeg_pref_image_size_estimate_note">根據螢幕估算；分享的應用程式大小可能不同</string>
     <string name="mjpeg_pref_image_size_source">螢幕：%1$s</string>
     <string name="mjpeg_pref_image_size_result">預估圖片大小：%1$s</string>
-    <string name="mjpeg_pref_image_size_estimate_unavailable">無法使用</string>
     <string name="mjpeg_pref_image_size_scale">縮放比例</string>
     <string name="mjpeg_pref_image_size_target">大小</string>
     <string name="mjpeg_pref_image_size_default">預設：%1$s %2$s</string>
     <string name="mjpeg_pref_image_size_scale_label" formatted="false">縮放比例 (最高 200%)</string>
-    <string name="mjpeg_pref_image_size_width_label">寬度 (1–8192 px)</string>
-    <string name="mjpeg_pref_image_size_height_label">高度 (1–8192 px)</string>
-    <string name="mjpeg_pref_image_size_scale_error">請輸入大於 0 且不超過 200 的數值</string>
+    <string name="mjpeg_pref_image_size_width_label">寬度 (1–\u20608192\u00A0px)</string>
+    <string name="mjpeg_pref_image_size_height_label">高度 (1–\u20608192\u00A0px)</string>
+    <string name="mjpeg_pref_image_size_scale_error">請輸入 0.01 到 200 之間的數值</string>
     <string name="mjpeg_pref_image_size_dimension_error">請輸入 1 到 8192 的整數</string>
     <string name="mjpeg_pref_image_size_enlargement_warning">放大圖片不會增加細節，且可能降低串流速度</string>
     <string name="mjpeg_pref_image_size_value">%1$d × %2$d</string>
@@ -213,14 +224,14 @@
 
     <string name="mjpeg_pref_image_rate_fps">FPS 上限</string>
     <string name="mjpeg_pref_image_rate_fps_description">限制每秒從螢幕擷取的新影格數</string>
-    <string name="mjpeg_pref_image_rate_fps_value">最高 %1$d FPS</string>
+    <string name="mjpeg_pref_image_rate_fps_value">最高 %1$d\u00A0FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">每秒影格數 (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">請輸入 1 到 120 的整數</string>
     <string name="mjpeg_pref_image_rate_fps_help">實際影格速率可能低於上限</string>
 
     <string name="mjpeg_pref_image_rate_interval">間隔</string>
     <string name="mjpeg_pref_image_rate_interval_description">設定最短擷取間隔</string>
-    <string name="mjpeg_pref_image_rate_interval_value">%1$s 秒</string>
+    <string name="mjpeg_pref_image_rate_interval_value">%1$s\u00A0秒</string>
     <string name="mjpeg_pref_image_rate_interval_label">間隔 (1–3600 秒)</string>
     <string name="mjpeg_pref_image_rate_interval_error">請輸入 1 到 3600 秒的間隔</string>
     <string name="mjpeg_pref_image_rate_interval_help">間隔會限制擷取新影格的頻率</string>
@@ -228,7 +239,6 @@
     <string name="mjpeg_pref_image_encoder">JPEG 編碼器</string>
     <string name="mjpeg_pref_image_encoder_summary">選擇建立 JPEG 圖片的方式</string>
     <string name="mjpeg_pref_image_encoder_standard">標準</string>
-    <string name="mjpeg_pref_image_encoder_locked">串流完全停止後即可使用</string>
     <string name="mjpeg_pref_image_encoder_auto_description">可用時使用最佳化編碼</string>
     <string name="mjpeg_pref_image_encoder_standard_description">停用編碼最佳化</string>
 
@@ -236,13 +246,13 @@
     <string name="mjpeg_pref_automation_group">自動化設定</string>
     <string name="mjpeg_pref_automation_save_error">無法儲存自動化設定</string>
 
-    <string name="mjpeg_pref_automation_address_loss_timeout">位址遺失後停止串流</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_summary">沒有剩餘串流位址時停止串流</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_value">%1$d 秒後</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout">自動停止串流</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_summary">設定沒有可用位址時多久後停止串流</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_value">%1$d\u00A0秒後</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_label">延遲 (10–1800 秒)</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_default">預設：%1$s 秒</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_default">預設：%1$s\u00A0秒</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">請輸入 10 到 1800 的整數</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">只要及時偵測到任何符合網路篩選器條件的位址，就會取消這次自動停止。</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">只要有任一串流位址在倒數結束前可用，串流就會繼續。否則，所有人的串流都會停止。</string>
 
     <string name="mjpeg_pref_automation_inactive_image">串流閒置圖片</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">沒有即時圖片時觀看者看到的內容</string>
@@ -252,10 +262,10 @@
     <string name="mjpeg_pref_automation_keep_awake">保持螢幕開啟</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">串流期間盡可能保持螢幕開啟</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">裝置進入休眠狀態時停止串流</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">裝置休眠時停止</string>
     <string name="mjpeg_pref_automation_stop_on_screen_off_summary">即使關閉此選項，螢幕鎖定時 Android 仍可能停止擷取螢幕。</string>
 
-    <string name="mjpeg_pref_automation_skipped_frames_warning">提醒影格遭略過</string>
+    <string name="mjpeg_pref_automation_skipped_frames_warning">略過影格時提醒</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">觀看者接收落後時顯示訊息</string>
 
     <!-- Connection settings -->
@@ -271,7 +281,7 @@
     <string name="mjpeg_pref_connection_filter_non_private">非私人</string>
     <string name="mjpeg_pref_connection_filter_selection_help">每個群組至少選擇一個選項</string>
     <string name="mjpeg_pref_connection_filter_default">預設：%1$s · %2$s · %3$s</string>
-    <string name="mjpeg_pref_connection_filter_help">位址必須符合全部三個群組。變更可能中斷觀看者的連線。</string>
+    <string name="mjpeg_pref_connection_filter_help">位址必須同時符合三組篩選條件。變更設定可能會中斷觀看者的連線。</string>
 
     <string name="mjpeg_pref_connection_http_port">HTTP 連接埠</string>
     <string name="mjpeg_pref_connection_http_port_summary">設定觀看者連線時使用的連接埠</string>
@@ -290,7 +300,7 @@
     <string name="mjpeg_pref_web_background_red">紅色</string>
     <string name="mjpeg_pref_web_background_green">綠色</string>
     <string name="mjpeg_pref_web_background_blue">藍色</string>
-    <string name="mjpeg_pref_web_background_palette">預設顏色</string>
+    <string name="mjpeg_pref_web_background_palette">預先設定的顏色</string>
     <string name="mjpeg_pref_web_background_color_option">顏色 %1$s</string>
     <string name="mjpeg_pref_web_background_color_preview">已選顏色 %1$s</string>
 
@@ -307,7 +317,7 @@
     <string name="mjpeg_pref_web_controls_placement">控制項位置</string>
     <string name="mjpeg_pref_web_controls_placement_summary">選擇控制項的顯示位置和方式</string>
 
-    <string name="mjpeg_pref_web_placement_value">%1$s · %2$s · %3$s</string>
+    <string name="mjpeg_pref_web_placement_value">%1$s，%2$s，%3$s</string>
     <string name="mjpeg_pref_web_position">位置</string>
     <string name="mjpeg_pref_web_position_top">頂部</string>
     <string name="mjpeg_pref_web_position_bottom">底部</string>
@@ -323,29 +333,30 @@
     <string name="mjpeg_pref_access_save_error">無法儲存存取設定</string>
 
     <string name="mjpeg_pref_access_protection">PIN 碼保護</string>
-    <string name="mjpeg_pref_access_protection_summary">觀看串流時要求 PIN 碼或存取連結</string>
-    <string name="mjpeg_pref_access_protection_default">預設：%1$s · %2$s</string>
-    <string name="mjpeg_pref_access_policy_label">PIN 碼規則</string>
-    <string name="mjpeg_pref_access_policy_new_on_module_start">開啟時產生新 PIN 碼</string>
-    <string name="mjpeg_pref_access_policy_permanent">固定 PIN 碼</string>
-    <string name="mjpeg_pref_access_policy_help">PIN 碼保護開啟時，「開啟時產生新 PIN 碼」會在每次開啟 MJPEG 模式時產生新的 PIN 碼。開始串流不會變更 PIN 碼。</string>
+    <string name="mjpeg_pref_access_protection_summary">觀看串流時要求 PIN 碼或存取連結。變更這項設定會中斷所有觀看者的連線。</string>
 
     <string name="mjpeg_pref_access_pin">PIN 碼</string>
-    <string name="mjpeg_pref_access_pin_summary">用於存取串流的已儲存 PIN 碼</string>
-    <string name="mjpeg_pref_access_pin_unavailable">沒有已儲存的 PIN 碼</string>
+    <string name="mjpeg_pref_access_pin_summary">設定或產生用於存取串流的 PIN 碼</string>
+    <string name="mjpeg_pref_access_policy_label">PIN 碼規則</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start">每次開啟時產生新 PIN 碼</string>
+    <string name="mjpeg_pref_access_policy_permanent">固定 PIN 碼</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start_short">開啟時更新</string>
+    <string name="mjpeg_pref_access_policy_permanent_short">固定</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start_help">啟用 PIN 碼保護後，每次開啟 MJPEG 模式時都會產生新的 PIN 碼。開始串流不會變更 PIN 碼。</string>
+    <string name="mjpeg_pref_access_policy_permanent_help">PIN 碼會保持不變，直到您手動變更。</string>
     <string name="mjpeg_pref_access_pin_label">PIN 碼 (6 位數)</string>
     <string name="mjpeg_pref_access_pin_error">請輸入六位數字 (0–9)</string>
+    <string name="mjpeg_pref_access_pin_change_effect">如果變更 PIN 碼，關閉這個編輯器時就會中斷所有觀看者的連線。</string>
     <string name="mjpeg_pref_access_pin_regenerate">產生新 PIN 碼</string>
-    <string name="mjpeg_pref_access_pin_permanent_help">如要自行輸入 PIN 碼，請在 PIN 碼保護中選擇「固定 PIN 碼」</string>
 
-    <string name="mjpeg_pref_access_wrong_pins">限制 PIN 碼嘗試次數</string>
-    <string name="mjpeg_pref_access_wrong_pins_summary">錯誤嘗試五次後封鎖 PIN 碼輸入</string>
-    <string name="mjpeg_pref_access_wrong_pins_value">%1$d 分鐘</string>
-    <string name="mjpeg_pref_access_wrong_pins_label">封鎖時間 (1–60 分鐘)</string>
-    <string name="mjpeg_pref_access_wrong_pins_default">預設：%1$s · %2$s 分鐘</string>
-    <string name="mjpeg_pref_access_wrong_pins_error">請輸入 1 到 60 的整數</string>
-    <string name="mjpeg_pref_access_wrong_pins_help">對進行嘗試的 IP 位址封鎖 PIN 碼輸入。已在觀看的觀看者會保持連線。</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit">限制 PIN 碼嘗試次數</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_summary">同一 IP 位址輸錯 PIN 碼 5 次後，暫時封鎖來自該位址的 PIN 碼輸入</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_value">%1$d\u00A0分鐘</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_label">封鎖時間 (1–60 分鐘)</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_default">預設：%1$s · %2$s\u00A0分鐘</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_error">請輸入 1 到 60 的整數</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_help">目前的觀看者會保持連線。</string>
 
     <string name="mjpeg_pref_access_hide_pin_on_start">開始串流時隱藏 PIN 碼</string>
-    <string name="mjpeg_pref_access_hide_pin_on_start_summary">可再次顯示 PIN 碼</string>
+    <string name="mjpeg_pref_access_hide_pin_on_start_summary">您可以再次顯示 PIN 碼</string>
 </resources>

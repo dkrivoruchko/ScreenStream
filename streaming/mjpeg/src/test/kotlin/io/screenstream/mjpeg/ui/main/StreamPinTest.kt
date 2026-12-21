@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -173,8 +174,10 @@ internal class StreamPinTest {
     }
 
     private fun copyPin(expected: String) {
-        val label = text(R.string.mjpeg_stream_pin_copy)
-        compose.onNodeWithText(label).performClick()
+        val label = text(R.string.mjpeg_stream_pin_copy_description)
+        compose.onNodeWithContentDescription(label)
+            .assertTextEquals(text(R.string.mjpeg_copy_label))
+            .performClick()
         compose.runOnIdle { clipboard.assertSensitiveCopy(label, expected) }
     }
 

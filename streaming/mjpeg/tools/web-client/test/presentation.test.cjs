@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
-const { loadTimedViewer, createWebSnapshot } = require('./viewer-test-support.cjs');
+const { loadViewer, loadTimedViewer, createWebSnapshot } = require('./viewer-test-support.cjs');
 const locale = require('../src/locales/en.json');
 const words = locale.messages;
 const template = fs.readFileSync(path.join(__dirname, '../src/index.html'), 'utf8');
@@ -177,6 +177,32 @@ test('A hidden caption keeps the tab title and an empty name restores the app ti
     presentation.configure({ ...display, title: '' });
     assert.equal(document.title, 'ScreenStream');
     assert.equal(byId('caption').hidden, false);
+});
+
+test('The tab keeps the stream name during reconnect and clears it on either access denial', t => {
+    const { presentation, document } = createPage(t);
+    const { createApplication } = loadViewer('application');
+    const app = createApplication({
+        presentation, connection: { retry() {} }, access: { render() {} }, media: { apply() {} },
+        clock: { now: () => Date.now(), setTimeout, clearTimeout }
+    });
+    app.start();
+    const stream = createWebSnapshot({ access: 'authorized' });
+    app.snapshot(stream);
+    assert.equal(document.title, stream.display.title);
+    app.connectionState('reconnecting');
+    assert.equal(document.title, stream.display.title);
+    app.snapshot(stream);
+    assert.equal(document.title, stream.display.title);
+
+    for (const denial of [{ access: 'pin_required' }, { access: 'blocked', retryAfterMs: 5000 }]) {
+        app.snapshot(denial);
+        assert.equal(document.title, words.app, denial.access);
+        const next = createWebSnapshot({ access: 'authorized' });
+        next.display.title = 'Stream after ' + denial.access;
+        app.snapshot(next);
+        assert.equal(document.title, next.display.title);
+    }
 });
 
 test('Bar text follows the configured background and its fallback', t => {

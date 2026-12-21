@@ -19,7 +19,7 @@ import androidx.annotation.IntRange
  * @property rotation clockwise rotation applied after crop. Defaults to [Rotation.Degrees0].
  * @property mirror reflection in the already-rotated image. Defaults to [Mirror.None].
  * @property colorMode output color conversion. Defaults to [ColorMode.Color].
- * @property frameRate timing policy for fresh-read grants. Defaults to [FrameRate.Auto].
+ * @property frameRate timing policy for read grants. Defaults to [FrameRate.Auto].
  */
 public class ScreenCaptureParameters(
     public val sourceRegion: SourceRegion = SourceRegion.Full,
@@ -75,7 +75,7 @@ public class ScreenCaptureParameters(
      * @param rotation replacement clockwise rotation.
      * @param mirror replacement oriented-image mirror.
      * @param colorMode replacement color mode.
-     * @param frameRate replacement timing policy for fresh-read grants.
+     * @param frameRate replacement timing policy for read grants.
      * @return a new [ScreenCaptureParameters] containing the supplied and retained values.
      */
     @CheckResult

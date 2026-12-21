@@ -16,7 +16,7 @@
     "pinBlocked": "Probeer weer wanneer die aftelling eindig.",
     "pinBlockedAnnouncementSecond": "PIN-invoer is tydelik geblokkeer. Probeer weer oor 1 sekonde.",
     "pinBlockedAnnouncementSeconds": "PIN-invoer is tydelik geblokkeer. Probeer weer oor {seconds} sekondes.",
-    "countdownSeconds": "{seconds} s",
+    "countdownSeconds": "{seconds}\u00A0s",
     "pinWrong": "Verkeerde PIN. Probeer weer.",
     "pinInvalid": "Voer ses syfers (0–9) in.",
     "pinSending": "Gaan PIN na…",

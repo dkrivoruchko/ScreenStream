@@ -2,15 +2,15 @@
 <resources>
     <!-- Mode -->
     <string name="mjpeg_method_title">MJPEG: Tonton langsung di browser</string>
-    <string name="mjpeg_method_summary">Penonton menonton di browser dan terhubung langsung ke perangkat ini. Tidak perlu internet.</string>
+    <string name="mjpeg_method_summary">Penonton terhubung langsung ke perangkat ini melalui browser. Tidak perlu internet.</string>
     <string name="mjpeg_method_conditions">Tanpa audio · Jaringan tepercaya yang dapat dijangkau · HTTP tanpa enkripsi</string>
     <string name="mjpeg_method_intro">MJPEG menampilkan layar Anda sebagai rangkaian gambar yang cepat. Penonton membuka link di browser dan terhubung langsung ke perangkat ini.</string>
     <string-array name="mjpeg_method_benefits">
         <item>Penonton cukup membuka link. Tidak perlu aplikasi atau akun.</item>
         <item>Berfungsi tanpa internet jika penonton dapat menjangkau perangkat ini.</item>
         <item>Pangkas, ubah ukuran, putar, atau cerminkan gambar.</item>
-        <item>Lindungi streaming dengan PIN opsional. Link akses memungkinkan penonton yang diundang masuk tanpa mengetik PIN.</item>
-        <item>Aplikasi lain yang mendukung link MJPEG atau JPEG juga dapat menampilkan streaming.</item>
+        <item>Lindungi streaming dengan PIN opsional. Link akses memungkinkan penonton masuk tanpa mengetik PIN.</item>
+        <item>Aplikasi yang kompatibel dapat membuka stream MJPEG atau satu gambar JPEG.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Hanya gambar. Tanpa audio.</item>
@@ -19,9 +19,20 @@
         <item>Setiap penonton menerima gambar tersendiri, jadi makin banyak penonton, makin banyak data yang digunakan.</item>
     </string-array>
 
+    <string name="mjpeg_mode_unresponsive">MJPEG tidak merespons. Tunggu sebentar atau mulai ulang mode.</string>
+    <string name="mjpeg_mode_unavailable">Mode MJPEG tidak tersedia. Coba kembali sebentar lagi.</string>
+
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Diperluas</string>
     <string name="mjpeg_collapsed">Diciutkan</string>
+    <string name="mjpeg_value_unavailable">Tidak tersedia</string>
+
+    <string name="mjpeg_copy_label">Salin</string>
+
+    <string name="mjpeg_pin_show_label">Tampilkan</string>
+    <string name="mjpeg_pin_show_description">Tampilkan PIN</string>
+    <string name="mjpeg_pin_hide_label">Sembunyikan</string>
+    <string name="mjpeg_pin_hide_description">Sembunyikan PIN</string>
 
     <string name="mjpeg_pref_value_on">Aktif</string>
     <string name="mjpeg_pref_value_off">Nonaktif</string>
@@ -29,7 +40,6 @@
     <string name="mjpeg_pref_value_not_set">Belum disetel</string>
     <string name="mjpeg_pref_default_option">%1$s (default)</string>
     <string name="mjpeg_pref_default_value">Default: %1$s</string>
-    <string name="mjpeg_pref_setup_locked">Tersedia setelah streaming benar-benar berhenti</string>
 
     <string name="mjpeg_pref_search_placeholder">Cari setelan</string>
     <string name="mjpeg_pref_search_clear">Hapus pencarian</string>
@@ -41,38 +51,39 @@
     <string name="mjpeg_stats_show_full_list">Lihat semua</string>
     <string name="mjpeg_stats_more_connections_count">%1$s lainnya</string>
     <string name="mjpeg_stats_view_all_connections">Lihat semua koneksi</string>
-    <string name="mjpeg_stats_connected_clients_count">Koneksi aktif: %1$s</string>
-    <string name="mjpeg_stats_active_connections_count">Aktif: %1$s</string>
+    <string name="mjpeg_stats_active_connections_full">Koneksi aktif: %1$s</string>
+    <string name="mjpeg_stats_active_connections_short">Aktif: %1$s</string>
     <string name="mjpeg_stats_outgoing_traffic">Trafik keluar</string>
     <string name="mjpeg_stats_engine_title">Statistik mesin</string>
     <string name="mjpeg_stats_frame_rate">Frekuensi frame</string>
     <string name="mjpeg_stats_recently_disconnected">Baru terputus: %1$s</string>
     <string name="mjpeg_stats_slow_reader">Tertinggal</string>
     <string name="mjpeg_stats_unavailable">—</string>
-    <string name="mjpeg_stats_fps_value">%1$s FPS</string>
-    <string name="mjpeg_stats_mbps_value">%1$s Mbps</string>
-    <string name="mjpeg_stats_sent_value">Terkirim: %1$s MB</string>
+    <string name="mjpeg_stats_fps_value">%1$s\u00A0FPS</string>
+    <string name="mjpeg_stats_mbps_value">%1$s\u00A0Mbps</string>
+    <string name="mjpeg_stats_sent_value">Terkirim: %1$s\u00A0MB</string>
     <string name="mjpeg_stats_client_current_value">Saat ini: %1$s</string>
     <string name="mjpeg_stats_chart_title">%1$s: %2$s</string>
     <string name="mjpeg_stats_chart_recorded_range">%1$s. Rentang tercatat: %2$s hingga %3$s.</string>
-    <string name="mjpeg_stats_ms_value">%1$s md</string>
-    <string name="mjpeg_stats_kb_value">%1$s kB</string>
-    <string name="mjpeg_stats_chart_start">−60 dtk</string>
-    <string name="mjpeg_stats_chart_middle">−30 dtk</string>
+    <string name="mjpeg_stats_ms_value">%1$s\u00A0md</string>
+    <string name="mjpeg_stats_less_than_ms_value">&lt;%1$s\u00A0md</string>
+    <string name="mjpeg_stats_kb_value">%1$s\u00A0kB</string>
+    <string name="mjpeg_stats_chart_start">−60\u00A0dtk</string>
+    <string name="mjpeg_stats_chart_middle">−30\u00A0dtk</string>
     <string name="mjpeg_stats_chart_now">Sekarang</string>
 
     <string name="mjpeg_stats_frames">Frame</string>
-    <string name="mjpeg_stats_encoded">Dienkode</string>
+    <string name="mjpeg_stats_encoded_frames">Dienkode</string>
     <string name="mjpeg_stats_produced">Dihasilkan</string>
     <string name="mjpeg_stats_processing">Pemrosesan</string>
     <string name="mjpeg_stats_mean_read">Rata-rata waktu baca frame</string>
     <string name="mjpeg_stats_mean_encode">Rata-rata waktu encoding</string>
     <string name="mjpeg_stats_last_jpeg">Ukuran JPEG terakhir</string>
-    <string name="mjpeg_stats_skipped_frames">Frame terbuang dan error</string>
+    <string name="mjpeg_stats_drops_and_errors">Frame terbuang dan error</string>
     <string name="mjpeg_stats_production_stale">Produksi · usang</string>
     <string name="mjpeg_stats_production_failed">Produksi · gagal</string>
-    <string name="mjpeg_stats_production_total">Produksi · total</string>
-    <string name="mjpeg_stats_delivery_errors">Penyerahan · error</string>
+    <string name="mjpeg_stats_production_drop_reasons_total">Produksi · semua alasan</string>
+    <string name="mjpeg_stats_delivery_errors">Pengiriman · error</string>
 
     <!-- Shared network labels -->
     <string name="mjpeg_network_ipv4">IPv4</string>
@@ -85,12 +96,18 @@
     <string name="mjpeg_network_loopback">Loopback</string>
     <string name="mjpeg_network_ipv4_link_local">IPv4 link-local</string>
 
-    <!-- Stream screen and shared PIN controls -->
+    <!-- Stream screen and access controls -->
     <string name="mjpeg_stream_start_capture">Mulai streaming</string>
     <string name="mjpeg_stream_stop_capture">Hentikan streaming</string>
+    <string name="mjpeg_stream_stop_countdown">Hentikan sekarang\u00A0· sisa\u00A0%1$d\u00A0dtk</string>
     <string name="mjpeg_stream_skipped_frames_warning">Frame terlewati</string>
     <string name="mjpeg_stream_stop_delayed">Masih menghentikan streaming…</string>
-    <string name="mjpeg_error_start_invalid_request">Periksa setelan gambar dan mulai streaming lagi.</string>
+    <string name="mjpeg_error_capture_failed">Perekaman layar gagal. Coba mulai streaming lagi.</string>
+    <string name="mjpeg_error_invalid_image_settings">Setelan gambar tidak sesuai dengan area yang dipilih. Periksa Area perekaman, Pangkas, dan Ukuran gambar, lalu coba lagi.</string>
+    <string name="mjpeg_suspension_title">Streaming dijeda</string>
+    <string name="mjpeg_suspension_invalid_request">Setelan gambar tidak sesuai dengan yang sedang dibagikan</string>
+    <string name="mjpeg_suspension_unavailable">Perekaman layar tidak tersedia saat ini</string>
+    <string name="mjpeg_suspension_resources">Sumber daya perangkat tidak cukup. Coba ukuran gambar yang lebih kecil.</string>
     <string name="mjpeg_error_suspension_invalid_request">Streaming dijeda: setelan gambar tidak sesuai dengan yang sedang dibagikan</string>
     <string name="mjpeg_error_suspension_unavailable">Streaming dijeda: perekaman layar tidak tersedia saat ini</string>
     <string name="mjpeg_error_suspension_resources">Streaming dijeda: sumber daya perangkat tidak cukup. Coba ukuran gambar yang lebih kecil.</string>
@@ -105,12 +122,12 @@
     <string name="mjpeg_address_non_private_ipv4">IPv4 nonprivat</string>
     <string name="mjpeg_address_non_private_ipv6">IPv6 nonprivat</string>
 
-    <string name="mjpeg_address_copy_url">Salin link</string>
+    <string name="mjpeg_address_link">Link streaming</string>
     <string name="mjpeg_address_copied">Link disalin</string>
     <string name="mjpeg_address_copy_description">Salin link untuk %1$s</string>
     <string name="mjpeg_address_copy_options_description">Pilih link yang akan disalin untuk %1$s</string>
     <string name="mjpeg_address_copy_page">Salin link halaman</string>
-    <string name="mjpeg_address_copy_mjpeg">Salin link stream (MJPEG)</string>
+    <string name="mjpeg_address_copy_mjpeg">Salin link streaming (MJPEG)</string>
     <string name="mjpeg_address_copy_jpeg">Salin link gambar (JPEG)</string>
     <string name="mjpeg_address_share">Bagikan</string>
     <string name="mjpeg_address_share_description">Bagikan link untuk %1$s</string>
@@ -127,30 +144,25 @@
     <string name="mjpeg_local_network_permission_required">Izin jaringan lokal diperlukan</string>
 
     <string name="mjpeg_server_pending">Menyiapkan…</string>
-    <string name="mjpeg_server_address_unavailable">Alamat tidak tersedia</string>
+    <string name="mjpeg_server_address_unavailable">Alamat atau port tidak tersedia</string>
     <string name="mjpeg_server_permission_denied">Izin ditolak</string>
     <string name="mjpeg_server_io_failure">Server tidak tersedia</string>
     <string name="mjpeg_server_unknown_failure">Server mengalami error</string>
     <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_server_retry_description">Coba lagi server di %1$s</string>
+    <string name="mjpeg_server_retry_description">Coba jalankan lagi server di %1$s</string>
 
     <string name="mjpeg_stream_pin_label">PIN:</string>
-    <string name="mjpeg_pin_mask">••••••</string>
     <string name="mjpeg_stream_pin_hidden">PIN disembunyikan</string>
-    <string name="mjpeg_pin_show_label">Tampilkan</string>
-    <string name="mjpeg_pin_show_description">Tampilkan PIN</string>
-    <string name="mjpeg_pin_hide_label">Sembunyikan</string>
-    <string name="mjpeg_pin_hide_description">Sembunyikan PIN</string>
-    <string name="mjpeg_stream_pin_copy">Salin PIN</string>
+    <string name="mjpeg_stream_pin_copy_description">Salin PIN</string>
     <string name="mjpeg_stream_pin_copied">PIN disalin</string>
-    <string name="mjpeg_stream_pin_hint_access">Bagikan link atau kode QR dari atas.\nPenonton memasukkan PIN ini jika diminta.</string>
+    <string name="mjpeg_stream_access_hint">Bagikan link atau kode QR di atas.\nPenonton memasukkan PIN ini jika diminta.</string>
 
     <!-- Image settings -->
     <string name="mjpeg_pref_image_group">Setelan gambar</string>
     <string name="mjpeg_pref_image_save_error">Tidak dapat menyimpan setelan gambar</string>
 
     <string name="mjpeg_pref_image_region">Area perekaman</string>
-    <string name="mjpeg_pref_image_region_summary">Pilih area untuk di-streaming</string>
+    <string name="mjpeg_pref_image_region_summary">Pilih area yang akan disiarkan</string>
     <string name="mjpeg_pref_image_region_full">Seluruh area</string>
     <string name="mjpeg_pref_image_region_left">Separuh kiri</string>
     <string name="mjpeg_pref_image_region_right">Separuh kanan</string>
@@ -177,14 +189,13 @@
     <string name="mjpeg_pref_image_size_estimate_note">Perkiraan berdasarkan layar; ukuran aplikasi yang dibagikan dapat berbeda</string>
     <string name="mjpeg_pref_image_size_source">Layar: %1$s</string>
     <string name="mjpeg_pref_image_size_result">Perkiraan ukuran gambar: %1$s</string>
-    <string name="mjpeg_pref_image_size_estimate_unavailable">Tidak tersedia</string>
     <string name="mjpeg_pref_image_size_scale">Skala</string>
     <string name="mjpeg_pref_image_size_target">Ukuran</string>
     <string name="mjpeg_pref_image_size_default">Default: %1$s %2$s</string>
     <string name="mjpeg_pref_image_size_scale_label" formatted="false">Skala (hingga 200%)</string>
-    <string name="mjpeg_pref_image_size_width_label">Lebar (1–8192 px)</string>
-    <string name="mjpeg_pref_image_size_height_label">Tinggi (1–8192 px)</string>
-    <string name="mjpeg_pref_image_size_scale_error">Masukkan angka lebih dari 0, hingga 200</string>
+    <string name="mjpeg_pref_image_size_width_label">Lebar (1–\u20608192\u00A0px)</string>
+    <string name="mjpeg_pref_image_size_height_label">Tinggi (1–\u20608192\u00A0px)</string>
+    <string name="mjpeg_pref_image_size_scale_error">Masukkan angka dari 0,01 hingga 200</string>
     <string name="mjpeg_pref_image_size_dimension_error">Masukkan bilangan bulat dari 1 hingga 8192</string>
     <string name="mjpeg_pref_image_size_enlargement_warning">Memperbesar gambar tidak menambah detail dan dapat memperlambat streaming</string>
     <string name="mjpeg_pref_image_size_value">%1$d × %2$d</string>
@@ -213,14 +224,14 @@
 
     <string name="mjpeg_pref_image_rate_fps">Batas FPS</string>
     <string name="mjpeg_pref_image_rate_fps_description">Membatasi jumlah frame baru yang direkam dari layar per detik</string>
-    <string name="mjpeg_pref_image_rate_fps_value">Hingga %1$d fps</string>
+    <string name="mjpeg_pref_image_rate_fps_value">Hingga %1$d\u00A0FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">Frame per detik (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">Masukkan bilangan bulat dari 1 hingga 120</string>
     <string name="mjpeg_pref_image_rate_fps_help">Frekuensi frame sebenarnya dapat lebih rendah dari batas</string>
 
     <string name="mjpeg_pref_image_rate_interval">Interval</string>
     <string name="mjpeg_pref_image_rate_interval_description">Menetapkan interval perekaman minimum</string>
-    <string name="mjpeg_pref_image_rate_interval_value">%1$s dtk</string>
+    <string name="mjpeg_pref_image_rate_interval_value">%1$s\u00A0dtk</string>
     <string name="mjpeg_pref_image_rate_interval_label">Interval (1–3600 detik)</string>
     <string name="mjpeg_pref_image_rate_interval_error">Masukkan interval dari 1 hingga 3600 detik</string>
     <string name="mjpeg_pref_image_rate_interval_help">Interval membatasi seberapa sering frame baru direkam</string>
@@ -228,7 +239,6 @@
     <string name="mjpeg_pref_image_encoder">Encoder JPEG</string>
     <string name="mjpeg_pref_image_encoder_summary">Pilih cara membuat gambar JPEG</string>
     <string name="mjpeg_pref_image_encoder_standard">Standar</string>
-    <string name="mjpeg_pref_image_encoder_locked">Tersedia setelah streaming benar-benar berhenti</string>
     <string name="mjpeg_pref_image_encoder_auto_description">Encoding dioptimalkan jika tersedia</string>
     <string name="mjpeg_pref_image_encoder_standard_description">Menonaktifkan optimasi encoding</string>
 
@@ -236,13 +246,13 @@
     <string name="mjpeg_pref_automation_group">Setelan otomatisasi</string>
     <string name="mjpeg_pref_automation_save_error">Tidak dapat menyimpan setelan otomatisasi</string>
 
-    <string name="mjpeg_pref_automation_address_loss_timeout">Hentikan streaming setelah alamat hilang</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_summary">Hentikan streaming jika tidak ada alamat streaming yang tersisa</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_value">Setelah %1$d dtk</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout">Hentikan streaming secara otomatis</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_summary">Setel waktu berhenti jika tidak ada alamat yang siap</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_value">Setelah %1$d\u00A0dtk</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Penundaan (10–1800 detik)</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_default">Default: %1$s detik</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_default">Default: %1$s\u00A0detik</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">Masukkan bilangan bulat dari 10 hingga 1800</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">Jika alamat yang cocok dengan filter jaringan terdeteksi tepat waktu, penghentian otomatis dibatalkan.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">Jika ada alamat streaming yang siap tepat waktu, streaming berlanjut. Jika tidak, streaming berhenti untuk semua orang.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Gambar saat streaming tidak aktif</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">Yang dilihat penonton saat tidak ada gambar langsung</string>
@@ -252,7 +262,7 @@
     <string name="mjpeg_pref_automation_keep_awake">Jaga layar tetap menyala</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">Jaga layar tetap menyala saat streaming, jika memungkinkan</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Hentikan streaming saat perangkat masuk mode tidur</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Hentikan saat perangkat dalam mode tidur</string>
     <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Saat layar terkunci, Android dapat menghentikan perekaman layar meski opsi ini nonaktif.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Peringatkan tentang frame yang terlewati</string>
@@ -307,7 +317,7 @@
     <string name="mjpeg_pref_web_controls_placement">Penempatan kontrol</string>
     <string name="mjpeg_pref_web_controls_placement_summary">Pilih tempat dan cara kontrol ditampilkan</string>
 
-    <string name="mjpeg_pref_web_placement_value">%1$s · %2$s · %3$s</string>
+    <string name="mjpeg_pref_web_placement_value">%1$s, %2$s, %3$s</string>
     <string name="mjpeg_pref_web_position">Posisi</string>
     <string name="mjpeg_pref_web_position_top">Atas</string>
     <string name="mjpeg_pref_web_position_bottom">Bawah</string>
@@ -323,28 +333,29 @@
     <string name="mjpeg_pref_access_save_error">Tidak dapat menyimpan setelan akses</string>
 
     <string name="mjpeg_pref_access_protection">Perlindungan PIN</string>
-    <string name="mjpeg_pref_access_protection_summary">Wajibkan PIN atau link akses untuk melihat streaming</string>
-    <string name="mjpeg_pref_access_protection_default">Default: %1$s · %2$s</string>
+    <string name="mjpeg_pref_access_protection_summary">Wajibkan PIN atau link akses untuk melihat streaming. Jika Anda mengubah setelan ini, koneksi semua penonton akan terputus.</string>
+
+    <string name="mjpeg_pref_access_pin">PIN</string>
+    <string name="mjpeg_pref_access_pin_summary">Tetapkan atau buat PIN untuk mengakses streaming</string>
     <string name="mjpeg_pref_access_policy_label">Kebijakan PIN</string>
     <string name="mjpeg_pref_access_policy_new_on_module_start">PIN baru saat dibuka</string>
     <string name="mjpeg_pref_access_policy_permanent">PIN permanen</string>
-    <string name="mjpeg_pref_access_policy_help">Saat perlindungan PIN aktif, “PIN baru saat dibuka” membuat PIN baru setiap kali Anda membuka mode MJPEG. Saat streaming dimulai, PIN tetap sama.</string>
-
-    <string name="mjpeg_pref_access_pin">PIN</string>
-    <string name="mjpeg_pref_access_pin_summary">PIN tersimpan untuk mengakses streaming</string>
-    <string name="mjpeg_pref_access_pin_unavailable">Tidak ada PIN tersimpan</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start_short">Baru saat dibuka</string>
+    <string name="mjpeg_pref_access_policy_permanent_short">Permanen</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start_help">Saat perlindungan PIN aktif, PIN baru dibuat setiap kali Anda membuka mode MJPEG. Saat streaming dimulai, PIN tetap sama.</string>
+    <string name="mjpeg_pref_access_policy_permanent_help">PIN tetap sama sampai Anda mengubahnya.</string>
     <string name="mjpeg_pref_access_pin_label">PIN (6 digit)</string>
     <string name="mjpeg_pref_access_pin_error">Masukkan enam digit (0–9)</string>
+    <string name="mjpeg_pref_access_pin_change_effect">Jika Anda mengubah PIN, koneksi semua penonton akan terputus saat Anda menutup editor ini.</string>
     <string name="mjpeg_pref_access_pin_regenerate">Buat PIN baru</string>
-    <string name="mjpeg_pref_access_pin_permanent_help">Untuk memasukkan PIN sendiri, pilih “PIN permanen” di Perlindungan PIN</string>
 
-    <string name="mjpeg_pref_access_wrong_pins">Batasi percobaan PIN</string>
-    <string name="mjpeg_pref_access_wrong_pins_summary">Blokir entri PIN setelah lima percobaan salah</string>
-    <string name="mjpeg_pref_access_wrong_pins_value">%1$d mnt</string>
-    <string name="mjpeg_pref_access_wrong_pins_label">Durasi pemblokiran (1–60 menit)</string>
-    <string name="mjpeg_pref_access_wrong_pins_default">Default: %1$s · %2$s mnt</string>
-    <string name="mjpeg_pref_access_wrong_pins_error">Masukkan bilangan bulat dari 1 hingga 60</string>
-    <string name="mjpeg_pref_access_wrong_pins_help">Memblokir entri PIN dari alamat IP yang melakukan percobaan. Penonton yang sudah menonton tetap terhubung.</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit">Batasi upaya PIN</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_summary">Blokir sementara entri PIN dari suatu alamat IP setelah 5 upaya salah</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_value">%1$d\u00A0mnt</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_label">Durasi pemblokiran (1–60 menit)</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_default">Default: %1$s · %2$s\u00A0mnt</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_error">Masukkan bilangan bulat dari 1 hingga 60</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_help">Penonton saat ini tetap terhubung.</string>
 
     <string name="mjpeg_pref_access_hide_pin_on_start">Sembunyikan PIN saat memulai streaming</string>
     <string name="mjpeg_pref_access_hide_pin_on_start_summary">Anda dapat menampilkan PIN lagi</string>

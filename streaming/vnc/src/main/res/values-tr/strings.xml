@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mode -->
+    <string name="vnc_method_title">VNC: doğrudan izleme</string>
+    <string name="vnc_method_summary">Ekranınızı ağ üzerinden bu cihaza erişebilen VNC istemcileriyle paylaşın.</string>
+    <string name="vnc_method_conditions">Yalnızca görüntüleme · VNC istemcisi gerekir · Ses yok</string>
+    <string name="vnc_method_intro">Başka bir cihazda bir VNC istemcisi açın, burada gösterilen ana makineyi ve bağlantı noktasını girip oturum açın. Ekranınızı paylaşmak için yayını başlatın.</string>
+    <string-array name="vnc_method_benefits">
+        <item>İzleyiciler yayını başlatmadan önce bağlanabilir ve durdurduğunuzda bağlı kalabilir.</item>
+        <item>Yayın sırasında görüntüyü ve kare hızını ayarlayın.</item>
+        <item>VncAuth yöntemini seçin veya uyumlu istemcilerde TLS ile X509Plain kullanın.</item>
+    </string-array>
+    <string-array name="vnc_method_things_to_know">
+        <item>İzleyicilerin doğrudan bu cihaza bağlanması gerekir. Misafir ağları bu bağlantıyı engelleyebilir.</item>
+        <item>İzleyiciler ekranınızı görebilir. Uzaktan kontrol, dosya aktarımı ve pano paylaşımı kullanılamaz.</item>
+        <item>Görüntü boyutu değiştiğinde bazı istemcilerin yeniden bağlanması gerekir.</item>
+    </string-array>
+    <string name="vnc_mode_unresponsive">VNC yanıt vermiyor. Biraz bekleyin veya modu yeniden başlatın.</string>
+    <string name="vnc_mode_unavailable">VNC modu kullanılamıyor. Birazdan tekrar deneyin.</string>
+    <string name="vnc_mode_failed">VNC modunda bir hata oluştu. Modu yeniden başlatın.</string>
+
+    <!-- Shared UI and settings -->
+    <string name="vnc_expanded">Genişletildi</string>
+    <string name="vnc_collapsed">Daraltıldı</string>
+    <string name="vnc_value_unavailable">Kullanılamıyor</string>
+
+    <string name="vnc_cancel">İptal</string>
+    <string name="vnc_copy_label">Kopyala</string>
+    <string name="vnc_copy_description">Kopyala: %1$s</string>
+    <string name="vnc_copied">Kopyalandı</string>
+
+    <string name="vnc_username">Kullanıcı adı</string>
+    <string name="vnc_password">Şifre</string>
+
+    <string name="vnc_password_show_label">Göster</string>
+    <string name="vnc_password_show_description">Şifreyi göster</string>
+    <string name="vnc_password_hide_label">Gizle</string>
+    <string name="vnc_password_hide_description">Şifreyi gizle</string>
+
+    <string name="vnc_certificate_unavailable">Yeni TLS bağlantıları kurulamıyor. Daha sonra tekrar deneyin veya sunucu sertifikasını değiştirin.</string>
+    <string name="vnc_certificate_deferred">Yeni TLS bağlantıları kurulamıyor. Erişim yeniden sağlanamazsa yayın durur.</string>
+    <string name="vnc_certificate_fingerprint">Sertifika parmak izi (SHA-256)</string>
+    <string name="vnc_certificate_pin">Açık anahtar özeti (SHA-256)</string>
+    <string name="vnc_certificate_pem">PEM sertifikası</string>
+
+    <string name="vnc_pref_value_on">Açık</string>
+    <string name="vnc_pref_value_off">Kapalı</string>
+    <string name="vnc_pref_value_automatic">Otomatik</string>
+    <string name="vnc_pref_value_not_set">Ayarlanmadı</string>
+    <string name="vnc_pref_default_option">%1$s (varsayılan)</string>
+    <string name="vnc_pref_default_value">Varsayılan: %1$s</string>
+
+    <string name="vnc_pref_search_placeholder">Ayarlarda ara</string>
+    <string name="vnc_pref_search_clear">Aramayı temizle</string>
+    <string name="vnc_pref_search_no_results">Ayar bulunamadı</string>
+
+    <!-- Statistics -->
+    <string name="vnc_stats_title">İstatistikler</string>
+    <string name="vnc_stats_connections_title">İzleyici bağlantıları</string>
+    <string name="vnc_stats_show_full_list">Tümünü göster</string>
+    <string name="vnc_stats_more_connections_count">%1$s tane daha</string>
+    <string name="vnc_stats_view_all_connections">Tüm bağlantıları göster</string>
+    <string name="vnc_stats_active_connections_full">Etkin bağlantılar: %1$s</string>
+    <string name="vnc_stats_active_connections_short">Etkin: %1$s</string>
+    <string name="vnc_stats_outgoing_traffic">Giden trafik</string>
+    <string name="vnc_stats_engine_title">Motor istatistikleri</string>
+    <string name="vnc_stats_frame_rate">Kare hızı</string>
+    <string name="vnc_stats_recently_disconnected">Yakın zamanda kesilen bağlantılar: %1$s</string>
+    <string name="vnc_stats_unavailable">—</string>
+    <string name="vnc_stats_fps_value">%1$s\u00A0FPS</string>
+    <string name="vnc_stats_mbps_value">%1$s\u00A0Mbps</string>
+    <string name="vnc_stats_sent_value">Gönderilen: %1$s\u00A0MB</string>
+    <string name="vnc_stats_client_current_value">Şu an: %1$s</string>
+    <string name="vnc_stats_transfer_stalled">Aktarım takıldı</string>
+    <string name="vnc_stats_unsupported_pixel_format">Desteklenmeyen piksel biçimi</string>
+    <string name="vnc_stats_chart_title">%1$s: %2$s</string>
+    <string name="vnc_stats_chart_recorded_range">%1$s. Kaydedilen aralık: %2$s ile %3$s arası.</string>
+    <string name="vnc_stats_ms_value">%1$s\u00A0msn</string>
+    <string name="vnc_stats_less_than_ms_value">&lt;%1$s\u00A0msn</string>
+    <string name="vnc_stats_bytes_value">%1$s\u00A0B</string>
+    <string name="vnc_stats_kb_value">%1$s\u00A0kB</string>
+    <string name="vnc_stats_chart_start">−60\u00A0sn</string>
+    <string name="vnc_stats_chart_middle">−30\u00A0sn</string>
+    <string name="vnc_stats_chart_now">Şimdi</string>
+
+    <string name="vnc_stats_frames">Kareler</string>
+    <string name="vnc_stats_captured">Yakalanan kareler</string>
+    <string name="vnc_stats_processing">İşleme</string>
+    <string name="vnc_stats_mean_read">Ortalama kare okuma süresi</string>
+    <string name="vnc_stats_encoder">VNC kodlayıcı</string>
+    <string name="vnc_stats_encoded_updates">Kodlanan güncellemeler</string>
+    <string name="vnc_stats_mean_encode">Ortalama kodlama süresi</string>
+    <string name="vnc_stats_mean_update_size">Ortalama güncelleme boyutu</string>
+    <string name="vnc_stats_drops_and_errors">Atlamalar ve hatalar</string>
+    <string name="vnc_stats_input_stale">Girdi · eski</string>
+    <string name="vnc_stats_input_failed">Girdi · başarısız</string>
+    <string name="vnc_stats_input_drop_reasons_total">Girdi · tüm nedenler</string>
+    <string name="vnc_stats_encoding_failures">Kodlama hataları</string>
+
+    <!-- Shared network labels -->
+    <string name="vnc_network_ipv4">IPv4</string>
+    <string name="vnc_network_ipv6">IPv6</string>
+    <string name="vnc_network_wifi">Wi-Fi</string>
+    <string name="vnc_network_ethernet">Ethernet</string>
+    <string name="vnc_network_mobile">Mobil veri</string>
+    <string name="vnc_network_vpn">VPN</string>
+    <string name="vnc_network_other">Diğer</string>
+    <string name="vnc_network_loopback">Geri döngü</string>
+    <string name="vnc_network_ipv4_link_local">IPv4 link-local</string>
+
+    <!-- Stream screen and access controls -->
+    <string name="vnc_stream_start_capture">Yayını başlat</string>
+    <string name="vnc_stream_stop_capture">Yayını durdur</string>
+    <string name="vnc_stream_stop_countdown">Şimdi durdur\u00A0· %1$d\u00A0sn\u00A0kaldı</string>
+    <string name="vnc_stream_viewer_disconnected_warning">İzleyicinin bağlantısı kesildi</string>
+    <string name="vnc_stream_stop_delayed">Yayın hâlâ durduruluyor…</string>
+    <string name="vnc_error_capture_failed">Ekran yakalanamadı. Yayını yeniden başlatmayı deneyin.</string>
+    <string name="vnc_error_invalid_image_settings">Görüntü ayarları seçilen alana uygun değil. Yakalama alanı, Kırpma ve Görüntü boyutu ayarlarını kontrol edip tekrar deneyin.</string>
+    <string name="vnc_suspension_title">Yayın duraklatıldı</string>
+    <string name="vnc_suspension_invalid_request">Görüntü ayarları paylaşılan içeriğe uymuyor</string>
+    <string name="vnc_suspension_unavailable">Ekran yakalama şu anda kullanılamıyor</string>
+    <string name="vnc_suspension_resources">Cihaz kaynakları yetersiz. Daha küçük bir görüntü boyutu deneyin.</string>
+    <string name="vnc_error_suspension_invalid_request">Yayın duraklatıldı: görüntü ayarları paylaşılan içeriğe uymuyor</string>
+    <string name="vnc_error_suspension_unavailable">Yayın duraklatıldı: ekran yakalama şu anda kullanılamıyor</string>
+    <string name="vnc_error_suspension_resources">Yayın duraklatıldı: cihaz kaynakları yetersiz. Daha küçük bir görüntü boyutu deneyin.</string>
+
+    <string name="vnc_address_list_title">Yayın adresleri</string>
+    <string name="vnc_address_list_empty">Kullanılabilir yayın adresi yok.\nBir ağa bağlanın veya Bağlantı ayarlarındaki Ağ filtresini kontrol edin.</string>
+    <!-- %1$s is the network type or Loopback. %2$s is the IP version and address scope. -->
+    <string name="vnc_address_network_details">Ağ:\n%1$s (%2$s)</string>
+    <string name="vnc_address_same_device">Yalnızca bu cihaz</string>
+    <string name="vnc_address_private_ipv4">Özel IPv4</string>
+    <string name="vnc_address_ipv6_ula">IPv6 ULA</string>
+    <string name="vnc_address_non_private_ipv4">Özel olmayan IPv4</string>
+    <string name="vnc_address_non_private_ipv6">Özel olmayan IPv6</string>
+
+    <string name="vnc_address_link">VNC bağlantısı</string>
+    <string name="vnc_address_copy_description">%1$s için VNC bağlantısını kopyala</string>
+    <string name="vnc_address_copy_options_description">%1$s için neyin kopyalanacağını seç</string>
+    <string name="vnc_address_copy_host_port">host:port kopyala</string>
+    <string name="vnc_address_copy_host_double_colon_port">host::port kopyala</string>
+    <string name="vnc_address_share">Paylaş</string>
+    <string name="vnc_address_share_description">%1$s için bağlantıyı paylaş</string>
+    <string name="vnc_address_qr_code_description">%1$s için QR kodunu göster</string>
+    <string name="vnc_address_qr_image_description">Yayını açmak için QR kodu</string>
+
+    <string name="vnc_address_error_viewer_not_found">VNC istemcisi bulunamadı</string>
+    <string name="vnc_address_error_open">Bağlantı açılamadı</string>
+    <string name="vnc_address_error_share">Bağlantı paylaşılamadı</string>
+    <string name="vnc_address_error_qr_generation">QR kodu oluşturulamadı</string>
+
+    <string name="vnc_local_network_permission_request">İzin iste</string>
+    <string name="vnc_local_network_permission_open_settings">Ayarları aç</string>
+    <string name="vnc_local_network_permission_required">Yerel ağ izni gerekli</string>
+
+    <string name="vnc_server_pending">Hazırlanıyor…</string>
+    <string name="vnc_server_address_unavailable">Adres veya bağlantı noktası kullanılamıyor</string>
+    <string name="vnc_server_permission_denied">İzin reddedildi</string>
+    <string name="vnc_server_io_failure">Sunucu kullanılamıyor</string>
+    <string name="vnc_server_unknown_failure">Sunucu hatası</string>
+    <string name="vnc_server_retry_description">%1$s adresindeki sunucuyu tekrar dene</string>
+
+    <string name="vnc_stream_username_label">Kullanıcı adı:</string>
+    <string name="vnc_stream_password_label">Şifre:</string>
+    <string name="vnc_stream_password_hidden">Şifre gizli</string>
+    <string name="vnc_stream_password_unavailable">Bağlantılara izin vermek için Erişim ayarlarında bir izleyici şifresi belirleyin.</string>
+    <string name="vnc_stream_password_copy_description">Şifreyi kopyala</string>
+    <string name="vnc_stream_fingerprint_label">Sertifika parmak izi (SHA-256):</string>
+    <string name="vnc_stream_access_hint">Yukarıdan bir bağlantı veya QR kodu paylaşın.\nİzleyiciler bağlanmak için bu şifreyi girer.</string>
+    <string name="vnc_stream_access_hint_tls">Yukarıdan bir bağlantı veya QR kodu paylaşın.\nİzleyiciler sertifikayı doğrular, ardından bu kullanıcı adını ve şifreyi girer.</string>
+
+    <!-- Image settings -->
+    <string name="vnc_pref_image_group">Görüntü ayarları</string>
+    <string name="vnc_pref_image_save_error">Görüntü ayarları kaydedilemedi</string>
+
+    <string name="vnc_pref_image_region">Yakalama alanı</string>
+    <string name="vnc_pref_image_region_summary">Yayınlanacak alanı seçin</string>
+    <string name="vnc_pref_image_region_full">Tüm alan</string>
+    <string name="vnc_pref_image_region_left">Sol yarı</string>
+    <string name="vnc_pref_image_region_right">Sağ yarı</string>
+
+    <string name="vnc_pref_image_crop">Kırpma</string>
+    <string name="vnc_pref_image_crop_summary">Görüntünün kenarlarını kırpın</string>
+    <string name="vnc_pref_image_crop_purpose">Her kenardan kaç piksel kaldırılacağını girin</string>
+    <string name="vnc_pref_image_crop_empty_warning">Görüntünün bir kısmını görünür bırakın. Aksi halde yeni kareler yakalanamaz.</string>
+    <string name="vnc_pref_image_crop_enabled">Kırpmayı etkinleştir</string>
+    <string name="vnc_pref_image_crop_left">Sol (px)</string>
+    <string name="vnc_pref_image_crop_top">Üst (px)</string>
+    <string name="vnc_pref_image_crop_right">Sağ (px)</string>
+    <string name="vnc_pref_image_crop_bottom">Alt (px)</string>
+    <string name="vnc_pref_image_crop_error">0 veya daha büyük bir tam sayı girin</string>
+    <string name="vnc_pref_image_crop_required">Bir değer girin</string>
+
+    <string name="vnc_pref_image_size">Görüntü boyutu</string>
+    <string name="vnc_pref_image_size_summary">Ölçeği veya boyutları ayarlayın</string>
+    <string name="vnc_pref_image_size_scale_value">%%%1$s</string>
+    <string name="vnc_pref_image_size_stretch">Görüntüyü uzat</string>
+    <string name="vnc_pref_image_size_stretch_value">Uzat</string>
+    <string name="vnc_pref_image_size_fit_description">Genişlik ve yüksekliğe sığar; oranları korur</string>
+    <string name="vnc_pref_image_size_stretch_description">Genişliği ve yüksekliği tam olarak doldurur. Görüntü uzatılmış görünebilir.</string>
+    <string name="vnc_pref_image_size_estimate_note">Ekrana göre tahmindir; paylaşılan uygulamanın boyutu farklı olabilir</string>
+    <string name="vnc_pref_image_size_source">Ekran: %1$s</string>
+    <string name="vnc_pref_image_size_result">Tahmini görüntü boyutu: %1$s</string>
+    <string name="vnc_pref_image_size_scale">Ölçek</string>
+    <string name="vnc_pref_image_size_target">Boyut</string>
+    <string name="vnc_pref_image_size_default">Varsayılan: %1$s %2$s</string>
+    <string name="vnc_pref_image_size_scale_label" formatted="false">Ölçek (en fazla %200)</string>
+    <string name="vnc_pref_image_size_width_label">Genişlik (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_height_label">Yükseklik (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_scale_error">0,01 ile 200 arasında bir sayı girin</string>
+    <string name="vnc_pref_image_size_dimension_error">1 ile 8192 arasında bir tam sayı girin</string>
+    <string name="vnc_pref_image_size_enlargement_warning">Görüntüyü büyütmek ayrıntı eklemez ve yayını yavaşlatabilir</string>
+    <string name="vnc_pref_image_size_value">%1$d × %2$d</string>
+
+    <string name="vnc_pref_image_rotation">Döndürme</string>
+    <string name="vnc_pref_image_rotation_summary">Görüntüyü saat yönünde döndürün</string>
+    <string name="vnc_pref_image_rotation_option">%1$d°</string>
+
+    <string name="vnc_pref_image_mirror">Yansıtma</string>
+    <string name="vnc_pref_image_mirror_summary">Görüntüyü yatay veya dikey çevirin</string>
+    <string name="vnc_pref_image_mirror_none">Yok</string>
+    <string name="vnc_pref_image_mirror_horizontal">Yatay</string>
+    <string name="vnc_pref_image_mirror_vertical">Dikey</string>
+
+    <string name="vnc_pref_image_grayscale">Gri tonlama</string>
+    <string name="vnc_pref_image_grayscale_summary">Görüntüyü gri tonlarda gösterin</string>
+
+    <string name="vnc_pref_image_rate">Kare hızı</string>
+    <string name="vnc_pref_image_rate_summary">Görüntünün ne sıklıkla yenileneceğini ayarlayın</string>
+
+    <string name="vnc_pref_image_rate_auto_description">En yüksek kare hızını korumaya çalışır</string>
+
+    <string name="vnc_pref_image_rate_fps">FPS sınırı</string>
+    <string name="vnc_pref_image_rate_fps_description">Ekrandan saniyede yakalanan yeni kare sayısını sınırlar</string>
+    <string name="vnc_pref_image_rate_fps_value">En fazla %1$d\u00A0FPS</string>
+    <string name="vnc_pref_image_rate_fps_label">Kare/saniye (1–120)</string>
+    <string name="vnc_pref_image_rate_fps_error">1 ile 120 arasında bir tam sayı girin</string>
+    <string name="vnc_pref_image_rate_fps_help">Gerçek kare hızı sınırdan düşük olabilir</string>
+
+    <string name="vnc_pref_image_rate_interval">Aralık</string>
+    <string name="vnc_pref_image_rate_interval_description">Kareler arasındaki en kısa süreyi belirler</string>
+    <string name="vnc_pref_image_rate_interval_value">%1$s\u00A0sn</string>
+    <string name="vnc_pref_image_rate_interval_label">Aralık (1–3600 saniye)</string>
+    <string name="vnc_pref_image_rate_interval_error">1 ile 3600 saniye arasında bir aralık girin</string>
+    <string name="vnc_pref_image_rate_interval_help">Aralık, yeni karelerin yakalanma sıklığını sınırlar</string>
+
+    <!-- Automation settings -->
+    <string name="vnc_pref_automation_group">Otomasyon ayarları</string>
+    <string name="vnc_pref_automation_save_error">Otomasyon ayarları kaydedilemedi</string>
+
+    <string name="vnc_pref_automation_address_loss_timeout">Yayını otomatik durdurma</string>
+    <string name="vnc_pref_automation_address_loss_timeout_summary">Hiçbir adres hazır değilse yayının ne zaman duracağını ayarlayın</string>
+    <string name="vnc_pref_automation_address_loss_timeout_value">%1$d\u00A0sn sonra</string>
+    <string name="vnc_pref_automation_address_loss_timeout_label">Gecikme (10–1800 saniye)</string>
+    <string name="vnc_pref_automation_address_loss_timeout_default">Varsayılan: %1$s\u00A0saniye</string>
+    <string name="vnc_pref_automation_address_loss_timeout_error">10 ile 1800 arasında bir tam sayı girin</string>
+    <string name="vnc_pref_automation_address_loss_timeout_help">Bir yayın adresi zamanında hazır olursa yayın devam eder. Aksi takdirde herkes için durur.</string>
+
+    <string name="vnc_pref_automation_keep_awake">Ekranı açık tut</string>
+    <string name="vnc_pref_automation_keep_awake_summary">Mümkün olduğunda yayın sırasında ekranı açık tut</string>
+
+    <string name="vnc_pref_automation_stop_on_screen_off">Cihaz uykuya geçtiğinde durdur</string>
+    <string name="vnc_pref_automation_stop_on_screen_off_summary">Bu seçenek kapalı olsa bile ekran kilitlendiğinde Android ekran yakalamayı durdurabilir.</string>
+
+    <string name="vnc_pref_automation_viewer_warnings">İzleyicinin bağlantısı kesildiğinde uyar</string>
+    <string name="vnc_pref_automation_viewer_warnings_summary">Bir hata nedeniyle izleyicinin bağlantısı kesildiğinde mesaj göster</string>
+
+    <!-- Connection settings -->
+    <string name="vnc_pref_connection_group">Bağlantı ayarları</string>
+    <string name="vnc_pref_connection_save_error">Bağlantı ayarları kaydedilemedi</string>
+
+    <string name="vnc_pref_connection_filter">Ağ filtresi</string>
+    <string name="vnc_pref_connection_filter_summary">İzleyicilere hangi adreslerin sunulacağını seçin</string>
+    <string name="vnc_pref_connection_filter_ip_version">IP sürümü</string>
+    <string name="vnc_pref_connection_filter_network_type">Ağ türü</string>
+    <string name="vnc_pref_connection_filter_address_type">Adres türü</string>
+    <string name="vnc_pref_connection_filter_private">Özel</string>
+    <string name="vnc_pref_connection_filter_non_private">Özel değil</string>
+    <string name="vnc_pref_connection_filter_selection_help">Her grupta en az bir seçenek belirleyin</string>
+    <string name="vnc_pref_connection_filter_default">Varsayılan: %1$s · %2$s · %3$s</string>
+    <string name="vnc_pref_connection_filter_help">Adresler üç grubun tümüyle eşleşmelidir. Değişiklikler izleyicilerin bağlantısını kesebilir.</string>
+
+    <string name="vnc_pref_connection_tcp_port">TCP bağlantı noktası</string>
+    <string name="vnc_pref_connection_tcp_port_summary">İzleyicilerin bağlanmak için kullandığı bağlantı noktasını ayarlayın</string>
+    <string name="vnc_pref_connection_tcp_port_label">Bağlantı noktası (1024–65535)</string>
+    <string name="vnc_pref_connection_tcp_port_error">1024 ile 65535 arasında bir tam sayı girin</string>
+    <string name="vnc_pref_connection_tcp_port_help">Bağlantı noktasını değiştirmek tüm yayın adreslerini değiştirir. Daha önce paylaşılan bağlantılar çalışmaz hâle gelir.</string>
+
+    <string name="vnc_pref_connection_stream_name">Yayın adı</string>
+    <string name="vnc_pref_connection_stream_name_summary">İzleyicilere gösterilen adı ayarlayın</string>
+    <string name="vnc_pref_connection_stream_name_label">Yayın adı (en fazla 64 karakter)</string>
+    <string name="vnc_pref_connection_stream_name_help">İzleyiciler yeni adı bir sonraki bağlantıda görür.</string>
+    <string name="vnc_pref_connection_stream_name_empty">Adsız</string>
+
+    <!-- Access settings -->
+    <string name="vnc_pref_access_group">Erişim ayarları</string>
+    <string name="vnc_pref_access_save_error">Erişim ayarları kaydedilemedi</string>
+
+    <string name="vnc_pref_access_profile">Kimlik doğrulama yöntemi</string>
+    <string name="vnc_pref_access_profile_summary">İzleyicilerin nasıl oturum açacağını seçin. Yöntemi değiştirirseniz tüm izleyicilerin bağlantısı kesilir.</string>
+
+    <string name="vnc_pref_access_password">İzleyici şifresi</string>
+    <string name="vnc_pref_access_password_summary">Oturum açmak için şifre belirleyin veya oluşturun</string>
+    <string name="vnc_pref_access_policy_new_on_module_start">Açıldığında yeni şifre</string>
+    <string name="vnc_pref_access_policy_permanent">Kalıcı şifre</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_short">Açıldığında yeni</string>
+    <string name="vnc_pref_access_policy_permanent_short">Kalıcı</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_help">VNC modunu her açtığınızda yeni bir şifre oluşturulur. Yayını başlatmak şifreyi değiştirmez.</string>
+    <string name="vnc_pref_access_policy_permanent_help">Siz değiştirene kadar aynı şifre kullanılır.</string>
+    <string name="vnc_pref_access_password_vnc_auth_label">Şifre (8 karakter)</string>
+    <string name="vnc_pref_access_password_x509_plain_label">Şifre (8–16 karakter)</string>
+    <string name="vnc_pref_access_password_vnc_auth_rule">Tam olarak 8 harf veya rakam kullanın (A–Z, a–z, 0–9).</string>
+    <string name="vnc_pref_access_password_x509_plain_rule">8–16 harf veya rakam kullanın (A–Z, a–z, 0–9).</string>
+    <string name="vnc_pref_access_password_change_effect">Şifreyi değiştirirseniz bu düzenleyiciyi kapattığınızda tüm izleyicilerin bağlantısı kesilir.</string>
+    <string name="vnc_pref_access_password_regenerate">Yeni şifre oluştur</string>
+
+    <string name="vnc_pref_access_login_limit">Oturum açma denemelerini sınırla</string>
+    <string name="vnc_pref_access_login_limit_summary">5 başarısız denemeden sonra aynı IP adresinden oturum açmayı geçici olarak engelle</string>
+    <string name="vnc_pref_access_login_limit_value">%1$d\u00A0dk</string>
+    <string name="vnc_pref_access_login_limit_label">Engelleme süresi (1–60 dakika)</string>
+    <string name="vnc_pref_access_login_limit_default">Varsayılan: %1$s · %2$s\u00A0dk</string>
+    <string name="vnc_pref_access_login_limit_error">1 ile 60 arasında bir tam sayı girin</string>
+    <string name="vnc_pref_access_login_limit_help">Mevcut izleyiciler bağlı kalır.</string>
+
+    <string name="vnc_pref_access_hide_password_on_start">Yayını başlatırken şifreyi gizle</string>
+    <string name="vnc_pref_access_hide_password_on_start_summary">Şifreyi tekrar gösterebilirsiniz</string>
+
+    <string name="vnc_pref_access_certificate">Sunucu sertifikası</string>
+    <string name="vnc_pref_access_certificate_summary">TLS sertifikasını görüntüleyin ve yönetin</string>
+    <string name="vnc_pref_access_certificate_tab_fingerprint">Parmak izi</string>
+    <string name="vnc_pref_access_certificate_tab_pin">Açık anahtar özeti</string>
+    <string name="vnc_pref_access_certificate_fingerprint_help">Parmak izinin tamamını VNC istemcinizdekiyle karşılaştırın. Fark varsa bağlantıyı iptal edin.</string>
+    <string name="vnc_pref_access_certificate_pin_help">Tırnak içindeki pin-sha256 değerini sha256/ ifadesinden sonraki metinle karşılaştırın. Büyük ve küçük harf farkı dahil herhangi bir farklılık varsa iptal edin.</string>
+    <string name="vnc_pref_access_certificate_pem_help">İstemciniz PEM sertifikası isterse BEGIN ve END satırları dahil tüm bloğu kopyalayın.</string>
+    <string name="vnc_pref_access_certificate_copy_fingerprint">Parmak izini kopyala</string>
+    <string name="vnc_pref_access_certificate_copy_pin">Açık anahtar özetini kopyala</string>
+    <string name="vnc_pref_access_certificate_copy_pem">PEM sertifikasını kopyala</string>
+    <string name="vnc_pref_access_certificate_valid_from">Geçerlilik başlangıcı</string>
+    <string name="vnc_pref_access_certificate_valid_until">Geçerlilik sonu</string>
+    <string name="vnc_pref_access_certificate_regenerate">Yeni sertifika oluştur</string>
+    <string name="vnc_pref_access_certificate_regenerate_error">Değişiklikler uygulanamadı. Tekrar deneyin.</string>
+    <string name="vnc_pref_access_certificate_replace_warning">Sertifikayı ve anahtarı değiştirdiğinizde X509Plain istemcilerinin bağlantısı kesilir. Yeniden bağlanırken yeni parmak izini veya anahtar özetini doğrulayın.</string>
+    <string name="vnc_pref_access_certificate_replace">Sertifikayı değiştir</string>
+</resources>

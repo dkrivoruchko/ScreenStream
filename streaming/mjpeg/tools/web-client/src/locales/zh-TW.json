@@ -16,7 +16,7 @@
     "pinBlocked": "倒數結束後再試一次。",
     "pinBlockedAnnouncementSecond": "PIN 碼輸入已暫時封鎖。請在 1 秒後再試一次。",
     "pinBlockedAnnouncementSeconds": "PIN 碼輸入已暫時封鎖。請在 {seconds} 秒後再試一次。",
-    "countdownSeconds": "{seconds} 秒",
+    "countdownSeconds": "{seconds}\u00A0秒",
     "pinWrong": "PIN 碼錯誤。請再試一次。",
     "pinInvalid": "請輸入六位數字（0–9）。",
     "pinSending": "正在驗證 PIN 碼…",

@@ -13,12 +13,12 @@ function createPresentation(viewportLayout, callbacks) {
     // The tooltip marks hover over the label or gap. A crossed button can receive clicks while the original button owns the label.
     let tooltipOwner = null, hoverTarget = null, touchUntil = 0;
     let display = null, mode = 'fit', image = null, width = 0, height = 0;
-    let inactivity = null, interacting = false, imageTap = null, tapHidControls = false;
+    let inactivityTimer = null, interacting = false, imageTap = null, tapHidControls = false;
     let fullscreenAttempt = null;
     let selectedMethod = 'mjpeg', started = false, paused = false;
-    const fullRequest = shell.requestFullscreen || shell.webkitRequestFullscreen;
-    const fullExit = document.exitFullscreen || document.webkitExitFullscreen;
-    fullscreenButton.hidden = !fullRequest || !fullExit;
+    const requestFullscreen = shell.requestFullscreen || shell.webkitRequestFullscreen;
+    const exitFullscreen = document.exitFullscreen || document.webkitExitFullscreen;
+    fullscreenButton.hidden = !requestFullscreen || !exitFullscreen;
     const pictureInPicture = createPictureInPicture(byId('pip'), byId('pip-video'), callbacks);
     function fullscreenElement() {
         return document.fullscreenElement || document.webkitFullscreenElement;
@@ -82,13 +82,13 @@ function createPresentation(viewportLayout, callbacks) {
         if (blocks.indexOf(controls) !== -1) hideTooltip();
         shell.classList.add('hud-hiding'); layout();
     }
-    function clearInactivity() { clearTimeout(inactivity); inactivity = null; }
+    function clearInactivity() { clearTimeout(inactivityTimer); inactivityTimer = null; }
     function activity() {
         if (paused) return;
         showBlocks();
         clearInactivity();
-        inactivity = setTimeout(() => {
-            inactivity = null;
+        inactivityTimer = setTimeout(() => {
+            inactivityTimer = null;
             if (interacting || !menu.hidden || hoverTarget || holdsFocus()) return;
             hideBlocks(autoHidingBlocks());
         }, 4000);
@@ -388,7 +388,7 @@ function createPresentation(viewportLayout, callbacks) {
                 callbacks.notice('fullscreenError');
             };
             try {
-                const result = fullscreenElement() ? fullExit.call(document) : fullRequest.call(shell);
+                const result = fullscreenElement() ? exitFullscreen.call(document) : requestFullscreen.call(shell);
                 // Promise APIs also dispatch error events; only legacy void APIs need the event fallback.
                 if (result && result.catch) result.catch(failed);
                 else attempt.fail = failed;
@@ -485,6 +485,7 @@ function createPresentation(viewportLayout, callbacks) {
         accessDenied: () => {
             rejectImageTap();
             hoverTarget = null;
+            document.title = words.app;
             shell.classList.add('access-screen');
             shell.style.backgroundColor = '';
             closeMenu(false); controls.hidden = caption.hidden = true; pictureInPicture.stop(); layout();

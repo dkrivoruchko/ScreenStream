@@ -10,10 +10,10 @@ import io.screenstream.capture.OutputSize
 import io.screenstream.capture.Rotation
 import io.screenstream.capture.SourceRegion
 import io.screenstream.capture.jpeg.JpegBackendMode
-import io.screenstream.mjpeg.networkaddress.AddressCategory
-import io.screenstream.mjpeg.networkaddress.AddressFamily
-import io.screenstream.mjpeg.networkaddress.InterfaceType
-import io.screenstream.mjpeg.networkaddress.NetworkAddressFilter
+import io.screenstream.core.networkaddress.AddressCategory
+import io.screenstream.core.networkaddress.AddressFamily
+import io.screenstream.core.networkaddress.InterfaceType
+import io.screenstream.core.networkaddress.NetworkAddressFilter
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -194,23 +194,21 @@ internal data class NetworkSettings(
     }
 
     companion object {
-        val DEFAULT_FILTER: NetworkAddressFilter = NetworkAddressFilter(
-            families = setOf(AddressFamily.Ipv4),
-            interfaceTypes = setOf(InterfaceType.Wifi, InterfaceType.Ethernet),
-            categories = setOf(AddressCategory.Private),
-        )
+        val DEFAULT_FILTER: NetworkAddressFilter = NetworkAddressFilter()
         const val DEFAULT_HTTP_PORT: Int = 8080
         val HTTP_PORT_RANGE: IntRange = 1024..65535
     }
 }
 
 /**
- * Access changes except [hidePinOnCaptureStart] require setup edits; late observations cannot change busy credentials.
- * Random PIN regeneration works for either policy; typed edits require Permanent. Enabling protection
- * without a PIN generates and saves six ASCII digits before protected viewing opens.
+ * Access changes except [hidePinOnCaptureStart] require setup edits. Changes to these restricted settings
+ * observed during a capture attempt wait for successful cleanup.
+ * Random PIN regeneration works for either policy. Typed edits require Permanent.
+ * Opening the module generates and saves a missing PIN even with protection off.
+ * Enabling protection also fills a missing PIN before protected viewing opens.
  *
  * [hidePinOnCaptureStart] is live-editable. Changes to the active capture hide flag reset PIN visibility
- * below stream addresses and in access settings, including the editor. Users can reveal it again.
+ * below stream addresses and in the PIN editor. Users can reveal it again.
  * [limitWrongPins] blocks after five wrong entries per immediate IP, shared across listening addresses.
  * Existing authorization survives a block; requests do not extend it, and success/expiry resets attempts.
  * [blockMinutes] changes affect later blocks.
@@ -245,7 +243,7 @@ internal data class AccessSettings(
         /** Keep the PIN until random regeneration or a typed edit while fully idle. */
         Permanent,
 
-        /** Generate once on protected module activation; capture Start/Stop and background resume keep it. */
+        /** Replace an existing PIN on protected module activation. Capture Start/Stop and background resume keep it. */
         NewOnModuleStart,
     }
 
@@ -265,8 +263,9 @@ internal data class AccessSettings(
 }
 
 /**
- * Redacts generated settings/UI strings through [toString]; serialization preserves the supplied text.
- * PIN validation belongs to [AccessSettings]. Reveal [value] only for an explicit user action.
+ * Redacts the text in [toString] and in generated strings that contain it. Serialization writes it unchanged.
+ * PIN validation belongs to [AccessSettings]. Read [value] only where the credential itself is needed.
+ * Never log it.
  */
 @Immutable
 @Serializable
@@ -330,24 +329,24 @@ internal data class WebPageSettings(
         val DEFAULT_CONTROLS_LAYOUT: BlockLayout = BlockLayout(Edge.Bottom, Presentation.Overlay, autoHide = true)
 
         fun defaultTitle(): String {
-            val manufacturer = Build.MANUFACTURER.trim()
-            val model = Build.MODEL.trim()
-            return when {
-                model.startsWith(manufacturer, ignoreCase = true) -> model
-                else -> listOf(manufacturer, model).filter(String::isNotBlank).joinToString(" ")
-            }.ifBlank { "Android device" }.let(::normalizeTitle)
+            fun knownDevicePart(value: String): String =
+                value.trim().takeUnless { it.equals(Build.UNKNOWN, ignoreCase = true) }.orEmpty()
+
+            val manufacturer = knownDevicePart(Build.MANUFACTURER)
+            val model = knownDevicePart(Build.MODEL)
+            val title = if (model.startsWith(manufacturer, ignoreCase = true)) model else "$manufacturer $model".trim()
+            return normalizeTitle(title.ifBlank { "Android device" })
         }
     }
 }
 
 /**
- * Address loss means that no selected addresses remain. HTTP bind failures do not count.
- * Any detected address matching the filter cancels the timer, including at the final check.
- * Timeout edits keep the same loss episode.
+ * The timeout runs only during an active capture attempt, after discovery settles and while
+ * no eligible listener reports Listening. A filter change resets the timer. A delay edit keeps its start time.
  * [postStopImage] applies whenever no current capture image exists. Last frame falls back to logo;
  * fallback edits retain the latest real frame.
  * Screen-off Stop ends capture when the device goes to sleep; waking does not restart it.
- * Notification preferences do not control statistics collection.
+ * [notifySlowViewers] controls only the on-device warning. Statistics collection is independent.
  */
 @Immutable
 @Serializable

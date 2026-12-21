@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
+import io.screenstream.mjpeg.reportMjpegFailure
 import io.screenstream.shared.logging.Logger
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -32,6 +33,7 @@ internal class AndroidScreenOffObserver(private val context: Context) : KoinComp
 
     /**
      * ScreenOff means the device was non-interactive before or immediately after registration.
+     * Rejected means admission is closed. Rethrows a cleanup failure retained from an earlier registration.
      * The callback runs on the main thread.
      */
     @SuppressLint("UnspecifiedRegisterReceiverFlag") // ACTION_SCREEN_OFF is exclusively a protected system broadcast.
@@ -69,21 +71,21 @@ internal class AndroidScreenOffObserver(private val context: Context) : KoinComp
         }
     }
 
+    /** Ignores an ID that is not registered. A cleanup failure is retained, closes admission permanently and is rethrown. */
     fun unregister(registrationId: Uuid) {
         synchronized(gate) { unregisterLocked(registrationId) }
     }
 
     /** Permanently closes admission and unregisters synchronously. Returns false if any cleanup failed. */
-    fun close(): Boolean = synchronized(gate) {
-        admissionClosed = true
-        registration?.let { current ->
-            try {
-                unregisterLocked(current.id)
-            } catch (failure: Exception) {
-                log.e("Cleanup.screenOff", "Screen-off receiver cleanup failed", failure)
-            }
+    fun close(): Boolean = try {
+        synchronized(gate) {
+            admissionClosed = true
+            registration?.let { unregisterLocked(it.id) }
+            cleanupFailure == null
         }
-        cleanupFailure == null
+    } catch (failure: Exception) {
+        log.reportMjpegFailure("Cleanup.screenOff", "Screen-off receiver cleanup failed", failure)
+        false
     }
 
     private fun unregisterLocked(registrationId: Uuid) {

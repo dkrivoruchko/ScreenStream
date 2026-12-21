@@ -9,9 +9,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * Capture selection and pooled JPEG storage for one serialized producer and multiple readers.
- * Lock order is runtime control gate → store monitor; the store never calls runtime. Copies and
- * reader wakeups run outside this monitor. Leases keep bytes valid across reselection and disposal.
+ * Image selection and pooled JPEG storage for one serialized producer and multiple readers.
+ * Lock order is HTTP control monitor → store monitor. The store never calls HTTP delivery.
+ * Copies and reader wakeups run outside the store monitor. Leases keep bytes valid across
+ * reselection and disposal.
  */
 internal class JpegStore {
     private val monitor = Any()
@@ -91,13 +92,14 @@ internal class JpegStore {
         val imageKindChanged = try {
             require(byteCount > 0)
             val reservedBuffer = copyBuffer
-            val canReuseBuffer = reservedBuffer != null &&
-                    reservedBuffer.size >= byteCount &&
-                    reservedBuffer.size.toLong() <= byteCount.toLong() * 2
-            val buffer = if (canReuseBuffer) {
-                reservedBuffer
-            } else {
-                ByteArray(byteCount)
+            val buffer = when {
+                reservedBuffer == null || reservedBuffer.size > byteCount.toLong() * 2 -> ByteArray(byteCount)
+                reservedBuffer.size >= byteCount -> reservedBuffer
+                else -> {
+                    // Leave room for small increases in JPEG size only when replacing an undersized spare.
+                    val capacity = byteCount.toLong() + byteCount / 8
+                    ByteArray(if (capacity <= Int.MAX_VALUE) capacity.toInt() else byteCount)
+                }
             }
             copyBuffer = buffer
             copyTo(buffer)
@@ -135,7 +137,7 @@ internal class JpegStore {
     }
 
     /**
-     * Permanently close producer/reader admission and drop owned storage. Runtime separately closes
+     * Permanently close producer/reader admission and drop owned storage. HTTP delivery separately closes
      * reader handles and cancels jobs. Writer leases remain valid until release; pending copies
      * cannot publish or refill the pool.
      */
@@ -178,7 +180,7 @@ internal class JpegStore {
         }
     }
 
-    // A resumed reader may enter runtime; never wake collectors while holding the store monitor.
+    // A resumed reader may enter HTTP delivery. Never wake collectors while holding the store monitor.
     private fun wakeReaders() {
         changeRevision.update { it + 1 }
     }
@@ -236,7 +238,7 @@ internal class JpegStore {
             get() = synchronized(monitor) { closed || readerClosed }
 
         /**
-         * Transfer the initial lease or admit a selected image; every result needs one [releaseFrame].
+         * Transfer the initial lease or admit a selected image. Release each non-null result exactly once with [releaseFrame].
          * On null, end if [isClosed], otherwise wait for [changeRevision]. Observe its revision before this
          * call so a concurrent publication or cutoff cannot leave the writer waiting for a lost wakeup.
          */

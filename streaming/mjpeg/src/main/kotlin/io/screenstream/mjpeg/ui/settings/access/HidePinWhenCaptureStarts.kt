@@ -22,7 +22,7 @@ internal fun HidePinWhenCaptureStartsSettingItem(
 ) {
     SettingSwitchItem(
         info = HidePinWhenCaptureStartsSearch.info,
-        iconRes = R.drawable.mjpeg_icon_password,
+        iconRes = R.drawable.mjpeg_icon_visibility_off,
         checked = hidePinOnCaptureStart,
         onToggle = { onAccessChange { copy(hidePinOnCaptureStart = !this.hidePinOnCaptureStart) } },
     )

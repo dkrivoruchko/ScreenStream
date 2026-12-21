@@ -15,9 +15,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -38,26 +36,21 @@ import io.screenstream.mjpeg.settings.SecretValue
 import io.screenstream.mjpeg.settings.seedSettings
 import io.screenstream.mjpeg.settings.withBlockedSettingsWrite
 import io.screenstream.mjpeg.ui.MjpegTestTheme
+import io.screenstream.mjpeg.ui.QueuedSettingsFixture
 import io.screenstream.mjpeg.ui.closeTestModal
+import io.screenstream.mjpeg.ui.readSettings
 import io.screenstream.mjpeg.ui.settings.access.AccessSettingsGroup
 import io.screenstream.mjpeg.ui.settings.access.HidePinWhenCaptureStartsSearch
 import io.screenstream.mjpeg.ui.settings.access.PinProtectionSearch
+import io.screenstream.mjpeg.ui.settings.access.PinSearch
 import io.screenstream.mjpeg.ui.settings.images.GrayscaleSearch
 import io.screenstream.mjpeg.ui.settings.images.ImageSettingsGroup
 import io.screenstream.mjpeg.ui.settings.images.JpegBackendSearch
 import io.screenstream.mjpeg.ui.settings.images.JpegBackendSettingItem
 import io.screenstream.mjpeg.ui.settings.webpage.StreamNameSearch
 import io.screenstream.mjpeg.ui.settings.webpage.WebPageSettingsGroup
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
+import io.screenstream.mjpeg.ui.withPausedSettingsWrites
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.Test
@@ -195,7 +188,7 @@ internal class SettingsSaveFailureTest {
         val preferences = context.preferencesDataStoreFile("mjpeg")
         val originalBytes = preferences.readBytes()
         val settings = MjpegSettings(context)
-        val original = runBlocking { withTimeout(5.seconds) { settings.data.first() } }
+        val original = settings.readSettings()
         assertEquals("Before failure", original.web.title)
         compose.setContent {
             MjpegTestTheme {
@@ -219,30 +212,30 @@ internal class SettingsSaveFailureTest {
         assertEquals(toastCount + 1, ShadowToast.shownToastCount())
         assertEquals(compose.activity.getString(R.string.mjpeg_pref_web_save_error), ShadowToast.getTextOfLatestToast())
         assertEquals(Toast.LENGTH_SHORT, ShadowToast.getLatestToast().duration)
-        assertEquals(original, runBlocking { withTimeout(5.seconds) { settings.data.first() } })
+        assertEquals(original, settings.readSettings())
         assertContentEquals(originalBytes, preferences.readBytes())
     }
 
     @Test
     fun failedAdmittedSaveShowsNoToastAfterGroupRemoval() {
-        val scheduler = TestCoroutineScheduler()
-        val settings = MjpegSettings(
-            IsolatedSettingsContext(compose.activity, temporaryFolder.newFolder()),
-            StandardTestDispatcher(scheduler),
-        )
-        val original = runBlocking { withTimeout(5.seconds) { settings.data.first() } }
+        val fixture = QueuedSettingsFixture(compose.activity, temporaryFolder)
+        val settings = fixture.settings
+        val original = settings.readSettings()
         val visible = mutableStateOf(true)
+        val saving = mutableListOf<Boolean>()
         lateinit var save: (MjpegSettings.Data.() -> MjpegSettings.Data) -> Unit
         compose.setContent {
             if (visible.value) {
-                val submit = rememberMjpegSettingsSave(settings, "Test.save", "Injected save failure", R.string.mjpeg_pref_web_save_error)
+                val submit = rememberMjpegSettingsSave(settings, "Test.save", "Injected save failure", R.string.mjpeg_pref_web_save_error) {
+                    saving += it
+                }
                 SideEffect { save = submit }
             }
         }
 
         var entered = false
         val toastCount = ShadowToast.shownToastCount()
-        compose.withPausedSettingsWrites(settings, scheduler) {
+        compose.withPausedSettingsWrites(fixture) {
             compose.runOnIdle {
                 save {
                     entered = true
@@ -252,9 +245,12 @@ internal class SettingsSaveFailureTest {
             }
             compose.waitForIdle()
             assertFalse(entered)
+            assertEquals(listOf(true), saving)
         }
         assertTrue(entered)
-        assertEquals(original, runBlocking { withTimeout(5.seconds) { settings.data.first() } })
+        compose.waitUntil(5_000) { saving.size == 2 }
+        assertEquals(listOf(true, false), saving)
+        assertEquals(original, settings.readSettings())
         compose.runOnIdle { assertEquals(toastCount, ShadowToast.shownToastCount()) }
     }
 }
@@ -272,10 +268,8 @@ internal class QueuedSettingsEditTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private val scheduler = TestCoroutineScheduler()
-    private val settings by lazy {
-        MjpegSettings(IsolatedSettingsContext(compose.activity, temporaryFolder.newFolder()), StandardTestDispatcher(scheduler))
-    }
+    private val fixture by lazy { QueuedSettingsFixture(compose.activity, temporaryFolder) }
+    private val settings get() = fixture.settings
     private val policy = mutableStateOf(MjpegSettings.EditPolicy.All)
 
     @Test
@@ -287,35 +281,40 @@ internal class QueuedSettingsEditTest {
         assertAccessEdits(MjpegSettings.EditPolicy.All, enabled = false, pinPolicy = AccessSettings.PinPolicy.Permanent)
 
     private fun assertAccessEdits(policyAtCommit: MjpegSettings.EditPolicy, enabled: Boolean, pinPolicy: AccessSettings.PinPolicy) {
-        val initial = readSettings()
+        val initial = settings.readSettings()
+        val access = initial.access.copy(pin = SecretValue("000123"))
+        val saving = mutableListOf<Boolean>()
         compose.setContent {
             MjpegTestTheme {
                 AccessSettingsGroup(
-                    accessSettings = initial.access,
+                    accessSettings = access,
                     mjpegSettings = settings,
                     editPolicy = policy.value,
                     hidePinOnCapture = false,
-                    visibleSettings = setOf(PinProtectionSearch.info, HidePinWhenCaptureStartsSearch.info),
+                    visibleSettings = setOf(PinProtectionSearch.info, PinSearch.info, HidePinWhenCaptureStartsSearch.info),
                     expanded = true,
                     onExpandedChange = {},
+                    onAccessSavingChange = { saving += it },
                 )
             }
         }
 
         // Both switches must invert the previously queued values, even though the screen still shows the defaults.
-        val latest = initial.access.copy(pinEnabled = true, pin = SecretValue("000123"), hidePinOnCaptureStart = false, blockMinutes = 7)
-        compose.withPausedSettingsWrites(settings, scheduler, priorWrite = { copy(access = latest) }) {
-            val protection = compose.activity.getString(R.string.mjpeg_pref_access_protection)
-            compose.onNodeWithContentDescription(protection).performClick()
-            compose.onNodeWithText(protection).performClick()
-            compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_pref_access_policy_permanent)).performScrollTo().performClick()
+        val latest = access.copy(pinEnabled = true, hidePinOnCaptureStart = false, blockMinutes = 7)
+        compose.withPausedSettingsWrites(fixture, priorWrite = { copy(access = latest) }) {
+            compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_pref_access_protection)).performClick()
+            compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_pref_access_pin)).performClick()
+            compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_pref_access_policy_permanent_short)).performScrollTo().performClick()
             compose.closeTestModal()
             compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_pref_access_hide_pin_on_start)).performClick()
+            assertEquals(listOf(true, true), saving)
             compose.runOnIdle { policy.value = policyAtCommit }
             compose.waitForIdle()
         }
+        compose.waitUntil(5_000) { saving.size == 4 }
+        assertEquals(listOf(true, true, false, false), saving)
         val expected = latest.copy(pinEnabled = enabled, pinPolicy = pinPolicy, hidePinOnCaptureStart = true)
-        assertEquals(initial.copy(access = expected), readSettings())
+        assertEquals(initial.copy(access = expected), settings.readSettings())
         compose.runOnIdle { assertEquals(0, ShadowToast.shownToastCount()) }
     }
 
@@ -328,7 +327,7 @@ internal class QueuedSettingsEditTest {
         assertImageEdits(MjpegSettings.EditPolicy.All, JpegBackendMode.FrameworkOnly)
 
     private fun assertImageEdits(policyAtCommit: MjpegSettings.EditPolicy, expectedBackend: JpegBackendMode) {
-        val initial = readSettings()
+        val initial = settings.readSettings()
         compose.setContent {
             MjpegTestTheme {
                 ImageSettingsGroup(
@@ -342,7 +341,7 @@ internal class QueuedSettingsEditTest {
             }
         }
         val latest = initial.image.copy(colorMode = ColorMode.Grayscale, jpegQuality = 43)
-        compose.withPausedSettingsWrites(settings, scheduler, priorWrite = { copy(image = latest) }) {
+        compose.withPausedSettingsWrites(fixture, priorWrite = { copy(image = latest) }) {
             compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_pref_image_encoder)).performClick()
             compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_pref_image_encoder_standard)).performScrollTo().performClick()
             compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_pref_image_grayscale)).performClick()
@@ -350,41 +349,7 @@ internal class QueuedSettingsEditTest {
             compose.waitForIdle()
         }
         val expected = latest.copy(colorMode = ColorMode.Color, jpegBackendMode = expectedBackend)
-        assertEquals(initial.copy(image = expected), readSettings())
+        assertEquals(initial.copy(image = expected), settings.readSettings())
         compose.runOnIdle { assertEquals(0, ShadowToast.shownToastCount()) }
-    }
-
-    private fun readSettings(): MjpegSettings.Data = runBlocking { withTimeout(5.seconds) { settings.data.first() } }
-}
-
-/** Delay dispatch until the UI changes, then drain admitted writes even if an assertion failed. */
-@OptIn(ExperimentalCoroutinesApi::class)
-internal fun AndroidComposeTestRule<*, *>.withPausedSettingsWrites(
-    settings: MjpegSettings,
-    scheduler: TestCoroutineScheduler,
-    priorWrite: (MjpegSettings.Data.() -> MjpegSettings.Data)? = null,
-    block: () -> Unit,
-) {
-    val scope = CoroutineScope(Dispatchers.Default)
-    try {
-        val firstSave = priorWrite?.let { transform ->
-            scope.async(start = CoroutineStart.UNDISPATCHED) { settings.updateData(transform) }
-        }
-        val result = runCatching(block)
-        try {
-            val saveBarrier = scope.async(start = CoroutineStart.UNDISPATCHED) { settings.updateData { this } }
-            waitUntil(5_000) {
-                scheduler.runCurrent()
-                (firstSave?.isCompleted != false) && saveBarrier.isCompleted
-            }
-            firstSave?.getCompleted()
-            saveBarrier.getCompleted()
-        } catch (failure: Throwable) {
-            val primary = result.exceptionOrNull() ?: throw failure
-            if (primary !== failure) primary.addSuppressed(failure)
-        }
-        result.getOrThrow()
-    } finally {
-        scope.cancel()
     }
 }

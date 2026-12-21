@@ -1,8 +1,9 @@
 package io.screenstream.mjpeg.http
 
 import io.screenstream.core.module.StreamingModule.CaptureAttemptId
+import io.screenstream.core.networkaddress.IpKey
 import io.screenstream.mjpeg.MjpegCaptureSession.State.Status
-import io.screenstream.mjpeg.networkaddress.NetworkAddress
+import io.screenstream.mjpeg.network.AddressGroup
 import io.screenstream.mjpeg.settings.AccessSettings
 import io.screenstream.mjpeg.settings.SecretValue
 import io.screenstream.mjpeg.settings.StreamBehaviorSettings.PostStopImage
@@ -10,7 +11,12 @@ import io.screenstream.mjpeg.settings.WebPageSettings
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.uuid.Uuid
 
-/** One module's HTTP lifetime, independent of capture resource cleanup. */
+/**
+ * One module's HTTP lifetime, independent of capture resource cleanup.
+ *
+ * Before calling [start] or [updateConfiguration] with protection enabled, supply a non-null PIN.
+ * A missing PIN can throw IllegalArgumentException after side effects have begun.
+ */
 internal interface HttpDelivery {
     val info: StateFlow<Info>
 
@@ -29,18 +35,29 @@ internal interface HttpDelivery {
     ): Boolean
 
     /**
-     * Replace the ready address plan without waiting for bind or cleanup. Controller owns selection
-     * and permission; unchanged incarnations and responses survive. Before activation, plans remain
-     * Pending. Accepted work survives caller cancellation; terminal stop ignores later plans.
+     * Replace the permitted address plan without waiting for bind or cleanup. A plan change preserves
+     * an incarnation and its responses if the same scoped IP and port remain planned and the group
+     * retains every previously selected interface. Before activation, plans remain Pending.
+     * Accepted work survives caller cancellation.
+     * Supply one group per scoped IP and a port in 1..65535.
+     * Invalid plans throw IllegalArgumentException and leave the current plan intact.
+     * Terminal stop ignores later plans.
      */
-    suspend fun configureServers(addresses: List<NetworkAddress>, port: Int)
+    suspend fun configureServers(addresses: List<AddressGroup>, port: Int)
 
-    /** Reset the three-attempt budget only for this current Failed incarnation. Stale IDs do nothing. */
+    /**
+     * Reset the three-attempt budget for the current Failed incarnation only. Stale IDs do nothing.
+     * Retry still waits for listener cleanup and any applicable retry deadline.
+     */
     fun retryServer(id: Uuid)
 
     /**
-     * Credential rotation closes old responses' next-frame admission; an acquired JPEG may finish.
-     * Policy edits and an unchanged enabled PIN preserve credentials.
+     * Turning PIN protection on or off, or changing the PIN while it is on, rotates credentials.
+     * Rotation clears client rows, cancels state WebSockets and closes old responses' next-frame admission.
+     * An acquired JPEG may finish.
+     * With [PostStopImage.LastAvailableFrame], newly authorized viewers can see a picture
+     * from before rotation, including one from an earlier capture.
+     * Other edits preserve credentials.
      * False means not activated or terminally stopped.
      */
     fun updateConfiguration(accessSettings: AccessSettings, postStopImage: PostStopImage, webSettings: WebPageSettings): Boolean
@@ -55,23 +72,28 @@ internal interface HttpDelivery {
     /**
      * Ignore stale attempts. Without a current capture image, apply the configured image fallback.
      * The capture session owns and serializes phase/generation decisions, retaining Failed until a new
-     * [registerCapture]. Apply the pair atomically; null generation revokes production. Closure independently
+     * [registerCapture]. Apply the pair atomically. A null generation revokes publication. Closure independently
      * rejects updates and JPEG offers. Unexpected operation failure terminates HTTP.
      */
-    fun updateCaptureStatus(id: CaptureAttemptId, state: Status, captureGeneration: Any?)
+    fun updateCaptureStatus(id: CaptureAttemptId, status: Status, captureGeneration: Any?)
 
     /**
      * Copy borrowed bytes synchronously outside both monitors, fencing admission and publication by
      * the generation captured by the session before entering this call. Its unique identity also rejects old attempts.
+     * [byteCount] must be positive.
      * [copyTo] runs at most once, writes [byteCount] bytes at offset zero or throws, and must not retain the buffer.
-     * Closed/stale generations ignore the offer; failed copies return reusable storage.
+     * A closed or stale generation ignores the offer. A failed copy returns eligible storage when possible and rethrows.
      */
     fun offerJpeg(expectedCaptureGeneration: Any, byteCount: Int, copyTo: (ByteArray) -> Unit)
 
     /** Close admission immediately, force cancellation, and start cleanup independent of its waiter. */
     fun requestStop()
 
-    /** Await the same cleanup; cancelling this waiter never abandons resources. */
+    /**
+     * Start shutdown if needed and await shared cleanup. Cancelling this waiter leaves cleanup running.
+     * A runtime failure alone does not fail this wait. Cleanup failures propagate even if [Info.fatalCause]
+     * already reports an earlier failure.
+     */
     suspend fun stop()
 
     enum class ServerFailure {
@@ -90,12 +112,13 @@ internal interface HttpDelivery {
     }
 
     /**
-     * UUID identifies the planned incarnation separately from the network-address ID.
-     * Removal/reselection or a port change creates a new UUID; metadata edits preserve it.
+     * The controller uses [ip] to look up the current interface metadata.
+     * UUID identifies the planned incarnation. Losing any selected interface or changing the port
+     * replaces it. Adding an interface or updating metadata preserves it.
      */
     data class ServerInfo(
         val id: Uuid,
-        val address: NetworkAddress,
+        val ip: IpKey,
         val port: Int,
         val state: ServerState,
     )
@@ -128,7 +151,7 @@ internal interface HttpDelivery {
      * [sampledAtElapsedRealtimeMillis]. Counts include completed JPEG payloads and repeats,
      * excluding framing and partial writes; they do not prove network delivery.
      * Shutdown clears servers/clients; rotation clears clients. Both preserve global totals.
-     * [fatalCause] reports a terminal runtime failure.
+     * [fatalCause] reports a terminal HTTP delivery failure.
      */
     data class Info(
         val servers: List<ServerInfo> = emptyList(),

@@ -50,7 +50,8 @@ internal class JpegBlocks : OutputStream() {
 
     /**
      * Copy [view] synchronously because native code can free the segment on return.
-     * Only a size or allocation failure returns `false`. Other failures throw.
+     * Returns `false` only if this write would exceed `Int.MAX_VALUE` total bytes or block
+     * allocation runs out of memory. Invalid segments and all other failures throw.
      */
     internal fun copyNativeSegment(view: ByteBuffer, segmentByteCount: Int): Boolean {
         requireWritable()

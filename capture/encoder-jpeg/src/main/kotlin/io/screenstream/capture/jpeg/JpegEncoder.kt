@@ -20,6 +20,8 @@ import io.screenstream.capture.sink.RgbaSink
  *
  * The encoder prepares two full-size direct RGBA buffers. Framework compression also keeps
  * a full-size bitmap and can require a scratch row for a padded bitmap.
+ * Failure to allocate the direct buffers, bitmap or scratch row can end capture with
+ * [io.screenstream.capture.ScreenCaptureProblem.ResourceExhausted].
  *
  * Each JPEG must fit in [Int.MAX_VALUE] bytes. The managed output pool grows on demand and can
  * retain peak capacity for three JPEGs, one being encoded, one cached and one still in use by
@@ -67,6 +69,10 @@ public class JpegEncoder(
      * throws. Only one subscription can be active, even before attachment. If the run has stopped
      * accepting work and no subscription is active, this call returns without starting a thread.
      *
+     * If setup ends without attaching this encoder, ensure the consuming coroutine is cancelled.
+     * Otherwise this call and its delivery thread can wait indefinitely. If session creation fails
+     * after attachment, the engine closes the encoder.
+     *
      * Each subscription runs [onFrame] on a dedicated thread, one frame at a time. Use
      * [JpegFrame.copyTo] before returning to keep the bytes. A slow callback delays later
      * deliveries and holds its JPEG while encoding continues.
@@ -82,8 +88,11 @@ public class JpegEncoder(
      * Once selected, a frame can reach [onFrame] during a pause, after cancellation, after a quality
      * change or after the run stops accepting work. A newer JPEG cannot replace that selection.
      * Capture can stop before the callback returns. This call waits for the callback even on cancellation.
-     * Never wait for the consuming coroutine inside [onFrame]. To replace an active subscription,
-     * cancel and join that coroutine from outside the callback first.
+     * Keep callback resources alive until this call finishes.
+     *
+     * Never wait for the consuming coroutine inside [onFrame]. To confirm completion after
+     * cancellation, join it from outside the callback. To replace an active subscription,
+     * cancel and join the consuming coroutine first.
      *
      * Thread startup and callback failures propagate to the caller without stopping the encoder.
      * Cancellation can take precedence over a callback failure.
@@ -114,6 +123,9 @@ public enum class JpegBackendMode {
      * this retry, resumption alone does not restart it. A platform compressor allocation error can
      * qualify as a rejection. Failures storing or transferring JPEG output, exceptions propagated
      * through JNI and buffer ownership errors never qualify.
+     *
+     * Running out of JPEG output storage fails that encode without disabling native compression.
+     * Other nonrecoverable native failures can end the run.
      */
     Auto,
 

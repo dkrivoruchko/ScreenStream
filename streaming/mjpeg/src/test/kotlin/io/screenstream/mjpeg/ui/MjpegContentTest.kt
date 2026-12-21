@@ -1,20 +1,14 @@
 package io.screenstream.mjpeg.ui
 
-import android.content.ClipDescription
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.movableContentOf
@@ -22,8 +16,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
@@ -44,7 +36,6 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -59,9 +50,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.core.module.StreamingModule.Ui.ModalHost
+import io.screenstream.mjpeg.MjpegCaptureSession.State.SuspensionProblem
 import io.screenstream.mjpeg.MjpegKoinTestRule
 import io.screenstream.mjpeg.MjpegStreamingModule
 import io.screenstream.mjpeg.R
@@ -69,11 +60,6 @@ import io.screenstream.mjpeg.settings.IsolatedSettingsContext
 import io.screenstream.mjpeg.settings.MjpegSettings
 import io.screenstream.mjpeg.ui.UiController.Action
 import io.screenstream.mjpeg.ui.UiController.Command
-import io.screenstream.mjpeg.ui.main.clientInfo
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -107,9 +93,9 @@ internal class MjpegContentTest {
 
     @Test
     fun captureButtonSendsOnlyEnabledActions() {
-        showContent { it.CaptureActionButton() }
+        showContent { it.CaptureActionButton(allowStart = true) }
         val start = compose.onNodeWithText(text(R.string.mjpeg_stream_start_capture))
-        val stop = compose.onNodeWithText(text(R.string.mjpeg_stream_stop_capture))
+        val stop = compose.onNodeWithContentDescription(text(R.string.mjpeg_stream_stop_capture))
         start.assertIsNotEnabled()
 
         setAction(Action.Start(enabled = true))
@@ -128,12 +114,60 @@ internal class MjpegContentTest {
     }
 
     @Test
+    fun unresponsiveHostDisablesStartAndKeepsBusyAndStopAvailable() {
+        controller.state.value = controller.state.value.copy(action = Action.Start(enabled = true))
+        showContent { it.CaptureActionButton(allowStart = false) }
+        val start = compose.onNodeWithText(text(R.string.mjpeg_stream_start_capture)).assertIsNotEnabled()
+        start.performSemanticsAction(SemanticsActions.OnClick) { click -> click() }
+        compose.runOnIdle { assertTrue(controller.commands.isEmpty()) }
+
+        setAction(Action.Busy)
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo.Indeterminate)).assertExists()
+        compose.onNode(hasClickAction()).assertIsNotEnabled()
+
+        val attempt = StreamingModule.CaptureAttemptId(controller.instanceId)
+        setAction(Action.Stop(attempt))
+        compose.onNodeWithContentDescription(text(R.string.mjpeg_stream_stop_capture)).assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf<Command>(Command.Stop(attempt)), controller.commands) }
+    }
+
+    @Test
+    fun countdownTickKeepsTheSpokenStopLabelAndThePressedAttempt() {
+        val attempt = StreamingModule.CaptureAttemptId(controller.instanceId)
+        controller.state.value = controller.state.value.copy(action = Action.Stop(attempt), remainingSeconds = 10)
+        showContent { it.CaptureActionButton(allowStart = true) }
+        val stop = compose.onNodeWithContentDescription(text(R.string.mjpeg_stream_stop_capture))
+        val center = stop.assertIsEnabled().fetchSemanticsNode().boundsInRoot.center
+        compose.onRoot().performTouchInput { down(center) }
+        compose.runOnIdle { controller.state.value = controller.state.value.copy(remainingSeconds = 9) }
+        stop.assertIsEnabled()
+        compose.onRoot().performTouchInput { up() }
+        compose.runOnIdle { assertEquals(listOf<Command>(Command.Stop(attempt)), controller.commands) }
+    }
+
+    @Test
+    fun suspensionMessageTracksTheCurrentProblemAndDisappearsOnRecovery() {
+        showContent { ui -> ui.sections.firstOrNull { it.id == "suspension" }?.content?.invoke() }
+        val messages = mapOf(
+            SuspensionProblem.InvalidRequest to R.string.mjpeg_error_suspension_invalid_request,
+            SuspensionProblem.CaptureUnavailable to R.string.mjpeg_error_suspension_unavailable,
+            SuspensionProblem.ResourceExhausted to R.string.mjpeg_error_suspension_resources,
+        )
+        for ((problem, resource) in messages) {
+            compose.runOnIdle { controller.state.value = controller.state.value.copy(suspensionProblem = problem) }
+            compose.onNodeWithText(text(resource)).assertIsDisplayed()
+        }
+        compose.runOnIdle { controller.state.value = controller.state.value.copy(suspensionProblem = null) }
+        messages.values.forEach { compose.onNodeWithText(text(it)).assertDoesNotExist() }
+    }
+
+    @Test
     fun staleStopClickBeforeRecompositionIsIgnored() {
         val initial = StreamingModule.CaptureAttemptId(controller.instanceId)
         val next = StreamingModule.CaptureAttemptId(controller.instanceId)
         controller.state.value = controller.state.value.copy(action = Action.Stop(initial))
-        showContent { it.CaptureActionButton() }
-        val stop = compose.onNodeWithText(text(R.string.mjpeg_stream_stop_capture))
+        showContent { it.CaptureActionButton(allowStart = true) }
+        val stop = compose.onNodeWithContentDescription(text(R.string.mjpeg_stream_stop_capture))
         stop.performSemanticsAction(SemanticsActions.OnClick) { click ->
             // Deliver the old callback before Compose can replace the button.
             controller.state.value = controller.state.value.copy(action = Action.Stop(next))
@@ -157,13 +191,18 @@ internal class MjpegContentTest {
 
     private fun assertPressCancelled(initial: Action, initialLabel: Int) {
         controller.state.value = controller.state.value.copy(action = initial)
-        showContent { it.CaptureActionButton() }
+        showContent { it.CaptureActionButton(allowStart = true) }
         val nextAttempt = StreamingModule.CaptureAttemptId(controller.instanceId)
-        val buttonCenter = compose.onNodeWithText(text(initialLabel)).assertIsEnabled().fetchSemanticsNode().boundsInRoot.center
+        val button = if (initial is Action.Stop) {
+            compose.onNodeWithContentDescription(text(initialLabel))
+        } else {
+            compose.onNodeWithText(text(initialLabel))
+        }
+        val buttonCenter = button.assertIsEnabled().fetchSemanticsNode().boundsInRoot.center
         // The button may leave composition between events. Finish the same gesture on the stable root.
         compose.onRoot().performTouchInput { down(buttonCenter) }
         setAction(Action.Stop(nextAttempt))
-        val stop = compose.onNodeWithText(text(R.string.mjpeg_stream_stop_capture)).assertIsEnabled()
+        val stop = compose.onNodeWithContentDescription(text(R.string.mjpeg_stream_stop_capture)).assertIsEnabled()
         compose.onRoot().performTouchInput { up() }
         compose.runOnIdle { assertTrue(controller.commands.isEmpty()) }
 
@@ -372,73 +411,6 @@ private fun SearchTestLayout(ui: StreamingModule.Ui) {
         LazyColumn(Modifier.weight(1f)) {
             items(ui.sections, key = { it.id }) { section -> section.content() }
         }
-        ui.CaptureActionButton(Modifier.padding(8.dp))
-    }
-}
-
-internal class RecordingClipboard : Clipboard {
-    private val writes = mutableListOf<ClipEntry?>()
-
-    override suspend fun getClipEntry(): ClipEntry? = writes.lastOrNull()
-
-    override suspend fun setClipEntry(clipEntry: ClipEntry?) {
-        writes += clipEntry
-    }
-
-    fun assertSensitiveCopy(label: String, value: String) {
-        val clip = checkNotNull(writes.single()).clipData
-        assertEquals(1, clip.itemCount)
-        assertEquals(value, clip.getItemAt(0).text.toString())
-        assertEquals(label, clip.description.label.toString())
-        assertTrue(checkNotNull(clip.description.extras).getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
-        writes.clear()
-    }
-}
-
-@Composable
-internal fun MjpegTestTheme(content: @Composable () -> Unit) {
-    MaterialTheme { ModalHost.Provide(TestMjpegModalHost, content) }
-}
-
-private const val DISMISS_MODAL_TAG = "dismiss-mjpeg-test-modal"
-
-internal fun AndroidComposeTestRule<*, *>.closeTestModal() {
-    onNodeWithTag(DISMISS_MODAL_TAG).performClick()
-}
-
-private object TestMjpegModalHost : ModalHost {
-    @Composable
-    override fun ContentDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
-        Dialog(onDismissRequest = onDismissRequest, content = content)
-    }
-
-    @Composable
-    override fun Modal(title: String, onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
-        ContentDialog(onDismissRequest) {
-            Surface {
-                Column(Modifier.fillMaxWidth()) {
-                    Text(title)
-                    TextButton(onClick = onDismissRequest, modifier = Modifier.testTag(DISMISS_MODAL_TAG)) {
-                        Text("Dismiss")
-                    }
-                    Box(Modifier.weight(1f, fill = false)) { content() }
-                }
-            }
-        }
-    }
-}
-
-/** Join already admitted saves while Compose can still run their continuations. Use with valid, prepared settings only. */
-internal fun AndroidComposeTestRule<*, *>.awaitSavedMjpegSettings(settings: MjpegSettings): MjpegSettings.Data {
-    val scope = CoroutineScope(Dispatchers.Default)
-    try {
-        val saved = scope.async {
-            settings.updateData { this }
-            settings.data.first()
-        }
-        waitUntil(5_000) { saved.isCompleted }
-        return runBlocking { saved.await() }
-    } finally {
-        scope.cancel()
+        ui.CaptureActionButton(allowStart = true, modifier = Modifier.padding(8.dp))
     }
 }

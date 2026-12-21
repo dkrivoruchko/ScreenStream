@@ -16,7 +16,7 @@
     "pinBlocked": "Vuelve a intentarlo cuando termine la cuenta atrás.",
     "pinBlockedAnnouncementSecond": "La introducción del PIN está bloqueada temporalmente. Vuelve a intentarlo en 1 segundo.",
     "pinBlockedAnnouncementSeconds": "La introducción del PIN está bloqueada temporalmente. Vuelve a intentarlo en {seconds} segundos.",
-    "countdownSeconds": "{seconds} s",
+    "countdownSeconds": "{seconds}\u00A0s",
     "pinWrong": "PIN incorrecto. Vuelve a intentarlo.",
     "pinInvalid": "Introduce seis dígitos (0–9).",
     "pinSending": "Comprobando PIN…",

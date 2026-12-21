@@ -1,6 +1,5 @@
 package io.screenstream.mjpeg.http
 
-import android.os.SystemClock
 import io.ktor.server.application.ApplicationStopped
 import io.screenstream.mjpeg.MjpegTestFailures
 import kotlinx.coroutines.CancellationException
@@ -8,7 +7,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -20,70 +18,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-
-internal class ControlledHttpListener(
-    parentJob: Job,
-    override val host: String,
-    override val port: Int,
-) : HttpListener {
-    private val engineJob = SupervisorJob(parentJob)
-    val startEntered = CompletableDeferred<Unit>()
-    val cleanupEntered = CompletableDeferred<Unit>()
-    val cleanupFinished = CompletableDeferred<Unit>()
-    val ended = CompletableDeferred<Unit>()
-    var cleanupFinishedAtElapsedRealtimeMillis = 0L
-        private set
-    var startGate: CompletableDeferred<Unit>? = null
-    var cleanupGate: CompletableDeferred<Unit>? = null
-    var startFailure: Throwable? = null
-    var stopFailure: Throwable? = null
-    var cleanupFailure: Throwable? = null
-
-    @Volatile
-    var terminationFailure: Throwable? = null
-
-    override suspend fun startListening() {
-        startEntered.complete(Unit)
-        startGate?.await()
-        startFailure?.let { throw it }
-    }
-
-    override suspend fun awaitTermination() {
-        ended.await()
-        terminationFailure?.let { throw it }
-    }
-
-    override fun requestStop() {
-        ended.complete(Unit)
-        engineJob.cancel()
-        stopFailure?.let { throw it }
-    }
-
-    override suspend fun stopAndAwaitCleanup() {
-        ended.complete(Unit)
-        engineJob.cancel()
-        cleanupEntered.complete(Unit)
-        engineJob.join()
-        cleanupGate?.await()
-        cleanupFailure?.let { throw it }
-        cleanupFinishedAtElapsedRealtimeMillis = SystemClock.elapsedRealtime()
-        cleanupFinished.complete(Unit)
-    }
-}
-
-/** Identity for route and request tests. No port or CIO engine is needed for these calls. */
-internal class UnstartedHttpListenerFixture(host: String = "127.0.0.1", port: Int = 8080) {
-    private val parent = Job()
-    val listener: HttpListener = ControlledHttpListener(parent, host, port)
-
-    suspend fun close() {
-        withContext(NonCancellable) {
-            listener.stopAndAwaitCleanup()
-            parent.complete()
-            withTimeout(5.seconds) { parent.join() }
-        }
-    }
-}
 
 internal class HttpListenerTest {
     @Test(timeout = 45_000)

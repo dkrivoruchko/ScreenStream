@@ -29,17 +29,19 @@ import kotlinx.coroutines.flow.onEach
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.koin.core.parameter.parametersOf
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** One capture's observations; never owns admission, media, or cleanup. */
 internal class MjpegSessionAnalytics(
     private val factory: StreamingSessionAnalyticsFactory,
-    private val attempt: StreamingModule.CaptureAttemptId,
+    private val attemptId: StreamingModule.CaptureAttemptId,
 ) : KoinComponent {
     private val log: Logger by inject { parametersOf(this) }
 
     private class StopSnapshot(val reason: MjpegCaptureSession.StopReason, val activeConsumers: Int)
 
     private val gate = Any()
+    private val warned = AtomicBoolean()
     private var handle: StreamingSessionAnalytics? = null
     private var stopSnapshot: StopSnapshot? = null
 
@@ -50,11 +52,11 @@ internal class MjpegSessionAnalytics(
         prepareForeground: () -> Boolean,
     ): ScreenCaptureAccess.ConsentResult {
         observe {
-            val key = SessionKey(attempt.instanceId.moduleId.value, attempt.instanceId.uuid, attempt.uuid)
+            val key = SessionKey(attemptId.instanceId.moduleId.value, attemptId.instanceId.uuid, attemptId.uuid)
             handle = factory.beginConsent(key, StreamMode.MJPEG, EntryPoint.BUTTON)
         }
         try {
-            val result = access.requestConsent(attempt, attemptJob) { observeForeground(prepareForeground) }
+            val result = access.requestConsent(attemptId, attemptJob) { observeForeground(prepareForeground) }
             if (result is ScreenCaptureAccess.ConsentResult.NotGranted) {
                 observe {
                     when (result.reason) {
@@ -131,7 +133,7 @@ internal class MjpegSessionAnalytics(
             .map { it.countActiveConsumers() }
             .distinctUntilChanged()
             .onEach { count -> consumersChanged(count, SystemClock.elapsedRealtime()) }
-            .catch { cause -> log.w("MjpegSessionAnalytics", "MJPEG analytics observation failed", cause) }
+            .catch { cause -> warnOnce(cause) }
             .launchIn(scope)
     }
 
@@ -164,7 +166,13 @@ internal class MjpegSessionAnalytics(
         try {
             synchronized(gate, action)
         } catch (cause: Throwable) {
-            log.w("MjpegSessionAnalytics", "MJPEG analytics observation failed", cause)
+            warnOnce(cause)
+        }
+    }
+
+    private fun warnOnce(cause: Throwable) {
+        if (cause !is CancellationException && cause !is OutOfMemoryError && warned.compareAndSet(false, true)) {
+            log.w("MjpegSessionAnalytics", "MJPEG analytics observation failed: type=${cause.javaClass.name}")
         }
     }
 }

@@ -2,26 +2,37 @@
 <resources>
     <!-- Mode -->
     <string name="mjpeg_method_title">MJPEG፦ በአሳሽ በቀጥታ መመልከት</string>
-    <string name="mjpeg_method_summary">ተመልካቾች ከዚህ መሣሪያ ጋር በቀጥታ ተገናኝተው በአሳሽ ይመለከታሉ። በይነመረብ አያስፈልግም።</string>
+    <string name="mjpeg_method_summary">ተመልካቾች በአሳሽ በኩል ከዚህ መሣሪያ ጋር በቀጥታ ይገናኛሉ። በይነመረብ አያስፈልግም።</string>
     <string name="mjpeg_method_conditions">ድምፅ የለም · ሊደረስበት የሚችል፣ የታመነ አውታረ መረብ · ያልተመሰጠረ HTTP</string>
-    <string name="mjpeg_method_intro">MJPEG ማያ ገጽዎን እንደ ፈጣን ተከታታይ ስዕሎች ያሳያል። ተመልካቾች በአሳሽ አገናኝ ከፍተው ከዚህ መሣሪያ ጋር በቀጥታ ይገናኛሉ።</string>
+    <string name="mjpeg_method_intro">MJPEG ማያ ገጽዎን እንደ ፈጣን ተከታታይ ምስሎች ያሳያል። ተመልካቾች በአሳሽ አገናኝ ከፍተው ከዚህ መሣሪያ ጋር በቀጥታ ይገናኛሉ።</string>
     <string-array name="mjpeg_method_benefits">
         <item>ተመልካቾች አገናኝ መክፈት ብቻ ነው ያለባቸው። መተግበሪያ ወይም መለያ አያስፈልግም።</item>
         <item>ተመልካቾች ይህን መሣሪያ መድረስ ሲችሉ ያለ በይነመረብ ይሰራል።</item>
-        <item>ስዕሉን ይከርክሙ፣ መጠኑን ይቀይሩ፣ ያሽከርክሩ ወይም ያንጸባርቁ።</item>
-        <item>መመልከትን በአማራጭ PIN ይጠብቁ። የመዳረሻ አገናኞች የተጋበዙ ተመልካቾች PIN ሳይተይቡ እንዲገቡ ያስችላሉ።</item>
-        <item>MJPEG ወይም JPEG አገናኞችን የሚቀበሉ ሌሎች መተግበሪያዎችም ስርጭቱን ማሳየት ይችላሉ።</item>
+        <item>ምስሉን ይከርክሙ፣ መጠኑን ይቀይሩ፣ ያሽከርክሩ ወይም ያንጸባርቁ።</item>
+        <item>መመልከትን በአማራጭ PIN ይጠብቁ። የመዳረሻ አገናኞች ተመልካቾች PIN ሳይተይቡ እንዲገቡ ያስችላሉ።</item>
+        <item>ተኳኋኝ መተግበሪያዎች የMJPEG ስርጭቱን ወይም አንድ የJPEG ምስል መክፈት ይችላሉ።</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
-        <item>ስዕሎች ብቻ። ድምፅ የለም።</item>
+        <item>ምስሎች ብቻ። ድምፅ የለም።</item>
         <item>ተመልካቾች ከዚህ መሣሪያ ጋር በቀጥታ መገናኘት አለባቸው፣ ለምሳሌ በተመሳሳይ Wi-Fi ወይም በVPN በኩል። የእንግዳ እና የሕዝብ አውታረ መረቦች ብዙ ጊዜ ይህን ያግዳሉ።</item>
         <item>ግንኙነቱ የተመሰጠረ አይደለም። የሚያምኑትን አውታረ መረብ ይጠቀሙ።</item>
         <item>እያንዳንዱ ተመልካች የተለዩ ምስሎችን ይቀበላል፣ ስለዚህ ብዙ ተመልካቾች ብዙ ውሂብ ይጠቀማሉ።</item>
     </string-array>
 
+    <string name="mjpeg_mode_unresponsive">MJPEG ምላሽ እየሰጠ አይደለም። ትንሽ ይጠብቁ ወይም ሁነታውን ዳግም ያስጀምሩ።</string>
+    <string name="mjpeg_mode_unavailable">የMJPEG ሁነታ አይገኝም። ትንሽ ቆይተው እንደገና ይሞክሩ።</string>
+
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">ተዘርግቷል</string>
     <string name="mjpeg_collapsed">ተሰብስቧል</string>
+    <string name="mjpeg_value_unavailable">አይገኝም</string>
+
+    <string name="mjpeg_copy_label">ቅዳ</string>
+
+    <string name="mjpeg_pin_show_label">አሳይ</string>
+    <string name="mjpeg_pin_show_description">PIN አሳይ</string>
+    <string name="mjpeg_pin_hide_label">ደብቅ</string>
+    <string name="mjpeg_pin_hide_description">PIN ደብቅ</string>
 
     <string name="mjpeg_pref_value_on">በርቷል</string>
     <string name="mjpeg_pref_value_off">ጠፍቷል</string>
@@ -29,7 +40,6 @@
     <string name="mjpeg_pref_value_not_set">አልተዋቀረም</string>
     <string name="mjpeg_pref_default_option">%1$s (ነባሪ)</string>
     <string name="mjpeg_pref_default_value">ነባሪ፦ %1$s</string>
-    <string name="mjpeg_pref_setup_locked">ስርጭቱ ሙሉ በሙሉ ከቆመ በኋላ ይገኛል</string>
 
     <string name="mjpeg_pref_search_placeholder">ቅንብሮችን ፈልግ</string>
     <string name="mjpeg_pref_search_clear">ፍለጋን አጽዳ</string>
@@ -41,37 +51,38 @@
     <string name="mjpeg_stats_show_full_list">ሁሉንም አሳይ</string>
     <string name="mjpeg_stats_more_connections_count">ተጨማሪ %1$s</string>
     <string name="mjpeg_stats_view_all_connections">ሁሉንም ግንኙነቶች አሳይ</string>
-    <string name="mjpeg_stats_connected_clients_count">ንቁ ግንኙነቶች፦ %1$s</string>
-    <string name="mjpeg_stats_active_connections_count">ንቁ፦ %1$s</string>
+    <string name="mjpeg_stats_active_connections_full">ንቁ ግንኙነቶች፦ %1$s</string>
+    <string name="mjpeg_stats_active_connections_short">ንቁ፦ %1$s</string>
     <string name="mjpeg_stats_outgoing_traffic">ወጪ ትራፊክ</string>
-    <string name="mjpeg_stats_engine_title">የሞተር ስታቲስቲክስ</string>
+    <string name="mjpeg_stats_engine_title">የቀረጻ ሥርዓቱ ስታቲስቲክስ</string>
     <string name="mjpeg_stats_frame_rate">የፍሬም ፍጥነት</string>
     <string name="mjpeg_stats_recently_disconnected">በቅርቡ የተቋረጡ፦ %1$s</string>
     <string name="mjpeg_stats_slow_reader">ወደ ኋላ እየቀረ ነው</string>
     <string name="mjpeg_stats_unavailable">—</string>
-    <string name="mjpeg_stats_fps_value">%1$s FPS</string>
-    <string name="mjpeg_stats_mbps_value">%1$s Mbps</string>
-    <string name="mjpeg_stats_sent_value">የተላከ: %1$s MB</string>
-    <string name="mjpeg_stats_client_current_value">አሁን: %1$s</string>
-    <string name="mjpeg_stats_chart_title">%1$s: %2$s</string>
+    <string name="mjpeg_stats_fps_value">%1$s\u00A0FPS</string>
+    <string name="mjpeg_stats_mbps_value">%1$s\u00A0Mbps</string>
+    <string name="mjpeg_stats_sent_value">የተላከ፦ %1$s\u00A0MB</string>
+    <string name="mjpeg_stats_client_current_value">አሁን፦ %1$s</string>
+    <string name="mjpeg_stats_chart_title">%1$s፦ %2$s</string>
     <string name="mjpeg_stats_chart_recorded_range">%1$s። የተመዘገበው ክልል፦ ከ%2$s እስከ %3$s።</string>
-    <string name="mjpeg_stats_ms_value">%1$s ሚሴ</string>
-    <string name="mjpeg_stats_kb_value">%1$s kB</string>
-    <string name="mjpeg_stats_chart_start">−60 ሰከ</string>
-    <string name="mjpeg_stats_chart_middle">−30 ሰከ</string>
+    <string name="mjpeg_stats_ms_value">%1$s\u00A0ሚሴ</string>
+    <string name="mjpeg_stats_less_than_ms_value">&lt;%1$s\u00A0ሚሴ</string>
+    <string name="mjpeg_stats_kb_value">%1$s\u00A0kB</string>
+    <string name="mjpeg_stats_chart_start">−60\u00A0ሰከ</string>
+    <string name="mjpeg_stats_chart_middle">−30\u00A0ሰከ</string>
     <string name="mjpeg_stats_chart_now">አሁን</string>
 
     <string name="mjpeg_stats_frames">ፍሬሞች</string>
-    <string name="mjpeg_stats_encoded">ኢንኮድ የተደረጉ</string>
+    <string name="mjpeg_stats_encoded_frames">ኢንኮድ የተደረጉ</string>
     <string name="mjpeg_stats_produced">የተመረቱ</string>
     <string name="mjpeg_stats_processing">ማቀናበር</string>
     <string name="mjpeg_stats_mean_read">አማካይ የፍሬም ንባብ ጊዜ</string>
     <string name="mjpeg_stats_mean_encode">አማካይ የኢንኮዲንግ ጊዜ</string>
     <string name="mjpeg_stats_last_jpeg">የመጨረሻው JPEG መጠን</string>
-    <string name="mjpeg_stats_skipped_frames">የተዘለሉ ፍሬሞችና ስህተቶች</string>
+    <string name="mjpeg_stats_drops_and_errors">የተዘለሉ ፍሬሞችና ስህተቶች</string>
     <string name="mjpeg_stats_production_stale">ምርት · ጊዜው ያለፈበት</string>
     <string name="mjpeg_stats_production_failed">ምርት · ያልተሳካ</string>
-    <string name="mjpeg_stats_production_total">ምርት · ጠቅላላ</string>
+    <string name="mjpeg_stats_production_drop_reasons_total">ምርት · ሁሉም ምክንያቶች</string>
     <string name="mjpeg_stats_delivery_errors">ማስረከብ · ስህተቶች</string>
 
     <!-- Shared network labels -->
@@ -85,12 +96,18 @@
     <string name="mjpeg_network_loopback">Loopback</string>
     <string name="mjpeg_network_ipv4_link_local">IPv4 link-local</string>
 
-    <!-- Stream screen and shared PIN controls -->
+    <!-- Stream screen and access controls -->
     <string name="mjpeg_stream_start_capture">ስርጭት ጀምር</string>
     <string name="mjpeg_stream_stop_capture">ስርጭት አቁም</string>
+    <string name="mjpeg_stream_stop_countdown">አሁን አቁም\u00A0· %1$d\u00A0ሰከ\u00A0ቀርቷል</string>
     <string name="mjpeg_stream_skipped_frames_warning">ፍሬሞች ተዘለሉ</string>
     <string name="mjpeg_stream_stop_delayed">ስርጭቱ ገና በመቆም ላይ ነው…</string>
-    <string name="mjpeg_error_start_invalid_request">የምስል ቅንብሮቹን ያረጋግጡና ስርጭቱን እንደገና ይጀምሩ።</string>
+    <string name="mjpeg_error_capture_failed">የማያ ገጽ ቀረጻ አልተሳካም። ስርጭቱን እንደገና ለመጀመር ይሞክሩ።</string>
+    <string name="mjpeg_error_invalid_image_settings">የምስል ቅንብሮቹ ለተመረጠው ቦታ አልሰሩም። «የቀረጻ ቦታ»፣ «መከርከም» እና «የምስል መጠን» ቅንብሮችን ያረጋግጡና እንደገና ይሞክሩ።</string>
+    <string name="mjpeg_suspension_title">ስርጭቱ ለጊዜው ቆሟል</string>
+    <string name="mjpeg_suspension_invalid_request">የምስል ቅንብሮቹ ከሚጋራው ጋር አይስማሙም</string>
+    <string name="mjpeg_suspension_unavailable">የማያ ገጽ ቀረጻ አሁን አይገኝም</string>
+    <string name="mjpeg_suspension_resources">በቂ የመሣሪያ ሀብቶች የሉም። ያነሰ የምስል መጠን ይሞክሩ።</string>
     <string name="mjpeg_error_suspension_invalid_request">ስርጭቱ ለጊዜው ቆሟል፦ የምስል ቅንብሮቹ ከሚጋራው ጋር አይስማሙም</string>
     <string name="mjpeg_error_suspension_unavailable">ስርጭቱ ለጊዜው ቆሟል፦ የማያ ገጽ ቀረጻ አሁን አይገኝም</string>
     <string name="mjpeg_error_suspension_resources">ስርጭቱ ለጊዜው ቆሟል፦ በቂ የመሣሪያ ሀብቶች የሉም። ያነሰ የምስል መጠን ይሞክሩ።</string>
@@ -105,7 +122,7 @@
     <string name="mjpeg_address_non_private_ipv4">የግል ያልሆነ IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">የግል ያልሆነ IPv6</string>
 
-    <string name="mjpeg_address_copy_url">አገናኝ ቅዳ</string>
+    <string name="mjpeg_address_link">የስርጭት አገናኝ</string>
     <string name="mjpeg_address_copied">አገናኝ ተቀድቷል</string>
     <string name="mjpeg_address_copy_description">የ%1$s አገናኝ ቅዳ</string>
     <string name="mjpeg_address_copy_options_description">ለ%1$s የሚቀዳ አገናኝ ይምረጡ</string>
@@ -127,7 +144,7 @@
     <string name="mjpeg_local_network_permission_required">የአካባቢ አውታረ መረብ ፈቃድ ያስፈልጋል</string>
 
     <string name="mjpeg_server_pending">በማዘጋጀት ላይ…</string>
-    <string name="mjpeg_server_address_unavailable">አድራሻው አይገኝም</string>
+    <string name="mjpeg_server_address_unavailable">አድራሻው ወይም ወደቡ አይገኝም</string>
     <string name="mjpeg_server_permission_denied">ፈቃድ ተከልክሏል</string>
     <string name="mjpeg_server_io_failure">አገልጋዩ አይገኝም</string>
     <string name="mjpeg_server_unknown_failure">የአገልጋይ ስህተት</string>
@@ -135,15 +152,10 @@
     <string name="mjpeg_server_retry_description">በ%1$s ያለውን አገልጋይ እንደገና ሞክር</string>
 
     <string name="mjpeg_stream_pin_label">PIN፦</string>
-    <string name="mjpeg_pin_mask">••••••</string>
     <string name="mjpeg_stream_pin_hidden">PIN ተደብቋል</string>
-    <string name="mjpeg_pin_show_label">አሳይ</string>
-    <string name="mjpeg_pin_show_description">PIN አሳይ</string>
-    <string name="mjpeg_pin_hide_label">ደብቅ</string>
-    <string name="mjpeg_pin_hide_description">PIN ደብቅ</string>
-    <string name="mjpeg_stream_pin_copy">PIN ቅዳ</string>
+    <string name="mjpeg_stream_pin_copy_description">PIN ቅዳ</string>
     <string name="mjpeg_stream_pin_copied">PIN ተቀድቷል</string>
-    <string name="mjpeg_stream_pin_hint_access">ከላይ አገናኝ ወይም የQR ኮድ ያጋሩ።\nከተጠየቁ ተመልካቾች ይህን PIN ያስገባሉ።</string>
+    <string name="mjpeg_stream_access_hint">ከላይ አገናኝ ወይም የQR ኮድ ያጋሩ።\nከተጠየቁ ተመልካቾች ይህን PIN ያስገባሉ።</string>
 
     <!-- Image settings -->
     <string name="mjpeg_pref_image_group">የምስል ቅንብሮች</string>
@@ -177,14 +189,13 @@
     <string name="mjpeg_pref_image_size_estimate_note">በማያ ገጹ ላይ የተመሠረተ ግምት፤ የተጋራ መተግበሪያ መጠን ሊለይ ይችላል</string>
     <string name="mjpeg_pref_image_size_source">ማያ ገጽ፦ %1$s</string>
     <string name="mjpeg_pref_image_size_result">የምስል መጠን ግምት፦ %1$s</string>
-    <string name="mjpeg_pref_image_size_estimate_unavailable">አይገኝም</string>
     <string name="mjpeg_pref_image_size_scale">መጠነ ልኬት</string>
     <string name="mjpeg_pref_image_size_target">መጠን</string>
     <string name="mjpeg_pref_image_size_default">ነባሪ፦ %1$s %2$s</string>
     <string name="mjpeg_pref_image_size_scale_label" formatted="false">መጠነ ልኬት (እስከ 200%)</string>
-    <string name="mjpeg_pref_image_size_width_label">ስፋት (1–8192 px)</string>
-    <string name="mjpeg_pref_image_size_height_label">ቁመት (1–8192 px)</string>
-    <string name="mjpeg_pref_image_size_scale_error">ከ0 በላይ እና እስከ 200 የሆነ ቁጥር ያስገቡ</string>
+    <string name="mjpeg_pref_image_size_width_label">ስፋት (1–\u20608192\u00A0px)</string>
+    <string name="mjpeg_pref_image_size_height_label">ቁመት (1–\u20608192\u00A0px)</string>
+    <string name="mjpeg_pref_image_size_scale_error">ከ0.01 እስከ 200 ያለ ቁጥር ያስገቡ</string>
     <string name="mjpeg_pref_image_size_dimension_error">ከ1 እስከ 8192 ያለ ሙሉ ቁጥር ያስገቡ</string>
     <string name="mjpeg_pref_image_size_enlargement_warning">ምስሉን ማሳደግ ዝርዝር አይጨምርም፣ ስርጭቱንም ሊያዘገይ ይችላል</string>
     <string name="mjpeg_pref_image_size_value">%1$d × %2$d</string>
@@ -212,15 +223,15 @@
     <string name="mjpeg_pref_image_rate_auto_description">ከፍተኛውን የፍሬም ፍጥነት ለመጠበቅ ይሞክራል</string>
 
     <string name="mjpeg_pref_image_rate_fps">የFPS ገደብ</string>
-    <string name="mjpeg_pref_image_rate_fps_description">በሰከንድ የሚቀረጹትን ፍሬሞች ብዛት ይገድባል</string>
-    <string name="mjpeg_pref_image_rate_fps_value">እስከ %1$d FPS</string>
+    <string name="mjpeg_pref_image_rate_fps_description">በሰከንድ ከማያ ገጹ የሚቀረጹትን አዳዲስ ፍሬሞች ብዛት ይገድባል</string>
+    <string name="mjpeg_pref_image_rate_fps_value">እስከ %1$d\u00A0FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">ፍሬሞች/ሰከንድ (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">ከ1 እስከ 120 ያለ ሙሉ ቁጥር ያስገቡ</string>
     <string name="mjpeg_pref_image_rate_fps_help">ትክክለኛው የፍሬም ፍጥነት ከገደቡ በታች ሊሆን ይችላል</string>
 
     <string name="mjpeg_pref_image_rate_interval">ክፍተት</string>
     <string name="mjpeg_pref_image_rate_interval_description">አነስተኛውን የቀረጻ ክፍተት ያዘጋጃል</string>
-    <string name="mjpeg_pref_image_rate_interval_value">%1$s ሰከ</string>
+    <string name="mjpeg_pref_image_rate_interval_value">%1$s\u00A0ሰከ</string>
     <string name="mjpeg_pref_image_rate_interval_label">ክፍተት (1–3600 ሰከንድ)</string>
     <string name="mjpeg_pref_image_rate_interval_error">ከ1 እስከ 3600 ሰከንድ የሆነ ክፍተት ያስገቡ</string>
     <string name="mjpeg_pref_image_rate_interval_help">ክፍተቱ አዲስ ፍሬሞች ምን ያህል ጊዜ እንደሚቀረጹ ይገድባል</string>
@@ -228,7 +239,6 @@
     <string name="mjpeg_pref_image_encoder">የJPEG ኢንኮደር</string>
     <string name="mjpeg_pref_image_encoder_summary">የJPEG ምስሎች እንዴት እንደሚፈጠሩ ይምረጡ</string>
     <string name="mjpeg_pref_image_encoder_standard">መደበኛ</string>
-    <string name="mjpeg_pref_image_encoder_locked">ስርጭቱ ሙሉ በሙሉ ከቆመ በኋላ ይገኛል</string>
     <string name="mjpeg_pref_image_encoder_auto_description">ሲገኝ የተመቻቸ ኢንኮዲንግ</string>
     <string name="mjpeg_pref_image_encoder_standard_description">የኢንኮዲንግ ማመቻቸትን ያቦዝናል</string>
 
@@ -236,13 +246,13 @@
     <string name="mjpeg_pref_automation_group">የአውቶሜሽን ቅንብሮች</string>
     <string name="mjpeg_pref_automation_save_error">የአውቶሜሽን ቅንብሮችን ማስቀመጥ አልተቻለም</string>
 
-    <string name="mjpeg_pref_automation_address_loss_timeout">አድራሻዎች ከጠፉ በኋላ ስርጭት አቁም</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_summary">ምንም የስርጭት አድራሻ በማይቀርበት ጊዜ ስርጭቱን አቁም</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_value">ከ%1$d ሰከ በኋላ</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout">ስርጭትን በራስ-ሰር ማቆም</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_summary">ምንም አድራሻ ዝግጁ ካልሆነ ስርጭቱ መቼ እንደሚቆም ያዘጋጁ</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_value">ከ%1$d\u00A0ሰከ በኋላ</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_label">መዘግየት (10–1800 ሰከንድ)</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_default">ነባሪ፦ %1$s ሰከንድ</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_default">ነባሪ፦ %1$s\u00A0ሰከንድ</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">ከ10 እስከ 1800 ያለ ሙሉ ቁጥር ያስገቡ</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">ተስማሚ አድራሻ በጊዜው ከተገኘ፣ ራስ-ሰር ማቆሙ ይሰረዛል።</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">ማንኛውም የስርጭት አድራሻ በጊዜው ዝግጁ ከሆነ ስርጭቱ ይቀጥላል። አለበለዚያ ለሁሉም ይቆማል።</string>
 
     <string name="mjpeg_pref_automation_inactive_image">ያልነቃ ስርጭት ምስል</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">የቀጥታ ምስል በሌለበት ጊዜ ተመልካቾች የሚያዩት</string>
@@ -252,7 +262,7 @@
     <string name="mjpeg_pref_automation_keep_awake">ማያ ገጹን በርቶ አቆይ</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">በሚቻልበት ጊዜ በማሰራጨት ላይ ሳለ ማያ ገጹን በርቶ አቆይ</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">መሣሪያው ወደ እንቅልፍ ሁነታ ሲገባ ስርጭቱን አቁም</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">መሣሪያው ሲተኛ አቁም</string>
     <string name="mjpeg_pref_automation_stop_on_screen_off_summary">ይህ አማራጭ ቢጠፋም ማያ ገጹ ሲቆለፍ Android ቀረጻውን ሊያቆም ይችላል።</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">ስለተዘለሉ ፍሬሞች አስጠንቅቅ</string>
@@ -307,7 +317,7 @@
     <string name="mjpeg_pref_web_controls_placement">የመቆጣጠሪያዎች አቀማመጥ</string>
     <string name="mjpeg_pref_web_controls_placement_summary">መቆጣጠሪያዎች የት እና እንዴት እንደሚታዩ ይምረጡ</string>
 
-    <string name="mjpeg_pref_web_placement_value">%1$s · %2$s · %3$s</string>
+    <string name="mjpeg_pref_web_placement_value">%1$s፣ %2$s፣ %3$s</string>
     <string name="mjpeg_pref_web_position">አቀማመጥ</string>
     <string name="mjpeg_pref_web_position_top">ላይ</string>
     <string name="mjpeg_pref_web_position_bottom">ታች</string>
@@ -323,28 +333,29 @@
     <string name="mjpeg_pref_access_save_error">የመዳረሻ ቅንብሮችን ማስቀመጥ አልተቻለም</string>
 
     <string name="mjpeg_pref_access_protection">የPIN ጥበቃ</string>
-    <string name="mjpeg_pref_access_protection_summary">ስርጭቱን ለማየት PIN ወይም የመዳረሻ አገናኝ አስፈልግ</string>
-    <string name="mjpeg_pref_access_protection_default">ነባሪ፦ %1$s · %2$s</string>
+    <string name="mjpeg_pref_access_protection_summary">ስርጭቱን ለማየት PIN ወይም የመዳረሻ አገናኝ አስፈልግ። ይህን ቅንብር ከቀየሩ የሁሉም ተመልካቾች ግንኙነት ይቋረጣል።</string>
+
+    <string name="mjpeg_pref_access_pin">PIN</string>
+    <string name="mjpeg_pref_access_pin_summary">ለስርጭቱ መዳረሻ PIN ያዘጋጁ ወይም ይፍጠሩ</string>
     <string name="mjpeg_pref_access_policy_label">የPIN ፖሊሲ</string>
     <string name="mjpeg_pref_access_policy_new_on_module_start">ሲከፈት አዲስ PIN</string>
     <string name="mjpeg_pref_access_policy_permanent">ቋሚ PIN</string>
-    <string name="mjpeg_pref_access_policy_help">የPIN ጥበቃ ሲበራ፣ «ሲከፈት አዲስ PIN» የMJPEG ሁነታን በከፈቱ ቁጥር አዲስ PIN ይፈጥራል። ስርጭቱን መጀመር PINን አይቀይረውም።</string>
-
-    <string name="mjpeg_pref_access_pin">PIN</string>
-    <string name="mjpeg_pref_access_pin_summary">ስርጭቱን ለመድረስ የተቀመጠ PIN</string>
-    <string name="mjpeg_pref_access_pin_unavailable">የተቀመጠ PIN የለም</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start_short">ሲከፈት አዲስ</string>
+    <string name="mjpeg_pref_access_policy_permanent_short">ቋሚ</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start_help">የPIN ጥበቃ ሲበራ፣ የMJPEG ሁነታን በከፈቱ ቁጥር አዲስ PIN ይፈጠራል። ስርጭቱን መጀመር PINን አይቀይረውም።</string>
+    <string name="mjpeg_pref_access_policy_permanent_help">እስኪቀይሩት ድረስ ተመሳሳይ PIN ይጠቀሙ።</string>
     <string name="mjpeg_pref_access_pin_label">PIN (6 አሃዞች)</string>
     <string name="mjpeg_pref_access_pin_error">ስድስት አሃዞችን (0–9) ያስገቡ</string>
+    <string name="mjpeg_pref_access_pin_change_effect">PINን ከቀየሩ ይህን አርታዒ ሲዘጉ የሁሉም ተመልካቾች ግንኙነት ይቋረጣል።</string>
     <string name="mjpeg_pref_access_pin_regenerate">አዲስ PIN ፍጠር</string>
-    <string name="mjpeg_pref_access_pin_permanent_help">የራስዎን PIN ለማስገባት በPIN ጥበቃ ውስጥ «ቋሚ PIN»ን ይምረጡ</string>
 
-    <string name="mjpeg_pref_access_wrong_pins">የPIN ሙከራዎችን ገድብ</string>
-    <string name="mjpeg_pref_access_wrong_pins_summary">ከአምስት የተሳሳቱ ሙከራዎች በኋላ PIN ማስገባትን አግድ</string>
-    <string name="mjpeg_pref_access_wrong_pins_value">%1$d ደቂቃ</string>
-    <string name="mjpeg_pref_access_wrong_pins_label">የእገዳ ጊዜ (1–60 ደቂቃዎች)</string>
-    <string name="mjpeg_pref_access_wrong_pins_default">ነባሪ፦ %1$s · %2$s ደቂቃ</string>
-    <string name="mjpeg_pref_access_wrong_pins_error">ከ1 እስከ 60 ያለ ሙሉ ቁጥር ያስገቡ</string>
-    <string name="mjpeg_pref_access_wrong_pins_help">ሙከራዎቹን ካደረገው IP አድራሻ PIN ማስገባትን ያግዳል። አስቀድመው የሚመለከቱ ተመልካቾች እንደተገናኙ ይቆያሉ።</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit">የPIN ሙከራዎችን ገድብ</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_summary">ከአንድ IP አድራሻ 5 የተሳሳቱ ሙከራዎች ከተደረጉ ከዚያ አድራሻ PIN ማስገባትን ለጊዜው አግድ</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_value">%1$d\u00A0ደቂቃ</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_label">የእገዳ ጊዜ (1–60 ደቂቃዎች)</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_default">ነባሪ፦ %1$s · %2$s\u00A0ደቂቃ</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_error">ከ1 እስከ 60 ያለ ሙሉ ቁጥር ያስገቡ</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_help">ነባር ተመልካቾች እንደተገናኙ ይቆያሉ።</string>
 
     <string name="mjpeg_pref_access_hide_pin_on_start">ስርጭት ሲጀመር PIN ደብቅ</string>
     <string name="mjpeg_pref_access_hide_pin_on_start_summary">PINን እንደገና ማሳየት ይችላሉ</string>

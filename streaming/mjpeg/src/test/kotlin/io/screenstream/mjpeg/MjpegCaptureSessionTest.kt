@@ -5,8 +5,7 @@ package io.screenstream.mjpeg
 import android.content.Context
 import android.content.ContextWrapper
 import android.media.projection.MediaProjection
-import android.os.Handler
-import android.os.PowerManager
+import android.os.SystemClock
 import io.screenstream.capture.ColorMode
 import io.screenstream.capture.CropInsetsPx
 import io.screenstream.capture.FrameRate
@@ -24,7 +23,6 @@ import io.screenstream.capture.ScreenCaptureStopReason
 import io.screenstream.capture.SourceRegion
 import io.screenstream.capture.jpeg.JpegBackendMode
 import io.screenstream.capture.jpeg.JpegStats
-import io.screenstream.core.capture.ScreenCaptureAccess
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.mjpeg.MjpegCaptureSession.State.Status
 import io.screenstream.mjpeg.MjpegCaptureSession.State.SuspensionProblem
@@ -32,10 +30,8 @@ import io.screenstream.mjpeg.MjpegCaptureSession.StopReason
 import io.screenstream.mjpeg.MjpegEngineState.Phase
 import io.screenstream.mjpeg.http.HttpDelivery
 import io.screenstream.mjpeg.http.media.JpegStore
-import io.screenstream.mjpeg.settings.AccessSettings
 import io.screenstream.mjpeg.settings.ImageSettings
 import io.screenstream.mjpeg.settings.StreamBehaviorSettings.PostStopImage
-import io.screenstream.mjpeg.settings.WebPageSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -47,11 +43,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -63,22 +55,16 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.Implementation
-import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
-import org.robolectric.shadows.ShadowPowerManager
 import org.robolectric.shadows.ShadowSystemClock
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -92,284 +78,6 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-
-@Implements(MediaProjection::class)
-internal class InertMjpegProjectionShadow {
-    val stopCalls = AtomicInteger()
-    var onStop: () -> Unit = {}
-    var onRegister: () -> Unit = {}
-
-    @Implementation
-    protected fun registerCallback(callback: MediaProjection.Callback, handler: Handler?) {
-        onRegister()
-    }
-
-    @Implementation
-    protected fun stop() {
-        stopCalls.incrementAndGet()
-        onStop()
-    }
-}
-
-// Keep only the immutable zero snapshots in this Robolectric sandbox.
-private val emptyEngineStats by lazy {
-    val engine = DefaultMjpegEngineFactory.create(
-        RuntimeEnvironment.getApplication(), Shadow.newInstanceOf(MediaProjection::class.java), JpegBackendMode.Auto,
-    )
-    try {
-        engine.captureStats.value to engine.snapshotJpegStats()
-    } finally {
-        engine.requestStop()
-        runBlocking(Dispatchers.Default) { withTimeout(5.seconds) { engine.awaitStopped() } }
-    }
-}
-
-internal class ControlledMjpegEngineSession(
-    holdStart: Boolean = false,
-    holdStop: Boolean = false,
-    holdConsumer: Boolean = false,
-    private val activateOnStart: Boolean = true,
-) : MjpegEngineSession {
-    // A delayed signal carries no state. Only a fresh read can tell the observer what happened.
-    private val notifications = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 16).apply { tryEmit(Unit) }
-    override val stateNotifications: Flow<Unit> = notifications
-
-    @Volatile
-    override var currentState = MjpegEngineState(Phase.NotStarted)
-        private set
-    override val captureStats = MutableStateFlow(emptyEngineStats.first)
-
-    @Volatile
-    var jpegStats = emptyEngineStats.second
-    override fun snapshotJpegStats() = jpegStats
-
-    val startEntered = CompletableDeferred<Unit>()
-    val allowStartToReturn = CompletableDeferred<Unit>().apply { if (!holdStart) complete(Unit) }
-    val stopEntered = CompletableDeferred<Unit>()
-    val allowStopToReturn = CompletableDeferred<Unit>().apply { if (!holdStop) complete(Unit) }
-    private val stopResult = CompletableDeferred<Result<Unit>>()
-    val mediaStopped: Boolean get() = stopResult.isCompleted
-    val consumerUnregisterEntered = CompletableDeferred<Unit>()
-    val allowConsumerUnregisterToReturn = CompletableDeferred<Unit>().apply { if (!holdConsumer) complete(Unit) }
-    val consumerUnregistered = CompletableDeferred<Unit>()
-    var startFailure: Throwable? = null
-    var stopFailure: Throwable? = null
-    var initialParameters: ScreenCaptureParameters? = null
-        private set
-    var qualityAtStart: Int? = null
-        private set
-    private val parameters = MutableStateFlow<List<ScreenCaptureParameters>>(emptyList())
-    private val qualities = MutableStateFlow<List<Int>>(emptyList())
-    val parameterUpdates: List<ScreenCaptureParameters> get() = parameters.value
-    val qualityUpdates: List<Int> get() = qualities.value
-
-    suspend fun awaitQuality(quality: Int) {
-        qualities.first { quality in it }
-    }
-
-    @Volatile
-    private var consumer: ((MjpegBorrowedJpeg) -> Unit)? = null
-
-    override suspend fun start(parameters: ScreenCaptureParameters): ScreenCaptureStart {
-        initialParameters = parameters
-        qualityAtStart = qualityUpdates.lastOrNull()
-        if (activateOnStart && startFailure == null) publish(MjpegEngineState(Phase.Active))
-        startEntered.complete(Unit)
-        startFailure?.let { throw it }
-        allowStartToReturn.await()
-        check(currentState.phase != Phase.Failed) { "Cannot report readiness after a terminal failure" }
-        return if (currentState.phase == Phase.Stopped) ScreenCaptureStart.Stopped else ScreenCaptureStart.Ready
-    }
-
-    override fun tryUpdate(parameters: ScreenCaptureParameters): Boolean {
-        this.parameters.value += parameters
-        return true
-    }
-
-    override fun tryUpdateQuality(quality: Int): Boolean {
-        qualities.value += quality
-        return true
-    }
-
-    override suspend fun consumeFrames(consumer: (MjpegBorrowedJpeg) -> Unit) {
-        this.consumer = consumer
-        try {
-            awaitCancellation()
-        } finally {
-            this.consumer = null
-            consumerUnregisterEntered.complete(Unit)
-            withContext(NonCancellable) { allowConsumerUnregisterToReturn.await() }
-            consumerUnregistered.complete(Unit)
-        }
-    }
-
-    override fun requestStop() {
-        if (!stopEntered.complete(Unit)) return
-        allowStopToReturn.invokeOnCompletion {
-            stopResult.complete(runCatching {
-                stopFailure?.let { throw it }
-                synchronized(this) {
-                    if (!isTerminal()) publish(MjpegEngineState(Phase.Stopped, stopReason = ScreenCaptureStopReason.Requested))
-                }
-            })
-        }
-    }
-
-    override suspend fun awaitStopped() = stopResult.await().getOrThrow()
-
-    private fun isTerminal() = currentState.phase == Phase.Stopped || currentState.phase == Phase.Failed
-
-    @Synchronized
-    fun publish(state: MjpegEngineState, announce: Boolean = true) {
-        check(!isTerminal())
-        currentState = state
-        if (announce) notifyStateChanged()
-    }
-
-    fun notifyStateChanged() {
-        check(notifications.tryEmit(Unit))
-    }
-
-    fun deliver(payload: ByteArray) = deliver(BorrowedJpegInput(payload))
-
-    fun deliver(frame: BorrowedJpegInput) {
-        val callback = checkNotNull(consumer)
-        frame.duringCallback { callback(frame) }
-    }
-
-    fun releaseAllGates() {
-        allowStartToReturn.complete(Unit)
-        allowStopToReturn.complete(Unit)
-        allowConsumerUnregisterToReturn.complete(Unit)
-    }
-}
-
-internal class BorrowedJpegInput(
-    private val payload: ByteArray,
-    private val count: () -> Int = { payload.size },
-    private val copy: (ByteArray) -> Int = { destination ->
-        payload.copyInto(destination)
-        payload.size
-    },
-) : MjpegBorrowedJpeg {
-    private var callbackThread: Thread? = null
-
-    override val byteCount: Int
-        get() {
-            checkCallbackAccess()
-            return count()
-        }
-
-    override fun copyTo(destination: ByteArray): Int {
-        checkCallbackAccess()
-        return copy(destination)
-    }
-
-    fun duringCallback(body: () -> Unit) {
-        check(callbackThread == null)
-        callbackThread = Thread.currentThread()
-        try {
-            body()
-        } finally {
-            callbackThread = null
-        }
-    }
-
-    private fun checkCallbackAccess() {
-        check(callbackThread === Thread.currentThread()) { "Borrowed input accessed outside its callback/thread" }
-    }
-}
-
-private class MjpegCaptureSessionInputs(
-    private val context: Context = RuntimeEnvironment.getApplication(),
-    val projection: MediaProjection = Shadow.newInstanceOf(MediaProjection::class.java),
-    private val beforeConsent: suspend () -> Boolean = { true },
-    private val beforeGrant: suspend () -> Unit = {},
-    private val enter: () -> Boolean = { true },
-    private val projectionCreation: () -> MediaProjection = { projection },
-    private val finish: () -> Unit = {},
-    private val leave: () -> Unit = {},
-    private val offer: () -> Unit = {},
-    private val foregroundType: () -> Int? = { null },
-) : ScreenCaptureAccess {
-    val id = StreamingModule.CaptureAttemptId(StreamingModule.InstanceId(StreamingModule.Id("MJPEG")))
-    val grant: ScreenCaptureAccess.Grant = object : ScreenCaptureAccess.Grant {}
-    var backend: JpegBackendMode? = null
-        private set
-    val events = CopyOnWriteArrayList<String>()
-    val offeredGrants = CopyOnWriteArrayList<ScreenCaptureAccess.Grant>()
-
-    override suspend fun requestConsent(
-        attempt: StreamingModule.CaptureAttemptId,
-        attemptJob: Job,
-        prepareForeground: () -> Boolean,
-    ): ScreenCaptureAccess.ConsentResult {
-        events += "consent"
-        check(id == attempt && attemptJob === currentCoroutineContext()[Job])
-        if (!beforeConsent()) return ScreenCaptureAccess.ConsentResult.NotGranted(ScreenCaptureAccess.NoGrantReason.Declined)
-        if (!prepareForeground()) return ScreenCaptureAccess.ConsentResult.NotGranted(ScreenCaptureAccess.NoGrantReason.ForegroundRejected)
-        beforeGrant()
-        return ScreenCaptureAccess.ConsentResult.Granted(grant)
-    }
-
-    override fun createProjection(grant: ScreenCaptureAccess.Grant, retryAfterRecentForegroundPreparation: Boolean): MediaProjection {
-        events += "projection"
-        check(grant === this.grant && !retryAfterRecentForegroundPreparation)
-        return projectionCreation()
-    }
-
-    override fun finishProjectionCreation(attempt: StreamingModule.CaptureAttemptId) {
-        events += "finish"
-        check(id == attempt)
-        finish()
-    }
-
-    override fun saveConsentForReuse(grant: ScreenCaptureAccess.Grant) = error("Consent must pass through controller admission")
-
-    suspend fun createSession(
-        scope: CoroutineScope,
-        engineFactory: MjpegEngineFactory,
-        settings: ImageSettings = ImageSettings(),
-        http: HttpDelivery = ControlledHttpDelivery(),
-        onStatisticsChanged: () -> Unit = {},
-    ): MjpegCaptureSession {
-        val generation = Any()
-        check(http.start(AccessSettings(), PostStopImage.Placeholder, WebPageSettings(), byteArrayOf(99)))
-        check(http.registerCapture(id, generation))
-        return MjpegCaptureSession(
-            id = id,
-            initialImageSettings = settings,
-            initialCaptureGeneration = generation,
-            context = context,
-            controllerScope = scope,
-            captureAccess = this,
-            http = http,
-            enterForeground = { events += "enter"; enter() },
-            leaveForeground = { events += "leave"; leave() },
-            saveConsentIfAdmitted = { offeredGrants += it; events += "offer"; offer() },
-            onStatisticsChanged = onStatisticsChanged,
-            engineFactory = { actualContext, actualProjection, mode ->
-                events += "factory"
-                backend = mode
-                check(context === actualContext && projection === actualProjection)
-                engineFactory.create(actualContext, actualProjection, mode)
-            },
-            analytics = MjpegSessionAnalytics(DiscardingSessionAnalyticsFactory, id),
-            readForegroundServiceType = foregroundType,
-        )
-    }
-}
-
-private fun MjpegCaptureSession.assertState(
-    status: Status,
-    streaming: Boolean = false,
-    suspension: SuspensionProblem? = null,
-) {
-    val snapshot = state.value
-    assertEquals(status, snapshot.status, "capture=${snapshot.captureFailure}, cleanup=${snapshot.cleanupFailure}")
-    assertEquals(streaming, snapshot.isStreaming)
-    assertEquals(suspension, snapshot.suspensionProblem)
-}
 
 private fun MjpegCaptureSession.State.Failure?.assertFailure(stage: String, original: Throwable) {
     val failure = assertNotNull(this)
@@ -929,11 +637,14 @@ internal class MjpegCaptureCleanupTest {
         for (first in StopReason.entries) {
             val inputs = MjpegCaptureSessionInputs()
             withCapture(inputs = inputs) { session ->
+                val stoppedAt = SystemClock.elapsedRealtime()
                 session.requestStop(first)
+                ShadowSystemClock.simulateDeepSleep(java.time.Duration.ofSeconds(1))
                 session.requestStop(if (first == StopReason.User) StopReason.System else StopReason.User)
                 assertTrue(session.awaitCleanup())
                 val state = session.state.value
                 assertEquals(first, state.stopReason)
+                assertEquals(stoppedAt, state.stopAcceptedAtElapsedMillis)
                 assertEquals(ScreenCaptureStopReason.Requested, state.engineState?.stopReason)
                 val expected = if (first == StopReason.User) listOf(inputs.grant) else emptyList()
                 assertEquals(expected, inputs.offeredGrants, "First stop: $first")
@@ -1812,8 +1523,8 @@ internal class MjpegCaptureFramesTest {
             return store.registerCapture(id, initialCaptureGeneration)
         }
 
-        override fun updateCaptureStatus(id: StreamingModule.CaptureAttemptId, state: Status, captureGeneration: Any?) =
-            store.updateCaptureStatus(id, state, captureGeneration)
+        override fun updateCaptureStatus(id: StreamingModule.CaptureAttemptId, status: Status, captureGeneration: Any?) =
+            store.updateCaptureStatus(id, status, captureGeneration)
 
         override fun offerJpeg(expectedCaptureGeneration: Any, byteCount: Int, copyTo: (ByteArray) -> Unit) {
             store.offerJpeg(expectedCaptureGeneration, byteCount, copyTo)
@@ -1845,16 +1556,16 @@ internal class MjpegCaptureFramesTest {
 }
 
 // Neither SDK exposes a way to construct nonzero statistics. Limit synthetic data to these two constructors.
-private fun captureStats(captured: Long, stale: Long = 0, failed: Long = 0): ScreenCaptureStats =
+internal fun captureStats(captured: Long, stale: Long = 0, failed: Long = 0, readback: Duration = Duration.ZERO): ScreenCaptureStats =
     ScreenCaptureStats::class.java.getDeclaredConstructor(
         Long::class.java, Duration::class.java, Long::class.java, Long::class.java,
-    ).apply { isAccessible = true }.newInstance(captured, Duration.ZERO, stale, failed)
+    ).apply { isAccessible = true }.newInstance(captured, readback, stale, failed)
 
-private fun jpegStats(published: Long, encoded: Long, stale: Long = 0, failed: Long = 0): JpegStats =
+internal fun jpegStats(published: Long, encoded: Long, stale: Long = 0, failed: Long = 0, encoding: Duration = 2.milliseconds): JpegStats =
     JpegStats::class.java.getDeclaredConstructor(
         Long::class.java, Long::class.java, Long::class.java, Long::class.java, Long::class.java, Long::class.java,
         Double::class.javaObjectType, Duration::class.java, Int::class.javaObjectType,
-    ).apply { isAccessible = true }.newInstance(encoded, failed, stale, 1L, 0L, published, 99.0, 2.milliseconds, 1024)
+    ).apply { isAccessible = true }.newInstance(encoded, failed, stale, 1L, 0L, published, 99.0, encoding, 1024)
 
 internal fun jpegStatsWithPublications(count: Long): JpegStats = jpegStats(published = count, encoded = count * 2)
 
@@ -2067,9 +1778,9 @@ internal class MjpegCaptureStatisticsTest {
         val max = Long.MAX_VALUE
         fun checkSums(capture: ScreenCaptureStats, jpeg: JpegStats, stale: Long, failed: Long, total: Long) {
             val stats = MjpegCaptureSession.SessionStatistics(capture, jpeg, currentFps = null)
-            assertEquals(stale, stats.staleProductionReasons)
-            assertEquals(failed, stats.failedProductionReasons)
-            assertEquals(total, stats.totalProductionReasons)
+            assertEquals(stale, stats.staleDropReasonCount)
+            assertEquals(failed, stats.failedDropReasonCount)
+            assertEquals(total, stats.totalDropReasonCount)
         }
         checkSums(
             captureStats(captured = 20, stale = 2, failed = 7), jpegStats(published = 4, encoded = 10, stale = 3, failed = 11),
@@ -2111,249 +1822,5 @@ internal class MjpegCurrentFpsTest {
         val max = Long.MAX_VALUE
         assertEquals(max.toDouble(), calculateMjpegCurrentFps(0, max, 1000))
         assertEquals(1000.0, calculateMjpegCurrentFps(max - 1, max, 1))
-    }
-}
-
-@RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [34], shadows = [InertMjpegProjectionShadow::class, FallibleWakeLockShadow::class])
-internal class MjpegCaptureWakeLockTest {
-    @get:Rule
-    val koin = MjpegKoinTestRule()
-
-    @Test
-    fun wakeLockTracksConfirmedCaptureAndTheLatestPreference() = withWakeLock(checkBeforeReady = true) { session, engine, probe, _ ->
-        session.updateKeepScreenAwake(true)
-        val lock = probe.acquired()
-        for (phase in listOf(Phase.Reconfiguring, Phase.Suspended)) {
-            val problem = if (phase == Phase.Suspended) ScreenCaptureProblem.CaptureUnavailable else null
-            engine.publish(MjpegEngineState(phase, problem))
-            withTimeout(5.seconds) { session.state.first { it.engineState?.phase == phase } }
-            assertTrue(lock.isHeld)
-        }
-        session.updateKeepScreenAwake(false)
-        probe.released()
-        assertFalse(lock.isHeld)
-        session.updateKeepScreenAwake(true)
-        assertTrue(probe.acquired().isHeld)
-        session.requestStop(StopReason.User)
-        session.updateKeepScreenAwake(true)
-        assertCleanStop(session)
-        assertFalse(lock.isHeld)
-        assertEquals(2, probe.streamingAtAcquire.size)
-    }
-
-    @Test
-    fun blockedAcquisitionAppliesOnlyTheLatestPreference() = withWakeLock { session, _, probe, _ ->
-        probe.holdAcquire = true
-        session.updateKeepScreenAwake(true)
-        withTimeout(5.seconds) { probe.blocked.await() }
-        // Keeping the first request would leave the lock held. Replaying all four would acquire it twice.
-        repeat(2) {
-            session.updateKeepScreenAwake(true)
-            session.updateKeepScreenAwake(false)
-        }
-        probe.resume.countDown()
-        val lock = probe.acquired()
-        probe.released()
-        assertNull(withTimeoutOrNull(250.milliseconds) { probe.acquisitions.receive() }, "Replayed a superseded enable")
-        assertFalse(lock.isHeld)
-        session.assertState(Status.Active, streaming = true)
-        session.requestStop(StopReason.User)
-        assertCleanStop(session)
-        assertEquals(1, probe.streamingAtAcquire.size)
-        assertEquals(1, probe.releaseCalls.get())
-    }
-
-    @Test
-    fun cancelledAcquisitionReleasesLateLockBeforeLeavingForeground() = withWakeLock { session, engine, probe, inputs ->
-        probe.holdAcquire = true
-        session.updateKeepScreenAwake(true)
-        withTimeout(5.seconds) { probe.blocked.await() }
-        session.requestStop(StopReason.User)
-        session.updateKeepScreenAwake(true)
-        assertWorkerPending(engine, inputs, session)
-        probe.resume.countDown()
-        assertCleanStop(session)
-        assertEquals(1, probe.streamingAtAcquire.size)
-        assertEquals(1, probe.releaseCalls.get())
-        assertFalse(probe.acquired().isHeld)
-    }
-
-    @Test
-    fun acquireFailureDoesNotEndCapture() = withWakeLock { session, _, probe, _ ->
-        probe.failAcquire = true
-        session.updateKeepScreenAwake(true)
-        withTimeout(5.seconds) { probe.acquireFailed.await() }
-        session.assertState(Status.Active, streaming = true)
-        session.requestStop(StopReason.User)
-        assertCleanStop(session)
-    }
-
-    @Test
-    fun normalReleaseNeedsOneCall() = checkRelease(ReleaseFault.None, calls = 1, held = false)
-
-    @Test
-    fun failedHeldCheckIsRetriedBeforeRelease() = checkRelease(ReleaseFault.FirstCheck, calls = 1, held = false)
-
-    @Test
-    fun failureBeforeReleaseRetriesOnceAndWaitsForTheRetry() = checkRelease(ReleaseFault.Before, calls = 2, held = false)
-
-    @Test
-    fun failureAfterReleaseDoesNotReleaseAgain() = checkRelease(ReleaseFault.After, calls = 1, held = false)
-
-    @Test
-    fun persistentReleaseFailureStopsAfterTwoAttempts() = checkRelease(ReleaseFault.Always, calls = 2, held = true)
-
-    private fun checkRelease(fault: ReleaseFault, calls: Int, held: Boolean) = withWakeLock { session, engine, probe, inputs ->
-        session.updateKeepScreenAwake(true)
-        val lock = probe.acquired()
-        assertTrue(lock.isHeld)
-        probe.fault = fault
-        session.requestStop(StopReason.User)
-        if (fault == ReleaseFault.Before) {
-            withTimeout(5.seconds) { probe.blocked.await() }
-            assertWorkerPending(engine, inputs, session)
-            probe.resume.countDown()
-        }
-        assertCleanStop(session)
-        if (fault == ReleaseFault.FirstCheck) assertTrue(probe.checkFailed.isCompleted)
-        assertEquals(calls, probe.releaseCalls.get())
-        // The shadow models local ownership only, including the case where both releases failed.
-        assertEquals(held, lock.isHeld)
-    }
-
-    private suspend fun assertWorkerPending(
-        engine: ControlledMjpegEngineSession,
-        inputs: MjpegCaptureSessionInputs,
-        session: MjpegCaptureSession,
-    ) {
-        withTimeout(5.seconds) { engine.awaitStopped() }
-        assertFalse("leave" in inputs.events)
-        assertNull(session.state.value.cleanupSucceeded)
-    }
-
-    private suspend fun assertCleanStop(session: MjpegCaptureSession) {
-        assertTrue(withTimeout(5.seconds) { session.awaitCleanup() })
-        session.assertState(Status.Stopped)
-    }
-
-    private fun withWakeLock(
-        checkBeforeReady: Boolean = false,
-        check: suspend (MjpegCaptureSession, ControlledMjpegEngineSession, WakeLockProbe, MjpegCaptureSessionInputs) -> Unit,
-    ) = runBlocking {
-        val engine = ControlledMjpegEngineSession(holdStart = true)
-        lateinit var probe: WakeLockProbe
-        var releasesAtForegroundExit: Int? = null
-        val inputs = MjpegCaptureSessionInputs(leave = { releasesAtForegroundExit = probe.finishedReleases.get() })
-        val owner = SupervisorJob()
-        val session = inputs.createSession(CoroutineScope(owner + Dispatchers.Default), { _, _, _ -> engine })
-        probe = WakeLockProbe { session.state.value.isStreaming }
-        ShadowPowerManager.clearWakeLocks()
-        FallibleWakeLockShadow.probe = probe
-        session.start()
-        try {
-            withTimeout(5.seconds) { session.state.first { it.status == Status.Active } }
-            if (checkBeforeReady) {
-                session.updateKeepScreenAwake(true)
-                assertNull(withTimeoutOrNull(250.milliseconds) { probe.acquisitions.receive() }, "Acquired before Ready")
-            }
-            engine.allowStartToReturn.complete(Unit)
-            withTimeout(5.seconds) { session.state.first { it.isStreaming } }
-            check(session, engine, probe, inputs)
-            assertEquals(setOf(true), probe.streamingAtAcquire.toSet(), "Every acquire must begin during confirmed capture")
-            assertEquals(probe.finishedReleases.get(), releasesAtForegroundExit, "Demotion must wait for the wake-lock worker")
-        } finally {
-            probe.resume.countDown()
-            engine.releaseAllGates()
-            session.requestStop(StopReason.Shutdown)
-            try {
-                withTimeout(5.seconds) { owner.cancelAndJoin() }
-            } finally {
-                FallibleWakeLockShadow.probe = null
-                ShadowPowerManager.getLatestWakeLock()?.let { if (it.isHeld) it.release() }
-                ShadowPowerManager.clearWakeLocks()
-            }
-        }
-    }
-}
-
-internal enum class ReleaseFault { None, FirstCheck, Before, After, Always }
-
-internal class WakeLockProbe(val isStreaming: () -> Boolean) {
-    val streamingAtAcquire = CopyOnWriteArrayList<Boolean>()
-    val releaseCalls = AtomicInteger()
-    val finishedReleases = AtomicInteger()
-    val blocked = CompletableDeferred<Unit>()
-    val resume = CountDownLatch(1)
-    val acquireFailed = CompletableDeferred<Unit>()
-    val checkFailed = CompletableDeferred<Unit>()
-    val acquisitions = Channel<Unit>(Channel.UNLIMITED)
-    val releases = Channel<Unit>(Channel.UNLIMITED)
-
-    @Volatile
-    var fault = ReleaseFault.None
-
-    @Volatile
-    var failAcquire = false
-
-    @Volatile
-    var holdAcquire = false
-
-    fun pause() {
-        blocked.complete(Unit)
-        check(resume.await(15, TimeUnit.SECONDS))
-    }
-
-    suspend fun acquired(): PowerManager.WakeLock {
-        withTimeout(5.seconds) { acquisitions.receive() }
-        return checkNotNull(ShadowPowerManager.getLatestWakeLock())
-    }
-
-    suspend fun released() = withTimeout(5.seconds) { releases.receive() }
-}
-
-@Implements(PowerManager.WakeLock::class)
-internal class FallibleWakeLockShadow : ShadowPowerManager.ShadowWakeLock() {
-    companion object {
-        @Volatile
-        var probe: WakeLockProbe? = null
-    }
-
-    @Implementation
-    protected override fun acquire() {
-        val current = probe ?: return super.acquire()
-        current.streamingAtAcquire += current.isStreaming()
-        if (current.failAcquire) {
-            current.acquireFailed.complete(Unit)
-            error("Acquire failed")
-        }
-        if (current.holdAcquire) current.pause()
-        super.acquire()
-        current.acquisitions.trySend(Unit)
-    }
-
-    @Implementation
-    protected override fun isHeld(): Boolean {
-        val current = probe
-        if (current?.fault == ReleaseFault.FirstCheck && current.checkFailed.complete(Unit)) error("Held check failed")
-        return super.isHeld()
-    }
-
-    @Implementation
-    protected override fun release(flags: Int) {
-        val current = probe ?: return super.release(flags)
-        val call = current.releaseCalls.incrementAndGet()
-        try {
-            when (current.fault) {
-                ReleaseFault.Always -> error("Persistent release failure")
-                ReleaseFault.Before -> if (call == 1) error("Release failed") else current.pause()
-                else -> Unit
-            }
-            super.release(flags)
-            if (current.fault == ReleaseFault.After) error("Release reported a failure after releasing")
-            current.releases.trySend(Unit)
-        } finally {
-            current.finishedReleases.incrementAndGet()
-        }
     }
 }

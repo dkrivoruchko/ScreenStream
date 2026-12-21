@@ -16,7 +16,7 @@
     "pinBlocked": "काउंटडाउन खत्म होने पर फिर कोशिश करें।",
     "pinBlockedAnnouncementSecond": "PIN डालना कुछ समय के लिए बंद है। 1 सेकंड बाद फिर कोशिश करें।",
     "pinBlockedAnnouncementSeconds": "PIN डालना कुछ समय के लिए बंद है। {seconds} सेकंड बाद फिर कोशिश करें।",
-    "countdownSeconds": "{seconds} सेकंड",
+    "countdownSeconds": "{seconds}\u00A0सेकंड",
     "pinWrong": "PIN गलत है। फिर से कोशिश करें।",
     "pinInvalid": "छह अंक (0–9) डालें।",
     "pinSending": "PIN जांचा जा रहा है…",

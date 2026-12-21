@@ -19,9 +19,11 @@ public fun interface RgbaSink {
 }
 
 /**
- * Owns input storage, processing, scheduling and cleanup for one capture run. Calls may arrive on different
- * threads. Return promptly from each hook and bound any deferred work. Throwables outside [Exception] escape
- * the engine's hook handling and give no assurance of cleanup.
+ * Owns input storage, processing, scheduling and cleanup for one capture run. The engine borrows at most
+ * one buffer at a time per session.
+ *
+ * Calls may arrive on different threads. Return promptly from each hook and bound any deferred work.
+ * Throwables outside [Exception] escape the engine's hook handling and give no assurance of cleanup.
  */
 public interface RgbaSession {
     /**
@@ -59,7 +61,8 @@ public interface RgbaSession {
     /**
      * Requests physical release, even for an unstarted session. Normal shutdown dispatches close off the control
      * thread after [requestCutoff] returns normally, pending preparation settles and the engine's loan returns.
-     * If capture session creation fails after attachment, the engine can instead request close directly.
+     * If capture session creation fails after attachment, the engine closes admission and calls this method
+     * directly on the creating thread without calling [requestCutoff].
      *
      * Close is attempted at most once and dispatch can fail. Keep displaced resources and deferred work until
      * they actually settle. Both close and logical shutdown can precede deferred completion.

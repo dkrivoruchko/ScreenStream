@@ -239,7 +239,7 @@ internal class StreamingModuleStartupTest : ManagerTestHost() {
         assertEquals(State.Failed(controller.instanceId), manager.state.value)
     }
 
-    // Supplied defensive dispatch failure, not qualification of Android ordinary-start restrictions.
+    // The test injects dispatch rejection to check Core's response.
     @Test
     fun throwingStartServiceFailsOpeningAndAllowsExplicitRestart() {
         assertRestartAfterDispatchFailure {
@@ -312,7 +312,6 @@ internal class StreamingModuleStartupTest : ManagerTestHost() {
         assertNull(takeNextStartIntent())
     }
 
-    // Supplied ordinary dispatch rejection after the Activity stops during preparation.
     @Test
     fun suppliedDispatchRejectionWhenActivityStopsBeforeServiceStartFailsWithoutRetry() {
         Robolectric.buildActivity(ComponentActivity::class.java).use { activity ->
@@ -720,7 +719,6 @@ internal class StreamingModuleStartupTest : ManagerTestHost() {
         assertTrue(notifications.foregroundActions.isEmpty())
         assertTrue(controllers.isEmpty())
         assertEquals(State.Opening, manager.state.value)
-        // Deliver the newer start to the same Service.
         deliverStartCommand(host, current, startId = 2)
         val controller = controllers.single()
         assertEquals(first.id, controller.instanceId.moduleId)

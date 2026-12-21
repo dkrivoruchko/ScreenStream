@@ -10,7 +10,6 @@ import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import io.screenstream.mjpeg.R
@@ -23,6 +22,7 @@ import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
 import io.screenstream.mjpeg.ui.settings.SettingsValueItem
 import io.screenstream.mjpeg.ui.settings.parseSettingInteger
+import io.screenstream.mjpeg.ui.settings.rememberEditorNumberFormat
 import io.screenstream.mjpeg.ui.settings.rememberSettingNumberFormat
 import io.screenstream.mjpeg.ui.settings.rememberSettingOpenerFocus
 
@@ -69,15 +69,13 @@ internal fun HttpPortSettingItem(
 }
 
 @Composable
-private fun HttpPortEditor(
+internal fun HttpPortEditor(
     httpPort: Int,
     canEditStreamSetup: Boolean,
     onNetworkChange: (NetworkSettings.() -> NetworkSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val currentLocale = LocalConfiguration.current.locales[0]
-    val inputLocale = retain { currentLocale }
-    val numberFormat = rememberSettingNumberFormat(inputLocale)
+    val numberFormat = rememberEditorNumberFormat()
     val initialPort = retain { httpPort }
     var portInput by retain { mutableStateOf(TextFieldValue(numberFormat.format(initialPort))) }
 
@@ -104,10 +102,10 @@ private fun HttpPortEditor(
             onValueChange = { portInput = it },
             label = stringResource(HttpPortSearch.fieldLabelRes),
             errorText = errorText,
-            inputLocale = inputLocale,
+            numberFormat = numberFormat,
             modifier = Modifier.fillMaxWidth(),
             enabled = canEditStreamSetup,
         )
-        SettingInfo(stringResource(if (canEditStreamSetup) R.string.mjpeg_pref_connection_http_port_help else R.string.mjpeg_pref_setup_locked))
+        SettingInfo(stringResource(R.string.mjpeg_pref_connection_http_port_help))
     }
 }

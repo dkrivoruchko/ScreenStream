@@ -19,17 +19,17 @@ function decodeSnapshot(data) {
 }
 
 function createConnection(callbacks) {
-    const delays = [0, 1000, 2000, 4000, 5000];
-    const livenessTimeout = 5000;
-    const admissionInterval = 5000;
-    let socket = null, timer = null, livenessTimer = null;
+    const retryDelaysMs = [0, 1000, 2000, 4000, 5000];
+    const livenessTimeoutMs = 5000;
+    const admissionIntervalMs = 5000;
+    let socket = null, connectionTimer = null, livenessTimer = null;
     let lastSnapshotAt = 0;
     let retries = 0, paused = false, pinRequest = null, recheckAccessWhenVisible = false;
 
     function disposeSocket() {
-        clearTimeout(timer);
+        clearTimeout(connectionTimer);
         clearTimeout(livenessTimer);
-        timer = livenessTimer = null;
+        connectionTimer = livenessTimer = null;
         lastSnapshotAt = 0;
         const ws = socket;
         socket = null;
@@ -40,11 +40,11 @@ function createConnection(callbacks) {
     }
     function schedule(delay) {
         const retryTimer = setTimeout(() => {
-            if (timer !== retryTimer || paused) return;
-            timer = null;
+            if (connectionTimer !== retryTimer || paused) return;
+            connectionTimer = null;
             open();
         }, delay);
-        timer = retryTimer;
+        connectionTimer = retryTimer;
     }
     function denied(value) {
         recheckAccessWhenVisible = true;
@@ -52,15 +52,15 @@ function createConnection(callbacks) {
         disposeSocket();
         callbacks.snapshot(value);
         // Denied sockets remain short-lived; only a foreground page rechecks admission.
-        const remaining = value.access === 'blocked' && isFinite(value.retryAfterMs) ? value.retryAfterMs : admissionInterval;
-        schedule(Math.max(100, Math.min(admissionInterval, remaining)));
+        const remaining = value.access === 'blocked' && isFinite(value.retryAfterMs) ? value.retryAfterMs : admissionIntervalMs;
+        schedule(Math.max(100, Math.min(admissionIntervalMs, remaining)));
     }
     function failed(ws) {
         if (ws !== socket || paused) return;
         disposeSocket();
         callbacks.state('reconnecting');
-        const delay = delays[retries];
-        retries = Math.min(retries + 1, delays.length - 1);
+        const delay = retryDelaysMs[retries];
+        retries = Math.min(retries + 1, retryDelaysMs.length - 1);
         schedule(delay);
     }
     function open() {
@@ -72,9 +72,9 @@ function createConnection(callbacks) {
         try { ws = new WebSocket(url); } catch (_) { failed(null); return; }
         socket = ws;
         const deadline = setTimeout(() => {
-            if (timer === deadline) failed(ws);
+            if (connectionTimer === deadline) failed(ws);
         }, 10000);
-        timer = deadline;
+        connectionTimer = deadline;
         ws.onmessage = event => {
             if (ws !== socket) return;
             const value = decodeSnapshot(event.data);
@@ -84,8 +84,8 @@ function createConnection(callbacks) {
                 return;
             }
             recheckAccessWhenVisible = false;
-            clearTimeout(timer);
-            timer = null;
+            clearTimeout(connectionTimer);
+            connectionTimer = null;
             retries = 0;
             lastSnapshotAt = Date.now();
             clearTimeout(livenessTimer);
@@ -93,7 +93,7 @@ function createConnection(callbacks) {
                 livenessTimer = null;
                 // Background throttling is revalidated by the page's visibility-return path.
                 if (ws === socket && !paused && !document.hidden) failed(ws);
-            }, livenessTimeout);
+            }, livenessTimeoutMs);
             callbacks.snapshot(value);
         };
         ws.onclose = ws.onerror = () => failed(ws);
@@ -123,7 +123,7 @@ function createConnection(callbacks) {
                 const seconds = parseInt(request.getResponseHeader('Retry-After'), 10);
                 denied({ access: 'blocked', retryAfterMs: (isFinite(seconds) && seconds > 0 ? seconds : 1) * 1000 });
             } else {
-                if (recheckAccessWhenVisible) schedule(admissionInterval);
+                if (recheckAccessWhenVisible) schedule(admissionIntervalMs);
                 callbacks.pin(request.status === 403 ? 'pinWrong' : 'pinNetwork');
             }
         };
@@ -138,7 +138,7 @@ function createConnection(callbacks) {
         // A wall-clock adjustment can make a snapshot look fresh after its hidden-page timer expired.
         if (!socket || socket.readyState !== WebSocket.OPEN || livenessTimer === null) return false;
         const age = Date.now() - lastSnapshotAt;
-        return age >= 0 && age < livenessTimeout;
+        return age >= 0 && age < livenessTimeoutMs;
     }
     return { retry, submitPin, pause, healthy };
 }

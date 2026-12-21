@@ -15,13 +15,12 @@ import io.screenstream.capture.Mirror
 import io.screenstream.capture.OutputSize
 import io.screenstream.capture.Rotation
 import io.screenstream.capture.SourceRegion
+import io.screenstream.core.networkaddress.AddressCategory
+import io.screenstream.core.networkaddress.AddressFamily
+import io.screenstream.core.networkaddress.InterfaceType
+import io.screenstream.core.networkaddress.NetworkAddress
+import io.screenstream.core.networkaddress.NetworkAddressFilter
 import io.screenstream.mjpeg.MjpegKoinTestRule
-import io.screenstream.mjpeg.networkaddress.AddressCategory
-import io.screenstream.mjpeg.networkaddress.AddressFamily
-import io.screenstream.mjpeg.networkaddress.InterfaceType
-import io.screenstream.mjpeg.networkaddress.NetworkAddress
-import io.screenstream.mjpeg.networkaddress.NetworkAddressFilter
-import io.screenstream.mjpeg.networkaddress.NetworkAddressInventory
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -402,13 +401,12 @@ internal class MjpegSettingsMigrationsTest {
 
     @Test
     fun onlyLoopbackAddsOther() = runBlocking {
-        val loopback = NetworkAddress(1, InetAddress.getByName("127.0.0.1"), "lo", InterfaceType.Other)
-        val privateOther = NetworkAddress(2, InetAddress.getByName("192.168.42.1"), "unknown0", InterfaceType.Other)
-        val publicOther = NetworkAddress(3, InetAddress.getByName("192.0.2.1"), "unknown0", InterfaceType.Other)
-        val privateWifi = NetworkAddress(4, InetAddress.getByName("192.168.42.2"), "wlan0", InterfaceType.Wifi)
-        val publicWifi = NetworkAddress(5, InetAddress.getByName("192.0.2.2"), "wlan0", InterfaceType.Wifi)
+        val loopback = NetworkAddress(InetAddress.getByName("127.0.0.1"), "lo", InterfaceType.Other)
+        val privateOther = NetworkAddress(InetAddress.getByName("192.168.42.1"), "unknown0", InterfaceType.Other)
+        val publicOther = NetworkAddress(InetAddress.getByName("192.0.2.1"), "unknown0", InterfaceType.Other)
+        val privateWifi = NetworkAddress(InetAddress.getByName("192.168.42.2"), "wlan0", InterfaceType.Wifi)
+        val publicWifi = NetworkAddress(InetAddress.getByName("192.0.2.2"), "wlan0", InterfaceType.Wifi)
         val addresses = listOf(loopback, privateOther, publicOther, privateWifi, publicWifi)
-        val inventory = NetworkAddressInventory(addresses.associate { it.ipKey to listOf(it) })
         val interfaces = listOf(
             emptyArray<Preferences.Pair<*>>() to setOf(InterfaceType.Wifi, InterfaceType.Ethernet),
             arrayOf(interfaceMask to 0) to allInterfaces,
@@ -420,7 +418,7 @@ internal class MjpegSettingsMigrationsTest {
                 val filter = importedFilter(local, *selection)
                 assertEquals(expected + InterfaceType.Other, filter.interfaceTypes)
                 assertEquals(setOf(AddressCategory.Loopback), filter.categories)
-                assertEquals(listOf(loopback), inventory.select(filter))
+                assertEquals(listOf(loopback), addresses.filter(filter::matches))
             }
         }
         for ((mask, expected) in mapOf(
@@ -428,7 +426,7 @@ internal class MjpegSettingsMigrationsTest {
         )) {
             val filter = importedFilter(interfaceMask to 5, addressMask to mask)
             assertEquals(setOf(InterfaceType.Wifi, InterfaceType.Ethernet), filter.interfaceTypes)
-            assertEquals(expected, inventory.select(filter).toSet(), "Mixed mask $mask")
+            assertEquals(expected, addresses.filter(filter::matches).toSet(), "Mixed mask $mask")
         }
     }
 

@@ -16,7 +16,7 @@
     "pinBlocked": "Nach Ablauf des Countdowns erneut versuchen.",
     "pinBlockedAnnouncementSecond": "PIN-Eingabe vorübergehend gesperrt. In 1 Sekunde erneut versuchen.",
     "pinBlockedAnnouncementSeconds": "PIN-Eingabe vorübergehend gesperrt. In {seconds} Sekunden erneut versuchen.",
-    "countdownSeconds": "{seconds} s",
+    "countdownSeconds": "{seconds}\u00A0s",
     "pinWrong": "Falsche PIN. Erneut versuchen.",
     "pinInvalid": "Sechs Ziffern (0–9) eingeben.",
     "pinSending": "PIN wird geprüft…",

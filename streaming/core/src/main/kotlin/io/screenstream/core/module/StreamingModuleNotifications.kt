@@ -10,6 +10,9 @@ import androidx.annotation.StringRes
 /**
  * The app supplies this provider to build foreground notifications and post or cancel error notifications.
  * Callers decide when to request each operation.
+ *
+ * At each process start, cancel error notifications left by the previous process before controllers
+ * publish. Their recovery actions target instances that no longer exist.
  */
 public interface StreamingModuleNotifications {
     /**

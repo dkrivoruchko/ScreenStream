@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mode -->
+    <string name="vnc_method_title">VNC፦ ቀጥታ እይታ</string>
+    <string name="vnc_method_summary">በአውታረ መረብ ይህን መሣሪያ ማግኘት ለሚችሉ የVNC መመልከቻ መተግበሪያዎች ማያ ገጽዎን ያጋሩ።</string>
+    <string name="vnc_method_conditions">ማየት ብቻ · የVNC መመልከቻ ያስፈልጋል · ድምፅ የለም</string>
+    <string name="vnc_method_intro">በሌላ መሣሪያ ላይ የVNC መመልከቻ ይክፈቱ። እዚህ የሚታዩትን አስተናጋጅና ወደብ ያስገቡና ይግቡ። ማያ ገጽዎን ለማጋራት ስርጭቱን ይጀምሩ።</string>
+    <string-array name="vnc_method_benefits">
+        <item>ተመልካቾች ስርጭቱ ከመጀመሩ በፊት መገናኘትና ሲቆምም እንደተገናኙ መቆየት ይችላሉ።</item>
+        <item>በስርጭት ላይ እያሉ ምስሉንና የፍሬም ፍጥነቱን ያስተካክሉ።</item>
+        <item>VncAuth ይምረጡ ወይም በተኳኋኝ መመልከቻዎች ላይ X509Plain ከTLS ጋር ይጠቀሙ።</item>
+    </string-array>
+    <string-array name="vnc_method_things_to_know">
+        <item>ተመልካቾች ከዚህ መሣሪያ ጋር በቀጥታ መገናኘት አለባቸው። የእንግዳ አውታረ መረቦች ግንኙነቱን ሊያግዱ ይችላሉ።</item>
+        <item>ተመልካቾች ማያ ገጽዎን ማየት ይችላሉ። ከርቀት መቆጣጠር፣ ፋይል ማስተላለፍና ቅንጥብ ሰሌዳ ማጋራት አይቻልም።</item>
+        <item>የምስሉ መጠን ሲቀየር አንዳንድ መመልከቻዎች እንደገና መገናኘት አለባቸው።</item>
+    </string-array>
+    <string name="vnc_mode_unresponsive">VNC ምላሽ እየሰጠ አይደለም። ትንሽ ይጠብቁ ወይም ሁነታውን ዳግም ያስጀምሩ።</string>
+    <string name="vnc_mode_unavailable">የVNC ሁነታ አይገኝም። ትንሽ ቆይተው እንደገና ይሞክሩ።</string>
+    <string name="vnc_mode_failed">በVNC ሁነታ ላይ ስህተት ተፈጥሯል። የVNC ሁነታን ዳግም ያስጀምሩ።</string>
+
+    <!-- Shared UI and settings -->
+    <string name="vnc_expanded">ተዘርግቷል</string>
+    <string name="vnc_collapsed">ተሰብስቧል</string>
+    <string name="vnc_value_unavailable">አይገኝም</string>
+
+    <string name="vnc_cancel">ይቅር</string>
+    <string name="vnc_copy_label">ቅዳ</string>
+    <string name="vnc_copy_description">%1$s ቅዳ</string>
+    <string name="vnc_copied">ተቀድቷል</string>
+
+    <string name="vnc_username">የተጠቃሚ ስም</string>
+    <string name="vnc_password">የይለፍ ቃል</string>
+
+    <string name="vnc_password_show_label">አሳይ</string>
+    <string name="vnc_password_show_description">የይለፍ ቃል አሳይ</string>
+    <string name="vnc_password_hide_label">ደብቅ</string>
+    <string name="vnc_password_hide_description">የይለፍ ቃል ደብቅ</string>
+
+    <string name="vnc_certificate_unavailable">አዲስ የTLS ግንኙነት መፍጠር አይቻልም። ቆይተው ይሞክሩ ወይም የአገልጋዩን ምስክር ወረቀት ይቀይሩ።</string>
+    <string name="vnc_certificate_deferred">አዲስ የTLS ግንኙነት መፍጠር አይቻልም። መዳረሻው ካልተመለሰ ስርጭቱ ይቆማል።</string>
+    <string name="vnc_certificate_fingerprint">የምስክር ወረቀቱ የጣት አሻራ (SHA-256)</string>
+    <string name="vnc_certificate_pin">የይፋ ቁልፍ ሃሽ (SHA-256)</string>
+    <string name="vnc_certificate_pem">የPEM ምስክር ወረቀት</string>
+
+    <string name="vnc_pref_value_on">በርቷል</string>
+    <string name="vnc_pref_value_off">ጠፍቷል</string>
+    <string name="vnc_pref_value_automatic">ራስ-ሰር</string>
+    <string name="vnc_pref_value_not_set">አልተዋቀረም</string>
+    <string name="vnc_pref_default_option">%1$s (ነባሪ)</string>
+    <string name="vnc_pref_default_value">ነባሪ፦ %1$s</string>
+
+    <string name="vnc_pref_search_placeholder">ቅንብሮችን ፈልግ</string>
+    <string name="vnc_pref_search_clear">ፍለጋን አጽዳ</string>
+    <string name="vnc_pref_search_no_results">ምንም ቅንብር አልተገኘም</string>
+
+    <!-- Statistics -->
+    <string name="vnc_stats_title">ስታቲስቲክስ</string>
+    <string name="vnc_stats_connections_title">የተመልካች ግንኙነቶች</string>
+    <string name="vnc_stats_show_full_list">ሁሉንም አሳይ</string>
+    <string name="vnc_stats_more_connections_count">ተጨማሪ %1$s</string>
+    <string name="vnc_stats_view_all_connections">ሁሉንም ግንኙነቶች አሳይ</string>
+    <string name="vnc_stats_active_connections_full">ንቁ ግንኙነቶች፦ %1$s</string>
+    <string name="vnc_stats_active_connections_short">ንቁ፦ %1$s</string>
+    <string name="vnc_stats_outgoing_traffic">ወጪ ትራፊክ</string>
+    <string name="vnc_stats_engine_title">የቀረጻ ሥርዓቱ ስታቲስቲክስ</string>
+    <string name="vnc_stats_frame_rate">የፍሬም ፍጥነት</string>
+    <string name="vnc_stats_recently_disconnected">በቅርቡ የተቋረጡ፦ %1$s</string>
+    <string name="vnc_stats_unavailable">—</string>
+    <string name="vnc_stats_fps_value">%1$s\u00A0FPS</string>
+    <string name="vnc_stats_mbps_value">%1$s\u00A0Mbps</string>
+    <string name="vnc_stats_sent_value">የተላከ፦ %1$s\u00A0MB</string>
+    <string name="vnc_stats_client_current_value">አሁን፦ %1$s</string>
+    <string name="vnc_stats_transfer_stalled">ዝውውሩ ቆሟል</string>
+    <string name="vnc_stats_unsupported_pixel_format">የማይደገፍ የፒክሰል ቅርጸት</string>
+    <string name="vnc_stats_chart_title">%1$s፦ %2$s</string>
+    <string name="vnc_stats_chart_recorded_range">%1$s። የተመዘገበው ክልል፦ ከ%2$s እስከ %3$s።</string>
+    <string name="vnc_stats_ms_value">%1$s\u00A0ሚሴ</string>
+    <string name="vnc_stats_less_than_ms_value">&lt;%1$s\u00A0ሚሴ</string>
+    <string name="vnc_stats_bytes_value">%1$s\u00A0B</string>
+    <string name="vnc_stats_kb_value">%1$s\u00A0kB</string>
+    <string name="vnc_stats_chart_start">−60\u00A0ሰከ</string>
+    <string name="vnc_stats_chart_middle">−30\u00A0ሰከ</string>
+    <string name="vnc_stats_chart_now">አሁን</string>
+
+    <string name="vnc_stats_frames">ፍሬሞች</string>
+    <string name="vnc_stats_captured">የተቀረጹ ፍሬሞች</string>
+    <string name="vnc_stats_processing">ማቀናበር</string>
+    <string name="vnc_stats_mean_read">አማካይ የፍሬም ንባብ ጊዜ</string>
+    <string name="vnc_stats_encoder">የVNC ኢንኮደር</string>
+    <string name="vnc_stats_encoded_updates">ኢንኮድ የተደረጉ ዝማኔዎች</string>
+    <string name="vnc_stats_mean_encode">አማካይ የኢንኮዲንግ ጊዜ</string>
+    <string name="vnc_stats_mean_update_size">አማካይ የዝማኔ መጠን</string>
+    <string name="vnc_stats_drops_and_errors">የተዘለሉ ፍሬሞችና ስህተቶች</string>
+    <string name="vnc_stats_input_stale">የግብዓት ፍሬሞች · ጊዜ ያለፈባቸው</string>
+    <string name="vnc_stats_input_failed">የግብዓት ፍሬሞች · ያልተሳኩ</string>
+    <string name="vnc_stats_input_drop_reasons_total">የግብዓት ፍሬሞች · ሁሉም ምክንያቶች</string>
+    <string name="vnc_stats_encoding_failures">የኢንኮዲንግ ስህተቶች</string>
+
+    <!-- Shared network labels -->
+    <string name="vnc_network_ipv4">IPv4</string>
+    <string name="vnc_network_ipv6">IPv6</string>
+    <string name="vnc_network_wifi">Wi-Fi</string>
+    <string name="vnc_network_ethernet">Ethernet</string>
+    <string name="vnc_network_mobile">የተንቀሳቃሽ ስልክ ውሂብ</string>
+    <string name="vnc_network_vpn">VPN</string>
+    <string name="vnc_network_other">ሌላ</string>
+    <string name="vnc_network_loopback">Loopback</string>
+    <string name="vnc_network_ipv4_link_local">IPv4 link-local</string>
+
+    <!-- Stream screen and access controls -->
+    <string name="vnc_stream_start_capture">ስርጭት ጀምር</string>
+    <string name="vnc_stream_stop_capture">ስርጭት አቁም</string>
+    <string name="vnc_stream_stop_countdown">አሁን አቁም\u00A0· %1$d\u00A0ሰከ\u00A0ቀርቷል</string>
+    <string name="vnc_stream_viewer_disconnected_warning">የተመልካች ግንኙነት ተቋረጠ</string>
+    <string name="vnc_stream_stop_delayed">ስርጭቱ ገና በመቆም ላይ ነው…</string>
+    <string name="vnc_error_capture_failed">የማያ ገጽ ቀረጻ አልተሳካም። ስርጭቱን እንደገና ለመጀመር ይሞክሩ።</string>
+    <string name="vnc_error_invalid_image_settings">የምስል ቅንብሮቹ ለተመረጠው ቦታ አልሰሩም። «የቀረጻ ቦታ»፣ «መከርከም» እና «የምስል መጠን» ቅንብሮችን ያረጋግጡና እንደገና ይሞክሩ።</string>
+    <string name="vnc_suspension_title">ስርጭቱ ለጊዜው ቆሟል</string>
+    <string name="vnc_suspension_invalid_request">የምስል ቅንብሮቹ ከሚጋራው ጋር አይስማሙም</string>
+    <string name="vnc_suspension_unavailable">የማያ ገጽ ቀረጻ አሁን አይገኝም</string>
+    <string name="vnc_suspension_resources">በቂ የመሣሪያ ሀብቶች የሉም። ያነሰ የምስል መጠን ይሞክሩ።</string>
+    <string name="vnc_error_suspension_invalid_request">ስርጭቱ ለጊዜው ቆሟል፦ የምስል ቅንብሮቹ ከሚጋራው ጋር አይስማሙም</string>
+    <string name="vnc_error_suspension_unavailable">ስርጭቱ ለጊዜው ቆሟል፦ የማያ ገጽ ቀረጻ አሁን አይገኝም</string>
+    <string name="vnc_error_suspension_resources">ስርጭቱ ለጊዜው ቆሟል፦ በቂ የመሣሪያ ሀብቶች የሉም። ያነሰ የምስል መጠን ይሞክሩ።</string>
+
+    <string name="vnc_address_list_title">የስርጭት አድራሻዎች</string>
+    <string name="vnc_address_list_empty">ምንም የስርጭት አድራሻ የለም።\nከአውታረ መረብ ጋር ይገናኙ ወይም በግንኙነት ቅንብሮች ውስጥ የአውታረ መረብ ማጣሪያን ያረጋግጡ።</string>
+    <!-- %1$s is the network type or Loopback. %2$s is the IP version and address scope. -->
+    <string name="vnc_address_network_details">አውታረ መረብ፦\n%1$s (%2$s)</string>
+    <string name="vnc_address_same_device">ይህ መሣሪያ ብቻ</string>
+    <string name="vnc_address_private_ipv4">የግል IPv4</string>
+    <string name="vnc_address_ipv6_ula">IPv6 ULA</string>
+    <string name="vnc_address_non_private_ipv4">የግል ያልሆነ IPv4</string>
+    <string name="vnc_address_non_private_ipv6">የግል ያልሆነ IPv6</string>
+
+    <string name="vnc_address_link">የVNC አገናኝ</string>
+    <string name="vnc_address_copy_description">የ%1$s VNC አገናኝ ቅዳ</string>
+    <string name="vnc_address_copy_options_description">ለ%1$s የሚቀዳውን ይምረጡ</string>
+    <string name="vnc_address_copy_host_port">host:port ቅዳ</string>
+    <string name="vnc_address_copy_host_double_colon_port">host::port ቅዳ</string>
+    <string name="vnc_address_share">አጋራ</string>
+    <string name="vnc_address_share_description">የ%1$s አገናኝ አጋራ</string>
+    <string name="vnc_address_qr_code_description">የ%1$s QR ኮድ አሳይ</string>
+    <string name="vnc_address_qr_image_description">ስርጭቱን ለመክፈት የQR ኮድ</string>
+
+    <string name="vnc_address_error_viewer_not_found">የVNC መመልከቻ አልተገኘም</string>
+    <string name="vnc_address_error_open">አገናኙን መክፈት አልተቻለም</string>
+    <string name="vnc_address_error_share">አገናኙን ማጋራት አልተቻለም</string>
+    <string name="vnc_address_error_qr_generation">የQR ኮዱን መፍጠር አልተቻለም</string>
+
+    <string name="vnc_local_network_permission_request">ፈቃድ ጠይቅ</string>
+    <string name="vnc_local_network_permission_open_settings">ቅንብሮችን ክፈት</string>
+    <string name="vnc_local_network_permission_required">የአካባቢ አውታረ መረብ ፈቃድ ያስፈልጋል</string>
+
+    <string name="vnc_server_pending">በማዘጋጀት ላይ…</string>
+    <string name="vnc_server_address_unavailable">አድራሻው ወይም ወደቡ አይገኝም</string>
+    <string name="vnc_server_permission_denied">ፈቃድ ተከልክሏል</string>
+    <string name="vnc_server_io_failure">አገልጋዩ አይገኝም</string>
+    <string name="vnc_server_unknown_failure">የአገልጋይ ስህተት</string>
+    <string name="vnc_server_retry_description">በ%1$s ያለውን አገልጋይ እንደገና ሞክር</string>
+
+    <string name="vnc_stream_username_label">የተጠቃሚ ስም፦</string>
+    <string name="vnc_stream_password_label">የይለፍ ቃል፦</string>
+    <string name="vnc_stream_password_hidden">የይለፍ ቃሉ ተደብቋል</string>
+    <string name="vnc_stream_password_unavailable">ግንኙነቶችን ለመፍቀድ በመዳረሻ ቅንብሮች ውስጥ የተመልካች የይለፍ ቃል ያዘጋጁ።</string>
+    <string name="vnc_stream_password_copy_description">የይለፍ ቃል ቅዳ</string>
+    <string name="vnc_stream_fingerprint_label">የምስክር ወረቀቱ የጣት አሻራ (SHA-256)፦</string>
+    <string name="vnc_stream_access_hint">ከላይ አገናኝ ወይም የQR ኮድ ያጋሩ።\nተመልካቾች ለመገናኘት ይህን የይለፍ ቃል ያስገባሉ።</string>
+    <string name="vnc_stream_access_hint_tls">ከላይ አገናኝ ወይም የQR ኮድ ያጋሩ።\nተመልካቾች ምስክር ወረቀቱን ካረጋገጡ በኋላ ይህን የተጠቃሚ ስምና የይለፍ ቃል ያስገባሉ።</string>
+
+    <!-- Image settings -->
+    <string name="vnc_pref_image_group">የምስል ቅንብሮች</string>
+    <string name="vnc_pref_image_save_error">የምስል ቅንብሮችን ማስቀመጥ አልተቻለም</string>
+
+    <string name="vnc_pref_image_region">የቀረጻ ቦታ</string>
+    <string name="vnc_pref_image_region_summary">ለማሰራጨት ቦታ ይምረጡ</string>
+    <string name="vnc_pref_image_region_full">ሙሉ ቦታ</string>
+    <string name="vnc_pref_image_region_left">ግራ ግማሽ</string>
+    <string name="vnc_pref_image_region_right">ቀኝ ግማሽ</string>
+
+    <string name="vnc_pref_image_crop">መከርከም</string>
+    <string name="vnc_pref_image_crop_summary">የምስሉን ጠርዞች ይከርክሙ</string>
+    <string name="vnc_pref_image_crop_purpose">ከእያንዳንዱ ጠርዝ የሚወገዱ የፒክሰሎችን ብዛት ያስገቡ</string>
+    <string name="vnc_pref_image_crop_empty_warning">የምስሉን ክፍል የሚታይ ያድርጉ። ያለዚያ አዲስ ፍሬሞች መቅረጽ አይቻልም።</string>
+    <string name="vnc_pref_image_crop_enabled">መከርከምን አንቃ</string>
+    <string name="vnc_pref_image_crop_left">ግራ (px)</string>
+    <string name="vnc_pref_image_crop_top">ላይ (px)</string>
+    <string name="vnc_pref_image_crop_right">ቀኝ (px)</string>
+    <string name="vnc_pref_image_crop_bottom">ታች (px)</string>
+    <string name="vnc_pref_image_crop_error">0 ወይም ከዚያ በላይ የሆነ ሙሉ ቁጥር ያስገቡ</string>
+    <string name="vnc_pref_image_crop_required">እሴት ያስገቡ</string>
+
+    <string name="vnc_pref_image_size">የምስል መጠን</string>
+    <string name="vnc_pref_image_size_summary">መጠነ ልኬት ወይም ስፋትና ቁመት ያዘጋጁ</string>
+    <string name="vnc_pref_image_size_scale_value">%1$s%%</string>
+    <string name="vnc_pref_image_size_stretch">ምስል ዘርጋ</string>
+    <string name="vnc_pref_image_size_stretch_value">የተዘረጋ</string>
+    <string name="vnc_pref_image_size_fit_description">በስፋትና ቁመት ውስጥ ይገጥማል፤ ምጥጥን ይጠብቃል</string>
+    <string name="vnc_pref_image_size_stretch_description">ትክክለኛውን ስፋትና ቁመት ይሞላል። ምስሉ የተዘረጋ ሊመስል ይችላል።</string>
+    <string name="vnc_pref_image_size_estimate_note">በማያ ገጹ ላይ የተመሠረተ ግምት፤ የተጋራ መተግበሪያ መጠን ሊለይ ይችላል</string>
+    <string name="vnc_pref_image_size_source">ማያ ገጽ፦ %1$s</string>
+    <string name="vnc_pref_image_size_result">የምስል መጠን ግምት፦ %1$s</string>
+    <string name="vnc_pref_image_size_scale">መጠነ ልኬት</string>
+    <string name="vnc_pref_image_size_target">መጠን</string>
+    <string name="vnc_pref_image_size_default">ነባሪ፦ %1$s %2$s</string>
+    <string name="vnc_pref_image_size_scale_label" formatted="false">መጠነ ልኬት (እስከ 200%)</string>
+    <string name="vnc_pref_image_size_width_label">ስፋት (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_height_label">ቁመት (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_scale_error">ከ0.01 እስከ 200 ያለ ቁጥር ያስገቡ</string>
+    <string name="vnc_pref_image_size_dimension_error">ከ1 እስከ 8192 ያለ ሙሉ ቁጥር ያስገቡ</string>
+    <string name="vnc_pref_image_size_enlargement_warning">ምስሉን ማሳደግ ዝርዝር አይጨምርም፣ ስርጭቱንም ሊያዘገይ ይችላል</string>
+    <string name="vnc_pref_image_size_value">%1$d × %2$d</string>
+
+    <string name="vnc_pref_image_rotation">ማሽከርከር</string>
+    <string name="vnc_pref_image_rotation_summary">ምስሉን በሰዓት አቅጣጫ ያሽከርክሩ</string>
+    <string name="vnc_pref_image_rotation_option">%1$d°</string>
+
+    <string name="vnc_pref_image_mirror">ማንጸባረቅ</string>
+    <string name="vnc_pref_image_mirror_summary">ምስሉን በአግድም ወይም በአቀባዊ ይገልብጡ</string>
+    <string name="vnc_pref_image_mirror_none">ምንም</string>
+    <string name="vnc_pref_image_mirror_horizontal">አግድም</string>
+    <string name="vnc_pref_image_mirror_vertical">አቀባዊ</string>
+
+    <string name="vnc_pref_image_grayscale">የግራጫ ደረጃዎች</string>
+    <string name="vnc_pref_image_grayscale_summary">ምስሉን በግራጫ ቀለም ደረጃዎች አሳይ</string>
+
+    <string name="vnc_pref_image_rate">የፍሬም ፍጥነት</string>
+    <string name="vnc_pref_image_rate_summary">ምስሉ ምን ያህል ጊዜ እንደሚታደስ ያዘጋጁ</string>
+
+    <string name="vnc_pref_image_rate_auto_description">ከፍተኛውን የፍሬም ፍጥነት ለመጠበቅ ይሞክራል</string>
+
+    <string name="vnc_pref_image_rate_fps">የFPS ገደብ</string>
+    <string name="vnc_pref_image_rate_fps_description">በሰከንድ ከማያ ገጹ የሚቀረጹትን አዳዲስ ፍሬሞች ብዛት ይገድባል</string>
+    <string name="vnc_pref_image_rate_fps_value">እስከ %1$d\u00A0FPS</string>
+    <string name="vnc_pref_image_rate_fps_label">ፍሬሞች/ሰከንድ (1–120)</string>
+    <string name="vnc_pref_image_rate_fps_error">ከ1 እስከ 120 ያለ ሙሉ ቁጥር ያስገቡ</string>
+    <string name="vnc_pref_image_rate_fps_help">ትክክለኛው የፍሬም ፍጥነት ከገደቡ በታች ሊሆን ይችላል</string>
+
+    <string name="vnc_pref_image_rate_interval">ክፍተት</string>
+    <string name="vnc_pref_image_rate_interval_description">አነስተኛውን የቀረጻ ክፍተት ያዘጋጃል</string>
+    <string name="vnc_pref_image_rate_interval_value">%1$s\u00A0ሰከ</string>
+    <string name="vnc_pref_image_rate_interval_label">ክፍተት (1–3600 ሰከንድ)</string>
+    <string name="vnc_pref_image_rate_interval_error">ከ1 እስከ 3600 ሰከንድ የሆነ ክፍተት ያስገቡ</string>
+    <string name="vnc_pref_image_rate_interval_help">ክፍተቱ አዲስ ፍሬሞች ምን ያህል ጊዜ እንደሚቀረጹ ይገድባል</string>
+
+    <!-- Automation settings -->
+    <string name="vnc_pref_automation_group">የአውቶሜሽን ቅንብሮች</string>
+    <string name="vnc_pref_automation_save_error">የአውቶሜሽን ቅንብሮችን ማስቀመጥ አልተቻለም</string>
+
+    <string name="vnc_pref_automation_address_loss_timeout">ስርጭትን በራስ-ሰር ማቆም</string>
+    <string name="vnc_pref_automation_address_loss_timeout_summary">ምንም አድራሻ ዝግጁ ካልሆነ ስርጭቱ መቼ እንደሚቆም ያዘጋጁ</string>
+    <string name="vnc_pref_automation_address_loss_timeout_value">ከ%1$d\u00A0ሰከ በኋላ</string>
+    <string name="vnc_pref_automation_address_loss_timeout_label">መዘግየት (10–1800 ሰከንድ)</string>
+    <string name="vnc_pref_automation_address_loss_timeout_default">ነባሪ፦ %1$s\u00A0ሰከንድ</string>
+    <string name="vnc_pref_automation_address_loss_timeout_error">ከ10 እስከ 1800 ያለ ሙሉ ቁጥር ያስገቡ</string>
+    <string name="vnc_pref_automation_address_loss_timeout_help">ማንኛውም የስርጭት አድራሻ በጊዜው ዝግጁ ከሆነ ስርጭቱ ይቀጥላል። አለበለዚያ ለሁሉም ይቆማል።</string>
+
+    <string name="vnc_pref_automation_keep_awake">ማያ ገጹን በርቶ አቆይ</string>
+    <string name="vnc_pref_automation_keep_awake_summary">በሚቻልበት ጊዜ በማሰራጨት ላይ ሳለ ማያ ገጹን በርቶ አቆይ</string>
+
+    <string name="vnc_pref_automation_stop_on_screen_off">መሣሪያው ሲተኛ አቁም</string>
+    <string name="vnc_pref_automation_stop_on_screen_off_summary">ይህ አማራጭ ቢጠፋም ማያ ገጹ ሲቆለፍ Android ቀረጻውን ሊያቆም ይችላል።</string>
+
+    <string name="vnc_pref_automation_viewer_warnings">የተመልካች ግንኙነት ሲቋረጥ አስጠንቅቅ</string>
+    <string name="vnc_pref_automation_viewer_warnings_summary">በስህተት ምክንያት የተመልካች ግንኙነት ሲቋረጥ መልዕክት አሳይ</string>
+
+    <!-- Connection settings -->
+    <string name="vnc_pref_connection_group">የግንኙነት ቅንብሮች</string>
+    <string name="vnc_pref_connection_save_error">የግንኙነት ቅንብሮችን ማስቀመጥ አልተቻለም</string>
+
+    <string name="vnc_pref_connection_filter">የአውታረ መረብ ማጣሪያ</string>
+    <string name="vnc_pref_connection_filter_summary">ለተመልካቾች የሚቀርቡ አድራሻዎችን ይምረጡ</string>
+    <string name="vnc_pref_connection_filter_ip_version">የIP ስሪት</string>
+    <string name="vnc_pref_connection_filter_network_type">የአውታረ መረብ ዓይነት</string>
+    <string name="vnc_pref_connection_filter_address_type">የአድራሻ ዓይነት</string>
+    <string name="vnc_pref_connection_filter_private">የግል</string>
+    <string name="vnc_pref_connection_filter_non_private">የግል ያልሆነ</string>
+    <string name="vnc_pref_connection_filter_selection_help">ከእያንዳንዱ ቡድን ቢያንስ አንድ አማራጭ ይምረጡ</string>
+    <string name="vnc_pref_connection_filter_default">ነባሪ፦ %1$s · %2$s · %3$s</string>
+    <string name="vnc_pref_connection_filter_help">አድራሻዎች ከሦስቱም ቡድኖች ጋር መዛመድ አለባቸው። ለውጦች የተመልካቾችን ግንኙነት ሊያቋርጡ ይችላሉ።</string>
+
+    <string name="vnc_pref_connection_tcp_port">የTCP ወደብ</string>
+    <string name="vnc_pref_connection_tcp_port_summary">ተመልካቾች ለመገናኘት የሚጠቀሙበትን ወደብ ያዘጋጁ</string>
+    <string name="vnc_pref_connection_tcp_port_label">ወደብ (1024–65535)</string>
+    <string name="vnc_pref_connection_tcp_port_error">ከ1024 እስከ 65535 ያለ ሙሉ ቁጥር ያስገቡ</string>
+    <string name="vnc_pref_connection_tcp_port_help">ወደቡን መቀየር ሁሉንም የስርጭት አድራሻዎች ይቀይራል። ቀደም ብለው የተጋሩ አገናኞች መስራት ያቆማሉ።</string>
+
+    <string name="vnc_pref_connection_stream_name">የስርጭት ስም</string>
+    <string name="vnc_pref_connection_stream_name_summary">ለተመልካቾች የሚታየውን ስም ያዘጋጁ</string>
+    <string name="vnc_pref_connection_stream_name_label">የስርጭት ስም (እስከ 64 ቁምፊዎች)</string>
+    <string name="vnc_pref_connection_stream_name_help">ተመልካቾች አዲሱን ስም በሚቀጥለው ግንኙነት ያያሉ።</string>
+    <string name="vnc_pref_connection_stream_name_empty">ስም የለም</string>
+
+    <!-- Access settings -->
+    <string name="vnc_pref_access_group">የመዳረሻ ቅንብሮች</string>
+    <string name="vnc_pref_access_save_error">የመዳረሻ ቅንብሮችን ማስቀመጥ አልተቻለም</string>
+
+    <string name="vnc_pref_access_profile">የማረጋገጫ ዘዴ</string>
+    <string name="vnc_pref_access_profile_summary">ተመልካቾች እንዴት እንደሚገቡ ይምረጡ። የመግቢያ ዘዴውን ከቀየሩ የሁሉም ተመልካቾች ግንኙነት ይቋረጣል።</string>
+
+    <string name="vnc_pref_access_password">የተመልካች የይለፍ ቃል</string>
+    <string name="vnc_pref_access_password_summary">የመግቢያ የይለፍ ቃል ያዘጋጁ ወይም ይፍጠሩ</string>
+    <string name="vnc_pref_access_policy_new_on_module_start">ሲከፈት አዲስ የይለፍ ቃል</string>
+    <string name="vnc_pref_access_policy_permanent">ቋሚ የይለፍ ቃል</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_short">ሲከፈት አዲስ</string>
+    <string name="vnc_pref_access_policy_permanent_short">ቋሚ</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_help">የVNC ሁነታን በከፈቱ ቁጥር አዲስ የይለፍ ቃል ይፈጠራል። ስርጭቱ ሲጀምር የይለፍ ቃሉ አይቀየርም።</string>
+    <string name="vnc_pref_access_policy_permanent_help">እስኪቀይሩት ድረስ ተመሳሳይ የይለፍ ቃል ይጠቀሙ።</string>
+    <string name="vnc_pref_access_password_vnc_auth_label">የይለፍ ቃል (8 ቁምፊዎች)</string>
+    <string name="vnc_pref_access_password_x509_plain_label">የይለፍ ቃል (8–16 ቁምፊዎች)</string>
+    <string name="vnc_pref_access_password_vnc_auth_rule">በትክክል 8 ፊደሎች ወይም አሃዞች ይጠቀሙ (A–Z, a–z, 0–9)።</string>
+    <string name="vnc_pref_access_password_x509_plain_rule">8–16 ፊደሎች ወይም አሃዞች ይጠቀሙ (A–Z, a–z, 0–9)።</string>
+    <string name="vnc_pref_access_password_change_effect">የይለፍ ቃሉን ከቀየሩ ይህን አርታዒ ሲዘጉ የሁሉም ተመልካቾች ግንኙነት ይቋረጣል።</string>
+    <string name="vnc_pref_access_password_regenerate">አዲስ የይለፍ ቃል ፍጠር</string>
+
+    <string name="vnc_pref_access_login_limit">የመግቢያ ሙከራዎችን ገድብ</string>
+    <string name="vnc_pref_access_login_limit_summary">ከአንድ IP አድራሻ 5 የመግባት ሙከራዎች ካልተሳኩ ከዚያ አድራሻ መግባትን ለጊዜው አግድ</string>
+    <string name="vnc_pref_access_login_limit_value">%1$d\u00A0ደቂቃ</string>
+    <string name="vnc_pref_access_login_limit_label">የእገዳ ጊዜ (1–60 ደቂቃዎች)</string>
+    <string name="vnc_pref_access_login_limit_default">ነባሪ፦ %1$s · %2$s\u00A0ደቂቃ</string>
+    <string name="vnc_pref_access_login_limit_error">ከ1 እስከ 60 ያለ ሙሉ ቁጥር ያስገቡ</string>
+    <string name="vnc_pref_access_login_limit_help">ነባር ተመልካቾች እንደተገናኙ ይቆያሉ።</string>
+
+    <string name="vnc_pref_access_hide_password_on_start">ስርጭት ሲጀመር የይለፍ ቃሉን ደብቅ</string>
+    <string name="vnc_pref_access_hide_password_on_start_summary">የይለፍ ቃሉን እንደገና ማሳየት ይችላሉ</string>
+
+    <string name="vnc_pref_access_certificate">የአገልጋይ ምስክር ወረቀት</string>
+    <string name="vnc_pref_access_certificate_summary">የTLS ምስክር ወረቀቱን ይመልከቱና ያስተዳድሩ</string>
+    <string name="vnc_pref_access_certificate_tab_fingerprint">የጣት አሻራ</string>
+    <string name="vnc_pref_access_certificate_tab_pin">የይፋ ቁልፍ ሃሽ</string>
+    <string name="vnc_pref_access_certificate_fingerprint_help">ሙሉውን የጣት አሻራ በመመልከቻው ካለው ጋር ያወዳድሩ። ልዩነት ካለ ግንኙነቱን ይሰርዙ።</string>
+    <string name="vnc_pref_access_certificate_pin_help">በጥቅስ ምልክት ውስጥ ያለውን የpin-sha256 እሴት ከsha256/ በኋላ ካለው ጽሑፍ ጋር ያወዳድሩ። ቁምፊ ወይም የፊደል አቢይነት ቢለይ ይሰርዙ።</string>
+    <string name="vnc_pref_access_certificate_pem_help">መመልከቻው የPEM ምስክር ወረቀት ከጠየቀ BEGIN እና END መስመሮችን ጨምሮ ሙሉውን ክፍል ይቅዱ።</string>
+    <string name="vnc_pref_access_certificate_copy_fingerprint">የጣት አሻራ ቅዳ</string>
+    <string name="vnc_pref_access_certificate_copy_pin">የይፋ ቁልፍ ሃሽ ቅዳ</string>
+    <string name="vnc_pref_access_certificate_copy_pem">የPEM ምስክር ወረቀት ቅዳ</string>
+    <string name="vnc_pref_access_certificate_valid_from">የሚፀናበት ቀን</string>
+    <string name="vnc_pref_access_certificate_valid_until">የሚያበቃበት ቀን</string>
+    <string name="vnc_pref_access_certificate_regenerate">አዲስ ምስክር ወረቀት ፍጠር</string>
+    <string name="vnc_pref_access_certificate_regenerate_error">ለውጦቹን መተግበር አልተቻለም። እንደገና ይሞክሩ።</string>
+    <string name="vnc_pref_access_certificate_replace_warning">ምስክር ወረቀቱንና ቁልፉን ሲቀይሩ የX509Plain ተመልካቾች ግንኙነት ይቋረጣል። እንደገና ሲገናኙ አዲሱን የጣት አሻራ ወይም ሃሽ ያረጋግጡ።</string>
+    <string name="vnc_pref_access_certificate_replace">ምስክር ወረቀት ቀይር</string>
+</resources>

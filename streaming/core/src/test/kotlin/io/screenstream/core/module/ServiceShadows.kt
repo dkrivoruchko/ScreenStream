@@ -12,7 +12,10 @@ import org.robolectric.shadows.ShadowAppOpsManager
 import org.robolectric.shadows.ShadowNotificationManager
 import org.robolectric.shadows.ShadowService
 
-/** Records framework calls; failures and callback delivery are supplied inputs, not Android enforcement. */
+/**
+ * Records foreground and stop calls. Tests supply failures and reported types.
+ * This does not model Android enforcement.
+ */
 @Implements(Service::class)
 internal class ServicePlatformShadow : ShadowService() {
     data class Promotion(val id: Int, val notification: Notification, val types: Int?)

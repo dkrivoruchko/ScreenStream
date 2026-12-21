@@ -96,7 +96,10 @@ internal class SinkFrameSlot(private val callbacks: SinkCallbacks) {
         phase = Phase.UnresolvedHandback
     }
 
-    /** An early report has no effect until submit returns Deferred. A throw goes through [markHandbackUnresolvedLocked]. */
+    /**
+     * An early report settles work only after `submit` returns [Handback.Deferred]. An early report paired
+     * with an immediate return flags a protocol violation. A throw goes through [markHandbackUnresolvedLocked].
+     */
     internal fun recordHandbackReturnLocked(
         record: FrameRecord,
         loan: RgbaLoan,

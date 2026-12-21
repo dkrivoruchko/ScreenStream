@@ -171,6 +171,23 @@ internal class HttpRequestsTest {
     }
 
     @Test
+    fun lastReplacementResponseStartsGraceWhileAnObsoleteResponseIsStillOpen() = withRequests {
+        val obsolete = register(0)
+        val id = row(0).id
+        cutoff(100)
+        val replacement = addListener()
+        val first = register(200, listener = replacement)
+        val last = register(300, listener = replacement)
+        retire(first, 400)
+        assertEquals(id, row(8_000).id)
+        retire(last, 8_000)
+        assertEquals(Active, row(9_999).state)
+        retire(obsolete, 10_000)
+        assertEquals(Disconnected, row(10_000).state)
+        assertTrue(sample(15_000).clients.isEmpty())
+    }
+
+    @Test
     fun cutoffReturnsOnlyJobsOwnedByTheRemovedListener() = withRequests {
         val other = addListener()
         val removed = register(0)
@@ -220,7 +237,7 @@ internal class HttpRequestsTest {
         failures.rethrow()
     }
 
-    private class MediaCall(val writer: JpegResponse, val reader: JpegStore.Reader, val job: CompletableJob)
+    private class MediaCall(val writer: JpegResponse, val reader: JpegStore.Reader, val job: CompletableJob, val listener: HttpListener)
 
     private class RequestFixture {
         val requests = HttpRequests()
@@ -251,7 +268,7 @@ internal class HttpRequestsTest {
             val writer = JpegResponse(reader, format)
             val job = Job().also(jobs::add)
             requests.registerMedia(writer, listener, server, ip, port, job, now)
-            return MediaCall(writer, reader, job)
+            return MediaCall(writer, reader, job, listener)
         }
 
         suspend fun writeImage(call: MediaCall) {
@@ -273,7 +290,7 @@ internal class HttpRequestsTest {
 
         fun retire(call: MediaCall, now: Long) {
             call.job.complete()
-            requests.retireMedia(call.writer, now, current)
+            requests.retireMedia(call.writer, now, isListenerCurrent = call.listener in current)
         }
 
         fun cutoff(now: Long): Set<Job> {

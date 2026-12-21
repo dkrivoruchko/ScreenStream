@@ -17,10 +17,14 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * A single capture run with one [MediaProjection] and one attached [RgbaSession].
  *
- * The host obtains fresh projection authority, meets permission and foreground-service requirements, and protects
- * captured data. The engine declares and starts no application component. A successful [create] transfers projection
- * ownership to the idle session. The session accepts at most one [start]. Call [requestStop] when done, even if
- * startup never begins. Use [awaitStopped] to check logical shutdown. A terminal session cannot restart.
+ * The host obtains fresh user consent and an unused [MediaProjection] for each run, meets permission and
+ * foreground-service requirements, and protects captured data. The engine declares and starts no application
+ * component.
+ *
+ * A successful [create] transfers projection ownership to the idle session. The session accepts at most one
+ * [start]. During startup, the engine registers its projection callback before attempting to create the virtual
+ * display. It makes at most one creation attempt. Call [requestStop] when done, even if startup never begins.
+ * Use [awaitStopped] to check logical shutdown. A terminal session cannot restart.
  *
  * Operations and Flow getters are thread-safe. Each Flow property returns a stable read-only view that stays
  * open after shutdown. Reading it does not start capture. [start] publishes the initial transition on the calling
@@ -106,6 +110,9 @@ public class ScreenCaptureSession private constructor(
      * this one. Observe [state] for reconciliation. Invalid geometry reports [ScreenCaptureProblem.InvalidRequest]
      * and a valid size beyond RGBA capacity reports [ScreenCaptureProblem.ResourceExhausted].
      *
+     * Applying settings does not force a new frame. Without a pending frame notification, a quiet source
+     * can leave the sink waiting indefinitely.
+     *
      * @return false before the running phase or once a stop or failure closes admission, true otherwise.
      * @throws ScreenCaptureException with [ScreenCaptureProblem.InternalFailure] if revision allocation fails.
      *     The engine also offers this failure as the run outcome, subject to terminal priority.
@@ -120,6 +127,7 @@ public class ScreenCaptureSession private constructor(
      * qualifies. The engine keeps the retained object. A true result acknowledges admission before dispatch.
      * Dispatch can fail, a later update or shutdown can supersede the retry before an attempt, and a persistent
      * problem can suspend the run again. There is no automatic retry timer.
+     * An accepted retry can leave [state] unchanged and produce no new emission.
      *
      * @return true if the retry was admitted, false if any condition failed.
      * @throws ScreenCaptureException with [ScreenCaptureProblem.InternalFailure] if revision allocation fails.

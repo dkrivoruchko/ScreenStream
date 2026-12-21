@@ -70,7 +70,7 @@ internal class StreamingModuleStatusTest : ManagerTestHost() {
     private fun assertInvalidReport(invalid: (InstanceId) -> Status) {
         val controller = open(reportIdle = false)
         val id = controller.instanceId
-        val rejected = invalid(id).copy(error = Status.Error("invalid"))
+        val rejected = invalid(id).copy(error = Status.Error.Visible(messageRes = android.R.string.cancel, offersRestart = false))
         val streaming = IDLE.copy(isStreaming = true, captureAttempt = CaptureAttemptId(id))
         notifications.errorUpdates.clear()
         controller.handle.reportStatus(rejected, SystemClock.uptimeMillis())
@@ -189,7 +189,7 @@ internal class StreamingModuleStatusTest : ManagerTestHost() {
         ShadowSystemClock.advanceBy(Duration.ofMillis(2))
         val newestHeartbeat = SystemClock.uptimeMillis()
         val newestStatus = IDLE.copy(hasConsumer = true)
-        val warning = IDLE.copy(error = Status.Error())
+        val warning = IDLE.copy(error = Status.Error.Visible(messageRes = null, offersRestart = false))
         controller.handle.reportStatus(warning, newestHeartbeat - 1L)
         controller.handle.reportStatus(newestStatus, newestHeartbeat)
         controller.handle.reportStatus(IDLE, newestHeartbeat - 1L)
@@ -338,7 +338,7 @@ internal class StreamingModuleStatusTest : ManagerTestHost() {
     fun terminalProblemReplacesWarningWithItsMessageResource() {
         val controller = open()
         notifications.errorUpdates.clear()
-        controller.handle.reportStatus(IDLE.copy(error = Status.Error("warning")), SystemClock.uptimeMillis())
+        controller.handle.reportStatus(IDLE.copy(error = Status.Error.Visible(messageRes = android.R.string.ok, offersRestart = false)), SystemClock.uptimeMillis())
         scheduler.runCurrent()
         controller.handle.reportTerminalFailure(123)
         scheduler.runCurrent()
@@ -356,7 +356,7 @@ internal class StreamingModuleStatusTest : ManagerTestHost() {
     fun terminalProblemReplacesWarningWithSameGenericContent() {
         val controller = open()
         notifications.errorUpdates.clear()
-        val warningStatus = IDLE.copy(error = Status.Error("warning"))
+        val warningStatus = IDLE.copy(error = Status.Error.Visible(messageRes = android.R.string.ok, offersRestart = false))
         val genericUpdate: Pair<Int, ErrorContent?> =
             NOTIFICATION_ID_MODULE_ERROR to ErrorContent.ModuleProblem()
         controller.handle.reportStatus(warningStatus, SystemClock.uptimeMillis())
@@ -379,12 +379,12 @@ internal class StreamingModuleStatusTest : ManagerTestHost() {
             NOTIFICATION_ID_MODULE_ERROR to ErrorContent.ModuleProblem()
         val clearUpdate = NOTIFICATION_ID_MODULE_ERROR to null
         notifications.onErrorUpdate = { if (it != null) throw IllegalStateException("delivery") }
-        val error = IDLE.copy(error = Status.Error("warning"))
+        val error = IDLE.copy(error = Status.Error.Visible(messageRes = android.R.string.ok, offersRestart = false))
         controller.handle.reportStatus(error, SystemClock.uptimeMillis())
         scheduler.runCurrent()
         assertEquals(State.Running(controller.instanceId, error), manager.state.value)
         assertTrue(controller.handle.isAdmitted())
-        controller.handle.reportStatus(error.copy(error = Status.Error("changed")), SystemClock.uptimeMillis())
+        controller.handle.reportStatus(error.copy(error = Status.Error.Visible(messageRes = android.R.string.cancel, offersRestart = false)), SystemClock.uptimeMillis())
         scheduler.runCurrent()
         assertEquals(listOf(warningUpdate), notifications.errorUpdates)
 

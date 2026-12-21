@@ -88,7 +88,7 @@ async function pollState() {
                     select.appendChild(option);
                 }
             }
-            // A full panel load resets the device once; later polls only read it.
+            // Request a reset until the panel has accepted its first state, then poll without resetting the shared device.
             const value = await request(state ? 'state' : 'reset', state ? undefined : {});
             if (version === mutationVersion) renderState(value);
         }
@@ -167,7 +167,7 @@ async function saveAppearance() {
     }
 }
 
-// Rendering never reloads the viewer: state and media update through its real protocol.
+// The first render starts the viewer. Later polls leave it connected.
 function renderState(value) {
     // Accept shared changes only while the form still matches its last saved draft.
     const cleanAppearance = savedAppearanceJson === null || (!appearanceTimer && !pendingAppearance && JSON.stringify(readAppearance()) === savedAppearanceJson);

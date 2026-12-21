@@ -1,22 +1,12 @@
 package io.screenstream.mjpeg.ui.settings.automation
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.retain.retain
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.StreamBehaviorSettings
-import io.screenstream.mjpeg.ui.settings.SettingDropdownMenu
+import io.screenstream.mjpeg.ui.settings.ChoiceSettingItem
 import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
-import io.screenstream.mjpeg.ui.settings.SettingsValueItem
-import io.screenstream.mjpeg.ui.settings.rememberSettingOpenerFocus
 
 internal object ImageAfterStopSearch {
     val labelResIds: Map<StreamBehaviorSettings.PostStopImage, Int> = mapOf(
@@ -37,35 +27,13 @@ internal fun ImageAfterStopSettingItem(
     postStopImage: StreamBehaviorSettings.PostStopImage,
     onBehaviorChange: (StreamBehaviorSettings.() -> StreamBehaviorSettings) -> Unit,
 ) {
-    var menuExpanded by retain { mutableStateOf(false) }
-    val openerFocus = rememberSettingOpenerFocus(editorVisible = menuExpanded)
-    SettingsValueItem(
-        title = stringResource(ImageAfterStopSearch.info.titleRes),
-        summary = stringResource(ImageAfterStopSearch.info.summaryRes),
+    ChoiceSettingItem(
+        info = ImageAfterStopSearch.info,
         iconRes = R.drawable.mjpeg_icon_pause_presentation,
-        onClick = { menuExpanded = true },
-        modifier = Modifier.focusRequester(openerFocus.requester),
-        valueContent = {
-            Text(
-                stringResource(ImageAfterStopSearch.labelResIds.getValue(postStopImage)),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            SettingDropdownMenu(
-                expanded = menuExpanded,
-                selectedValue = postStopImage,
-                options = StreamBehaviorSettings.PostStopImage.entries,
-                optionLabel = { option ->
-                    val label = stringResource(ImageAfterStopSearch.labelResIds.getValue(option))
-                    if (option == StreamBehaviorSettings.DEFAULT_POST_STOP_IMAGE) stringResource(R.string.mjpeg_pref_default_option, label) else label
-                },
-                // The displayed choice can lag a queued save that this selection should override.
-                onSelectOption = { selected -> onBehaviorChange { copy(postStopImage = selected) } },
-                onDismissRequest = {
-                    menuExpanded = false
-                    openerFocus.markDismissed()
-                },
-            )
-        },
+        selected = postStopImage,
+        default = StreamBehaviorSettings.DEFAULT_POST_STOP_IMAGE,
+        options = StreamBehaviorSettings.PostStopImage.entries,
+        label = { stringResource(ImageAfterStopSearch.labelResIds.getValue(it)) },
+        onSelect = { selected -> onBehaviorChange { copy(postStopImage = selected) } },
     )
 }

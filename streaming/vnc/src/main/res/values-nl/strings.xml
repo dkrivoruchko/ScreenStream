@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mode -->
+    <string name="vnc_method_title">VNC: Direct kijken</string>
+    <string name="vnc_method_summary">Deel je scherm met VNC-clients die dit apparaat via het netwerk kunnen bereiken.</string>
+    <string name="vnc_method_conditions">Alleen kijken · VNC-client vereist · Geen audio</string>
+    <string name="vnc_method_intro">Open een VNC-client op een ander apparaat, voer de host en poort in die je hier ziet en log in. Start de stream om je scherm te delen.</string>
+    <string-array name="vnc_method_benefits">
+        <item>Kijkers kunnen al vóór de start verbinding maken en verbonden blijven als je de stream stopt.</item>
+        <item>Pas het beeld en de framesnelheid aan tijdens het streamen.</item>
+        <item>Kies VncAuth of gebruik X509Plain met TLS in clients die dit ondersteunen.</item>
+    </string-array>
+    <string-array name="vnc_method_things_to_know">
+        <item>Kijkers moeten rechtstreeks verbinding kunnen maken met dit apparaat. Gastnetwerken kunnen dit blokkeren.</item>
+        <item>Kijkers kunnen je scherm zien. Bediening op afstand, bestandsoverdracht en het delen van het klembord zijn niet beschikbaar.</item>
+        <item>Sommige clients moeten opnieuw verbinding maken als de afbeeldingsgrootte verandert.</item>
+    </string-array>
+    <string name="vnc_mode_unresponsive">VNC reageert niet. Wacht even of start de modus opnieuw.</string>
+    <string name="vnc_mode_unavailable">De VNC-modus is niet beschikbaar. Probeer het zo nog eens.</string>
+    <string name="vnc_mode_failed">Er is een fout opgetreden in de VNC-modus. Start de modus opnieuw.</string>
+
+    <!-- Shared UI and settings -->
+    <string name="vnc_expanded">Uitgevouwen</string>
+    <string name="vnc_collapsed">Samengevouwen</string>
+    <string name="vnc_value_unavailable">Niet beschikbaar</string>
+
+    <string name="vnc_cancel">Annuleren</string>
+    <string name="vnc_copy_label">Kopiëren</string>
+    <string name="vnc_copy_description">%1$s kopiëren</string>
+    <string name="vnc_copied">Gekopieerd</string>
+
+    <string name="vnc_username">Gebruikersnaam</string>
+    <string name="vnc_password">Wachtwoord</string>
+
+    <string name="vnc_password_show_label">Tonen</string>
+    <string name="vnc_password_show_description">Wachtwoord tonen</string>
+    <string name="vnc_password_hide_label">Verbergen</string>
+    <string name="vnc_password_hide_description">Wachtwoord verbergen</string>
+
+    <string name="vnc_certificate_unavailable">Nieuwe TLS-verbindingen zijn niet mogelijk. Probeer het later opnieuw of vervang het servercertificaat.</string>
+    <string name="vnc_certificate_deferred">Nieuwe TLS-verbindingen zijn niet mogelijk. De stream stopt als de toegang niet wordt hersteld.</string>
+    <string name="vnc_certificate_fingerprint">Vingerafdruk van certificaat (SHA-256)</string>
+    <string name="vnc_certificate_pin">Pin van openbare sleutel (SHA-256)</string>
+    <string name="vnc_certificate_pem">PEM-certificaat</string>
+
+    <string name="vnc_pref_value_on">Aan</string>
+    <string name="vnc_pref_value_off">Uit</string>
+    <string name="vnc_pref_value_automatic">Automatisch</string>
+    <string name="vnc_pref_value_not_set">Niet ingesteld</string>
+    <string name="vnc_pref_default_option">%1$s (standaard)</string>
+    <string name="vnc_pref_default_value">Standaard: %1$s</string>
+
+    <string name="vnc_pref_search_placeholder">Instellingen zoeken</string>
+    <string name="vnc_pref_search_clear">Zoekopdracht wissen</string>
+    <string name="vnc_pref_search_no_results">Geen instellingen gevonden</string>
+
+    <!-- Statistics -->
+    <string name="vnc_stats_title">Statistieken</string>
+    <string name="vnc_stats_connections_title">Kijkerverbindingen</string>
+    <string name="vnc_stats_show_full_list">Alles tonen</string>
+    <string name="vnc_stats_more_connections_count">Nog %1$s</string>
+    <string name="vnc_stats_view_all_connections">Alle verbindingen tonen</string>
+    <string name="vnc_stats_active_connections_full">Actieve verbindingen: %1$s</string>
+    <string name="vnc_stats_active_connections_short">Actief: %1$s</string>
+    <string name="vnc_stats_outgoing_traffic">Uitgaand verkeer</string>
+    <string name="vnc_stats_engine_title">Enginestatistieken</string>
+    <string name="vnc_stats_frame_rate">Framesnelheid</string>
+    <string name="vnc_stats_recently_disconnected">Onlangs verbroken: %1$s</string>
+    <string name="vnc_stats_unavailable">—</string>
+    <string name="vnc_stats_fps_value">%1$s\u00A0FPS</string>
+    <string name="vnc_stats_mbps_value">%1$s\u00A0Mbps</string>
+    <string name="vnc_stats_sent_value">Verzonden: %1$s\u00A0MB</string>
+    <string name="vnc_stats_client_current_value">Huidig: %1$s</string>
+    <string name="vnc_stats_transfer_stalled">Overdracht vastgelopen</string>
+    <string name="vnc_stats_unsupported_pixel_format">Pixelindeling niet ondersteund</string>
+    <string name="vnc_stats_chart_title">%1$s: %2$s</string>
+    <string name="vnc_stats_chart_recorded_range">%1$s. Geregistreerd bereik: %2$s tot %3$s.</string>
+    <string name="vnc_stats_ms_value">%1$s\u00A0ms</string>
+    <string name="vnc_stats_less_than_ms_value">&lt;%1$s\u00A0ms</string>
+    <string name="vnc_stats_bytes_value">%1$s\u00A0B</string>
+    <string name="vnc_stats_kb_value">%1$s\u00A0kB</string>
+    <string name="vnc_stats_chart_start">−60\u00A0s</string>
+    <string name="vnc_stats_chart_middle">−30\u00A0s</string>
+    <string name="vnc_stats_chart_now">Nu</string>
+
+    <string name="vnc_stats_frames">Frames</string>
+    <string name="vnc_stats_captured">Opgenomen</string>
+    <string name="vnc_stats_processing">Verwerking</string>
+    <string name="vnc_stats_mean_read">Gemiddelde leestijd per frame</string>
+    <string name="vnc_stats_encoder">VNC-encoder</string>
+    <string name="vnc_stats_encoded_updates">Gecodeerde updates</string>
+    <string name="vnc_stats_mean_encode">Gemiddelde coderingstijd</string>
+    <string name="vnc_stats_mean_update_size">Gemiddelde updategrootte</string>
+    <string name="vnc_stats_drops_and_errors">Frameverlies en fouten</string>
+    <string name="vnc_stats_input_stale">Invoer · verouderd</string>
+    <string name="vnc_stats_input_failed">Invoer · mislukt</string>
+    <string name="vnc_stats_input_drop_reasons_total">Invoer · alle redenen</string>
+    <string name="vnc_stats_encoding_failures">Coderingsfouten</string>
+
+    <!-- Shared network labels -->
+    <string name="vnc_network_ipv4">IPv4</string>
+    <string name="vnc_network_ipv6">IPv6</string>
+    <string name="vnc_network_wifi">Wi-Fi</string>
+    <string name="vnc_network_ethernet">Ethernet</string>
+    <string name="vnc_network_mobile">Mobiele data</string>
+    <string name="vnc_network_vpn">VPN</string>
+    <string name="vnc_network_other">Overig</string>
+    <string name="vnc_network_loopback">Loopback</string>
+    <string name="vnc_network_ipv4_link_local">IPv4 link-local</string>
+
+    <!-- Stream screen and access controls -->
+    <string name="vnc_stream_start_capture">Stream starten</string>
+    <string name="vnc_stream_stop_capture">Stream stoppen</string>
+    <string name="vnc_stream_stop_countdown">Nu stoppen\u00A0· nog\u00A0%1$d\u00A0s</string>
+    <string name="vnc_stream_viewer_disconnected_warning">Verbinding met een kijker verbroken</string>
+    <string name="vnc_stream_stop_delayed">Stream wordt nog gestopt…</string>
+    <string name="vnc_error_capture_failed">De schermopname is mislukt. Probeer de stream opnieuw te starten.</string>
+    <string name="vnc_error_invalid_image_settings">De afbeeldingsinstellingen werken niet voor het geselecteerde gebied. Controleer Opnamegebied, Bijsnijden en Afbeeldingsgrootte en probeer het opnieuw.</string>
+    <string name="vnc_suspension_title">Streamen is gepauzeerd</string>
+    <string name="vnc_suspension_invalid_request">De afbeeldingsinstellingen passen niet bij wat wordt gedeeld</string>
+    <string name="vnc_suspension_unavailable">Schermopname is nu niet beschikbaar</string>
+    <string name="vnc_suspension_resources">Onvoldoende apparaatbronnen. Probeer een kleinere afbeeldingsgrootte.</string>
+    <string name="vnc_error_suspension_invalid_request">Streamen is gepauzeerd: de afbeeldingsinstellingen passen niet bij wat wordt gedeeld</string>
+    <string name="vnc_error_suspension_unavailable">Streamen is gepauzeerd: schermopname is nu niet beschikbaar</string>
+    <string name="vnc_error_suspension_resources">Streamen is gepauzeerd: onvoldoende apparaatbronnen. Probeer een kleinere afbeeldingsgrootte.</string>
+
+    <string name="vnc_address_list_title">Streamadressen</string>
+    <string name="vnc_address_list_empty">Geen streamadressen beschikbaar.\nMaak verbinding met een netwerk of controleer Netwerkfilter in Verbindingsinstellingen.</string>
+    <!-- %1$s is the network type or Loopback. %2$s is the IP version and address scope. -->
+    <string name="vnc_address_network_details">Netwerk:\n%1$s (%2$s)</string>
+    <string name="vnc_address_same_device">Alleen dit apparaat</string>
+    <string name="vnc_address_private_ipv4">Privé-IPv4</string>
+    <string name="vnc_address_ipv6_ula">IPv6 ULA</string>
+    <string name="vnc_address_non_private_ipv4">Niet-privé-IPv4</string>
+    <string name="vnc_address_non_private_ipv6">Niet-privé-IPv6</string>
+
+    <string name="vnc_address_link">VNC-link</string>
+    <string name="vnc_address_copy_description">VNC-link voor %1$s kopiëren</string>
+    <string name="vnc_address_copy_options_description">Kiezen wat je wilt kopiëren voor %1$s</string>
+    <string name="vnc_address_copy_host_port">host:port kopiëren</string>
+    <string name="vnc_address_copy_host_double_colon_port">host::port kopiëren</string>
+    <string name="vnc_address_share">Delen</string>
+    <string name="vnc_address_share_description">Link voor %1$s delen</string>
+    <string name="vnc_address_qr_code_description">QR-code voor %1$s tonen</string>
+    <string name="vnc_address_qr_image_description">QR-code om de stream te openen</string>
+
+    <string name="vnc_address_error_viewer_not_found">Geen VNC-client gevonden</string>
+    <string name="vnc_address_error_open">Kan de link niet openen</string>
+    <string name="vnc_address_error_share">Kan de link niet delen</string>
+    <string name="vnc_address_error_qr_generation">Kan de QR-code niet maken</string>
+
+    <string name="vnc_local_network_permission_request">Toestemming vragen</string>
+    <string name="vnc_local_network_permission_open_settings">Instellingen openen</string>
+    <string name="vnc_local_network_permission_required">Toestemming voor lokaal netwerk vereist</string>
+
+    <string name="vnc_server_pending">Voorbereiden…</string>
+    <string name="vnc_server_address_unavailable">Adres of poort niet beschikbaar</string>
+    <string name="vnc_server_permission_denied">Toestemming geweigerd</string>
+    <string name="vnc_server_io_failure">Server niet beschikbaar</string>
+    <string name="vnc_server_unknown_failure">Serverfout</string>
+    <string name="vnc_server_retry_description">Server op %1$s opnieuw proberen</string>
+
+    <string name="vnc_stream_username_label">Gebruikersnaam:</string>
+    <string name="vnc_stream_password_label">Wachtwoord:</string>
+    <string name="vnc_stream_password_hidden">Wachtwoord verborgen</string>
+    <string name="vnc_stream_password_unavailable">Stel in de toegangsinstellingen een wachtwoord voor kijkers in om verbindingen toe te staan.</string>
+    <string name="vnc_stream_password_copy_description">Wachtwoord kopiëren</string>
+    <string name="vnc_stream_fingerprint_label">Vingerafdruk van certificaat (SHA-256):</string>
+    <string name="vnc_stream_access_hint">Deel een link of QR-code van hierboven.\nKijkers voeren dit wachtwoord in om verbinding te maken.</string>
+    <string name="vnc_stream_access_hint_tls">Deel een link of QR-code van hierboven.\nKijkers controleren het certificaat en voeren dan deze gebruikersnaam en dit wachtwoord in.</string>
+
+    <!-- Image settings -->
+    <string name="vnc_pref_image_group">Afbeeldingsinstellingen</string>
+    <string name="vnc_pref_image_save_error">Kan afbeeldingsinstellingen niet opslaan</string>
+
+    <string name="vnc_pref_image_region">Opnamegebied</string>
+    <string name="vnc_pref_image_region_summary">Kies welk gebied je wilt streamen</string>
+    <string name="vnc_pref_image_region_full">Volledig gebied</string>
+    <string name="vnc_pref_image_region_left">Linkerhelft</string>
+    <string name="vnc_pref_image_region_right">Rechterhelft</string>
+
+    <string name="vnc_pref_image_crop">Bijsnijden</string>
+    <string name="vnc_pref_image_crop_summary">Snijd de randen van de afbeelding bij</string>
+    <string name="vnc_pref_image_crop_purpose">Geef op hoeveel pixels aan elke rand worden verwijderd</string>
+    <string name="vnc_pref_image_crop_empty_warning">Laat een deel van de afbeelding zichtbaar. Anders kunnen geen nieuwe frames worden opgenomen.</string>
+    <string name="vnc_pref_image_crop_enabled">Bijsnijden inschakelen</string>
+    <string name="vnc_pref_image_crop_left">Links (px)</string>
+    <string name="vnc_pref_image_crop_top">Boven (px)</string>
+    <string name="vnc_pref_image_crop_right">Rechts (px)</string>
+    <string name="vnc_pref_image_crop_bottom">Onder (px)</string>
+    <string name="vnc_pref_image_crop_error">Voer een geheel getal van 0 of hoger in</string>
+    <string name="vnc_pref_image_crop_required">Voer een waarde in</string>
+
+    <string name="vnc_pref_image_size">Afbeeldingsgrootte</string>
+    <string name="vnc_pref_image_size_summary">Stel de schaal of afmetingen in</string>
+    <string name="vnc_pref_image_size_scale_value">%1$s%%</string>
+    <string name="vnc_pref_image_size_stretch">Afbeelding uitrekken</string>
+    <string name="vnc_pref_image_size_stretch_value">Uitrekken</string>
+    <string name="vnc_pref_image_size_fit_description">Past binnen de breedte en hoogte; behoudt de verhoudingen</string>
+    <string name="vnc_pref_image_size_stretch_description">Vult de exacte breedte en hoogte. De afbeelding kan uitgerekt lijken.</string>
+    <string name="vnc_pref_image_size_estimate_note">Schatting op basis van het scherm; een gedeelde app kan een andere grootte hebben</string>
+    <string name="vnc_pref_image_size_source">Scherm: %1$s</string>
+    <string name="vnc_pref_image_size_result">Geschatte afmetingen: %1$s</string>
+    <string name="vnc_pref_image_size_scale">Schaal</string>
+    <string name="vnc_pref_image_size_target">Grootte</string>
+    <string name="vnc_pref_image_size_default">Standaard: %1$s %2$s</string>
+    <string name="vnc_pref_image_size_scale_label" formatted="false">Schaal (tot 200%)</string>
+    <string name="vnc_pref_image_size_width_label">Breedte (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_height_label">Hoogte (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_scale_error">Voer een getal van 0,01 tot en met 200 in</string>
+    <string name="vnc_pref_image_size_dimension_error">Voer een geheel getal van 1 tot 8192 in</string>
+    <string name="vnc_pref_image_size_enlargement_warning">Vergroten voegt geen details toe en kan de stream vertragen</string>
+    <string name="vnc_pref_image_size_value">%1$d × %2$d</string>
+
+    <string name="vnc_pref_image_rotation">Rotatie</string>
+    <string name="vnc_pref_image_rotation_summary">Draai de afbeelding met de klok mee</string>
+    <string name="vnc_pref_image_rotation_option">%1$d°</string>
+
+    <string name="vnc_pref_image_mirror">Spiegelen</string>
+    <string name="vnc_pref_image_mirror_summary">Spiegel de afbeelding horizontaal of verticaal</string>
+    <string name="vnc_pref_image_mirror_none">Geen</string>
+    <string name="vnc_pref_image_mirror_horizontal">Horizontaal</string>
+    <string name="vnc_pref_image_mirror_vertical">Verticaal</string>
+
+    <string name="vnc_pref_image_grayscale">Grijstinten</string>
+    <string name="vnc_pref_image_grayscale_summary">Toon de afbeelding in grijstinten</string>
+
+    <string name="vnc_pref_image_rate">Framesnelheid</string>
+    <string name="vnc_pref_image_rate_summary">Stel in hoe vaak de afbeelding wordt vernieuwd</string>
+
+    <string name="vnc_pref_image_rate_auto_description">Probeert de hoogste framesnelheid te behouden</string>
+
+    <string name="vnc_pref_image_rate_fps">FPS-limiet</string>
+    <string name="vnc_pref_image_rate_fps_description">Beperkt het aantal nieuwe frames dat per seconde van het scherm wordt opgenomen</string>
+    <string name="vnc_pref_image_rate_fps_value">Maximaal %1$d\u00A0FPS</string>
+    <string name="vnc_pref_image_rate_fps_label">Frames per seconde (1–120)</string>
+    <string name="vnc_pref_image_rate_fps_error">Voer een geheel getal van 1 tot 120 in</string>
+    <string name="vnc_pref_image_rate_fps_help">De werkelijke framesnelheid kan lager zijn dan de limiet</string>
+
+    <string name="vnc_pref_image_rate_interval">Interval</string>
+    <string name="vnc_pref_image_rate_interval_description">Stelt een minimaal opname-interval in</string>
+    <string name="vnc_pref_image_rate_interval_value">%1$s\u00A0s</string>
+    <string name="vnc_pref_image_rate_interval_label">Interval (1–3600 seconden)</string>
+    <string name="vnc_pref_image_rate_interval_error">Voer een interval van 1 tot 3600 seconden in</string>
+    <string name="vnc_pref_image_rate_interval_help">Het interval beperkt hoe vaak nieuwe frames worden opgenomen</string>
+
+    <!-- Automation settings -->
+    <string name="vnc_pref_automation_group">Automatiseringsinstellingen</string>
+    <string name="vnc_pref_automation_save_error">Kan automatiseringsinstellingen niet opslaan</string>
+
+    <string name="vnc_pref_automation_address_loss_timeout">Stream automatisch stoppen</string>
+    <string name="vnc_pref_automation_address_loss_timeout_summary">Stel in wanneer de stream stopt als er geen adres klaar is</string>
+    <string name="vnc_pref_automation_address_loss_timeout_value">Na %1$d\u00A0s</string>
+    <string name="vnc_pref_automation_address_loss_timeout_label">Vertraging (10–1800 seconden)</string>
+    <string name="vnc_pref_automation_address_loss_timeout_default">Standaard: %1$s\u00A0seconden</string>
+    <string name="vnc_pref_automation_address_loss_timeout_error">Voer een geheel getal van 10 tot 1800 in</string>
+    <string name="vnc_pref_automation_address_loss_timeout_help">Als een streamadres op tijd klaar is, gaat de stream door. Anders stopt de stream voor iedereen.</string>
+
+    <string name="vnc_pref_automation_keep_awake">Scherm aan laten</string>
+    <string name="vnc_pref_automation_keep_awake_summary">Houd het scherm indien mogelijk aan tijdens het streamen</string>
+
+    <string name="vnc_pref_automation_stop_on_screen_off">Stoppen in slaapstand</string>
+    <string name="vnc_pref_automation_stop_on_screen_off_summary">Als het scherm wordt vergrendeld, kan Android de schermopname stoppen, ook als deze optie uitstaat.</string>
+
+    <string name="vnc_pref_automation_viewer_warnings">Waarschuwen als een kijker de verbinding verliest</string>
+    <string name="vnc_pref_automation_viewer_warnings_summary">Een melding tonen als een kijker door een fout de verbinding verliest</string>
+
+    <!-- Connection settings -->
+    <string name="vnc_pref_connection_group">Verbindingsinstellingen</string>
+    <string name="vnc_pref_connection_save_error">Kan verbindingsinstellingen niet opslaan</string>
+
+    <string name="vnc_pref_connection_filter">Netwerkfilter</string>
+    <string name="vnc_pref_connection_filter_summary">Kies welke adressen aan kijkers worden aangeboden</string>
+    <string name="vnc_pref_connection_filter_ip_version">IP-versie</string>
+    <string name="vnc_pref_connection_filter_network_type">Netwerktype</string>
+    <string name="vnc_pref_connection_filter_address_type">Adrestype</string>
+    <string name="vnc_pref_connection_filter_private">Privé</string>
+    <string name="vnc_pref_connection_filter_non_private">Niet-privé</string>
+    <string name="vnc_pref_connection_filter_selection_help">Selecteer minstens één optie in elke groep</string>
+    <string name="vnc_pref_connection_filter_default">Standaard: %1$s · %2$s · %3$s</string>
+    <string name="vnc_pref_connection_filter_help">Adressen moeten aan alle drie de groepen voldoen. Wijzigingen kunnen de verbinding van kijkers verbreken.</string>
+
+    <string name="vnc_pref_connection_tcp_port">TCP-poort</string>
+    <string name="vnc_pref_connection_tcp_port_summary">Stel de poort in waarmee kijkers verbinding maken</string>
+    <string name="vnc_pref_connection_tcp_port_label">Poort (1024–65535)</string>
+    <string name="vnc_pref_connection_tcp_port_error">Voer een geheel getal van 1024 tot 65535 in</string>
+    <string name="vnc_pref_connection_tcp_port_help">Een andere poort wijzigt alle streamadressen. Eerder gedeelde links werken dan niet meer.</string>
+
+    <string name="vnc_pref_connection_stream_name">Streamnaam</string>
+    <string name="vnc_pref_connection_stream_name_summary">Stel de naam in die kijkers zien</string>
+    <string name="vnc_pref_connection_stream_name_label">Streamnaam (maximaal 64 tekens)</string>
+    <string name="vnc_pref_connection_stream_name_help">Kijkers zien de nieuwe naam de volgende keer dat ze verbinding maken.</string>
+    <string name="vnc_pref_connection_stream_name_empty">Geen naam</string>
+
+    <!-- Access settings -->
+    <string name="vnc_pref_access_group">Toegangsinstellingen</string>
+    <string name="vnc_pref_access_save_error">Kan toegangsinstellingen niet opslaan</string>
+
+    <string name="vnc_pref_access_profile">Verificatiemethode</string>
+    <string name="vnc_pref_access_profile_summary">Kies hoe kijkers inloggen. Als je de methode wijzigt, wordt de verbinding met alle kijkers verbroken.</string>
+
+    <string name="vnc_pref_access_password">Wachtwoord voor kijkers</string>
+    <string name="vnc_pref_access_password_summary">Een wachtwoord instellen of genereren om in te loggen</string>
+    <string name="vnc_pref_access_policy_new_on_module_start">Nieuw wachtwoord bij openen</string>
+    <string name="vnc_pref_access_policy_permanent">Vast wachtwoord</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_short">Nieuw bij openen</string>
+    <string name="vnc_pref_access_policy_permanent_short">Vast</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_help">Telkens als je de VNC-modus opent, wordt een nieuw wachtwoord gegenereerd. Bij het starten van de stream blijft het wachtwoord hetzelfde.</string>
+    <string name="vnc_pref_access_policy_permanent_help">Het wachtwoord blijft hetzelfde totdat je het wijzigt.</string>
+    <string name="vnc_pref_access_password_vnc_auth_label">Wachtwoord (8 tekens)</string>
+    <string name="vnc_pref_access_password_x509_plain_label">Wachtwoord (8–16 tekens)</string>
+    <string name="vnc_pref_access_password_vnc_auth_rule">Gebruik precies 8 letters of cijfers (A–Z, a–z, 0–9).</string>
+    <string name="vnc_pref_access_password_x509_plain_rule">Gebruik 8–16 letters of cijfers (A–Z, a–z, 0–9).</string>
+    <string name="vnc_pref_access_password_change_effect">Als je het wachtwoord wijzigt, wordt de verbinding met alle kijkers verbroken zodra je deze editor sluit.</string>
+    <string name="vnc_pref_access_password_regenerate">Nieuw wachtwoord genereren</string>
+
+    <string name="vnc_pref_access_login_limit">Inlogpogingen beperken</string>
+    <string name="vnc_pref_access_login_limit_summary">Inloggen vanaf een IP-adres tijdelijk blokkeren na 5 mislukte pogingen</string>
+    <string name="vnc_pref_access_login_limit_value">%1$d\u00A0min</string>
+    <string name="vnc_pref_access_login_limit_label">Blokkeringsduur (1–60 minuten)</string>
+    <string name="vnc_pref_access_login_limit_default">Standaard: %1$s · %2$s\u00A0min</string>
+    <string name="vnc_pref_access_login_limit_error">Voer een geheel getal van 1 tot 60 in</string>
+    <string name="vnc_pref_access_login_limit_help">Huidige kijkers blijven verbonden.</string>
+
+    <string name="vnc_pref_access_hide_password_on_start">Wachtwoord verbergen bij het starten van een stream</string>
+    <string name="vnc_pref_access_hide_password_on_start_summary">Je kunt het wachtwoord weer tonen</string>
+
+    <string name="vnc_pref_access_certificate">Servercertificaat</string>
+    <string name="vnc_pref_access_certificate_summary">Het TLS-certificaat bekijken en beheren</string>
+    <string name="vnc_pref_access_certificate_tab_fingerprint">Vingerafdruk</string>
+    <string name="vnc_pref_access_certificate_tab_pin">Pin van openbare sleutel</string>
+    <string name="vnc_pref_access_certificate_fingerprint_help">Vergelijk elk teken met de vingerafdruk in je client. Annuleer de verbinding als een teken afwijkt.</string>
+    <string name="vnc_pref_access_certificate_pin_help">Vergelijk de waarde van pin-sha256 tussen aanhalingstekens met de tekst na sha256/. Annuleer als een teken afwijkt, ook bij verschil in hoofdletters en kleine letters.</string>
+    <string name="vnc_pref_access_certificate_pem_help">Als je client om een PEM-certificaat vraagt, kopieer je het hele blok, inclusief de regels met BEGIN en END.</string>
+    <string name="vnc_pref_access_certificate_copy_fingerprint">Vingerafdruk kopiëren</string>
+    <string name="vnc_pref_access_certificate_copy_pin">Pin van openbare sleutel kopiëren</string>
+    <string name="vnc_pref_access_certificate_copy_pem">PEM-certificaat kopiëren</string>
+    <string name="vnc_pref_access_certificate_valid_from">Geldig vanaf</string>
+    <string name="vnc_pref_access_certificate_valid_until">Geldig tot</string>
+    <string name="vnc_pref_access_certificate_regenerate">Nieuw certificaat genereren</string>
+    <string name="vnc_pref_access_certificate_regenerate_error">Wijzigingen kunnen niet worden toegepast. Probeer het opnieuw.</string>
+    <string name="vnc_pref_access_certificate_replace_warning">Als je het certificaat en de sleutel vervangt, wordt de verbinding met X509Plain-clients verbroken. Controleer de nieuwe vingerafdruk of pin als je opnieuw verbinding maakt.</string>
+    <string name="vnc_pref_access_certificate_replace">Certificaat vervangen</string>
+</resources>

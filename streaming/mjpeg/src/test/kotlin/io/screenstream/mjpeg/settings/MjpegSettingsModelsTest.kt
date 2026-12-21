@@ -8,10 +8,10 @@ import io.screenstream.capture.OutputSize
 import io.screenstream.capture.Rotation
 import io.screenstream.capture.SourceRegion
 import io.screenstream.capture.jpeg.JpegBackendMode
-import io.screenstream.mjpeg.networkaddress.AddressCategory
-import io.screenstream.mjpeg.networkaddress.AddressFamily
-import io.screenstream.mjpeg.networkaddress.InterfaceType
-import io.screenstream.mjpeg.networkaddress.NetworkAddressFilter
+import io.screenstream.core.networkaddress.AddressCategory
+import io.screenstream.core.networkaddress.AddressFamily
+import io.screenstream.core.networkaddress.InterfaceType
+import io.screenstream.core.networkaddress.NetworkAddressFilter
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -345,6 +345,9 @@ internal class WebPageSettingsDeviceTitleTest {
             Triple(" Acme ", " Model One ", "Acme Model One"),
             Triple("", " Model One ", "Model One"),
             Triple("Acme", "", "Acme"),
+            Triple("unknown", "Pixel 8", "Pixel 8"),
+            Triple("Acme", " UNKNOWN ", "Acme"),
+            Triple(" Unknown ", "unknown", "Android device"),
             Triple("  ", " \t ", "Android device"),
             Triple("Acme", "X\n" + "y".repeat(58), "Acme X " + "y".repeat(57)),
         )) {

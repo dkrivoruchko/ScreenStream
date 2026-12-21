@@ -20,18 +20,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import io.screenstream.mjpeg.MjpegKoinTestRule
 import io.screenstream.mjpeg.R
-import io.screenstream.mjpeg.settings.IsolatedSettingsContext
 import io.screenstream.mjpeg.settings.MjpegSettings
 import io.screenstream.mjpeg.settings.StreamBehaviorSettings
 import io.screenstream.mjpeg.settings.StreamBehaviorSettings.PostStopImage
 import io.screenstream.mjpeg.ui.MjpegTestTheme
+import io.screenstream.mjpeg.ui.QueuedSettingsFixture
+import io.screenstream.mjpeg.ui.readSettings
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
-import io.screenstream.mjpeg.ui.settings.withPausedSettingsWrites
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.withTimeout
+import io.screenstream.mjpeg.ui.withPausedSettingsWrites
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -40,7 +36,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
-import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "en")
@@ -55,10 +50,8 @@ internal class AutomationSettingsGroupTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private val scheduler = TestCoroutineScheduler()
-    private val settings by lazy {
-        MjpegSettings(IsolatedSettingsContext(compose.activity, temporaryFolder.newFolder()), StandardTestDispatcher(scheduler))
-    }
+    private val fixture by lazy { QueuedSettingsFixture(compose.activity, temporaryFolder) }
+    private val settings get() = fixture.settings
 
     @Test
     fun eachSwitchFlipsOnlyItsLatestSavedValue() {
@@ -76,13 +69,13 @@ internal class AutomationSettingsGroupTest {
         fun toggle(title: Int, displayed: Boolean, expected: StreamBehaviorSettings) {
             val row = compose.onNodeWithText(compose.activity.getString(title)).performScrollTo().assert(switch)
             if (displayed) row.assertIsOn() else row.assertIsOff()
-            compose.withPausedSettingsWrites(settings, scheduler, priorWrite = { copy(behavior = latest) }) {
+            compose.withPausedSettingsWrites(fixture, priorWrite = { copy(behavior = latest) }) {
                 row.performClick()
             }
-            assertEquals(initial.copy(behavior = expected), readSettings())
+            assertEquals(initial.copy(behavior = expected), settings.readSettings())
             // The same displayed value must also flip the first save back.
-            compose.withPausedSettingsWrites(settings, scheduler) { row.performClick() }
-            assertEquals(initial.copy(behavior = latest), readSettings())
+            compose.withPausedSettingsWrites(fixture) { row.performClick() }
+            assertEquals(initial.copy(behavior = latest), settings.readSettings())
         }
 
         toggle(R.string.mjpeg_pref_automation_keep_awake, false, latest.copy(keepScreenAwake = false))
@@ -94,31 +87,31 @@ internal class AutomationSettingsGroupTest {
     fun inactiveImageSelectionClosesTheMenuAndPreservesQueuedChanges() {
         val initial = showGroup(ImageAfterStopSearch.info)
         val latest = initial.behavior.copy(keepScreenAwake = true, addressLossTimeoutSeconds = 135)
-        compose.withPausedSettingsWrites(settings, scheduler, priorWrite = { copy(behavior = latest) }) {
+        compose.withPausedSettingsWrites(fixture, priorWrite = { copy(behavior = latest) }) {
             selectLastFrame()
         }
-        assertEquals(initial.copy(behavior = latest.copy(postStopImage = PostStopImage.LastAvailableFrame)), readSettings())
+        assertEquals(initial.copy(behavior = latest.copy(postStopImage = PostStopImage.LastAvailableFrame)), settings.readSettings())
     }
 
     @Test
     fun explicitLogoSelectionBeforeTheLastFrameWriteCompletesWins() {
         val initial = showGroup(ImageAfterStopSearch.info)
         val latest = initial.behavior.copy(addressLossTimeoutSeconds = 135)
-        compose.withPausedSettingsWrites(settings, scheduler, priorWrite = { copy(behavior = latest) }) {
+        compose.withPausedSettingsWrites(fixture, priorWrite = { copy(behavior = latest) }) {
             selectLastFrame()
             selectLogo()
         }
-        assertEquals(initial.copy(behavior = latest), readSettings())
+        assertEquals(initial.copy(behavior = latest), settings.readSettings())
     }
 
     @Test
     fun reselectingTheCurrentLogoPreservesOtherChanges() {
         val initial = showGroup(ImageAfterStopSearch.info)
         val latest = initial.behavior.copy(stopOnScreenOff = true, notifySlowViewers = false)
-        compose.withPausedSettingsWrites(settings, scheduler, priorWrite = { copy(behavior = latest) }) {
+        compose.withPausedSettingsWrites(fixture, priorWrite = { copy(behavior = latest) }) {
             selectLogo()
         }
-        assertEquals(initial.copy(behavior = latest), readSettings())
+        assertEquals(initial.copy(behavior = latest), settings.readSettings())
     }
 
     private fun selectLogo() {
@@ -147,7 +140,7 @@ internal class AutomationSettingsGroupTest {
     )
 
     private fun showGroup(vararg rows: SettingSearchInfo): MjpegSettings.Data {
-        val initial = readSettings()
+        val initial = settings.readSettings()
         // Keep the displayed snapshot behind the queued writes.
         compose.setContent {
             MjpegTestTheme {
@@ -164,6 +157,4 @@ internal class AutomationSettingsGroupTest {
         }
         return initial
     }
-
-    private fun readSettings(): MjpegSettings.Data = runBlocking { withTimeout(5.seconds) { settings.data.first() } }
 }

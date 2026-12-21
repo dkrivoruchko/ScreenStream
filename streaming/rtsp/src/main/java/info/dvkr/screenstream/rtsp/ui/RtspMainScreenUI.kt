@@ -378,7 +378,8 @@ internal fun RtspMainScreenUI(
 
     var lastClickTimeMs by remember(instanceId) { mutableStateOf<Long?>(null) }
     val captureEnabled = canToggleCapture(state, settings)
-    fun toggleCapture() {
+    fun toggleCapture(allowStart: Boolean) {
+        if (!allowStart && !state.isStreaming) return
         val latestState = rtspStateFlow.value
         val latestSettings = rtspSettings.data.value
         if (latestState.captureAttempt != state.captureAttempt || latestState.isStreaming != state.isStreaming) return
@@ -401,11 +402,11 @@ internal fun RtspMainScreenUI(
         override val sections: List<Section> = modeSections
 
         @Composable
-        override fun CaptureActionButton(modifier: Modifier) {
+        override fun CaptureActionButton(allowStart: Boolean, modifier: Modifier) {
             Button(
-                onClick = dropUnlessStarted { toggleCapture() },
+                onClick = dropUnlessStarted { toggleCapture(allowStart) },
                 modifier = modifier,
-                enabled = captureEnabled,
+                enabled = captureEnabled && (allowStart || state.isStreaming),
                 shape = MaterialTheme.shapes.medium,
                 contentPadding = PaddingValues(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 16.dp),
                 elevation = ButtonDefaults.buttonElevation(

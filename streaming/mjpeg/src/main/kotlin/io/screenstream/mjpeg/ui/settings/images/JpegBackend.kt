@@ -21,7 +21,6 @@ import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.ImageSettings
 import io.screenstream.mjpeg.ui.settings.SettingDropdownMenu
 import io.screenstream.mjpeg.ui.settings.SettingEditor
-import io.screenstream.mjpeg.ui.settings.SettingInfo
 import io.screenstream.mjpeg.ui.settings.SettingSearchGroup
 import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
 import io.screenstream.mjpeg.ui.settings.SettingSearchOptionText
@@ -79,10 +78,7 @@ internal fun JpegBackendSettingItem(
                 },
                 enabled = canEditStreamSetup,
                 optionSupportingText = { option ->
-                    val descriptionRes = if (!canEditStreamSetup && backendMode == option) {
-                        R.string.mjpeg_pref_image_encoder_locked
-                    } else JpegBackendSearch.options.getValue(option).descriptionRes
-                    Text(stringResource(descriptionRes))
+                    Text(stringResource(JpegBackendSearch.options.getValue(option).descriptionRes))
                 },
                 onSelectOption = { selected -> onImageChange { copy(jpegBackendMode = selected) } },
                 onDismissRequest = {
@@ -129,9 +125,6 @@ internal fun JpegBackendSettingItem(
                         },
                     )
                 }
-            }
-            if (!canEditStreamSetup) {
-                SettingInfo(stringResource(R.string.mjpeg_pref_image_encoder_locked))
             }
         }
     }

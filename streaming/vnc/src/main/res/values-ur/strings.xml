@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mode -->
+    <string name="vnc_method_title">VNC: براہ راست دیکھنا</string>
+    <string name="vnc_method_summary">اپنی اسکرین ان VNC ویوئرز کے ساتھ شیئر کریں جو نیٹ ورک کے ذریعے اس آلے تک رسائی حاصل کر سکتے ہیں۔</string>
+    <string name="vnc_method_conditions">صرف دیکھنے کے لیے · VNC ویوئر درکار ہے · آڈیو نہیں</string>
+    <string name="vnc_method_intro">دوسرے آلے پر VNC ویوئر کھولیں، یہاں دکھایا گیا ہوسٹ اور پورٹ درج کریں، پھر سائن ان کریں۔ اسکرین شیئر کرنے کے لیے اسٹریم شروع کریں۔</string>
+    <string-array name="vnc_method_benefits">
+        <item>ناظرین اسٹریم شروع ہونے سے پہلے کنیکٹ ہو سکتے ہیں اور اس کے رکنے کے بعد بھی کنیکٹ رہ سکتے ہیں۔</item>
+        <item>اسٹریمنگ کے دوران تصویر اور فریم ریٹ ایڈجسٹ کریں۔</item>
+        <item>VncAuth منتخب کریں یا مطابقت رکھنے والے ویوئرز میں TLS کے ساتھ X509Plain استعمال کریں۔</item>
+    </string-array>
+    <string-array name="vnc_method_things_to_know">
+        <item>ناظرین کو اس آلے سے براہ راست کنکشن درکار ہے۔ مہمانوں کے نیٹ ورک اس کنکشن کو بلاک کر سکتے ہیں۔</item>
+        <item>ناظرین آپ کی اسکرین دیکھ سکتے ہیں۔ ریموٹ کنٹرول، فائل ٹرانسفر اور کلپ بورڈ شیئر کرنے کی سہولت دستیاب نہیں ہے۔</item>
+        <item>تصویر کا سائز بدلنے پر کچھ ویوئرز کو دوبارہ کنیکٹ کرنا پڑتا ہے۔</item>
+    </string-array>
+    <string name="vnc_mode_unresponsive">VNC جواب نہیں دے رہا ہے۔ تھوڑی دیر انتظار کریں یا موڈ دوبارہ شروع کریں۔</string>
+    <string name="vnc_mode_unavailable">VNC موڈ دستیاب نہیں ہے۔ کچھ دیر بعد دوبارہ کوشش کریں۔</string>
+    <string name="vnc_mode_failed">VNC موڈ میں خرابی پیش آئی۔ موڈ دوبارہ شروع کریں۔</string>
+
+    <!-- Shared UI and settings -->
+    <string name="vnc_expanded">پھیلایا گیا</string>
+    <string name="vnc_collapsed">سکیڑا گیا</string>
+    <string name="vnc_value_unavailable">دستیاب نہیں</string>
+
+    <string name="vnc_cancel">منسوخ کریں</string>
+    <string name="vnc_copy_label">کاپی کریں</string>
+    <string name="vnc_copy_description">%1$s کاپی کریں</string>
+    <string name="vnc_copied">کاپی ہو گیا</string>
+
+    <string name="vnc_username">صارف نام</string>
+    <string name="vnc_password">پاس ورڈ</string>
+
+    <string name="vnc_password_show_label">دکھائیں</string>
+    <string name="vnc_password_show_description">پاس ورڈ دکھائیں</string>
+    <string name="vnc_password_hide_label">چھپائیں</string>
+    <string name="vnc_password_hide_description">پاس ورڈ چھپائیں</string>
+
+    <string name="vnc_certificate_unavailable">نئے TLS کنکشن دستیاب نہیں ہیں۔ بعد میں دوبارہ کوشش کریں یا سرور کا سرٹیفکیٹ بدلیں۔</string>
+    <string name="vnc_certificate_deferred">نئے TLS کنکشن دستیاب نہیں ہیں۔ رسائی بحال نہ ہوئی تو اسٹریم رک جائے گا۔</string>
+    <string name="vnc_certificate_fingerprint">سرٹیفکیٹ کا فنگر پرنٹ (SHA-256)</string>
+    <string name="vnc_certificate_pin">عوامی کلید کا ہیش (SHA-256)</string>
+    <string name="vnc_certificate_pem">PEM سرٹیفکیٹ</string>
+
+    <string name="vnc_pref_value_on">آن</string>
+    <string name="vnc_pref_value_off">آف</string>
+    <string name="vnc_pref_value_automatic">خودکار</string>
+    <string name="vnc_pref_value_not_set">سیٹ نہیں</string>
+    <string name="vnc_pref_default_option">%1$s (ڈیفالٹ)</string>
+    <string name="vnc_pref_default_value">ڈیفالٹ: %1$s</string>
+
+    <string name="vnc_pref_search_placeholder">ترتیبات تلاش کریں</string>
+    <string name="vnc_pref_search_clear">تلاش صاف کریں</string>
+    <string name="vnc_pref_search_no_results">کوئی ترتیبات نہیں ملیں</string>
+
+    <!-- Statistics -->
+    <string name="vnc_stats_title">اعداد و شمار</string>
+    <string name="vnc_stats_connections_title">ناظرین کے کنکشن</string>
+    <string name="vnc_stats_show_full_list">سب دیکھیں</string>
+    <string name="vnc_stats_more_connections_count">مزید %1$s</string>
+    <string name="vnc_stats_view_all_connections">تمام کنکشن دیکھیں</string>
+    <string name="vnc_stats_active_connections_full">فعال کنکشن: %1$s</string>
+    <string name="vnc_stats_active_connections_short">فعال: %1$s</string>
+    <string name="vnc_stats_outgoing_traffic">باہر جانے والی ٹریفک</string>
+    <string name="vnc_stats_engine_title">انجن کے اعداد و شمار</string>
+    <string name="vnc_stats_frame_rate">فریم ریٹ</string>
+    <string name="vnc_stats_recently_disconnected">حال ہی میں منقطع: %1$s</string>
+    <string name="vnc_stats_unavailable">—</string>
+    <string name="vnc_stats_fps_value">\u2066%1$s\u00A0FPS\u2069</string>
+    <string name="vnc_stats_mbps_value">\u2066%1$s\u00A0Mbps\u2069</string>
+    <string name="vnc_stats_sent_value">بھیجا گیا: \u2066%1$s\u00A0MB\u2069</string>
+    <string name="vnc_stats_client_current_value">موجودہ: %1$s</string>
+    <string name="vnc_stats_transfer_stalled">ٹرانسفر رک گیا</string>
+    <string name="vnc_stats_unsupported_pixel_format">پکسل فارمیٹ تعاون یافتہ نہیں ہے</string>
+    <string name="vnc_stats_chart_title">%1$s: %2$s</string>
+    <string name="vnc_stats_chart_recorded_range">%1$s۔ ریکارڈ شدہ حد: %2$s سے %3$s تک۔</string>
+    <string name="vnc_stats_ms_value">%1$s\u00A0ملی\u00A0سیکنڈ</string>
+    <string name="vnc_stats_less_than_ms_value">\u2066&lt;%1$s\u2069\u00A0ملی\u00A0سیکنڈ</string>
+    <string name="vnc_stats_bytes_value">\u2066%1$s\u00A0B\u2069</string>
+    <string name="vnc_stats_kb_value">\u2066%1$s\u00A0kB\u2069</string>
+    <string name="vnc_stats_chart_start">\u2066−60\u2069\u00A0سیکنڈ</string>
+    <string name="vnc_stats_chart_middle">\u2066−30\u2069\u00A0سیکنڈ</string>
+    <string name="vnc_stats_chart_now">اب</string>
+
+    <string name="vnc_stats_frames">فریم</string>
+    <string name="vnc_stats_captured">کیپچر کیے گئے فریم</string>
+    <string name="vnc_stats_processing">پروسیسنگ</string>
+    <string name="vnc_stats_mean_read">فریم پڑھنے کا اوسط وقت</string>
+    <string name="vnc_stats_encoder">VNC انکوڈر</string>
+    <string name="vnc_stats_encoded_updates">انکوڈ کی گئی اپ ڈیٹس</string>
+    <string name="vnc_stats_mean_encode">انکوڈنگ کا اوسط وقت</string>
+    <string name="vnc_stats_mean_update_size">اپ ڈیٹ کا اوسط سائز</string>
+    <string name="vnc_stats_drops_and_errors">ضائع شدہ فریم اور خرابیاں</string>
+    <string name="vnc_stats_input_stale">ان پٹ · پرانا</string>
+    <string name="vnc_stats_input_failed">ان پٹ · ناکام</string>
+    <string name="vnc_stats_input_drop_reasons_total">ان پٹ · تمام وجوہات</string>
+    <string name="vnc_stats_encoding_failures">انکوڈنگ کی خرابیاں</string>
+
+    <!-- Shared network labels -->
+    <string name="vnc_network_ipv4">IPv4</string>
+    <string name="vnc_network_ipv6">IPv6</string>
+    <string name="vnc_network_wifi">Wi-Fi</string>
+    <string name="vnc_network_ethernet">Ethernet</string>
+    <string name="vnc_network_mobile">موبائل ڈیٹا</string>
+    <string name="vnc_network_vpn">VPN</string>
+    <string name="vnc_network_other">دیگر</string>
+    <string name="vnc_network_loopback">لوپ بیک</string>
+    <string name="vnc_network_ipv4_link_local">IPv4 link-local</string>
+
+    <!-- Stream screen and access controls -->
+    <string name="vnc_stream_start_capture">اسٹریم شروع کریں</string>
+    <string name="vnc_stream_stop_capture">اسٹریم روکیں</string>
+    <string name="vnc_stream_stop_countdown">ابھی روکیں\u00A0· %1$d\u00A0سیکنڈ\u00A0باقی</string>
+    <string name="vnc_stream_viewer_disconnected_warning">ناظر کا کنکشن منقطع ہوا</string>
+    <string name="vnc_stream_stop_delayed">اسٹریم ابھی تک روکا جا رہا ہے…</string>
+    <string name="vnc_error_capture_failed">اسکرین کیپچر نہیں ہو سکی۔ اسٹریم دوبارہ شروع کرنے کی کوشش کریں۔</string>
+    <string name="vnc_error_invalid_image_settings">تصویر کی ترتیبات منتخب علاقے کے لیے موزوں نہیں ہیں۔ «کیپچر کا علاقہ»، «کراپ» اور «تصویر کا سائز» چیک کریں، پھر دوبارہ کوشش کریں۔</string>
+    <string name="vnc_suspension_title">اسٹریمنگ موقوف ہے</string>
+    <string name="vnc_suspension_invalid_request">تصویر کی ترتیبات شیئر کیے جانے والے مواد سے مطابقت نہیں رکھتیں</string>
+    <string name="vnc_suspension_unavailable">اسکرین کیپچر فی الحال دستیاب نہیں</string>
+    <string name="vnc_suspension_resources">آلے کے وسائل ناکافی ہیں۔ تصویر کا چھوٹا سائز آزمائیں۔</string>
+    <string name="vnc_error_suspension_invalid_request">اسٹریمنگ موقوف ہے: تصویر کی ترتیبات شیئر کیے جانے والے مواد سے مطابقت نہیں رکھتیں</string>
+    <string name="vnc_error_suspension_unavailable">اسٹریمنگ موقوف ہے: اسکرین کیپچر فی الحال دستیاب نہیں</string>
+    <string name="vnc_error_suspension_resources">اسٹریمنگ موقوف ہے: آلے کے وسائل ناکافی ہیں۔ تصویر کا چھوٹا سائز آزمائیں۔</string>
+
+    <string name="vnc_address_list_title">اسٹریم کے پتے</string>
+    <string name="vnc_address_list_empty">اسٹریم کا کوئی پتہ دستیاب نہیں۔\nکسی نیٹ ورک سے منسلک ہوں یا کنکشن کی ترتیبات میں نیٹ ورک فلٹر چیک کریں۔</string>
+    <!-- %1$s is the network type or Loopback. %2$s is the IP version and address scope. -->
+    <string name="vnc_address_network_details">نیٹ ورک:\n%1$s (%2$s)</string>
+    <string name="vnc_address_same_device">صرف یہ آلہ</string>
+    <string name="vnc_address_private_ipv4">نجی IPv4</string>
+    <string name="vnc_address_ipv6_ula">IPv6 ULA</string>
+    <string name="vnc_address_non_private_ipv4">غیر نجی IPv4</string>
+    <string name="vnc_address_non_private_ipv6">غیر نجی IPv6</string>
+
+    <string name="vnc_address_link">VNC لنک</string>
+    <string name="vnc_address_copy_description">\u2066%1$s\u2069 کا VNC لنک کاپی کریں</string>
+    <string name="vnc_address_copy_options_description">منتخب کریں کہ \u2066%1$s\u2069 کے لیے کیا کاپی کرنا ہے</string>
+    <string name="vnc_address_copy_host_port">host:port کاپی کریں</string>
+    <string name="vnc_address_copy_host_double_colon_port">host::port کاپی کریں</string>
+    <string name="vnc_address_share">شیئر کریں</string>
+    <string name="vnc_address_share_description">\u2066%1$s\u2069 کا لنک شیئر کریں</string>
+    <string name="vnc_address_qr_code_description">\u2066%1$s\u2069 کا QR کوڈ دکھائیں</string>
+    <string name="vnc_address_qr_image_description">اسٹریم کھولنے کا QR کوڈ</string>
+
+    <string name="vnc_address_error_viewer_not_found">کوئی VNC ویوئر نہیں ملا</string>
+    <string name="vnc_address_error_open">لنک نہیں کھل سکا</string>
+    <string name="vnc_address_error_share">لنک شیئر نہیں ہو سکا</string>
+    <string name="vnc_address_error_qr_generation">QR کوڈ نہیں بن سکا</string>
+
+    <string name="vnc_local_network_permission_request">اجازت کی درخواست کریں</string>
+    <string name="vnc_local_network_permission_open_settings">ترتیبات کھولیں</string>
+    <string name="vnc_local_network_permission_required">مقامی نیٹ ورک کی اجازت درکار ہے</string>
+
+    <string name="vnc_server_pending">تیاری ہو رہی ہے…</string>
+    <string name="vnc_server_address_unavailable">پتہ یا پورٹ دستیاب نہیں</string>
+    <string name="vnc_server_permission_denied">اجازت مسترد</string>
+    <string name="vnc_server_io_failure">سرور دستیاب نہیں</string>
+    <string name="vnc_server_unknown_failure">سرور میں خرابی</string>
+    <string name="vnc_server_retry_description">\u2066%1$s\u2069 پر سرور دوبارہ شروع کرنے کی کوشش کریں</string>
+
+    <string name="vnc_stream_username_label">صارف نام:</string>
+    <string name="vnc_stream_password_label">پاس ورڈ:</string>
+    <string name="vnc_stream_password_hidden">پاس ورڈ چھپا ہوا ہے</string>
+    <string name="vnc_stream_password_unavailable">کنکشن کی اجازت دینے کے لیے رسائی کی ترتیبات میں ناظرین کا پاس ورڈ سیٹ کریں۔</string>
+    <string name="vnc_stream_password_copy_description">پاس ورڈ کاپی کریں</string>
+    <string name="vnc_stream_fingerprint_label">سرٹیفکیٹ کا فنگر پرنٹ (SHA-256):</string>
+    <string name="vnc_stream_access_hint">اوپر سے لنک یا QR کوڈ شیئر کریں۔\nناظرین کنیکٹ ہونے کے لیے یہ پاس ورڈ درج کرتے ہیں۔</string>
+    <string name="vnc_stream_access_hint_tls">اوپر سے لنک یا QR کوڈ شیئر کریں۔\nناظرین سرٹیفکیٹ کی تصدیق کرتے ہیں، پھر یہ صارف نام اور پاس ورڈ درج کرتے ہیں۔</string>
+
+    <!-- Image settings -->
+    <string name="vnc_pref_image_group">تصویر کی ترتیبات</string>
+    <string name="vnc_pref_image_save_error">تصویر کی ترتیبات محفوظ نہیں ہو سکیں</string>
+
+    <string name="vnc_pref_image_region">کیپچر کا علاقہ</string>
+    <string name="vnc_pref_image_region_summary">اسٹریم کرنے کا علاقہ منتخب کریں</string>
+    <string name="vnc_pref_image_region_full">پورا علاقہ</string>
+    <string name="vnc_pref_image_region_left">بایاں نصف</string>
+    <string name="vnc_pref_image_region_right">دایاں نصف</string>
+
+    <string name="vnc_pref_image_crop">کراپ</string>
+    <string name="vnc_pref_image_crop_summary">تصویر کے کنارے تراشیں</string>
+    <string name="vnc_pref_image_crop_purpose">ہر کنارے سے ہٹانے کے لیے پکسلز کی تعداد درج کریں</string>
+    <string name="vnc_pref_image_crop_empty_warning">تصویر کا کچھ حصہ دکھائی دینے دیں۔ ورنہ نئے فریم کیپچر نہیں ہو سکتے۔</string>
+    <string name="vnc_pref_image_crop_enabled">کراپ آن کریں</string>
+    <string name="vnc_pref_image_crop_left">بائیں (px)</string>
+    <string name="vnc_pref_image_crop_top">اوپر (px)</string>
+    <string name="vnc_pref_image_crop_right">دائیں (px)</string>
+    <string name="vnc_pref_image_crop_bottom">نیچے (px)</string>
+    <string name="vnc_pref_image_crop_error">0 یا اس سے بڑا صحیح عدد درج کریں</string>
+    <string name="vnc_pref_image_crop_required">ایک قدر درج کریں</string>
+
+    <string name="vnc_pref_image_size">تصویر کا سائز</string>
+    <string name="vnc_pref_image_size_summary">اسکیل یا ابعاد سیٹ کریں</string>
+    <string name="vnc_pref_image_size_scale_value">%1$s%%</string>
+    <string name="vnc_pref_image_size_stretch">تصویر پھیلائیں</string>
+    <string name="vnc_pref_image_size_stretch_value">پھیلائیں</string>
+    <string name="vnc_pref_image_size_fit_description">چوڑائی اور اونچائی کے اندر فٹ ہوتا ہے؛ تناسب برقرار رکھتا ہے</string>
+    <string name="vnc_pref_image_size_stretch_description">عین چوڑائی اور اونچائی بھرتا ہے۔ تصویر کھنچی ہوئی لگ سکتی ہے۔</string>
+    <string name="vnc_pref_image_size_estimate_note">تخمینہ اسکرین کے سائز پر مبنی ہے۔ شیئر کی گئی ایپ کا سائز مختلف ہو سکتا ہے۔</string>
+    <string name="vnc_pref_image_size_source">اسکرین: %1$s</string>
+    <string name="vnc_pref_image_size_result">تصویر کا تخمینی سائز: %1$s</string>
+    <string name="vnc_pref_image_size_scale">اسکیل</string>
+    <string name="vnc_pref_image_size_target">سائز</string>
+    <string name="vnc_pref_image_size_default">ڈیفالٹ: %1$s %2$s</string>
+    <string name="vnc_pref_image_size_scale_label" formatted="false">اسکیل (200% تک)</string>
+    <string name="vnc_pref_image_size_width_label">چوڑائی (\u20661–\u20608192\u00A0px\u2069)</string>
+    <string name="vnc_pref_image_size_height_label">اونچائی (\u20661–\u20608192\u00A0px\u2069)</string>
+    <string name="vnc_pref_image_size_scale_error">0.01 سے 200 تک کوئی عدد درج کریں</string>
+    <string name="vnc_pref_image_size_dimension_error">1 سے 8192 تک صحیح عدد درج کریں</string>
+    <string name="vnc_pref_image_size_enlargement_warning">تصویر بڑی کرنے سے تفصیل نہیں بڑھتی اور اسٹریم سست ہو سکتا ہے</string>
+    <string name="vnc_pref_image_size_value">%1$d × %2$d</string>
+
+    <string name="vnc_pref_image_rotation">گھماؤ</string>
+    <string name="vnc_pref_image_rotation_summary">تصویر گھڑی کی سمت گھمائیں</string>
+    <string name="vnc_pref_image_rotation_option">%1$d°</string>
+
+    <string name="vnc_pref_image_mirror">آئینہ</string>
+    <string name="vnc_pref_image_mirror_summary">تصویر افقی یا عمودی پلٹیں</string>
+    <string name="vnc_pref_image_mirror_none">کوئی نہیں</string>
+    <string name="vnc_pref_image_mirror_horizontal">افقی</string>
+    <string name="vnc_pref_image_mirror_vertical">عمودی</string>
+
+    <string name="vnc_pref_image_grayscale">گرے اسکیل</string>
+    <string name="vnc_pref_image_grayscale_summary">تصویر سرمئی رنگوں میں دکھائیں</string>
+
+    <string name="vnc_pref_image_rate">فریم ریٹ</string>
+    <string name="vnc_pref_image_rate_summary">سیٹ کریں کہ تصویر کتنی بار اپ ڈیٹ ہو</string>
+
+    <string name="vnc_pref_image_rate_auto_description">سب سے زیادہ فریم ریٹ برقرار رکھنے کی کوشش کرتا ہے</string>
+
+    <string name="vnc_pref_image_rate_fps">FPS کی حد</string>
+    <string name="vnc_pref_image_rate_fps_description">ہر سیکنڈ میں اسکرین سے کیپچر کیے جانے والے نئے فریموں کی تعداد محدود کرتا ہے</string>
+    <string name="vnc_pref_image_rate_fps_value">زیادہ سے زیادہ \u2066%1$d\u00A0FPS\u2069</string>
+    <string name="vnc_pref_image_rate_fps_label">فریم فی سیکنڈ (\u20661–120\u2069)</string>
+    <string name="vnc_pref_image_rate_fps_error">1 سے 120 تک صحیح عدد درج کریں</string>
+    <string name="vnc_pref_image_rate_fps_help">اصل فریم ریٹ حد سے کم ہو سکتا ہے</string>
+
+    <string name="vnc_pref_image_rate_interval">وقفہ</string>
+    <string name="vnc_pref_image_rate_interval_description">کم از کم کیپچر وقفہ سیٹ کرتا ہے</string>
+    <string name="vnc_pref_image_rate_interval_value">%1$s\u00A0سیکنڈ</string>
+    <string name="vnc_pref_image_rate_interval_label">وقفہ (\u20661–3600\u2069 سیکنڈ)</string>
+    <string name="vnc_pref_image_rate_interval_error">1 سے 3600 سیکنڈ تک کا وقفہ درج کریں</string>
+    <string name="vnc_pref_image_rate_interval_help">وقفہ نئے فریم کیپچر ہونے کی رفتار محدود کرتا ہے</string>
+
+    <!-- Automation settings -->
+    <string name="vnc_pref_automation_group">خودکاری کی ترتیبات</string>
+    <string name="vnc_pref_automation_save_error">خودکاری کی ترتیبات محفوظ نہیں ہو سکیں</string>
+
+    <string name="vnc_pref_automation_address_loss_timeout">اسٹریم خودکار طور پر روکنا</string>
+    <string name="vnc_pref_automation_address_loss_timeout_summary">سیٹ کریں کہ اگر کوئی پتہ تیار نہ ہو تو اسٹریم کب رکے</string>
+    <string name="vnc_pref_automation_address_loss_timeout_value">%1$d\u00A0سیکنڈ بعد</string>
+    <string name="vnc_pref_automation_address_loss_timeout_label">تاخیر (\u206610–1800\u2069 سیکنڈ)</string>
+    <string name="vnc_pref_automation_address_loss_timeout_default">ڈیفالٹ: %1$s\u00A0سیکنڈ</string>
+    <string name="vnc_pref_automation_address_loss_timeout_error">10 سے 1800 تک صحیح عدد درج کریں</string>
+    <string name="vnc_pref_automation_address_loss_timeout_help">اگر اسٹریم کا کوئی بھی پتہ وقت پر تیار ہو جائے تو اسٹریم جاری رہتا ہے۔ ورنہ یہ سب کے لیے رک جاتا ہے۔</string>
+
+    <string name="vnc_pref_automation_keep_awake">اسکرین آن رکھیں</string>
+    <string name="vnc_pref_automation_keep_awake_summary">ممکن ہو تو اسٹریمنگ کے دوران اسکرین آن رکھیں</string>
+
+    <string name="vnc_pref_automation_stop_on_screen_off">آلے کے سلیپ موڈ میں روکیں</string>
+    <string name="vnc_pref_automation_stop_on_screen_off_summary">یہ آپشن بند ہو تب بھی اسکرین لاک ہونے پر Android اسکرین کیپچر روک سکتا ہے۔</string>
+
+    <string name="vnc_pref_automation_viewer_warnings">ناظر کا کنکشن منقطع ہونے پر خبردار کریں</string>
+    <string name="vnc_pref_automation_viewer_warnings_summary">خرابی کی وجہ سے ناظر کا کنکشن منقطع ہونے پر پیغام دکھائیں</string>
+
+    <!-- Connection settings -->
+    <string name="vnc_pref_connection_group">کنکشن کی ترتیبات</string>
+    <string name="vnc_pref_connection_save_error">کنکشن کی ترتیبات محفوظ نہیں ہو سکیں</string>
+
+    <string name="vnc_pref_connection_filter">نیٹ ورک فلٹر</string>
+    <string name="vnc_pref_connection_filter_summary">منتخب کریں کہ ناظرین کو کون سے پتے پیش کیے جائیں</string>
+    <string name="vnc_pref_connection_filter_ip_version">IP ورژن</string>
+    <string name="vnc_pref_connection_filter_network_type">نیٹ ورک کی قسم</string>
+    <string name="vnc_pref_connection_filter_address_type">پتے کی قسم</string>
+    <string name="vnc_pref_connection_filter_private">نجی</string>
+    <string name="vnc_pref_connection_filter_non_private">غیر نجی</string>
+    <string name="vnc_pref_connection_filter_selection_help">ہر گروپ میں کم از کم ایک آپشن منتخب کریں</string>
+    <string name="vnc_pref_connection_filter_default">ڈیفالٹ: %1$s · %2$s · %3$s</string>
+    <string name="vnc_pref_connection_filter_help">پتے تینوں گروپوں سے مطابقت رکھنے چاہئیں۔ تبدیلیاں ناظرین کا کنکشن منقطع کر سکتی ہیں۔</string>
+
+    <string name="vnc_pref_connection_tcp_port">TCP پورٹ</string>
+    <string name="vnc_pref_connection_tcp_port_summary">ناظرین کے کنکشن کے لیے پورٹ سیٹ کریں</string>
+    <string name="vnc_pref_connection_tcp_port_label">پورٹ (\u20661024–65535\u2069)</string>
+    <string name="vnc_pref_connection_tcp_port_error">1024 سے 65535 تک صحیح عدد درج کریں</string>
+    <string name="vnc_pref_connection_tcp_port_help">پورٹ بدلنے سے اسٹریم کے تمام پتے بدل جاتے ہیں۔ پہلے شیئر کیے گئے لنکس کام کرنا بند کر دیں گے۔</string>
+
+    <string name="vnc_pref_connection_stream_name">اسٹریم کا نام</string>
+    <string name="vnc_pref_connection_stream_name_summary">ناظرین کو دکھایا جانے والا نام سیٹ کریں</string>
+    <string name="vnc_pref_connection_stream_name_label">اسٹریم کا نام (زیادہ سے زیادہ 64 حروف)</string>
+    <string name="vnc_pref_connection_stream_name_help">اگلی بار کنیکٹ ہونے پر ناظرین کو نیا نام نظر آئے گا۔</string>
+    <string name="vnc_pref_connection_stream_name_empty">بے نام</string>
+
+    <!-- Access settings -->
+    <string name="vnc_pref_access_group">رسائی کی ترتیبات</string>
+    <string name="vnc_pref_access_save_error">رسائی کی ترتیبات محفوظ نہیں ہو سکیں</string>
+
+    <string name="vnc_pref_access_profile">تصدیق کا طریقہ</string>
+    <string name="vnc_pref_access_profile_summary">منتخب کریں کہ ناظرین کیسے سائن ان کریں گے۔ طریقہ بدلنے سے تمام ناظرین کا کنکشن منقطع ہو جائے گا۔</string>
+
+    <string name="vnc_pref_access_password">ناظرین کا پاس ورڈ</string>
+    <string name="vnc_pref_access_password_summary">سائن ان کرنے کے لیے پاس ورڈ سیٹ کریں یا بنائیں</string>
+    <string name="vnc_pref_access_policy_new_on_module_start">کھولنے پر نیا پاس ورڈ</string>
+    <string name="vnc_pref_access_policy_permanent">مستقل پاس ورڈ</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_short">کھولنے پر نیا</string>
+    <string name="vnc_pref_access_policy_permanent_short">مستقل</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_help">ہر بار VNC موڈ کھولنے پر نیا پاس ورڈ بنتا ہے۔ اسٹریم شروع کرنے سے پاس ورڈ تبدیل نہیں ہوتا۔</string>
+    <string name="vnc_pref_access_policy_permanent_help">جب تک آپ اسے تبدیل نہیں کرتے، پاس ورڈ وہی رہتا ہے۔</string>
+    <string name="vnc_pref_access_password_vnc_auth_label">پاس ورڈ (8 حروف)</string>
+    <string name="vnc_pref_access_password_x509_plain_label">پاس ورڈ (\u20668–16\u2069 حروف)</string>
+    <string name="vnc_pref_access_password_vnc_auth_rule">ٹھیک 8 حروف یا ہندسے استعمال کریں (A–Z, a–z, 0–9)۔</string>
+    <string name="vnc_pref_access_password_x509_plain_rule">8 سے 16 حروف یا ہندسے استعمال کریں (A–Z, a–z, 0–9)۔</string>
+    <string name="vnc_pref_access_password_change_effect">اگر آپ پاس ورڈ بدلتے ہیں تو یہ ایڈیٹر بند کرتے ہی تمام ناظرین کا کنکشن منقطع ہو جائے گا۔</string>
+    <string name="vnc_pref_access_password_regenerate">نیا پاس ورڈ بنائیں</string>
+
+    <string name="vnc_pref_access_login_limit">سائن ان کی کوششیں محدود کریں</string>
+    <string name="vnc_pref_access_login_limit_summary">ایک ہی IP پتے سے سائن ان کی 5 ناکام کوششوں کے بعد اس پتے سے سائن ان عارضی طور پر بلاک کریں</string>
+    <string name="vnc_pref_access_login_limit_value">%1$d\u00A0منٹ</string>
+    <string name="vnc_pref_access_login_limit_label">بلاک کی مدت (\u20661–60\u2069 منٹ)</string>
+    <string name="vnc_pref_access_login_limit_default">ڈیفالٹ: %1$s · %2$s\u00A0منٹ</string>
+    <string name="vnc_pref_access_login_limit_error">1 سے 60 تک صحیح عدد درج کریں</string>
+    <string name="vnc_pref_access_login_limit_help">موجودہ ناظرین منسلک رہتے ہیں۔</string>
+
+    <string name="vnc_pref_access_hide_password_on_start">اسٹریم شروع کرتے وقت پاس ورڈ چھپائیں</string>
+    <string name="vnc_pref_access_hide_password_on_start_summary">آپ پاس ورڈ دوبارہ دکھا سکتے ہیں</string>
+
+    <string name="vnc_pref_access_certificate">سرور کا سرٹیفکیٹ</string>
+    <string name="vnc_pref_access_certificate_summary">TLS سرٹیفکیٹ دیکھیں اور اس کا نظم کریں</string>
+    <string name="vnc_pref_access_certificate_tab_fingerprint">فنگر پرنٹ</string>
+    <string name="vnc_pref_access_certificate_tab_pin">عوامی کلید کا ہیش</string>
+    <string name="vnc_pref_access_certificate_fingerprint_help">پورے فنگر پرنٹ کا موازنہ ویوئر میں دکھائے گئے فنگر پرنٹ سے کریں۔ کوئی بھی فرق ہو تو کنکشن منسوخ کریں۔</string>
+    <string name="vnc_pref_access_certificate_pin_help">واوین میں دی گئی pin-sha256 کی قدر کا موازنہ sha256/\u200E کے بعد کی عبارت سے کریں۔ اگر کوئی حرف مختلف ہو یا بڑے اور چھوٹے حروف میں فرق ہو تو منسوخ کریں۔</string>
+    <string name="vnc_pref_access_certificate_pem_help">اگر ویوئر میں PEM سرٹیفکیٹ طلب کیا جائے تو BEGIN اور END والی سطروں سمیت پورا بلاک کاپی کریں۔</string>
+    <string name="vnc_pref_access_certificate_copy_fingerprint">فنگر پرنٹ کاپی کریں</string>
+    <string name="vnc_pref_access_certificate_copy_pin">عوامی کلید کا ہیش کاپی کریں</string>
+    <string name="vnc_pref_access_certificate_copy_pem">PEM سرٹیفکیٹ کاپی کریں</string>
+    <string name="vnc_pref_access_certificate_valid_from">میعاد کا آغاز</string>
+    <string name="vnc_pref_access_certificate_valid_until">میعاد کا اختتام</string>
+    <string name="vnc_pref_access_certificate_regenerate">نیا سرٹیفکیٹ بنائیں</string>
+    <string name="vnc_pref_access_certificate_regenerate_error">تبدیلیاں لاگو نہیں ہو سکیں۔ دوبارہ کوشش کریں۔</string>
+    <string name="vnc_pref_access_certificate_replace_warning">سرٹیفکیٹ اور کلید بدلنے سے X509Plain استعمال کرنے والے ناظرین کا کنکشن منقطع ہو جائے گا۔ دوبارہ کنیکٹ کرتے وقت نئے فنگر پرنٹ یا کلید کے ہیش کی تصدیق کریں۔</string>
+    <string name="vnc_pref_access_certificate_replace">سرٹیفکیٹ بدلیں</string>
+</resources>

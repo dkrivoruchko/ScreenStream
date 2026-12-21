@@ -24,13 +24,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.screenstream.core.networkaddress.AddressCategory
+import io.screenstream.core.networkaddress.AddressFamily
+import io.screenstream.core.networkaddress.InterfaceType
+import io.screenstream.core.networkaddress.NetworkAddressFilter
 import io.screenstream.mjpeg.R
-import io.screenstream.mjpeg.networkaddress.AddressCategory
-import io.screenstream.mjpeg.networkaddress.AddressFamily
-import io.screenstream.mjpeg.networkaddress.InterfaceType
-import io.screenstream.mjpeg.networkaddress.NetworkAddressFilter
 import io.screenstream.mjpeg.settings.NetworkSettings
 import io.screenstream.mjpeg.ui.settings.SettingEditor
 import io.screenstream.mjpeg.ui.settings.SettingInfo
@@ -66,7 +65,7 @@ internal object NetworkFilterSearch {
         group = SettingSearchGroup.Connection,
         titleRes = R.string.mjpeg_pref_connection_filter,
         summaryRes = R.string.mjpeg_pref_connection_filter_summary,
-        extraTermResIds = listOf(ipVersionRes, networkTypeRes, addressTypeRes) +
+        extraTermResIds = listOf(ipVersionRes, networkTypeRes, addressTypeRes, R.string.mjpeg_pref_connection_filter_search_terms) +
                 familyLabelResIds.values + interfaceLabelResIds.values + categoryLabelResIds.values,
     )
 }
@@ -100,8 +99,6 @@ internal fun NetworkFilterSettingItem(
                 "$familySummary · $interfaceSummary · $categorySummary",
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         },
         trailingContent = {
@@ -117,7 +114,7 @@ internal fun NetworkFilterSettingItem(
 }
 
 @Composable
-private fun NetworkFilterEditor(
+internal fun NetworkFilterEditor(
     filter: NetworkAddressFilter,
     onNetworkChange: (NetworkSettings.() -> NetworkSettings) -> Unit,
     onDismiss: () -> Unit,

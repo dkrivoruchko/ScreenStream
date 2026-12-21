@@ -3,7 +3,9 @@ package io.screenstream.mjpeg.ui.settings.images
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -58,6 +60,7 @@ import io.screenstream.mjpeg.ui.settings.SettingSwitch
 import io.screenstream.mjpeg.ui.settings.SettingsValueItem
 import io.screenstream.mjpeg.ui.settings.parseSettingDecimal
 import io.screenstream.mjpeg.ui.settings.parseSettingInteger
+import io.screenstream.mjpeg.ui.settings.rememberEditorNumberFormat
 import io.screenstream.mjpeg.ui.settings.rememberSettingNumberFormat
 import io.screenstream.mjpeg.ui.settings.rememberSettingOpenerFocus
 import kotlin.math.floor
@@ -76,7 +79,10 @@ internal object SizeSearch {
         group = SettingSearchGroup.Image,
         titleRes = R.string.mjpeg_pref_image_size,
         summaryRes = R.string.mjpeg_pref_image_size_summary,
-        extraTermResIds = modeLabelResIds.values.toList() + listOf(scaleLabelRes, widthLabelRes, heightLabelRes, stretchLabelRes),
+        extraTermResIds = modeLabelResIds.values.toList() + listOf(
+            scaleLabelRes, widthLabelRes, heightLabelRes, stretchLabelRes, R.string.mjpeg_pref_image_size_fit_description,
+            R.string.mjpeg_pref_image_size_stretch_value, R.string.mjpeg_pref_image_size_stretch_description,
+        ),
     )
 }
 
@@ -135,14 +141,12 @@ internal fun SizeSettingItem(
 }
 
 @Composable
-private fun SizeEditor(
+internal fun SizeEditor(
     imageSettings: ImageSettings,
     onImageChange: (ImageSettings.() -> ImageSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val currentLocale = LocalConfiguration.current.locales[0]
-    val inputLocale = retain { currentLocale }
-    val numberFormat = rememberSettingNumberFormat(inputLocale)
+    val numberFormat = rememberEditorNumberFormat()
     val labelAbove = LocalDensity.current.fontScale > 1f
     val context = LocalContext.current
     val initialImageSettings = retain { imageSettings }
@@ -245,14 +249,17 @@ private fun SizeEditor(
         SingleChoiceSegmentedButtonRow(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp),
+                .heightIn(min = 48.dp)
+                .height(IntrinsicSize.Min),
         ) {
             SizeSearch.modeLabelResIds.entries.forEachIndexed { index, (mode, labelRes) ->
                 SegmentedButton(
                     selected = outputSelection == mode,
                     onClick = { outputSelection = mode },
                     shape = SegmentedButtonDefaults.itemShape(index, SizeSearch.modeLabelResIds.size),
-                    label = { Text(stringResource(labelRes)) },
+                    modifier = Modifier.fillMaxHeight(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    label = { Text(stringResource(labelRes), textAlign = TextAlign.Center) },
                 )
             }
         }
@@ -264,7 +271,7 @@ private fun SizeEditor(
                     if (it.text != scaleInput.text) scaleInputEdited = true
                     scaleInput = it
                 },
-                inputLocale = inputLocale,
+                numberFormat = numberFormat,
                 label = stringResource(SizeSearch.scaleLabelRes),
                 labelAbove = labelAbove,
                 modifier = Modifier.fillMaxWidth(),
@@ -290,7 +297,7 @@ private fun SizeEditor(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SettingNumberField(
                     value = widthInput,
-                    inputLocale = inputLocale,
+                    numberFormat = numberFormat,
                     label = stringResource(SizeSearch.widthLabelRes),
                     labelAbove = labelAbove,
                     modifier = Modifier.weight(1f),
@@ -304,7 +311,7 @@ private fun SizeEditor(
                 )
                 SettingNumberField(
                     value = heightInput,
-                    inputLocale = inputLocale,
+                    numberFormat = numberFormat,
                     label = stringResource(SizeSearch.heightLabelRes),
                     labelAbove = labelAbove,
                     modifier = Modifier.weight(1f),
@@ -329,6 +336,10 @@ private fun SizeEditor(
             }
             val isStretch = contentMode == OutputSize.ContentMode.Stretch
             ListItem(
+                contentPadding = PaddingValues(
+                    top = ListItemDefaults.ContentPadding.calculateTopPadding(),
+                    bottom = ListItemDefaults.ContentPadding.calculateBottomPadding(),
+                ),
                 verticalAlignment = Alignment.CenterVertically,
                 colors = ListItemDefaults.colors(
                     containerColor = Color.Transparent,
@@ -339,7 +350,7 @@ private fun SizeEditor(
                 },
                 modifier = Modifier.semantics {
                     role = Role.Switch
-                    toggleableState = if (isStretch) ToggleableState.On else ToggleableState.Off
+                    toggleableState = ToggleableState(isStretch)
                 },
                 supportingContent = {
                     Text(
@@ -384,15 +395,17 @@ private fun SizeEditor(
 }
 
 @Composable
-private fun imageDimensions(width: Int, height: Int): String {
-    val value = stringResource(R.string.mjpeg_pref_image_size_value, width, height)
-    val firstDigit = value.indexOfFirst { it.isDigit() }
-    if (firstDigit < 0 || Character.getDirectionality(value[firstDigit]) != Character.DIRECTIONALITY_ARABIC_NUMBER) return value
+private fun imageDimensions(width: Int, height: Int): String =
+    stringResource(R.string.mjpeg_pref_image_size_value, width, height).keepWidthBeforeHeight()
+
+private fun String.keepWidthBeforeHeight(): String {
+    val firstDigit = indexOfFirst { it.isDigit() }
+    if (firstDigit < 0 || Character.getDirectionality(this[firstDigit]) != Character.DIRECTIONALITY_ARABIC_NUMBER) return this
 
     // A neutral separator joins Arabic numbers into an RTL run even in an LTR paragraph.
     var endOfWidth = firstDigit + 1
-    while (endOfWidth < value.length && value[endOfWidth].isDigit()) endOfWidth++
-    return value.replaceRange(endOfWidth, endOfWidth, "\u200E")
+    while (endOfWidth < length && this[endOfWidth].isDigit()) endOfWidth++
+    return replaceRange(endOfWidth, endOfWidth, "\u200E")
 }
 
 @Composable
@@ -401,7 +414,7 @@ private fun SizeSummary(label: String, size: IntSize?, modifier: Modifier = Modi
         Text(label, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         Text(
             size?.let { imageDimensions(it.width, it.height) }
-                ?: stringResource(R.string.mjpeg_pref_image_size_estimate_unavailable),
+                ?: stringResource(R.string.mjpeg_value_unavailable),
             modifier = Modifier.fillMaxWidth(),
             style = if (size != null) {
                 MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr)

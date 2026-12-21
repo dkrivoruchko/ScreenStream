@@ -1,9 +1,6 @@
 package io.screenstream.mjpeg.ui.main
 
-import android.content.ClipData
-import android.content.ClipDescription
 import android.os.Build
-import android.os.PersistableBundle
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +23,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -49,18 +45,14 @@ internal fun StreamPinContent(
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val copyLabel = stringResource(R.string.mjpeg_stream_pin_copy)
+    val copyLabel = stringResource(R.string.mjpeg_stream_pin_copy_description)
     val hiddenPinDescription = stringResource(R.string.mjpeg_stream_pin_hidden)
     val revealActionDescription = stringResource(
         if (pinRevealed) R.string.mjpeg_pin_hide_description else R.string.mjpeg_pin_show_description,
     )
     val onCopyPin: () -> Unit = {
         coroutineScope.launch {
-            val clip = ClipData.newPlainText(copyLabel, pin.value)
-            clip.description.extras = PersistableBundle().apply {
-                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-            }
-            clipboard.setClipEntry(ClipEntry(clip))
+            clipboard.setClipEntry(sensitiveClipEntry(copyLabel, pin.value))
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                 Toast.makeText(context, R.string.mjpeg_stream_pin_copied, Toast.LENGTH_SHORT).show()
             }
@@ -76,7 +68,7 @@ internal fun StreamPinContent(
     ) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
@@ -103,7 +95,7 @@ internal fun StreamPinContent(
                 )
             }
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.Start),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
@@ -120,15 +112,17 @@ internal fun StreamPinContent(
                 }
                 TextButton(
                     onClick = onCopyPin,
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                    modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { contentDescription = copyLabel },
                 ) {
-                    Text(copyLabel)
+                    Text(stringResource(R.string.mjpeg_copy_label))
                 }
             }
         }
         if (showAccessHint) {
             Text(
-                text = stringResource(R.string.mjpeg_stream_pin_hint_access),
+                text = stringResource(R.string.mjpeg_stream_access_hint),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )

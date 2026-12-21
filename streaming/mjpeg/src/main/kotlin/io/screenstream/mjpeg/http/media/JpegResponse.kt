@@ -20,7 +20,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * One admitted physical media response. The writer owns acquired leases through their final byte
- * read, including failures. Runtime owns admission/cancellation and retires coherent [Progress]
+ * read, including failures. HTTP delivery owns admission and cancellation and retires [Progress]
  * only after the exact call job completes, even when responses share an endpoint.
  */
 internal class JpegResponse(
@@ -35,8 +35,8 @@ internal class JpegResponse(
     private var skippedPublications = 0
 
     /**
-     * Close frame admission and release an unclaimed initial lease. An acquired JPEG may finish;
-     * runtime must cancel the call job to interrupt active I/O.
+     * Close frame admission and release an unclaimed initial lease. An acquired JPEG may finish.
+     * HTTP delivery must cancel the call job to interrupt active I/O.
      */
     fun close() {
         reader.close()
@@ -91,6 +91,8 @@ internal class JpegResponse(
             }
             val publicationVersion = frame.publicationVersion
             val wrotePayload = try {
+                // A wakeup only prompts reselection. The same publication must wait a full interval after flush,
+                // even if another reader closed.
                 val repeatPending = publicationVersion == lastWrittenPublicationVersion && SystemClock.elapsedRealtime() < nextRepeatAtMillis
                 if (repeatPending) {
                     false
@@ -135,7 +137,7 @@ internal class JpegResponse(
     /**
      * Count skipped publications within one observed capture generation; consecutive publications reset
      * the count. A different generation resets the baseline; repeats and the logo are neutral.
-     * Store versions/generation identity, never leased arrays; runtime filters obsolete generations.
+     * Keep versions and generation identity, never leased arrays. HTTP delivery filters obsolete generations.
      */
     private fun updateSlowStatus(frame: Frame) {
         if (frame.captureGeneration == null) return
@@ -164,8 +166,8 @@ internal class JpegResponse(
      * partial writes do not.
      *
      * [observedCaptureGeneration] remains the baseline even when [isSlow] is false. Retained frames may
-     * update an obsolete baseline. Runtime displays slow status only for the current generation; store
-     * and progress samples can observe adjacent moments.
+     * update an obsolete baseline. HTTP delivery reports slow status only for the current generation.
+     * Store and progress samples can observe adjacent moments.
      */
     data class Progress(
         val completedJpegs: Long = 0,

@@ -12,21 +12,17 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import io.screenstream.core.networkaddress.AddressFamily
+import io.screenstream.core.networkaddress.NetworkAddressFilter
 import io.screenstream.mjpeg.MjpegKoinTestRule
 import io.screenstream.mjpeg.R
-import io.screenstream.mjpeg.networkaddress.AddressFamily
-import io.screenstream.mjpeg.networkaddress.NetworkAddressFilter
-import io.screenstream.mjpeg.settings.IsolatedSettingsContext
 import io.screenstream.mjpeg.settings.MjpegSettings
 import io.screenstream.mjpeg.settings.NetworkSettings
 import io.screenstream.mjpeg.ui.MjpegTestTheme
+import io.screenstream.mjpeg.ui.QueuedSettingsFixture
 import io.screenstream.mjpeg.ui.closeTestModal
-import io.screenstream.mjpeg.ui.settings.withPausedSettingsWrites
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.withTimeout
+import io.screenstream.mjpeg.ui.readSettings
+import io.screenstream.mjpeg.ui.withPausedSettingsWrites
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -37,7 +33,6 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "en")
@@ -132,12 +127,9 @@ internal class HttpPortTest {
     }
 
     private fun assertQueuedPortEdit(policyAtExecution: MjpegSettings.EditPolicy, expectedPort: Int) {
-        val scheduler = TestCoroutineScheduler()
-        val settings = MjpegSettings(
-            IsolatedSettingsContext(compose.activity, temporaryFolder.newFolder()),
-            StandardTestDispatcher(scheduler),
-        )
-        val initial = runBlocking { withTimeout(5.seconds) { settings.data.first() } }
+        val fixture = QueuedSettingsFixture(compose.activity, temporaryFolder)
+        val settings = fixture.settings
+        val initial = settings.readSettings()
         val policy = mutableStateOf(MjpegSettings.EditPolicy.All)
         val visible = mutableStateOf(true)
         compose.setContent {
@@ -160,7 +152,7 @@ internal class HttpPortTest {
             interfaceTypes = initial.network.filter.interfaceTypes,
             categories = initial.network.filter.categories,
         )
-        compose.withPausedSettingsWrites(settings, scheduler, priorWrite = { copy(network = network.copy(filter = filter)) }) {
+        compose.withPausedSettingsWrites(fixture, priorWrite = { copy(network = network.copy(filter = filter)) }) {
             compose.closeTestModal()
             portField().assertDoesNotExist()
             compose.runOnIdle {
@@ -172,7 +164,7 @@ internal class HttpPortTest {
         }
 
         val expected = initial.copy(network = initial.network.copy(filter = filter, httpPort = expectedPort))
-        assertEquals(expected, runBlocking { withTimeout(5.seconds) { settings.data.first() } })
+        assertEquals(expected, settings.readSettings())
         compose.runOnIdle { assertEquals(0, ShadowToast.shownToastCount()) }
     }
 

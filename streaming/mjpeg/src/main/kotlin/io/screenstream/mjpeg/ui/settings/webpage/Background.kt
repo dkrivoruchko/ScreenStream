@@ -27,6 +27,7 @@ import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -50,6 +52,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.WebPageSettings
@@ -100,7 +104,7 @@ internal fun BackgroundSettingItem(
         iconRes = R.drawable.mjpeg_icon_format_color_fill,
         onClick = { showEditor = true },
         modifier = Modifier.focusRequester(openerFocus.requester),
-        trailingContent = {
+        valueContent = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     modifier = Modifier.size(28.dp),
@@ -109,9 +113,14 @@ internal fun BackgroundSettingItem(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     content = {},
                 )
-                Text(background.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    background.uppercase(),
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                )
             }
         },
+        trailingContent = { Icon(painterResource(R.drawable.mjpeg_icon_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
     )
     if (showEditor) {
         BackgroundEditor(background, onWebPageChange) {
@@ -122,7 +131,7 @@ internal fun BackgroundSettingItem(
 }
 
 @Composable
-private fun BackgroundEditor(
+internal fun BackgroundEditor(
     background: String,
     onWebPageChange: (WebPageSettings.() -> WebPageSettings) -> Unit,
     onDismiss: () -> Unit,
@@ -152,7 +161,9 @@ private fun BackgroundEditor(
             onDismiss()
         },
     ) {
-        SettingNote(stringResource(R.string.mjpeg_pref_default_value, WebPageSettings.DEFAULT_BACKGROUND))
+        val direction = LocalLayoutDirection.current
+        val defaultColor = if (direction == LayoutDirection.Rtl) "\u2066${WebPageSettings.DEFAULT_BACKGROUND}\u2069" else WebPageSettings.DEFAULT_BACKGROUND
+        SettingNote(stringResource(R.string.mjpeg_pref_default_value, defaultColor))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(
                 modifier = Modifier
@@ -164,28 +175,34 @@ private fun BackgroundEditor(
                 content = {},
             )
             val focusManager = LocalFocusManager.current
-            OutlinedTextField(
-                value = hexInput,
-                onValueChange = { next ->
-                    val textChanged = next.text != hexInput.text
-                    hexInput = next
-                    if (textChanged) {
-                        parseRgbColor(next.text)?.let { previewRgb = it }
-                    }
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { if (errorText != null) error(errorText) },
-                label = { Text(stringResource(BackgroundSearch.hexLabelRes)) },
-                prefix = { Text("#") },
-                singleLine = true,
-                isError = errorText != null,
-                supportingText = if (errorText != null) {
-                    { Text(errorText) }
-                } else null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-            )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                OutlinedTextField(
+                    value = hexInput,
+                    onValueChange = { next ->
+                        val textChanged = next.text != hexInput.text
+                        hexInput = next
+                        if (textChanged) {
+                            parseRgbColor(next.text)?.let { previewRgb = it }
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { if (errorText != null) error(errorText) },
+                    label = {
+                        CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                            Text(stringResource(BackgroundSearch.hexLabelRes))
+                        }
+                    },
+                    prefix = { Text("#") },
+                    singleLine = true,
+                    isError = errorText != null,
+                    supportingText = if (errorText != null) {
+                        { CompositionLocalProvider(LocalLayoutDirection provides direction) { Text(errorText) } }
+                    } else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                )
+            }
         }
         Grid(
             config = {

@@ -65,7 +65,7 @@ internal class ServiceDestructionTest {
                 assertTrue(withTimeout(5.seconds) { receipt.await() })
                 assertFalse(host.platform.isLastForegroundNotificationAttached)
                 assertTrue(host.controller.destructionHookEntered.isCompleted)
-                assertFalse(host.controller.cleanup.isCompleted) // Separate supplied Controller-cleanup input.
+                assertFalse(host.controller.cleanup.isCompleted) // The fixture completes controller cleanup separately.
             }
         }
     }
@@ -405,7 +405,7 @@ internal class ServiceDestructionTest {
         }
     }
 
-    // Supplied callbacks qualify defensive response, not Android's natural timeout enforcement.
+    // The test invokes timeout callbacks directly to check Core's response.
     @Test
     @Config(sdk = [34, 35])
     fun timeoutRequestsPlatformStopBeforeControllerShutdownAndMakesReceiptFalse() = checkTimeoutStopAndReceipt(stopFails = false)

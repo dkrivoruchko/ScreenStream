@@ -30,7 +30,6 @@ private fun NotificationsPreview() {
 }
 
 @Preview(name = "Local network", widthDp = 360, heightDp = 800)
-@Preview(name = "Local network DE 130%", widthDp = 360, heightDp = 800, locale = "de", fontScale = 1.3f)
 @Composable
 private fun LocalNetworkPreview() {
     PermissionPreview(RuntimePermission.LocalNetwork)
@@ -77,6 +76,12 @@ private fun AudioSettingsPreview() {
 @Composable
 private fun NotificationsBeforeResumePreview() {
     PermissionPreview(RuntimePermission.Notifications, canConfirm = false)
+}
+
+@Preview(name = "Local network DE 130%", widthDp = 360, heightDp = 800, locale = "de", fontScale = 1.3f)
+@Composable
+private fun Text130LocalNetworkPreview() {
+    PermissionPreview(RuntimePermission.LocalNetwork)
 }
 
 @Composable

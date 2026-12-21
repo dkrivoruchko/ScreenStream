@@ -1,49 +1,68 @@
-# Maintaining MJPEG
+# Maintaining MJPEG mode
 
-[MJPEG mode](../README.md) · [Architecture](../docs/architecture.md) · [HTTP server](../docs/server.md)
-
-The [architecture guide](../docs/architecture.md) explains how the Android device serves the viewer and images. Start here to find the code responsible for a change and the lifetimes it must respect.
+[Mode](../README.md) · [Settings](../docs/settings.md) · [Architecture](../docs/architecture.md) · [HTTP server](../docs/server.md) · [Testing](testing.md)
 
 ## Find the owner of a change
 
-| Question | Guide and source |
-| --- | --- |
-| How does Core open and host the mode? | [Module integration](01-module-integration.md) · [Descriptor](../src/main/kotlin/io/screenstream/mjpeg/MjpegStreamingModule.kt) · [Service](../src/main/kotlin/io/screenstream/mjpeg/MjpegStreamingModuleService.kt) · [Koin](../src/main/kotlin/io/screenstream/mjpeg/MjpegKoinModule.kt) |
-| What decides readiness, automation and statistics? | [Controller coordination](02-coordination.md) · [Controller](../src/main/kotlin/io/screenstream/mjpeg/MjpegStreamingModuleController.kt) · [Mode screen](../src/main/kotlin/io/screenstream/mjpeg/ui/MjpegUiController.kt) · [Screen-off observer](../src/main/kotlin/io/screenstream/mjpeg/screenoff/AndroidScreenOffObserver.kt) |
-| When do edits take effect? | [Settings](03-settings.md) · [Store and policy](../src/main/kotlin/io/screenstream/mjpeg/settings/MjpegSettings.kt) |
-| Which addresses can the server use? | [Network addresses](04-network-addresses.md) · [Monitor](../src/main/kotlin/io/screenstream/mjpeg/networkaddress/NetworkAddressMonitor.kt) |
-| Who owns the projection, the encoder and cleanup? | [Capture lifecycle](05-capture-lifecycle.md) · [Session](../src/main/kotlin/io/screenstream/mjpeg/MjpegCaptureSession.kt) · [Engine adapter](../src/main/kotlin/io/screenstream/mjpeg/MjpegCaptureEngineAdapter.kt) |
-| What must a custom viewer send and handle? | [HTTP and WebSocket protocol](06-http-protocol.md) · [Routes](../src/main/kotlin/io/screenstream/mjpeg/http/web/WebRoutes.kt) · [State messages](../src/main/kotlin/io/screenstream/mjpeg/http/web/WebState.kt) |
-| Who owns listeners, access and client history? | [HTTP delivery](07-http-delivery.md) · [Delivery contract](../src/main/kotlin/io/screenstream/mjpeg/http/HttpDelivery.kt) · [Ktor implementation](../src/main/kotlin/io/screenstream/mjpeg/http/KtorHttpDelivery.kt) |
-| How long can a reader hold an image? | [JPEG delivery](08-jpeg-delivery.md) · [Store](../src/main/kotlin/io/screenstream/mjpeg/http/media/JpegStore.kt) · [Response writer](../src/main/kotlin/io/screenstream/mjpeg/http/media/JpegResponse.kt) |
-| How does the viewer recover? | [Web client](09-web-client.md) · [Routes](../src/main/kotlin/io/screenstream/mjpeg/http/web/WebRoutes.kt) · [Viewer sources and tools](../tools/web-client/README.md) |
-
-## Components and responsibilities
-
-[Core](../../core/docs/module-contract-and-manager.md) opens one module instance and hosts it in a Service. The Service creates the controller. Its event loop applies settings and selects addresses from discovery. A reachable listener can serve the viewer page before Start. The same event loop decides whether to accept Start or Stop when it handles each request. The screen can still show a snapshot from an earlier turn.
-
-Each accepted Start creates a capture attempt. Its session uses [Core's consent and projection API](../../core/docs/screen-capture.md) and passes the projection to [Capture Engine](../../../capture/engine/docs/usage.md). The [JPEG encoder](../../../capture/encoder-jpeg/docs/usage.md#keep-a-frame) lends each selected image to a callback. The callback copies it into HTTP-owned storage before returning. Viewers read from that storage independently.
-
-When locks nest, the order is capture session state, HTTP control, then JPEG store. Copying pixels or JPEG bytes, writing to sockets, binding and waiting for jobs happen outside these locks. See [session state](05-capture-lifecycle.md#canonical-capture-state), [HTTP control](07-http-delivery.md#locks-and-where-work-runs) and [reader leases](08-jpeg-delivery.md#reader-pinning-and-leases).
+| Symptom or task | Where to look | First check |
+| --- | --- | --- |
+| A late Stop affects another attempt or shutdown stalls | [Command admission](controller.md#capture-availability-and-command-admission) and [shutdown](controller.md#module-shutdown) | [Send an old Stop](../src/test/kotlin/io/screenstream/mjpeg/MjpegControllerNetworkTest.kt) or [hold a save across shutdown](../src/test/kotlin/io/screenstream/mjpeg/MjpegStreamingModuleControllerTest.kt) |
+| A capture error persists or **Restart mode** appears | [Error recovery](controller.md#error-recovery) | [Delay cleanup after a failed attempt](../src/test/kotlin/io/screenstream/mjpeg/MjpegControllerCaptureTest.kt) |
+| FPS or traffic looks wrong | [Sampling](controller.md#statistics-and-native-state-projection) and [rate calculations](../src/main/kotlin/io/screenstream/mjpeg/MjpegStatistics.kt) | [Compare FPS across attempts](../src/test/kotlin/io/screenstream/mjpeg/MjpegControllerCaptureTest.kt) and [check traffic history](../src/test/kotlin/io/screenstream/mjpeg/MjpegControllerSettingsTest.kt) |
+| An address disappears, a listed endpoint stops responding or the countdown starts | [Selection and permission](listeners.md#select-addresses), [listener plans](listeners.md#apply-a-plan) and [loss deadline](listeners.md#network-loss-deadline) | [Compare current and processed interfaces](../src/test/kotlin/io/screenstream/mjpeg/MjpegControllerNetworkTest.kt), then [connect from a LAN peer](testing.md#lan-peer-runner) |
+| Retry targets the wrong address | [Socket identities](listeners.md#three-identities) and [retries](listeners.md#listener-states-and-retries) | [Replace a planned server while Retry is queued](../src/test/kotlin/io/screenstream/mjpeg/MjpegControllerNetworkTest.kt) |
+| A saved value appears late or Start races a PIN edit | [Edit policy](settings.md#edit-policy-and-effective-settings) and [pending saves](controller.md#effective-settings-and-saves) | [Delay a save or the HTTP configuration update](../src/test/kotlin/io/screenstream/mjpeg/MjpegControllerSettingsTest.kt) |
+| A picture arrives before startup confirmation or after Stop | [Capture generations](capture.md#publication-generations) | [Delay startup or stop during a copy](../src/test/kotlin/io/screenstream/mjpeg/MjpegCaptureSessionTest.kt) |
+| A viewer stays connected after a PIN change with protection on | [HTTP cutoff](http.md#cutoff) | [Rotate credentials during a write](../src/test/kotlin/io/screenstream/mjpeg/http/KtorHttpDeliveryTest.kt) |
+| The server rejects a request or a WebSocket hangs | [Routes](http.md#routes-and-response-headers) and [WebSocket shutdown](http.md#limits-and-settlement) | [Check admission and WebSocket closure](../src/test/kotlin/io/screenstream/mjpeg/http/web/WebRoutesTest.kt) |
+| Bytes change during a write or a viewer skips frames | [JPEG leases](jpeg-delivery.md#reader-pinning-and-leases) and [slow readers](jpeg-delivery.md#slow-reader-observations) | [Hold a frame across replacement](../src/test/kotlin/io/screenstream/mjpeg/http/media/JpegStoreTest.kt) or [skip publications](../src/test/kotlin/io/screenstream/mjpeg/http/media/JpegResponseTest.kt) |
+| The browser shows a stale picture, a PIN prompt or a frozen floating window | [Web client](web-client.md) and [application state](../tools/web-client/src/application.js) | [Recheck access after denial](../tools/web-client/test/application.test.cjs), then [check the browser](../tools/web-client/README.md#browser-checks) |
 
 ## Lifetimes and identities
 
-Late work must still belong to the current owner before it can change state.
+1. Each opening gets a [controller](../src/main/kotlin/io/screenstream/mjpeg/MjpegStreamingModuleController.kt)
+   and [HTTP delivery](../src/main/kotlin/io/screenstream/mjpeg/http/KtorHttpDelivery.kt).
+   An old instance can still be releasing resources after its replacement opens. Use the original
+   Service and manager handle throughout cleanup.
+2. Stop targets one [capture attempt](../src/main/kotlin/io/screenstream/mjpeg/MjpegCaptureSession.kt).
+   A capture generation marks a period when the attempt can publish JPEGs. Recovery after suspension
+   starts a new generation within the same attempt.
+3. A server UUID can span several physical listeners. A credential generation can span several attempts.
+   Before sending a state snapshot, recheck the exact listener and credential generation.
+4. Closing a reader prevents another acquisition. A writer that already holds an image keeps its
+   bytes until it releases the lease, even after cutoff.
 
-- The **instance** keeps its original Service and `ManagerHandle`. An old instance can finish closing after a replacement opens.
-- A **capture attempt** has its own `CaptureAttemptId`. A delayed Stop cannot stop a later attempt.
-- A **capture generation** controls publication within an attempt. Pause, recovery and Stop can invalidate an outstanding copy.
-- A **server UUID** identifies one planned listener for a scoped address and port. Retries keep the UUID. Removing and re-adding the address gives it a new one.
-- A **credential generation** ties protected requests to the applied token and cookie. Changing a protected PIN or toggling protection invalidates the old generation. A ready link uses the applied settings and token even when a new value is already saved.
+## Lock order
 
-### Requests, completion and release
+When nesting locks on the media path, acquire them in this order.
 
-Start can publish a picture before Engine startup is confirmed. Startup can also finish before the first JPEG arrives. Observe each boundary independently.
+1. The [capture state gate](capture.md#canonical-capture-state) commits status and publication authority together.
+2. The [HTTP control monitor](http.md#locks-and-where-work-runs) serializes configuration, admission and cutoff.
+3. The [JPEG store monitor](jpeg-delivery.md#copying-and-publication-authority) protects image selection, buffers and leases.
 
-An accepted Stop revokes publication immediately. [Capture cleanup](05-capture-lifecycle.md#stop-and-capture-cleanup) settles the attempt. After successful cleanup the controller can apply deferred setup and admit another Start. The open instance retains its server, credentials and statistics across Stop, subject to any settings changes.
+Never call back up this chain while holding a lower lock. Doing so can deadlock a status update
+against a reader or a publication. Keep JPEG copying, socket I/O, binding, job cancellation and
+waits outside these locks.
 
-[Module shutdown](05-capture-lifecycle.md#controller-shutdown-and-complete-module-cleanup) closes admission and retires the whole instance. Core waits for a [bounded time](../../core/docs/module-contract-and-manager.md#close-and-replace-an-instance). Physical resource release can continue afterward.
+Recheck identity when committing a callback’s result. For example,
+[the store](../src/main/kotlin/io/screenstream/mjpeg/http/media/JpegStore.kt) checks the generation
+again after copying, so a copy that finishes after Stop cannot publish.
 
-## Choose a check
+## Where this module ends
 
-Keep user-facing behavior in [MJPEG mode](../README.md) and [HTTP server](../docs/server.md). Document requests, responses and state messages in the [HTTP and WebSocket protocol](06-http-protocol.md). Update the internal guide that explains the ownership or ordering behind the change. Use [Testing MJPEG](10-testing.md#choose-a-check) to select a check. Record the command, environment, outcome and limits with the change.
+[Core](../../core/internal/README.md) manages module lifetimes, consent and address discovery.
+MJPEG groups [interfaces by scoped IP](../src/main/kotlin/io/screenstream/mjpeg/network/AddressGroup.kt)
+and decides which addresses to serve. After projection handoff, [Capture Engine](../../../capture/engine/README.md)
+owns the projection and transforms the pixels. The [JPEG encoder](../../../capture/encoder-jpeg/docs/usage.md#keep-a-frame)
+lends each JPEG for one callback. MJPEG copies eligible frames, chooses the picture to serve and owns the browser viewer.
+
+## Verify the change
+
+Update the owning guide and any affected public contract, including the [HTTP routes](../docs/server.md#routes).
+For state protocol changes, compare
+[WebState](../src/main/kotlin/io/screenstream/mjpeg/http/web/WebState.kt) with
+[viewer validation](../tools/web-client/src/connection.js). After editing the viewer,
+[regenerate and check the packaged asset](../tools/web-client/README.md#commands) and include it with the source.
+
+[Choose a check](testing.md#choose-a-check) that can expose the failure. To verify delivery, confirm
+a [fresh picture](testing.md#live-picture) at the viewer. Report [what ran and what remains unverified](testing.md#inspect-results).

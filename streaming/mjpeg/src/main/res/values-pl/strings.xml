@@ -2,15 +2,15 @@
 <resources>
     <!-- Mode -->
     <string name="mjpeg_method_title">MJPEG: Bezpośrednie oglądanie w przeglądarce</string>
-    <string name="mjpeg_method_summary">Odbiorcy oglądają w przeglądarce, połączeni bezpośrednio z tym urządzeniem. Internet nie jest potrzebny.</string>
+    <string name="mjpeg_method_summary">Odbiorcy łączą się bezpośrednio z tym urządzeniem przez przeglądarkę. Internet nie jest potrzebny.</string>
     <string name="mjpeg_method_conditions">Bez dźwięku · Osiągalna, zaufana sieć · Nieszyfrowany HTTP</string>
     <string name="mjpeg_method_intro">MJPEG pokazuje ekran jako szybką serię obrazów. Odbiorcy otwierają link w przeglądarce i łączą się bezpośrednio z tym urządzeniem.</string>
     <string-array name="mjpeg_method_benefits">
         <item>Odbiorcy po prostu otwierają link. Nie potrzeba aplikacji ani konta.</item>
         <item>Działa bez internetu, gdy odbiorcy mogą połączyć się z tym urządzeniem.</item>
         <item>Przycinaj, zmieniaj rozmiar, obracaj lub odbijaj obraz.</item>
-        <item>Chroń oglądanie opcjonalnym kodem PIN. Linki dostępu pozwalają zaproszonym odbiorcom wejść bez wpisywania kodu.</item>
-        <item>Transmisję mogą też wyświetlać inne aplikacje, które obsługują linki MJPEG lub JPEG.</item>
+        <item>Możesz zabezpieczyć transmisję kodem PIN. Odbiorcy z linkiem dostępu nie muszą go wpisywać.</item>
+        <item>Zgodne aplikacje mogą otworzyć strumień MJPEG lub pojedynczy obraz JPEG.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Tylko obraz. Bez dźwięku.</item>
@@ -19,9 +19,20 @@
         <item>Każdy odbiorca otrzymuje osobne obrazy, więc więcej odbiorców oznacza większe zużycie danych.</item>
     </string-array>
 
+    <string name="mjpeg_mode_unresponsive">MJPEG nie odpowiada. Poczekaj chwilę lub uruchom tryb ponownie.</string>
+    <string name="mjpeg_mode_unavailable">Tryb MJPEG jest niedostępny. Spróbuj ponownie za chwilę.</string>
+
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Rozwinięte</string>
     <string name="mjpeg_collapsed">Zwinięte</string>
+    <string name="mjpeg_value_unavailable">Niedostępne</string>
+
+    <string name="mjpeg_copy_label">Kopiuj</string>
+
+    <string name="mjpeg_pin_show_label">Pokaż</string>
+    <string name="mjpeg_pin_show_description">Pokaż kod PIN</string>
+    <string name="mjpeg_pin_hide_label">Ukryj</string>
+    <string name="mjpeg_pin_hide_description">Ukryj kod PIN</string>
 
     <string name="mjpeg_pref_value_on">Włączone</string>
     <string name="mjpeg_pref_value_off">Wyłączone</string>
@@ -29,7 +40,6 @@
     <string name="mjpeg_pref_value_not_set">Nie ustawiono</string>
     <string name="mjpeg_pref_default_option">%1$s (domyślnie)</string>
     <string name="mjpeg_pref_default_value">Domyślnie: %1$s</string>
-    <string name="mjpeg_pref_setup_locked">Dostępne po całkowitym zatrzymaniu transmisji</string>
 
     <string name="mjpeg_pref_search_placeholder">Szukaj ustawień</string>
     <string name="mjpeg_pref_search_clear">Wyczyść wyszukiwanie</string>
@@ -41,37 +51,38 @@
     <string name="mjpeg_stats_show_full_list">Pokaż wszystkie</string>
     <string name="mjpeg_stats_more_connections_count">Jeszcze %1$s</string>
     <string name="mjpeg_stats_view_all_connections">Pokaż wszystkie połączenia</string>
-    <string name="mjpeg_stats_connected_clients_count">Aktywne połączenia: %1$s</string>
-    <string name="mjpeg_stats_active_connections_count">Aktywne: %1$s</string>
+    <string name="mjpeg_stats_active_connections_full">Aktywne połączenia: %1$s</string>
+    <string name="mjpeg_stats_active_connections_short">Aktywne: %1$s</string>
     <string name="mjpeg_stats_outgoing_traffic">Ruch wychodzący</string>
     <string name="mjpeg_stats_engine_title">Statystyki silnika</string>
     <string name="mjpeg_stats_frame_rate">Liczba klatek na sekundę</string>
     <string name="mjpeg_stats_recently_disconnected">Ostatnio rozłączone: %1$s</string>
     <string name="mjpeg_stats_slow_reader">Nie nadąża</string>
     <string name="mjpeg_stats_unavailable">—</string>
-    <string name="mjpeg_stats_fps_value">%1$s FPS</string>
-    <string name="mjpeg_stats_mbps_value">%1$s Mbps</string>
-    <string name="mjpeg_stats_sent_value">Wysłano: %1$s MB</string>
+    <string name="mjpeg_stats_fps_value">%1$s\u00A0FPS</string>
+    <string name="mjpeg_stats_mbps_value">%1$s\u00A0Mbps</string>
+    <string name="mjpeg_stats_sent_value">Wysłano: %1$s\u00A0MB</string>
     <string name="mjpeg_stats_client_current_value">Teraz: %1$s</string>
     <string name="mjpeg_stats_chart_title">%1$s: %2$s</string>
     <string name="mjpeg_stats_chart_recorded_range">%1$s. Zarejestrowany zakres: od %2$s do %3$s.</string>
-    <string name="mjpeg_stats_ms_value">%1$s ms</string>
-    <string name="mjpeg_stats_kb_value">%1$s kB</string>
-    <string name="mjpeg_stats_chart_start">−60 sek.</string>
-    <string name="mjpeg_stats_chart_middle">−30 sek.</string>
+    <string name="mjpeg_stats_ms_value">%1$s\u00A0ms</string>
+    <string name="mjpeg_stats_less_than_ms_value">&lt;%1$s\u00A0ms</string>
+    <string name="mjpeg_stats_kb_value">%1$s\u00A0kB</string>
+    <string name="mjpeg_stats_chart_start">−60\u00A0s</string>
+    <string name="mjpeg_stats_chart_middle">−30\u00A0s</string>
     <string name="mjpeg_stats_chart_now">Teraz</string>
 
     <string name="mjpeg_stats_frames">Klatki</string>
-    <string name="mjpeg_stats_encoded">Zakodowane</string>
+    <string name="mjpeg_stats_encoded_frames">Zakodowane</string>
     <string name="mjpeg_stats_produced">Wygenerowane</string>
     <string name="mjpeg_stats_processing">Przetwarzanie</string>
     <string name="mjpeg_stats_mean_read">Średni czas odczytu klatki</string>
     <string name="mjpeg_stats_mean_encode">Średni czas kodowania</string>
     <string name="mjpeg_stats_last_jpeg">Rozmiar ostatniego JPEG</string>
-    <string name="mjpeg_stats_skipped_frames">Pominięcia i błędy</string>
+    <string name="mjpeg_stats_drops_and_errors">Pominięcia i błędy</string>
     <string name="mjpeg_stats_production_stale">Produkcja · nieaktualne</string>
     <string name="mjpeg_stats_production_failed">Produkcja · błędy</string>
-    <string name="mjpeg_stats_production_total">Produkcja · razem</string>
+    <string name="mjpeg_stats_production_drop_reasons_total">Produkcja · wszystkie przyczyny</string>
     <string name="mjpeg_stats_delivery_errors">Dostarczanie · błędy</string>
 
     <!-- Shared network labels -->
@@ -85,12 +96,18 @@
     <string name="mjpeg_network_loopback">Pętla zwrotna</string>
     <string name="mjpeg_network_ipv4_link_local">IPv4 link-local</string>
 
-    <!-- Stream screen and shared PIN controls -->
+    <!-- Stream screen and access controls -->
     <string name="mjpeg_stream_start_capture">Rozpocznij transmisję</string>
     <string name="mjpeg_stream_stop_capture">Zatrzymaj transmisję</string>
+    <string name="mjpeg_stream_stop_countdown">Zatrzymaj teraz\u00A0· do\u00A0końca:\u00A0%1$d\u00A0s</string>
     <string name="mjpeg_stream_skipped_frames_warning">Pominięto klatki</string>
     <string name="mjpeg_stream_stop_delayed">Nadal trwa zatrzymywanie transmisji…</string>
-    <string name="mjpeg_error_start_invalid_request">Sprawdź ustawienia obrazu i ponownie rozpocznij transmisję.</string>
+    <string name="mjpeg_error_capture_failed">Nie udało się przechwycić ekranu. Spróbuj ponownie rozpocząć transmisję.</string>
+    <string name="mjpeg_error_invalid_image_settings">Ustawienia obrazu nie pasują do wybranego obszaru. Sprawdź ustawienia „Obszar przechwytywania”, „Przycinanie” i „Rozmiar obrazu”, a następnie spróbuj ponownie.</string>
+    <string name="mjpeg_suspension_title">Transmisja wstrzymana</string>
+    <string name="mjpeg_suspension_invalid_request">Ustawienia obrazu nie pasują do udostępnianej zawartości</string>
+    <string name="mjpeg_suspension_unavailable">Przechwytywanie ekranu jest teraz niedostępne</string>
+    <string name="mjpeg_suspension_resources">Za mało zasobów urządzenia. Spróbuj mniejszego rozmiaru obrazu.</string>
     <string name="mjpeg_error_suspension_invalid_request">Transmisja wstrzymana: ustawienia obrazu nie pasują do udostępnianej zawartości</string>
     <string name="mjpeg_error_suspension_unavailable">Transmisja wstrzymana: przechwytywanie ekranu jest teraz niedostępne</string>
     <string name="mjpeg_error_suspension_resources">Transmisja wstrzymana: za mało zasobów urządzenia. Spróbuj mniejszego rozmiaru obrazu.</string>
@@ -105,12 +122,12 @@
     <string name="mjpeg_address_non_private_ipv4">Nieprywatny IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">Nieprywatny IPv6</string>
 
-    <string name="mjpeg_address_copy_url">Kopiuj link</string>
+    <string name="mjpeg_address_link">Link do transmisji</string>
     <string name="mjpeg_address_copied">Skopiowano link</string>
     <string name="mjpeg_address_copy_description">Kopiuj link do %1$s</string>
     <string name="mjpeg_address_copy_options_description">Wybierz link do skopiowania dla %1$s</string>
     <string name="mjpeg_address_copy_page">Kopiuj link do strony</string>
-    <string name="mjpeg_address_copy_mjpeg">Kopiuj link do strumienia (MJPEG)</string>
+    <string name="mjpeg_address_copy_mjpeg">Kopiuj link do transmisji (MJPEG)</string>
     <string name="mjpeg_address_copy_jpeg">Kopiuj link do obrazu (JPEG)</string>
     <string name="mjpeg_address_share">Udostępnij</string>
     <string name="mjpeg_address_share_description">Udostępnij link do %1$s</string>
@@ -127,23 +144,18 @@
     <string name="mjpeg_local_network_permission_required">Wymagane uprawnienie do sieci lokalnej</string>
 
     <string name="mjpeg_server_pending">Przygotowywanie…</string>
-    <string name="mjpeg_server_address_unavailable">Adres jest niedostępny</string>
+    <string name="mjpeg_server_address_unavailable">Adres lub port jest niedostępny</string>
     <string name="mjpeg_server_permission_denied">Odmowa dostępu</string>
     <string name="mjpeg_server_io_failure">Serwer jest niedostępny</string>
     <string name="mjpeg_server_unknown_failure">Błąd serwera</string>
     <!-- %1$s is the public displayed URL, without a token. -->
     <string name="mjpeg_server_retry_description">Ponów uruchomienie serwera pod adresem %1$s</string>
 
-    <string name="mjpeg_stream_pin_label">PIN:</string>
-    <string name="mjpeg_pin_mask">••••••</string>
+    <string name="mjpeg_stream_pin_label">Kod PIN:</string>
     <string name="mjpeg_stream_pin_hidden">Kod PIN ukryty</string>
-    <string name="mjpeg_pin_show_label">Pokaż</string>
-    <string name="mjpeg_pin_show_description">Pokaż kod PIN</string>
-    <string name="mjpeg_pin_hide_label">Ukryj</string>
-    <string name="mjpeg_pin_hide_description">Ukryj kod PIN</string>
-    <string name="mjpeg_stream_pin_copy">Kopiuj kod PIN</string>
+    <string name="mjpeg_stream_pin_copy_description">Kopiuj kod PIN</string>
     <string name="mjpeg_stream_pin_copied">Skopiowano kod PIN</string>
-    <string name="mjpeg_stream_pin_hint_access">Udostępnij link lub kod QR podany powyżej.\nOdbiorcy wpisują ten kod PIN, jeśli pojawi się prośba.</string>
+    <string name="mjpeg_stream_access_hint">Udostępnij powyższy link lub kod QR.\nOdbiorcy wpisują ten kod PIN, jeśli pojawi się prośba.</string>
 
     <!-- Image settings -->
     <string name="mjpeg_pref_image_group">Ustawienia obrazu</string>
@@ -173,18 +185,17 @@
     <string name="mjpeg_pref_image_size_stretch">Rozciągnij obraz</string>
     <string name="mjpeg_pref_image_size_stretch_value">Rozciągnij</string>
     <string name="mjpeg_pref_image_size_fit_description">Mieści się w podanej szerokości i wysokości; zachowuje proporcje</string>
-    <string name="mjpeg_pref_image_size_stretch_description">Dokładna szerokość i wysokość; proporcje mogą się zmienić</string>
+    <string name="mjpeg_pref_image_size_stretch_description">Dokładnie wypełnia szerokość i wysokość. Obraz może wyglądać na rozciągnięty.</string>
     <string name="mjpeg_pref_image_size_estimate_note">Oszacowano na podstawie ekranu; udostępniana aplikacja może mieć inny rozmiar</string>
     <string name="mjpeg_pref_image_size_source">Ekran: %1$s</string>
     <string name="mjpeg_pref_image_size_result">Szacowany rozmiar obrazu: %1$s</string>
-    <string name="mjpeg_pref_image_size_estimate_unavailable">Niedostępne</string>
     <string name="mjpeg_pref_image_size_scale">Skala</string>
     <string name="mjpeg_pref_image_size_target">Rozmiar</string>
     <string name="mjpeg_pref_image_size_default">Domyślnie: %1$s %2$s</string>
     <string name="mjpeg_pref_image_size_scale_label" formatted="false">Skala (do 200%)</string>
-    <string name="mjpeg_pref_image_size_width_label">Szerokość (1–8192 px)</string>
-    <string name="mjpeg_pref_image_size_height_label">Wysokość (1–8192 px)</string>
-    <string name="mjpeg_pref_image_size_scale_error">Wpisz liczbę większą od 0, maksymalnie 200</string>
+    <string name="mjpeg_pref_image_size_width_label">Szerokość (1–\u20608192\u00A0px)</string>
+    <string name="mjpeg_pref_image_size_height_label">Wysokość (1–\u20608192\u00A0px)</string>
+    <string name="mjpeg_pref_image_size_scale_error">Wpisz liczbę od 0,01 do 200</string>
     <string name="mjpeg_pref_image_size_dimension_error">Wpisz liczbę całkowitą od 1 do 8192</string>
     <string name="mjpeg_pref_image_size_enlargement_warning">Powiększenie obrazu nie dodaje szczegółów i może spowolnić transmisję</string>
     <string name="mjpeg_pref_image_size_value">%1$d × %2$d</string>
@@ -213,14 +224,14 @@
 
     <string name="mjpeg_pref_image_rate_fps">Limit FPS</string>
     <string name="mjpeg_pref_image_rate_fps_description">Ogranicza liczbę nowych klatek ekranu przechwytywanych na sekundę</string>
-    <string name="mjpeg_pref_image_rate_fps_value">Do %1$d kl./s</string>
+    <string name="mjpeg_pref_image_rate_fps_value">Do %1$d\u00A0FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">Klatki na sekundę (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">Wpisz liczbę całkowitą od 1 do 120</string>
     <string name="mjpeg_pref_image_rate_fps_help">Rzeczywista liczba klatek na sekundę może być niższa od limitu</string>
 
     <string name="mjpeg_pref_image_rate_interval">Interwał</string>
-    <string name="mjpeg_pref_image_rate_interval_description">Ustawia minimalny odstęp przechwytywania</string>
-    <string name="mjpeg_pref_image_rate_interval_value">%1$s s</string>
+    <string name="mjpeg_pref_image_rate_interval_description">Określa minimalny odstęp między klatkami</string>
+    <string name="mjpeg_pref_image_rate_interval_value">%1$s\u00A0s</string>
     <string name="mjpeg_pref_image_rate_interval_label">Interwał (1–3600 sekund)</string>
     <string name="mjpeg_pref_image_rate_interval_error">Wpisz interwał od 1 do 3600 sekund</string>
     <string name="mjpeg_pref_image_rate_interval_help">Interwał ogranicza częstotliwość przechwytywania nowych klatek</string>
@@ -228,7 +239,6 @@
     <string name="mjpeg_pref_image_encoder">Koder JPEG</string>
     <string name="mjpeg_pref_image_encoder_summary">Wybierz sposób tworzenia obrazów JPEG</string>
     <string name="mjpeg_pref_image_encoder_standard">Standardowy</string>
-    <string name="mjpeg_pref_image_encoder_locked">Dostępne po całkowitym zatrzymaniu transmisji</string>
     <string name="mjpeg_pref_image_encoder_auto_description">Zoptymalizowane kodowanie, jeśli jest dostępne</string>
     <string name="mjpeg_pref_image_encoder_standard_description">Wyłącza optymalizację kodowania</string>
 
@@ -236,13 +246,13 @@
     <string name="mjpeg_pref_automation_group">Ustawienia automatyzacji</string>
     <string name="mjpeg_pref_automation_save_error">Nie udało się zapisać ustawień automatyzacji</string>
 
-    <string name="mjpeg_pref_automation_address_loss_timeout">Zatrzymaj transmisję po utracie adresów</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_summary">Zatrzymaj transmisję, gdy nie pozostanie żaden adres transmisji</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_value">Po %1$d s</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout">Automatyczne zatrzymywanie transmisji</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_summary">Ustaw, kiedy zatrzymać transmisję, jeśli żaden adres nie jest gotowy</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_value">Po %1$d\u00A0s</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Opóźnienie (10–1800 sekund)</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_default">Domyślnie: %1$s s</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_default">Domyślnie: %1$s\u00A0s</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">Wpisz liczbę całkowitą od 10 do 1800</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">Jeśli aplikacja na czas wykryje adres zgodny z filtrem sieci, automatyczne zatrzymanie zostanie anulowane.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">Jeśli choć jeden adres transmisji będzie gotowy na czas, transmisja będzie kontynuowana. W przeciwnym razie zatrzyma się dla wszystkich.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Obraz nieaktywnej transmisji</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">Co widzą odbiorcy, gdy nie ma obrazu na żywo</string>
@@ -252,7 +262,7 @@
     <string name="mjpeg_pref_automation_keep_awake">Nie wygaszaj ekranu</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">Jeśli to możliwe, utrzymuj włączony ekran podczas transmisji</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Zatrzymaj transmisję, gdy urządzenie przejdzie w stan uśpienia</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Zatrzymaj po uśpieniu urządzenia</string>
     <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Po zablokowaniu ekranu Android może przerwać przechwytywanie obrazu nawet wtedy, gdy ta opcja jest wyłączona.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Ostrzegaj o pominiętych klatkach</string>
@@ -307,7 +317,7 @@
     <string name="mjpeg_pref_web_controls_placement">Położenie elementów sterujących</string>
     <string name="mjpeg_pref_web_controls_placement_summary">Wybierz miejsce i sposób wyświetlania elementów sterujących</string>
 
-    <string name="mjpeg_pref_web_placement_value">%1$s · %2$s · %3$s</string>
+    <string name="mjpeg_pref_web_placement_value">%1$s, %2$s, %3$s</string>
     <string name="mjpeg_pref_web_position">Położenie</string>
     <string name="mjpeg_pref_web_position_top">Góra</string>
     <string name="mjpeg_pref_web_position_bottom">Dół</string>
@@ -315,7 +325,7 @@
     <string name="mjpeg_pref_web_presentation_overlay">Na obrazie</string>
     <string name="mjpeg_pref_web_presentation_bar">Osobny pasek</string>
     <string name="mjpeg_pref_web_auto_hide_on">Ukrywaj automatycznie</string>
-    <string name="mjpeg_pref_web_auto_hide_off">Zawsze widoczne</string>
+    <string name="mjpeg_pref_web_auto_hide_off">Pokazuj zawsze</string>
     <string name="mjpeg_pref_web_auto_hide_help">Ukryj po 4 sekundach bez interakcji</string>
 
     <!-- Access settings -->
@@ -323,29 +333,30 @@
     <string name="mjpeg_pref_access_save_error">Nie udało się zapisać ustawień dostępu</string>
 
     <string name="mjpeg_pref_access_protection">Ochrona kodem PIN</string>
-    <string name="mjpeg_pref_access_protection_summary">Wymagaj kodu PIN lub linku dostępu do oglądania transmisji</string>
-    <string name="mjpeg_pref_access_protection_default">Domyślnie: %1$s · %2$s</string>
+    <string name="mjpeg_pref_access_protection_summary">Wymagaj kodu PIN lub linku dostępu do oglądania transmisji. Jeśli zmienisz to ustawienie, wszyscy odbiorcy zostaną rozłączeni.</string>
+
+    <string name="mjpeg_pref_access_pin">Kod PIN</string>
+    <string name="mjpeg_pref_access_pin_summary">Ustaw lub wygeneruj kod PIN dostępu do transmisji</string>
     <string name="mjpeg_pref_access_policy_label">Tryb kodu PIN</string>
     <string name="mjpeg_pref_access_policy_new_on_module_start">Nowy kod PIN przy otwarciu</string>
     <string name="mjpeg_pref_access_policy_permanent">Stały kod PIN</string>
-    <string name="mjpeg_pref_access_policy_help">Gdy ochrona kodem PIN jest włączona, opcja „Nowy kod PIN przy otwarciu” tworzy nowy kod PIN przy każdym otwarciu trybu MJPEG. Rozpoczęcie transmisji zachowuje ten sam kod PIN.</string>
-
-    <string name="mjpeg_pref_access_pin">Kod PIN</string>
-    <string name="mjpeg_pref_access_pin_summary">Zapisany kod PIN do dostępu do transmisji</string>
-    <string name="mjpeg_pref_access_pin_unavailable">Brak zapisanego kodu PIN</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start_short">Nowy przy otwarciu</string>
+    <string name="mjpeg_pref_access_policy_permanent_short">Stały</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start_help">Gdy ochrona kodem PIN jest włączona, przy każdym otwarciu trybu MJPEG jest generowany nowy kod PIN. Rozpoczęcie transmisji nie zmienia kodu PIN.</string>
+    <string name="mjpeg_pref_access_policy_permanent_help">Kod PIN pozostanie taki sam, dopóki go nie zmienisz.</string>
     <string name="mjpeg_pref_access_pin_label">Kod PIN (6 cyfr)</string>
     <string name="mjpeg_pref_access_pin_error">Wpisz sześć cyfr (0–9)</string>
-    <string name="mjpeg_pref_access_pin_regenerate">Utwórz nowy kod PIN</string>
-    <string name="mjpeg_pref_access_pin_permanent_help">Aby wpisać własny kod PIN, wybierz „Stały kod PIN” w ustawieniu Ochrona kodem PIN</string>
+    <string name="mjpeg_pref_access_pin_change_effect">Jeśli zmienisz kod PIN, po zamknięciu tego edytora wszyscy odbiorcy zostaną rozłączeni.</string>
+    <string name="mjpeg_pref_access_pin_regenerate">Wygeneruj nowy kod PIN</string>
 
-    <string name="mjpeg_pref_access_wrong_pins">Ogranicz próby wpisania kodu PIN</string>
-    <string name="mjpeg_pref_access_wrong_pins_summary">Blokuj wpisywanie kodu PIN po pięciu błędnych próbach</string>
-    <string name="mjpeg_pref_access_wrong_pins_value">%1$d min</string>
-    <string name="mjpeg_pref_access_wrong_pins_label">Czas blokady (1–60 minut)</string>
-    <string name="mjpeg_pref_access_wrong_pins_default">Domyślnie: %1$s · %2$s min</string>
-    <string name="mjpeg_pref_access_wrong_pins_error">Wpisz liczbę całkowitą od 1 do 60</string>
-    <string name="mjpeg_pref_access_wrong_pins_help">Blokuje wpisywanie kodu PIN z adresu IP, z którego wykonano próby. Odbiorcy, którzy już oglądają, pozostają połączeni.</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit">Ogranicz liczbę prób wpisania kodu PIN</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_summary">Tymczasowo blokuj wpisywanie kodu PIN z danego adresu IP po 5 błędnych próbach</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_value">%1$d\u00A0min</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_label">Czas blokady (1–60 minut)</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_default">Domyślnie: %1$s · %2$s\u00A0min</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_error">Wpisz liczbę całkowitą od 1 do 60</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_help">Obecni odbiorcy pozostają połączeni.</string>
 
-    <string name="mjpeg_pref_access_hide_pin_on_start">Ukryj kod PIN przy rozpoczęciu transmisji</string>
+    <string name="mjpeg_pref_access_hide_pin_on_start">Ukryj kod PIN przy rozpoczynaniu transmisji</string>
     <string name="mjpeg_pref_access_hide_pin_on_start_summary">Możesz ponownie wyświetlić kod PIN</string>
 </resources>

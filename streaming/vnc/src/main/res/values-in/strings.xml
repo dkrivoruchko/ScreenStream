@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mode -->
+    <string name="vnc_method_title">VNC: Tonton langsung</string>
+    <string name="vnc_method_summary">Bagikan layar Anda dengan klien VNC yang dapat menjangkau perangkat ini melalui jaringan.</string>
+    <string name="vnc_method_conditions">Hanya lihat · Perlu klien VNC · Tanpa audio</string>
+    <string name="vnc_method_intro">Buka klien VNC di perangkat lain, masukkan host dan port yang ditampilkan di sini, lalu login. Mulai streaming untuk membagikan layar Anda.</string>
+    <string-array name="vnc_method_benefits">
+        <item>Penonton dapat terhubung sebelum streaming dimulai dan tetap terhubung setelah streaming dihentikan.</item>
+        <item>Sesuaikan gambar dan frekuensi frame saat streaming.</item>
+        <item>Pilih VncAuth atau gunakan X509Plain dengan TLS di klien yang kompatibel.</item>
+    </string-array>
+    <string-array name="vnc_method_things_to_know">
+        <item>Penonton memerlukan koneksi langsung ke perangkat ini. Jaringan tamu dapat memblokir koneksi tersebut.</item>
+        <item>Penonton dapat melihat layar Anda. Kontrol jarak jauh, transfer file, dan berbagi papan klip tidak tersedia.</item>
+        <item>Beberapa klien perlu terhubung kembali jika ukuran gambar berubah.</item>
+    </string-array>
+    <string name="vnc_mode_unresponsive">VNC tidak merespons. Tunggu sebentar atau mulai ulang mode.</string>
+    <string name="vnc_mode_unavailable">Mode VNC tidak tersedia. Coba kembali sebentar lagi.</string>
+    <string name="vnc_mode_failed">Terjadi error pada mode VNC. Mulai ulang mode VNC.</string>
+
+    <!-- Shared UI and settings -->
+    <string name="vnc_expanded">Diperluas</string>
+    <string name="vnc_collapsed">Diciutkan</string>
+    <string name="vnc_value_unavailable">Tidak tersedia</string>
+
+    <string name="vnc_cancel">Batal</string>
+    <string name="vnc_copy_label">Salin</string>
+    <string name="vnc_copy_description">Salin %1$s</string>
+    <string name="vnc_copied">Disalin</string>
+
+    <string name="vnc_username">Nama pengguna</string>
+    <string name="vnc_password">Sandi</string>
+
+    <string name="vnc_password_show_label">Tampilkan</string>
+    <string name="vnc_password_show_description">Tampilkan sandi</string>
+    <string name="vnc_password_hide_label">Sembunyikan</string>
+    <string name="vnc_password_hide_description">Sembunyikan sandi</string>
+
+    <string name="vnc_certificate_unavailable">Koneksi TLS baru tidak tersedia. Coba lagi nanti atau ganti sertifikat server.</string>
+    <string name="vnc_certificate_deferred">Koneksi TLS baru tidak tersedia. Streaming akan berhenti jika akses tidak pulih.</string>
+    <string name="vnc_certificate_fingerprint">Sidik jari sertifikat (SHA-256)</string>
+    <string name="vnc_certificate_pin">Hash kunci publik (SHA-256)</string>
+    <string name="vnc_certificate_pem">Sertifikat PEM</string>
+
+    <string name="vnc_pref_value_on">Aktif</string>
+    <string name="vnc_pref_value_off">Nonaktif</string>
+    <string name="vnc_pref_value_automatic">Otomatis</string>
+    <string name="vnc_pref_value_not_set">Belum disetel</string>
+    <string name="vnc_pref_default_option">%1$s (default)</string>
+    <string name="vnc_pref_default_value">Default: %1$s</string>
+
+    <string name="vnc_pref_search_placeholder">Cari setelan</string>
+    <string name="vnc_pref_search_clear">Hapus pencarian</string>
+    <string name="vnc_pref_search_no_results">Setelan tidak ditemukan</string>
+
+    <!-- Statistics -->
+    <string name="vnc_stats_title">Statistik</string>
+    <string name="vnc_stats_connections_title">Koneksi penonton</string>
+    <string name="vnc_stats_show_full_list">Lihat semua</string>
+    <string name="vnc_stats_more_connections_count">%1$s lainnya</string>
+    <string name="vnc_stats_view_all_connections">Lihat semua koneksi</string>
+    <string name="vnc_stats_active_connections_full">Koneksi aktif: %1$s</string>
+    <string name="vnc_stats_active_connections_short">Aktif: %1$s</string>
+    <string name="vnc_stats_outgoing_traffic">Trafik keluar</string>
+    <string name="vnc_stats_engine_title">Statistik mesin</string>
+    <string name="vnc_stats_frame_rate">Frekuensi frame</string>
+    <string name="vnc_stats_recently_disconnected">Baru terputus: %1$s</string>
+    <string name="vnc_stats_unavailable">—</string>
+    <string name="vnc_stats_fps_value">%1$s\u00A0FPS</string>
+    <string name="vnc_stats_mbps_value">%1$s\u00A0Mbps</string>
+    <string name="vnc_stats_sent_value">Terkirim: %1$s\u00A0MB</string>
+    <string name="vnc_stats_client_current_value">Saat ini: %1$s</string>
+    <string name="vnc_stats_transfer_stalled">Transfer terhenti</string>
+    <string name="vnc_stats_unsupported_pixel_format">Format piksel tidak didukung</string>
+    <string name="vnc_stats_chart_title">%1$s: %2$s</string>
+    <string name="vnc_stats_chart_recorded_range">%1$s. Rentang tercatat: %2$s hingga %3$s.</string>
+    <string name="vnc_stats_ms_value">%1$s\u00A0md</string>
+    <string name="vnc_stats_less_than_ms_value">&lt;%1$s\u00A0md</string>
+    <string name="vnc_stats_bytes_value">%1$s\u00A0B</string>
+    <string name="vnc_stats_kb_value">%1$s\u00A0kB</string>
+    <string name="vnc_stats_chart_start">−60\u00A0dtk</string>
+    <string name="vnc_stats_chart_middle">−30\u00A0dtk</string>
+    <string name="vnc_stats_chart_now">Sekarang</string>
+
+    <string name="vnc_stats_frames">Frame</string>
+    <string name="vnc_stats_captured">Frame yang direkam</string>
+    <string name="vnc_stats_processing">Pemrosesan</string>
+    <string name="vnc_stats_mean_read">Rata-rata waktu baca frame</string>
+    <string name="vnc_stats_encoder">Encoder VNC</string>
+    <string name="vnc_stats_encoded_updates">Pembaruan yang dienkode</string>
+    <string name="vnc_stats_mean_encode">Rata-rata waktu encoding</string>
+    <string name="vnc_stats_mean_update_size">Ukuran rata-rata pembaruan</string>
+    <string name="vnc_stats_drops_and_errors">Frame terbuang dan error</string>
+    <string name="vnc_stats_input_stale">Input · usang</string>
+    <string name="vnc_stats_input_failed">Input · gagal</string>
+    <string name="vnc_stats_input_drop_reasons_total">Input · semua alasan</string>
+    <string name="vnc_stats_encoding_failures">Kegagalan encoding</string>
+
+    <!-- Shared network labels -->
+    <string name="vnc_network_ipv4">IPv4</string>
+    <string name="vnc_network_ipv6">IPv6</string>
+    <string name="vnc_network_wifi">Wi-Fi</string>
+    <string name="vnc_network_ethernet">Ethernet</string>
+    <string name="vnc_network_mobile">Data seluler</string>
+    <string name="vnc_network_vpn">VPN</string>
+    <string name="vnc_network_other">Lainnya</string>
+    <string name="vnc_network_loopback">Loopback</string>
+    <string name="vnc_network_ipv4_link_local">IPv4 link-local</string>
+
+    <!-- Stream screen and access controls -->
+    <string name="vnc_stream_start_capture">Mulai streaming</string>
+    <string name="vnc_stream_stop_capture">Hentikan streaming</string>
+    <string name="vnc_stream_stop_countdown">Hentikan sekarang\u00A0· sisa\u00A0%1$d\u00A0dtk</string>
+    <string name="vnc_stream_viewer_disconnected_warning">Koneksi penonton putus</string>
+    <string name="vnc_stream_stop_delayed">Masih menghentikan streaming…</string>
+    <string name="vnc_error_capture_failed">Perekaman layar gagal. Coba mulai streaming lagi.</string>
+    <string name="vnc_error_invalid_image_settings">Setelan gambar tidak sesuai dengan area yang dipilih. Periksa Area perekaman, Pangkas, dan Ukuran gambar, lalu coba lagi.</string>
+    <string name="vnc_suspension_title">Streaming dijeda</string>
+    <string name="vnc_suspension_invalid_request">Setelan gambar tidak sesuai dengan yang sedang dibagikan</string>
+    <string name="vnc_suspension_unavailable">Perekaman layar tidak tersedia saat ini</string>
+    <string name="vnc_suspension_resources">Sumber daya perangkat tidak cukup. Coba ukuran gambar yang lebih kecil.</string>
+    <string name="vnc_error_suspension_invalid_request">Streaming dijeda: setelan gambar tidak sesuai dengan yang sedang dibagikan</string>
+    <string name="vnc_error_suspension_unavailable">Streaming dijeda: perekaman layar tidak tersedia saat ini</string>
+    <string name="vnc_error_suspension_resources">Streaming dijeda: sumber daya perangkat tidak cukup. Coba ukuran gambar yang lebih kecil.</string>
+
+    <string name="vnc_address_list_title">Alamat streaming</string>
+    <string name="vnc_address_list_empty">Tidak ada alamat streaming yang tersedia.\nHubungkan ke jaringan atau periksa Filter jaringan di Setelan koneksi.</string>
+    <!-- %1$s is the network type or Loopback. %2$s is the IP version and address scope. -->
+    <string name="vnc_address_network_details">Jaringan:\n%1$s (%2$s)</string>
+    <string name="vnc_address_same_device">Hanya perangkat ini</string>
+    <string name="vnc_address_private_ipv4">IPv4 privat</string>
+    <string name="vnc_address_ipv6_ula">IPv6 ULA</string>
+    <string name="vnc_address_non_private_ipv4">IPv4 nonprivat</string>
+    <string name="vnc_address_non_private_ipv6">IPv6 nonprivat</string>
+
+    <string name="vnc_address_link">Link VNC</string>
+    <string name="vnc_address_copy_description">Salin link VNC untuk %1$s</string>
+    <string name="vnc_address_copy_options_description">Pilih yang akan disalin untuk %1$s</string>
+    <string name="vnc_address_copy_host_port">Salin host:port</string>
+    <string name="vnc_address_copy_host_double_colon_port">Salin host::port</string>
+    <string name="vnc_address_share">Bagikan</string>
+    <string name="vnc_address_share_description">Bagikan link untuk %1$s</string>
+    <string name="vnc_address_qr_code_description">Tampilkan kode QR untuk %1$s</string>
+    <string name="vnc_address_qr_image_description">Kode QR untuk membuka streaming</string>
+
+    <string name="vnc_address_error_viewer_not_found">Klien VNC tidak ditemukan</string>
+    <string name="vnc_address_error_open">Tidak dapat membuka link</string>
+    <string name="vnc_address_error_share">Tidak dapat membagikan link</string>
+    <string name="vnc_address_error_qr_generation">Tidak dapat membuat kode QR</string>
+
+    <string name="vnc_local_network_permission_request">Minta izin</string>
+    <string name="vnc_local_network_permission_open_settings">Buka setelan</string>
+    <string name="vnc_local_network_permission_required">Izin jaringan lokal diperlukan</string>
+
+    <string name="vnc_server_pending">Menyiapkan…</string>
+    <string name="vnc_server_address_unavailable">Alamat atau port tidak tersedia</string>
+    <string name="vnc_server_permission_denied">Izin ditolak</string>
+    <string name="vnc_server_io_failure">Server tidak tersedia</string>
+    <string name="vnc_server_unknown_failure">Server mengalami error</string>
+    <string name="vnc_server_retry_description">Coba jalankan lagi server di %1$s</string>
+
+    <string name="vnc_stream_username_label">Nama pengguna:</string>
+    <string name="vnc_stream_password_label">Sandi:</string>
+    <string name="vnc_stream_password_hidden">Sandi disembunyikan</string>
+    <string name="vnc_stream_password_unavailable">Tetapkan sandi penonton di Setelan akses untuk mengizinkan koneksi.</string>
+    <string name="vnc_stream_password_copy_description">Salin sandi</string>
+    <string name="vnc_stream_fingerprint_label">Sidik jari sertifikat (SHA-256):</string>
+    <string name="vnc_stream_access_hint">Bagikan link atau kode QR di atas.\nPenonton memasukkan sandi ini untuk terhubung.</string>
+    <string name="vnc_stream_access_hint_tls">Bagikan link atau kode QR di atas.\nPenonton memverifikasi sertifikat, lalu memasukkan nama pengguna dan sandi ini.</string>
+
+    <!-- Image settings -->
+    <string name="vnc_pref_image_group">Setelan gambar</string>
+    <string name="vnc_pref_image_save_error">Tidak dapat menyimpan setelan gambar</string>
+
+    <string name="vnc_pref_image_region">Area perekaman</string>
+    <string name="vnc_pref_image_region_summary">Pilih area yang akan disiarkan</string>
+    <string name="vnc_pref_image_region_full">Seluruh area</string>
+    <string name="vnc_pref_image_region_left">Separuh kiri</string>
+    <string name="vnc_pref_image_region_right">Separuh kanan</string>
+
+    <string name="vnc_pref_image_crop">Pangkas</string>
+    <string name="vnc_pref_image_crop_summary">Pangkas tepi gambar</string>
+    <string name="vnc_pref_image_crop_purpose">Masukkan jumlah piksel yang akan dihapus dari setiap tepi</string>
+    <string name="vnc_pref_image_crop_empty_warning">Sisakan sebagian gambar agar tetap terlihat. Jika tidak, frame baru tidak dapat direkam.</string>
+    <string name="vnc_pref_image_crop_enabled">Aktifkan pemangkasan</string>
+    <string name="vnc_pref_image_crop_left">Kiri (px)</string>
+    <string name="vnc_pref_image_crop_top">Atas (px)</string>
+    <string name="vnc_pref_image_crop_right">Kanan (px)</string>
+    <string name="vnc_pref_image_crop_bottom">Bawah (px)</string>
+    <string name="vnc_pref_image_crop_error">Masukkan bilangan bulat 0 atau lebih</string>
+    <string name="vnc_pref_image_crop_required">Masukkan nilai</string>
+
+    <string name="vnc_pref_image_size">Ukuran gambar</string>
+    <string name="vnc_pref_image_size_summary">Setel skala atau dimensi</string>
+    <string name="vnc_pref_image_size_scale_value">%1$s%%</string>
+    <string name="vnc_pref_image_size_stretch">Regangkan gambar</string>
+    <string name="vnc_pref_image_size_stretch_value">Regangkan</string>
+    <string name="vnc_pref_image_size_fit_description">Pas dalam batas lebar dan tinggi; proporsi tetap</string>
+    <string name="vnc_pref_image_size_stretch_description">Mengisi lebar dan tinggi yang tepat. Gambar mungkin terlihat meregang.</string>
+    <string name="vnc_pref_image_size_estimate_note">Perkiraan berdasarkan layar; ukuran aplikasi yang dibagikan dapat berbeda</string>
+    <string name="vnc_pref_image_size_source">Layar: %1$s</string>
+    <string name="vnc_pref_image_size_result">Perkiraan ukuran gambar: %1$s</string>
+    <string name="vnc_pref_image_size_scale">Skala</string>
+    <string name="vnc_pref_image_size_target">Ukuran</string>
+    <string name="vnc_pref_image_size_default">Default: %1$s %2$s</string>
+    <string name="vnc_pref_image_size_scale_label" formatted="false">Skala (hingga 200%)</string>
+    <string name="vnc_pref_image_size_width_label">Lebar (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_height_label">Tinggi (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_scale_error">Masukkan angka dari 0,01 hingga 200</string>
+    <string name="vnc_pref_image_size_dimension_error">Masukkan bilangan bulat dari 1 hingga 8192</string>
+    <string name="vnc_pref_image_size_enlargement_warning">Memperbesar gambar tidak menambah detail dan dapat memperlambat streaming</string>
+    <string name="vnc_pref_image_size_value">%1$d × %2$d</string>
+
+    <string name="vnc_pref_image_rotation">Rotasi</string>
+    <string name="vnc_pref_image_rotation_summary">Putar gambar searah jarum jam</string>
+    <string name="vnc_pref_image_rotation_option">%1$d°</string>
+
+    <string name="vnc_pref_image_mirror">Cerminkan</string>
+    <string name="vnc_pref_image_mirror_summary">Balik gambar secara horizontal atau vertikal</string>
+    <string name="vnc_pref_image_mirror_none">Tidak ada</string>
+    <string name="vnc_pref_image_mirror_horizontal">Horizontal</string>
+    <string name="vnc_pref_image_mirror_vertical">Vertikal</string>
+
+    <string name="vnc_pref_image_grayscale">Skala abu-abu</string>
+    <string name="vnc_pref_image_grayscale_summary">Tampilkan gambar dalam skala abu-abu</string>
+
+    <string name="vnc_pref_image_rate">Frekuensi frame</string>
+    <string name="vnc_pref_image_rate_summary">Setel seberapa sering gambar diperbarui</string>
+
+    <string name="vnc_pref_image_rate_auto_description">Mencoba mempertahankan frekuensi frame tertinggi</string>
+
+    <string name="vnc_pref_image_rate_fps">Batas FPS</string>
+    <string name="vnc_pref_image_rate_fps_description">Membatasi jumlah frame baru yang direkam dari layar per detik</string>
+    <string name="vnc_pref_image_rate_fps_value">Hingga %1$d\u00A0FPS</string>
+    <string name="vnc_pref_image_rate_fps_label">Frame per detik (1–120)</string>
+    <string name="vnc_pref_image_rate_fps_error">Masukkan bilangan bulat dari 1 hingga 120</string>
+    <string name="vnc_pref_image_rate_fps_help">Frekuensi frame sebenarnya dapat lebih rendah dari batas</string>
+
+    <string name="vnc_pref_image_rate_interval">Interval</string>
+    <string name="vnc_pref_image_rate_interval_description">Menetapkan interval perekaman minimum</string>
+    <string name="vnc_pref_image_rate_interval_value">%1$s\u00A0dtk</string>
+    <string name="vnc_pref_image_rate_interval_label">Interval (1–3600 detik)</string>
+    <string name="vnc_pref_image_rate_interval_error">Masukkan interval dari 1 hingga 3600 detik</string>
+    <string name="vnc_pref_image_rate_interval_help">Interval membatasi seberapa sering frame baru direkam</string>
+
+    <!-- Automation settings -->
+    <string name="vnc_pref_automation_group">Setelan otomatisasi</string>
+    <string name="vnc_pref_automation_save_error">Tidak dapat menyimpan setelan otomatisasi</string>
+
+    <string name="vnc_pref_automation_address_loss_timeout">Hentikan streaming secara otomatis</string>
+    <string name="vnc_pref_automation_address_loss_timeout_summary">Setel waktu berhenti jika tidak ada alamat yang siap</string>
+    <string name="vnc_pref_automation_address_loss_timeout_value">Setelah %1$d\u00A0dtk</string>
+    <string name="vnc_pref_automation_address_loss_timeout_label">Penundaan (10–1800 detik)</string>
+    <string name="vnc_pref_automation_address_loss_timeout_default">Default: %1$s\u00A0detik</string>
+    <string name="vnc_pref_automation_address_loss_timeout_error">Masukkan bilangan bulat dari 10 hingga 1800</string>
+    <string name="vnc_pref_automation_address_loss_timeout_help">Jika ada alamat streaming yang siap tepat waktu, streaming berlanjut. Jika tidak, streaming berhenti untuk semua orang.</string>
+
+    <string name="vnc_pref_automation_keep_awake">Jaga layar tetap menyala</string>
+    <string name="vnc_pref_automation_keep_awake_summary">Jaga layar tetap menyala saat streaming, jika memungkinkan</string>
+
+    <string name="vnc_pref_automation_stop_on_screen_off">Hentikan saat perangkat dalam mode tidur</string>
+    <string name="vnc_pref_automation_stop_on_screen_off_summary">Saat layar terkunci, Android dapat menghentikan perekaman layar meski opsi ini nonaktif.</string>
+
+    <string name="vnc_pref_automation_viewer_warnings">Peringatkan saat koneksi penonton terputus</string>
+    <string name="vnc_pref_automation_viewer_warnings_summary">Tampilkan pesan jika koneksi penonton terputus karena error</string>
+
+    <!-- Connection settings -->
+    <string name="vnc_pref_connection_group">Setelan koneksi</string>
+    <string name="vnc_pref_connection_save_error">Tidak dapat menyimpan setelan koneksi</string>
+
+    <string name="vnc_pref_connection_filter">Filter jaringan</string>
+    <string name="vnc_pref_connection_filter_summary">Pilih alamat yang ditawarkan kepada penonton</string>
+    <string name="vnc_pref_connection_filter_ip_version">Versi IP</string>
+    <string name="vnc_pref_connection_filter_network_type">Jenis jaringan</string>
+    <string name="vnc_pref_connection_filter_address_type">Jenis alamat</string>
+    <string name="vnc_pref_connection_filter_private">Privat</string>
+    <string name="vnc_pref_connection_filter_non_private">Nonprivat</string>
+    <string name="vnc_pref_connection_filter_selection_help">Pilih setidaknya satu opsi di setiap grup</string>
+    <string name="vnc_pref_connection_filter_default">Default: %1$s · %2$s · %3$s</string>
+    <string name="vnc_pref_connection_filter_help">Alamat harus cocok dengan ketiga grup. Perubahan dapat memutus koneksi penonton.</string>
+
+    <string name="vnc_pref_connection_tcp_port">Port TCP</string>
+    <string name="vnc_pref_connection_tcp_port_summary">Setel port yang digunakan penonton untuk terhubung</string>
+    <string name="vnc_pref_connection_tcp_port_label">Port (1024–65535)</string>
+    <string name="vnc_pref_connection_tcp_port_error">Masukkan bilangan bulat dari 1024 hingga 65535</string>
+    <string name="vnc_pref_connection_tcp_port_help">Mengubah port akan mengubah semua alamat streaming. Link yang dibagikan sebelumnya tidak akan berfungsi lagi.</string>
+
+    <string name="vnc_pref_connection_stream_name">Nama streaming</string>
+    <string name="vnc_pref_connection_stream_name_summary">Setel nama yang ditampilkan kepada penonton</string>
+    <string name="vnc_pref_connection_stream_name_label">Nama streaming (maksimal 64 karakter)</string>
+    <string name="vnc_pref_connection_stream_name_help">Penonton akan melihat nama baru saat terhubung lagi.</string>
+    <string name="vnc_pref_connection_stream_name_empty">Tanpa nama</string>
+
+    <!-- Access settings -->
+    <string name="vnc_pref_access_group">Setelan akses</string>
+    <string name="vnc_pref_access_save_error">Tidak dapat menyimpan setelan akses</string>
+
+    <string name="vnc_pref_access_profile">Metode autentikasi</string>
+    <string name="vnc_pref_access_profile_summary">Pilih cara penonton login. Jika Anda mengubah metode ini, koneksi semua penonton akan terputus.</string>
+
+    <string name="vnc_pref_access_password">Sandi penonton</string>
+    <string name="vnc_pref_access_password_summary">Tetapkan atau buat sandi login</string>
+    <string name="vnc_pref_access_policy_new_on_module_start">Sandi baru saat dibuka</string>
+    <string name="vnc_pref_access_policy_permanent">Sandi permanen</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_short">Baru saat dibuka</string>
+    <string name="vnc_pref_access_policy_permanent_short">Permanen</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_help">Sandi baru dibuat setiap kali Anda membuka mode VNC. Saat streaming dimulai, sandi tetap sama.</string>
+    <string name="vnc_pref_access_policy_permanent_help">Sandi tetap sama sampai Anda mengubahnya.</string>
+    <string name="vnc_pref_access_password_vnc_auth_label">Sandi (8 karakter)</string>
+    <string name="vnc_pref_access_password_x509_plain_label">Sandi (8–16 karakter)</string>
+    <string name="vnc_pref_access_password_vnc_auth_rule">Gunakan tepat 8 huruf atau angka (A–Z, a–z, 0–9).</string>
+    <string name="vnc_pref_access_password_x509_plain_rule">Gunakan 8–16 huruf atau angka (A–Z, a–z, 0–9).</string>
+    <string name="vnc_pref_access_password_change_effect">Jika Anda mengubah sandi, koneksi semua penonton akan terputus saat Anda menutup editor ini.</string>
+    <string name="vnc_pref_access_password_regenerate">Buat sandi baru</string>
+
+    <string name="vnc_pref_access_login_limit">Batasi upaya login</string>
+    <string name="vnc_pref_access_login_limit_summary">Blokir sementara login dari suatu alamat IP setelah 5 upaya gagal</string>
+    <string name="vnc_pref_access_login_limit_value">%1$d\u00A0mnt</string>
+    <string name="vnc_pref_access_login_limit_label">Durasi pemblokiran (1–60 menit)</string>
+    <string name="vnc_pref_access_login_limit_default">Default: %1$s · %2$s\u00A0mnt</string>
+    <string name="vnc_pref_access_login_limit_error">Masukkan bilangan bulat dari 1 hingga 60</string>
+    <string name="vnc_pref_access_login_limit_help">Penonton saat ini tetap terhubung.</string>
+
+    <string name="vnc_pref_access_hide_password_on_start">Sembunyikan sandi saat memulai streaming</string>
+    <string name="vnc_pref_access_hide_password_on_start_summary">Anda dapat menampilkan sandi lagi</string>
+
+    <string name="vnc_pref_access_certificate">Sertifikat server</string>
+    <string name="vnc_pref_access_certificate_summary">Lihat dan kelola sertifikat TLS</string>
+    <string name="vnc_pref_access_certificate_tab_fingerprint">Sidik jari</string>
+    <string name="vnc_pref_access_certificate_tab_pin">Hash kunci publik</string>
+    <string name="vnc_pref_access_certificate_fingerprint_help">Bandingkan seluruh sidik jari dengan yang ditampilkan di klien VNC. Jika ada perbedaan, batalkan koneksi.</string>
+    <string name="vnc_pref_access_certificate_pin_help">Bandingkan nilai pin-sha256 dalam tanda kutip dengan teks setelah sha256/. Batalkan jika ada karakter yang berbeda, termasuk huruf besar dan kecil.</string>
+    <string name="vnc_pref_access_certificate_pem_help">Jika klien meminta sertifikat PEM, salin seluruh blok, termasuk baris BEGIN dan END.</string>
+    <string name="vnc_pref_access_certificate_copy_fingerprint">Salin sidik jari</string>
+    <string name="vnc_pref_access_certificate_copy_pin">Salin hash kunci publik</string>
+    <string name="vnc_pref_access_certificate_copy_pem">Salin sertifikat PEM</string>
+    <string name="vnc_pref_access_certificate_valid_from">Berlaku mulai</string>
+    <string name="vnc_pref_access_certificate_valid_until">Berlaku hingga</string>
+    <string name="vnc_pref_access_certificate_regenerate">Buat sertifikat baru</string>
+    <string name="vnc_pref_access_certificate_regenerate_error">Perubahan tidak dapat diterapkan. Coba lagi.</string>
+    <string name="vnc_pref_access_certificate_replace_warning">Mengganti sertifikat dan kunci akan memutus koneksi klien X509Plain. Verifikasi sidik jari atau hash kunci yang baru saat terhubung kembali.</string>
+    <string name="vnc_pref_access_certificate_replace">Ganti sertifikat</string>
+</resources>

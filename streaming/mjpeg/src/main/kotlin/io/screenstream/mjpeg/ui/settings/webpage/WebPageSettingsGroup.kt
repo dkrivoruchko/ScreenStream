@@ -1,9 +1,7 @@
 package io.screenstream.mjpeg.ui.settings.webpage
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.MjpegSettings
@@ -40,24 +38,18 @@ internal fun WebPageSettingsGroup(
     SettingsGroupCard(
         expanded = expanded,
         onExpandedChange = onExpandedChange,
-        searching = visibleSettings != null,
+        entries = webPageSettingSearchEntries,
+        visibleSettings = visibleSettings,
         group = SettingSearchGroup.WebPage,
         iconRes = R.drawable.mjpeg_icon_web,
         modifier = Modifier.fillMaxWidth(),
-    ) {
-        webPageSettingSearchEntries
-            .filter { visibleSettings == null || it in visibleSettings }
-            .forEachIndexed { index, searchInfo ->
-                key(searchInfo) {
-                    if (index > 0) HorizontalDivider()
-                    when (searchInfo) {
-                        BackgroundSearch.info -> BackgroundSettingItem(webPageSettings.background, ::updateWebPage)
-                        StreamNameSearch.info -> StreamNameSettingItem(webPageSettings.title, webPageSettings.titleEnabled, ::updateWebPage)
-                        StreamNamePlacementSearch.info -> StreamNamePlacementSettingItem(webPageSettings.titleLayout, ::updateWebPage)
-                        ControlsPlacementSearch.info -> ControlsPlacementSettingItem(webPageSettings.controlsLayout, ::updateWebPage)
-                        else -> Unit
-                    }
-                }
-            }
+    ) { searchInfo ->
+        when (searchInfo) {
+            BackgroundSearch.info -> BackgroundSettingItem(webPageSettings.background, ::updateWebPage)
+            StreamNameSearch.info -> StreamNameSettingItem(webPageSettings.title, webPageSettings.titleEnabled, ::updateWebPage)
+            StreamNamePlacementSearch.info -> StreamNamePlacementSettingItem(webPageSettings.titleLayout, ::updateWebPage)
+            ControlsPlacementSearch.info -> ControlsPlacementSettingItem(webPageSettings.controlsLayout, ::updateWebPage)
+            else -> Unit
+        }
     }
 }

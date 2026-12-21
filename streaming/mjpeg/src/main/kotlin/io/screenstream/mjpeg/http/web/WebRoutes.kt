@@ -59,6 +59,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.net.InetAddress
 import java.net.URI
+import java.net.URISyntaxException
 import kotlin.time.Duration.Companion.seconds
 
 /** HTTP and WebSocket transport adapter; admission and presentation facts belong to the delivery. */
@@ -244,6 +245,7 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
         )
     }
 
+    /** Cross-origin evidence suppresses the cookie only. A supplied media token is still checked independently. */
     private fun isCrossOriginMediaRequest(call: ApplicationCall, listener: HttpListener): Boolean {
         val expectedOrigin = trustedRequestOrigin(call, listener) ?: return true
         val origins = call.request.headers.getAll(HttpHeaders.Origin)
@@ -364,12 +366,16 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
         return try {
             val uri = URI("http://$host")
             uri.rawAuthority == host && uri.rawUserInfo == null
-        } catch (_: java.net.URISyntaxException) {
+        } catch (_: URISyntaxException) {
             false
         }
     }
 
-    /** Direct CIO HTTP only; forwarded headers and arbitrary aliases never become trusted request authority. */
+    /**
+     * Direct CIO HTTP only. Forwarded headers and arbitrary aliases never become trusted request authority.
+     * Host may use another spelling of the listener address. When checked, Origin or Referer is compared
+     * with the parsed Host authority.
+     */
     private fun trustedRequestOrigin(call: ApplicationCall, listener: HttpListener): Origin? {
         val hostHeader = call.request.headers.getAll(HttpHeaders.Host)?.singleOrNull() ?: return null
         val requestOrigin = parseOrigin("http://$hostHeader", allowPath = false) ?: return null
@@ -390,7 +396,7 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
             Origin(host, if (uri.port == -1) 80 else uri.port)
         } catch (_: IllegalArgumentException) {
             null
-        } catch (_: java.net.URISyntaxException) {
+        } catch (_: URISyntaxException) {
             null
         }
     }
@@ -432,6 +438,11 @@ internal class WebRoutes(context: Context, private val requestHandler: RequestHa
 
     sealed interface WebSocketAdmission {
         data class Accepted(val credentialGeneration: Long) : WebSocketAdmission
+
+        /**
+         * Null [retryAfterMs] requests a PIN. Otherwise the delay reflects a peer block or
+         * the earliest expiry in a full attempt table. A slot can open sooner.
+         */
         data class Denied(val retryAfterMs: Long?) : WebSocketAdmission
     }
 

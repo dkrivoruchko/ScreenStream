@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mode -->
+    <string name="vnc_method_title">VNC: مشاهدة مباشرة</string>
+    <string name="vnc_method_summary">شارِك شاشتك مع تطبيقات عرض VNC التي يمكنها الوصول إلى هذا الجهاز عبر الشبكة.</string>
+    <string name="vnc_method_conditions">للمشاهدة فقط · يلزم تطبيق عرض VNC · بلا صوت</string>
+    <string name="vnc_method_intro">افتح تطبيق عرض VNC على جهاز آخر وأدخِل المضيف والمنفذ المعروضَين هنا، ثم سجّل الدخول. ابدأ البث لمشاركة شاشتك.</string>
+    <string-array name="vnc_method_benefits">
+        <item>يمكن للمشاهدين الاتصال قبل بدء البث والبقاء متصلين بعد إيقافه.</item>
+        <item>اضبط الصورة ومعدّل الإطارات أثناء البث.</item>
+        <item>اختر VncAuth أو استخدِم X509Plain مع TLS في تطبيقات العرض المتوافقة.</item>
+    </string-array>
+    <string-array name="vnc_method_things_to_know">
+        <item>يحتاج المشاهدون إلى اتصال مباشر بهذا الجهاز. قد تحظر شبكات الضيوف هذا الاتصال.</item>
+        <item>يمكن للمشاهدين رؤية شاشتك. لا تتوفر ميزات التحكم عن بُعد ونقل الملفات ومشاركة الحافظة.</item>
+        <item>قد تحتاج بعض تطبيقات العرض إلى إعادة الاتصال عند تغيّر حجم الصورة.</item>
+    </string-array>
+    <string name="vnc_mode_unresponsive">لا يستجيب وضع VNC. انتظر قليلًا أو أعِد تشغيل الوضع.</string>
+    <string name="vnc_mode_unavailable">وضع VNC غير متاح. حاوِل مرة أخرى بعد قليل.</string>
+    <string name="vnc_mode_failed">حدث خطأ في وضع VNC. أعِد تشغيل الوضع.</string>
+
+    <!-- Shared UI and settings -->
+    <string name="vnc_expanded">موسَّع</string>
+    <string name="vnc_collapsed">مطويّ</string>
+    <string name="vnc_value_unavailable">غير متاح</string>
+
+    <string name="vnc_cancel">إلغاء</string>
+    <string name="vnc_copy_label">نسخ</string>
+    <string name="vnc_copy_description">نسخ %1$s</string>
+    <string name="vnc_copied">تم النسخ</string>
+
+    <string name="vnc_username">اسم المستخدم</string>
+    <string name="vnc_password">كلمة المرور</string>
+
+    <string name="vnc_password_show_label">عرض</string>
+    <string name="vnc_password_show_description">عرض كلمة المرور</string>
+    <string name="vnc_password_hide_label">إخفاء</string>
+    <string name="vnc_password_hide_description">إخفاء كلمة المرور</string>
+
+    <string name="vnc_certificate_unavailable">اتصالات TLS الجديدة غير متاحة. حاوِل مرة أخرى لاحقًا أو استبدِل شهادة الخادم.</string>
+    <string name="vnc_certificate_deferred">اتصالات TLS الجديدة غير متاحة. سيتوقف البث إذا لم تتم استعادة إمكانية الوصول.</string>
+    <string name="vnc_certificate_fingerprint">بصمة الشهادة (SHA-256)</string>
+    <string name="vnc_certificate_pin">تجزئة المفتاح العام (SHA-256)</string>
+    <string name="vnc_certificate_pem">شهادة PEM</string>
+
+    <string name="vnc_pref_value_on">مفعّل</string>
+    <string name="vnc_pref_value_off">غير مفعّل</string>
+    <string name="vnc_pref_value_automatic">تلقائي</string>
+    <string name="vnc_pref_value_not_set">غير محدّد</string>
+    <string name="vnc_pref_default_option">%1$s (افتراضي)</string>
+    <string name="vnc_pref_default_value">الافتراضي: %1$s</string>
+
+    <string name="vnc_pref_search_placeholder">البحث في الإعدادات</string>
+    <string name="vnc_pref_search_clear">محو البحث</string>
+    <string name="vnc_pref_search_no_results">لم يتم العثور على إعدادات</string>
+
+    <!-- Statistics -->
+    <string name="vnc_stats_title">الإحصاءات</string>
+    <string name="vnc_stats_connections_title">اتصالات المشاهدين</string>
+    <string name="vnc_stats_show_full_list">عرض الكل</string>
+    <string name="vnc_stats_more_connections_count">المزيد: %1$s</string>
+    <string name="vnc_stats_view_all_connections">عرض كل الاتصالات</string>
+    <string name="vnc_stats_active_connections_full">الاتصالات النشطة: %1$s</string>
+    <string name="vnc_stats_active_connections_short">نشطة: %1$s</string>
+    <string name="vnc_stats_outgoing_traffic">حركة البيانات الصادرة</string>
+    <string name="vnc_stats_engine_title">إحصاءات المحرّك</string>
+    <string name="vnc_stats_frame_rate">معدّل الإطارات</string>
+    <string name="vnc_stats_recently_disconnected">منقطعة مؤخرًا: %1$s</string>
+    <string name="vnc_stats_unavailable">—</string>
+    <string name="vnc_stats_fps_value">%1$s\u00A0إطار/\u2060ث</string>
+    <string name="vnc_stats_mbps_value">%1$s\u00A0ميغابت/\u2060ث</string>
+    <string name="vnc_stats_sent_value">المُرسَل: \u2066%1$s\u00A0MB\u2069</string>
+    <string name="vnc_stats_client_current_value">حاليًا: %1$s</string>
+    <string name="vnc_stats_transfer_stalled">توقّف النقل</string>
+    <string name="vnc_stats_unsupported_pixel_format">تنسيق بكسل غير متوافق</string>
+    <string name="vnc_stats_chart_title">%1$s: %2$s</string>
+    <string name="vnc_stats_chart_recorded_range">%1$s. النطاق المسجّل: من %2$s إلى %3$s.</string>
+    <string name="vnc_stats_ms_value">%1$s\u00A0ملي\u00A0ث</string>
+    <string name="vnc_stats_less_than_ms_value">\u2066&lt;%1$s\u2069\u00A0ملي\u00A0ث</string>
+    <string name="vnc_stats_bytes_value">\u2066%1$s\u00A0B\u2069</string>
+    <string name="vnc_stats_kb_value">\u2066%1$s\u00A0kB\u2069</string>
+    <string name="vnc_stats_chart_start">\u2066−60\u2069\u00A0ث</string>
+    <string name="vnc_stats_chart_middle">\u2066−30\u2069\u00A0ث</string>
+    <string name="vnc_stats_chart_now">الآن</string>
+
+    <string name="vnc_stats_frames">الإطارات</string>
+    <string name="vnc_stats_captured">الإطارات الملتقطة</string>
+    <string name="vnc_stats_processing">المعالجة</string>
+    <string name="vnc_stats_mean_read">متوسط وقت قراءة الإطار</string>
+    <string name="vnc_stats_encoder">برنامج ترميز VNC</string>
+    <string name="vnc_stats_encoded_updates">التحديثات المرمّزة</string>
+    <string name="vnc_stats_mean_encode">متوسط وقت الترميز</string>
+    <string name="vnc_stats_mean_update_size">متوسط حجم التحديث</string>
+    <string name="vnc_stats_drops_and_errors">إطارات متخطاة وأخطاء</string>
+    <string name="vnc_stats_input_stale">الإطارات الواردة · قديمة</string>
+    <string name="vnc_stats_input_failed">الإطارات الواردة · فاشلة</string>
+    <string name="vnc_stats_input_drop_reasons_total">الإطارات الواردة · كل الأسباب</string>
+    <string name="vnc_stats_encoding_failures">إخفاقات الترميز</string>
+
+    <!-- Shared network labels -->
+    <string name="vnc_network_ipv4">IPv4</string>
+    <string name="vnc_network_ipv6">IPv6</string>
+    <string name="vnc_network_wifi">Wi-Fi</string>
+    <string name="vnc_network_ethernet">Ethernet</string>
+    <string name="vnc_network_mobile">بيانات الجوّال</string>
+    <string name="vnc_network_vpn">VPN</string>
+    <string name="vnc_network_other">أخرى</string>
+    <string name="vnc_network_loopback">الاسترجاع المحلي</string>
+    <string name="vnc_network_ipv4_link_local">IPv4 link-local</string>
+
+    <!-- Stream screen and access controls -->
+    <string name="vnc_stream_start_capture">بدء البث</string>
+    <string name="vnc_stream_stop_capture">إيقاف البث</string>
+    <string name="vnc_stream_stop_countdown">إيقاف الآن\u00A0· بقي\u00A0%1$d\u00A0ث</string>
+    <string name="vnc_stream_viewer_disconnected_warning">انقطع اتصال مشاهد</string>
+    <string name="vnc_stream_stop_delayed">لا يزال إيقاف البث جاريًا…</string>
+    <string name="vnc_error_capture_failed">تعذّر التقاط الشاشة. حاوِل بدء البث مرة أخرى.</string>
+    <string name="vnc_error_invalid_image_settings">لم تناسب إعدادات الصورة المنطقة المحدّدة. تحقّق من «منطقة الالتقاط» و«الاقتصاص» و«حجم الصورة»، ثم حاوِل مرة أخرى.</string>
+    <string name="vnc_suspension_title">البث متوقف مؤقتًا</string>
+    <string name="vnc_suspension_invalid_request">إعدادات الصورة لا تناسب ما تتم مشاركته</string>
+    <string name="vnc_suspension_unavailable">التقاط الشاشة غير متاح حاليًا</string>
+    <string name="vnc_suspension_resources">موارد الجهاز غير كافية. جرّب حجم صورة أصغر.</string>
+    <string name="vnc_error_suspension_invalid_request">البث متوقف مؤقتًا: إعدادات الصورة لا تناسب ما تتم مشاركته</string>
+    <string name="vnc_error_suspension_unavailable">البث متوقف مؤقتًا: التقاط الشاشة غير متاح حاليًا</string>
+    <string name="vnc_error_suspension_resources">البث متوقف مؤقتًا: موارد الجهاز غير كافية. جرّب حجم صورة أصغر.</string>
+
+    <string name="vnc_address_list_title">عناوين البث</string>
+    <string name="vnc_address_list_empty">لا تتوفر عناوين بث.\nاتصل بشبكة أو تحقّق من فلتر الشبكة في إعدادات الاتصال.</string>
+    <!-- %1$s is the network type or Loopback. %2$s is the IP version and address scope. -->
+    <string name="vnc_address_network_details">الشبكة:\n%1$s (%2$s)</string>
+    <string name="vnc_address_same_device">هذا الجهاز فقط</string>
+    <string name="vnc_address_private_ipv4">IPv4 خاص</string>
+    <string name="vnc_address_ipv6_ula">IPv6 ULA</string>
+    <string name="vnc_address_non_private_ipv4">IPv4 غير خاص</string>
+    <string name="vnc_address_non_private_ipv6">IPv6 غير خاص</string>
+
+    <string name="vnc_address_link">رابط VNC</string>
+    <string name="vnc_address_copy_description">نسخ رابط VNC للعنوان \u2066%1$s\u2069</string>
+    <string name="vnc_address_copy_options_description">اختيار ما تريد نسخه للعنوان \u2066%1$s\u2069</string>
+    <string name="vnc_address_copy_host_port">نسخ host:port</string>
+    <string name="vnc_address_copy_host_double_colon_port">نسخ host::port</string>
+    <string name="vnc_address_share">مشاركة</string>
+    <string name="vnc_address_share_description">مشاركة رابط \u2066%1$s\u2069</string>
+    <string name="vnc_address_qr_code_description">عرض رمز QR لعنوان \u2066%1$s\u2069</string>
+    <string name="vnc_address_qr_image_description">رمز QR لفتح البث</string>
+
+    <string name="vnc_address_error_viewer_not_found">لم يتم العثور على تطبيق عرض VNC</string>
+    <string name="vnc_address_error_open">تعذّر فتح الرابط</string>
+    <string name="vnc_address_error_share">تعذّرت مشاركة الرابط</string>
+    <string name="vnc_address_error_qr_generation">تعذّر إنشاء رمز QR</string>
+
+    <string name="vnc_local_network_permission_request">طلب الإذن</string>
+    <string name="vnc_local_network_permission_open_settings">فتح الإعدادات</string>
+    <string name="vnc_local_network_permission_required">يلزم إذن الوصول إلى الشبكة المحلية</string>
+
+    <string name="vnc_server_pending">جارٍ التحضير…</string>
+    <string name="vnc_server_address_unavailable">العنوان أو المنفذ غير متاح</string>
+    <string name="vnc_server_permission_denied">تم رفض الإذن</string>
+    <string name="vnc_server_io_failure">الخادم غير متاح</string>
+    <string name="vnc_server_unknown_failure">تعطّل الخادم</string>
+    <string name="vnc_server_retry_description">إعادة محاولة تشغيل الخادم على \u2066%1$s\u2069</string>
+
+    <string name="vnc_stream_username_label">اسم المستخدم:</string>
+    <string name="vnc_stream_password_label">كلمة المرور:</string>
+    <string name="vnc_stream_password_hidden">كلمة المرور مخفية</string>
+    <string name="vnc_stream_password_unavailable">للسماح بالاتصالات، اضبط كلمة مرور المشاهدين في إعدادات الوصول.</string>
+    <string name="vnc_stream_password_copy_description">نسخ كلمة المرور</string>
+    <string name="vnc_stream_fingerprint_label">بصمة الشهادة (SHA-256):</string>
+    <string name="vnc_stream_access_hint">شارِك رابطًا أو رمز QR من الأعلى.\nيُدخل المشاهدون كلمة المرور هذه للاتصال.</string>
+    <string name="vnc_stream_access_hint_tls">شارِك رابطًا أو رمز QR من الأعلى.\nيتحقّق المشاهدون من الشهادة ثم يُدخلون اسم المستخدم وكلمة المرور الموضّحين هنا.</string>
+
+    <!-- Image settings -->
+    <string name="vnc_pref_image_group">إعدادات الصورة</string>
+    <string name="vnc_pref_image_save_error">تعذّر حفظ إعدادات الصورة</string>
+
+    <string name="vnc_pref_image_region">منطقة الالتقاط</string>
+    <string name="vnc_pref_image_region_summary">اختر المنطقة المراد بثّها</string>
+    <string name="vnc_pref_image_region_full">المنطقة كاملة</string>
+    <string name="vnc_pref_image_region_left">النصف الأيسر</string>
+    <string name="vnc_pref_image_region_right">النصف الأيمن</string>
+
+    <string name="vnc_pref_image_crop">الاقتصاص</string>
+    <string name="vnc_pref_image_crop_summary">اقتصاص حواف الصورة</string>
+    <string name="vnc_pref_image_crop_purpose">أدخل عدد وحدات البكسل المراد حذفها من كل حافة</string>
+    <string name="vnc_pref_image_crop_empty_warning">اترك جزءًا من الصورة ظاهرًا، وإلا لن يمكن التقاط إطارات جديدة.</string>
+    <string name="vnc_pref_image_crop_enabled">تفعيل الاقتصاص</string>
+    <string name="vnc_pref_image_crop_left">اليسار (px)</string>
+    <string name="vnc_pref_image_crop_top">الأعلى (px)</string>
+    <string name="vnc_pref_image_crop_right">اليمين (px)</string>
+    <string name="vnc_pref_image_crop_bottom">الأسفل (px)</string>
+    <string name="vnc_pref_image_crop_error">أدخل عددًا صحيحًا يساوي 0 أو أكثر</string>
+    <string name="vnc_pref_image_crop_required">أدخل قيمة</string>
+
+    <string name="vnc_pref_image_size">حجم الصورة</string>
+    <string name="vnc_pref_image_size_summary">اضبط المقياس أو الأبعاد</string>
+    <string name="vnc_pref_image_size_scale_value">%1$s%%</string>
+    <string name="vnc_pref_image_size_stretch">تمديد الصورة</string>
+    <string name="vnc_pref_image_size_stretch_value">تمديد</string>
+    <string name="vnc_pref_image_size_fit_description">تتلاءم الصورة مع العرض والارتفاع المحدّدين مع الحفاظ على تناسب أبعادها</string>
+    <string name="vnc_pref_image_size_stretch_description">تملأ الصورة العرض والارتفاع المحدّدين تمامًا. قد تبدو ممدودة.</string>
+    <string name="vnc_pref_image_size_estimate_note">تقدير حسب الشاشة؛ قد يختلف حجم التطبيق المُشارَك</string>
+    <string name="vnc_pref_image_size_source">الشاشة: %1$s</string>
+    <string name="vnc_pref_image_size_result">حجم الصورة المقدّر: %1$s</string>
+    <string name="vnc_pref_image_size_scale">المقياس</string>
+    <string name="vnc_pref_image_size_target">الحجم</string>
+    <string name="vnc_pref_image_size_default">الافتراضي: %1$s %2$s</string>
+    <string name="vnc_pref_image_size_scale_label" formatted="false">المقياس (حتى 200%)</string>
+    <string name="vnc_pref_image_size_width_label">العرض (\u20661–\u20608192\u00A0px\u2069)</string>
+    <string name="vnc_pref_image_size_height_label">الارتفاع (\u20661–\u20608192\u00A0px\u2069)</string>
+    <string name="vnc_pref_image_size_scale_error">أدخل عددًا من 0.01 إلى 200</string>
+    <string name="vnc_pref_image_size_dimension_error">أدخل عددًا صحيحًا من 1 إلى 8192</string>
+    <string name="vnc_pref_image_size_enlargement_warning">تكبير الصورة لا يضيف تفاصيل وقد يبطئ البث</string>
+    <string name="vnc_pref_image_size_value">%1$d × %2$d</string>
+
+    <string name="vnc_pref_image_rotation">التدوير</string>
+    <string name="vnc_pref_image_rotation_summary">تدوير الصورة باتجاه عقارب الساعة</string>
+    <string name="vnc_pref_image_rotation_option">%1$d°</string>
+
+    <string name="vnc_pref_image_mirror">الانعكاس</string>
+    <string name="vnc_pref_image_mirror_summary">قلب الصورة أفقيًا أو رأسيًا</string>
+    <string name="vnc_pref_image_mirror_none">بلا</string>
+    <string name="vnc_pref_image_mirror_horizontal">أفقي</string>
+    <string name="vnc_pref_image_mirror_vertical">رأسي</string>
+
+    <string name="vnc_pref_image_grayscale">تدرّج رمادي</string>
+    <string name="vnc_pref_image_grayscale_summary">عرض الصورة بدرجات الرمادي</string>
+
+    <string name="vnc_pref_image_rate">معدّل الإطارات</string>
+    <string name="vnc_pref_image_rate_summary">اضبط عدد مرات تحديث الصورة</string>
+
+    <string name="vnc_pref_image_rate_auto_description">يحاول الحفاظ على أعلى معدّل إطارات</string>
+
+    <string name="vnc_pref_image_rate_fps">حدّ FPS</string>
+    <string name="vnc_pref_image_rate_fps_description">يحدّ من عدد إطارات الشاشة الجديدة الملتقطة في الثانية</string>
+    <string name="vnc_pref_image_rate_fps_value">حتى %1$d\u00A0إطار/\u2060ث</string>
+    <string name="vnc_pref_image_rate_fps_label">إطارات/ثانية (\u20661–120\u2069)</string>
+    <string name="vnc_pref_image_rate_fps_error">أدخل عددًا صحيحًا من 1 إلى 120</string>
+    <string name="vnc_pref_image_rate_fps_help">قد يكون معدّل الإطارات الفعلي أقل من الحدّ</string>
+
+    <string name="vnc_pref_image_rate_interval">الفاصل الزمني</string>
+    <string name="vnc_pref_image_rate_interval_description">يحدّد الحد الأدنى للوقت بين الإطارات</string>
+    <string name="vnc_pref_image_rate_interval_value">%1$s\u00A0ث</string>
+    <string name="vnc_pref_image_rate_interval_label">الفاصل الزمني (\u20661–3600\u2069 ثانية)</string>
+    <string name="vnc_pref_image_rate_interval_error">أدخل فاصلًا زمنيًا من 1 إلى 3600 ثانية</string>
+    <string name="vnc_pref_image_rate_interval_help">يحدّ الفاصل الزمني من عدد مرات التقاط إطارات جديدة</string>
+
+    <!-- Automation settings -->
+    <string name="vnc_pref_automation_group">إعدادات الأتمتة</string>
+    <string name="vnc_pref_automation_save_error">تعذّر حفظ إعدادات الأتمتة</string>
+
+    <string name="vnc_pref_automation_address_loss_timeout">إيقاف البث تلقائيًا</string>
+    <string name="vnc_pref_automation_address_loss_timeout_summary">حدّد متى يتوقف البث إذا لم يكن أي عنوان جاهزًا</string>
+    <string name="vnc_pref_automation_address_loss_timeout_value">بعد %1$d\u00A0ث</string>
+    <string name="vnc_pref_automation_address_loss_timeout_label">التأخير (\u206610–1800\u2069 ثانية)</string>
+    <string name="vnc_pref_automation_address_loss_timeout_default">الافتراضي: %1$s\u00A0ثانية</string>
+    <string name="vnc_pref_automation_address_loss_timeout_error">أدخل عددًا صحيحًا من 10 إلى 1800</string>
+    <string name="vnc_pref_automation_address_loss_timeout_help">إذا أصبح أي عنوان بث جاهزًا في الوقت المحدد، يستمر البث. وإلا، يتوقف للجميع.</string>
+
+    <string name="vnc_pref_automation_keep_awake">إبقاء الشاشة مضاءة</string>
+    <string name="vnc_pref_automation_keep_awake_summary">إبقاء الشاشة مضاءة أثناء البث، إن أمكن</string>
+
+    <string name="vnc_pref_automation_stop_on_screen_off">الإيقاف عند سكون الجهاز</string>
+    <string name="vnc_pref_automation_stop_on_screen_off_summary">قد يوقف Android التقاط الشاشة عند قفلها حتى إذا كان هذا الخيار معطّلًا.</string>
+
+    <string name="vnc_pref_automation_viewer_warnings">التحذير عند انقطاع اتصال مشاهد</string>
+    <string name="vnc_pref_automation_viewer_warnings_summary">عرض رسالة عند انقطاع اتصال مشاهد بسبب خطأ</string>
+
+    <!-- Connection settings -->
+    <string name="vnc_pref_connection_group">إعدادات الاتصال</string>
+    <string name="vnc_pref_connection_save_error">تعذّر حفظ إعدادات الاتصال</string>
+
+    <string name="vnc_pref_connection_filter">فلتر الشبكة</string>
+    <string name="vnc_pref_connection_filter_summary">اختر العناوين التي تُعرض على المشاهدين</string>
+    <string name="vnc_pref_connection_filter_ip_version">إصدار IP</string>
+    <string name="vnc_pref_connection_filter_network_type">نوع الشبكة</string>
+    <string name="vnc_pref_connection_filter_address_type">نوع العنوان</string>
+    <string name="vnc_pref_connection_filter_private">خاص</string>
+    <string name="vnc_pref_connection_filter_non_private">غير خاص</string>
+    <string name="vnc_pref_connection_filter_selection_help">حدّد خيارًا واحدًا على الأقل في كل مجموعة</string>
+    <string name="vnc_pref_connection_filter_default">الافتراضي: %1$s · %2$s · %3$s</string>
+    <string name="vnc_pref_connection_filter_help">يجب أن تتطابق العناوين مع المجموعات الثلاث. قد تؤدي التغييرات إلى قطع اتصال المشاهدين.</string>
+
+    <string name="vnc_pref_connection_tcp_port">منفذ TCP</string>
+    <string name="vnc_pref_connection_tcp_port_summary">حدّد المنفذ الذي يتصل به المشاهدون</string>
+    <string name="vnc_pref_connection_tcp_port_label">المنفذ (\u20661024–65535\u2069)</string>
+    <string name="vnc_pref_connection_tcp_port_error">أدخل عددًا صحيحًا من 1024 إلى 65535</string>
+    <string name="vnc_pref_connection_tcp_port_help">يؤدي تغيير المنفذ إلى تغيير كل عناوين البث. ستتوقف الروابط التي تمت مشاركتها سابقًا عن العمل.</string>
+
+    <string name="vnc_pref_connection_stream_name">اسم البث</string>
+    <string name="vnc_pref_connection_stream_name_summary">حدّد الاسم الذي يظهر للمشاهدين</string>
+    <string name="vnc_pref_connection_stream_name_label">اسم البث (حتى 64 حرفًا)</string>
+    <string name="vnc_pref_connection_stream_name_help">سيظهر الاسم الجديد للمشاهدين في المرة التالية التي يتصلون فيها.</string>
+    <string name="vnc_pref_connection_stream_name_empty">بلا اسم</string>
+
+    <!-- Access settings -->
+    <string name="vnc_pref_access_group">إعدادات الوصول</string>
+    <string name="vnc_pref_access_save_error">تعذّر حفظ إعدادات الوصول</string>
+
+    <string name="vnc_pref_access_profile">طريقة المصادقة</string>
+    <string name="vnc_pref_access_profile_summary">اختَر طريقة تسجيل دخول المشاهدين. إذا غيّرت الطريقة، سينقطع اتصال جميع المشاهدين.</string>
+
+    <string name="vnc_pref_access_password">كلمة مرور المشاهدين</string>
+    <string name="vnc_pref_access_password_summary">ضبط كلمة مرور لتسجيل الدخول أو إنشاؤها</string>
+    <string name="vnc_pref_access_policy_new_on_module_start">كلمة مرور جديدة عند الفتح</string>
+    <string name="vnc_pref_access_policy_permanent">كلمة مرور دائمة</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_short">جديدة عند الفتح</string>
+    <string name="vnc_pref_access_policy_permanent_short">دائمة</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_help">يتم إنشاء كلمة مرور جديدة كلما فتحت وضع VNC. لا يغيّر بدء البث كلمة المرور.</string>
+    <string name="vnc_pref_access_policy_permanent_help">تظل كلمة المرور كما هي إلى أن تغيّرها.</string>
+    <string name="vnc_pref_access_password_vnc_auth_label">كلمة المرور (8 أحرف)</string>
+    <string name="vnc_pref_access_password_x509_plain_label">كلمة المرور (\u20668–16\u2069 حرفًا)</string>
+    <string name="vnc_pref_access_password_vnc_auth_rule">استخدِم 8 أحرف أو أرقام بالضبط (A–Z, a–z, 0–9).</string>
+    <string name="vnc_pref_access_password_x509_plain_rule">استخدِم من 8 إلى 16 حرفًا أو رقمًا (A–Z, a–z, 0–9).</string>
+    <string name="vnc_pref_access_password_change_effect">إذا غيّرت كلمة المرور، سينقطع اتصال جميع المشاهدين عند إغلاق هذا المحرّر.</string>
+    <string name="vnc_pref_access_password_regenerate">إنشاء كلمة مرور جديدة</string>
+
+    <string name="vnc_pref_access_login_limit">تقييد محاولات تسجيل الدخول</string>
+    <string name="vnc_pref_access_login_limit_summary">حظر تسجيل الدخول مؤقتًا من عنوان IP بعد 5 محاولات فاشلة من العنوان نفسه</string>
+    <string name="vnc_pref_access_login_limit_value">%1$d\u00A0د</string>
+    <string name="vnc_pref_access_login_limit_label">مدة الحظر (\u20661–60\u2069 دقيقة)</string>
+    <string name="vnc_pref_access_login_limit_default">الافتراضي: %1$s · %2$s\u00A0د</string>
+    <string name="vnc_pref_access_login_limit_error">أدخل عددًا صحيحًا من 1 إلى 60</string>
+    <string name="vnc_pref_access_login_limit_help">يظل المشاهدون الحاليون متصلين.</string>
+
+    <string name="vnc_pref_access_hide_password_on_start">إخفاء كلمة المرور عند بدء البث</string>
+    <string name="vnc_pref_access_hide_password_on_start_summary">يمكنك عرض كلمة المرور مجددًا</string>
+
+    <string name="vnc_pref_access_certificate">شهادة الخادم</string>
+    <string name="vnc_pref_access_certificate_summary">عرض شهادة TLS وإدارتها</string>
+    <string name="vnc_pref_access_certificate_tab_fingerprint">البصمة</string>
+    <string name="vnc_pref_access_certificate_tab_pin">تجزئة المفتاح العام</string>
+    <string name="vnc_pref_access_certificate_fingerprint_help">قارِن كل خانة بالبصمة في تطبيق العرض. ألغِ الاتصال إذا وجدت أي اختلاف.</string>
+    <string name="vnc_pref_access_certificate_pin_help">قارِن قيمة pin-sha256 بين علامتَي الاقتباس بالنص الذي يلي sha256/\u200E. ألغِ الاتصال إذا اختلف أي حرف أو اختلفت حالته.</string>
+    <string name="vnc_pref_access_certificate_pem_help">إذا طلب تطبيق العرض شهادة PEM، انسخ الكتلة كاملةً، بما في ذلك سطرا BEGIN وEND.</string>
+    <string name="vnc_pref_access_certificate_copy_fingerprint">نسخ البصمة</string>
+    <string name="vnc_pref_access_certificate_copy_pin">نسخ تجزئة المفتاح العام</string>
+    <string name="vnc_pref_access_certificate_copy_pem">نسخ شهادة PEM</string>
+    <string name="vnc_pref_access_certificate_valid_from">صالحة من</string>
+    <string name="vnc_pref_access_certificate_valid_until">صالحة حتى</string>
+    <string name="vnc_pref_access_certificate_regenerate">إنشاء شهادة جديدة</string>
+    <string name="vnc_pref_access_certificate_regenerate_error">تعذّر تطبيق التغييرات. حاوِل مرة أخرى.</string>
+    <string name="vnc_pref_access_certificate_replace_warning">يؤدي استبدال الشهادة والمفتاح إلى قطع اتصال مستخدمي X509Plain. عند إعادة الاتصال، تحقّق من بصمة الشهادة الجديدة أو تجزئة المفتاح العام الجديدة.</string>
+    <string name="vnc_pref_access_certificate_replace">استبدال الشهادة</string>
+</resources>

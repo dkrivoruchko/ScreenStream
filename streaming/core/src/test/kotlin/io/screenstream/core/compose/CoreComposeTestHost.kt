@@ -53,7 +53,7 @@ internal fun SemanticsNodeInteractionsProvider.checkDialogScroll(message: String
     assertEquals(before, fixedBounds())
 }
 
-/** Reinstalls the same composition from onCreate, including real ActivityScenario recreation. */
+/** Each Activity creates a new composition using the same test content. */
 internal class CoreComposeTestActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

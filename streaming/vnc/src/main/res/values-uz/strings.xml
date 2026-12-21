@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mode -->
+    <string name="vnc_method_title">VNC: Bevosita koʻrish</string>
+    <string name="vnc_method_summary">Ekraningizni tarmoq orqali ushbu qurilmaga ulana oladigan VNC mijozlari bilan ulashing.</string>
+    <string name="vnc_method_conditions">Faqat koʻrish · VNC mijozi kerak · Audio yoʻq</string>
+    <string name="vnc_method_intro">Boshqa qurilmada VNC mijozini oching, bu yerda koʻrsatilgan xost va portni kiriting, soʻng tizimga kiring. Ekranni ulashish uchun translatsiyani boshlang.</string>
+    <string-array name="vnc_method_benefits">
+        <item>Tomoshabinlar translatsiya boshlanishidan oldin ulanishi va u toʻxtatilganda ham aloqada qolishi mumkin.</item>
+        <item>Translatsiya paytida tasvir va kadr tezligini sozlang.</item>
+        <item>VncAuth usulini tanlang yoki mos mijozlarda X509Plain usulidan TLS bilan foydalaning.</item>
+    </string-array>
+    <string-array name="vnc_method_things_to_know">
+        <item>Tomoshabinlar bu qurilmaga bevosita ulanishi kerak. Mehmonlar uchun tarmoqlar bunday ulanishni bloklashi mumkin.</item>
+        <item>Tomoshabinlar ekraningizni koʻra oladi. Masofadan boshqarish, fayl uzatish va vaqtinchalik xotirani ulashish imkoni yoʻq.</item>
+        <item>Tasvir oʻlchami oʻzgarganda ayrim mijozlar qayta ulanishi kerak.</item>
+    </string-array>
+    <string name="vnc_mode_unresponsive">VNC javob bermayapti. Biroz kuting yoki rejimni qayta ishga tushiring.</string>
+    <string name="vnc_mode_unavailable">VNC rejimi mavjud emas. Birozdan keyin qayta urinib koʻring.</string>
+    <string name="vnc_mode_failed">VNC rejimida xato yuz berdi. Rejimni qayta ishga tushiring.</string>
+
+    <!-- Shared UI and settings -->
+    <string name="vnc_expanded">Yoyilgan</string>
+    <string name="vnc_collapsed">Yigʻilgan</string>
+    <string name="vnc_value_unavailable">Mavjud emas</string>
+
+    <string name="vnc_cancel">Bekor qilish</string>
+    <string name="vnc_copy_label">Nusxalash</string>
+    <string name="vnc_copy_description">%1$s nusxasini olish</string>
+    <string name="vnc_copied">Nusxalandi</string>
+
+    <string name="vnc_username">Foydalanuvchi nomi</string>
+    <string name="vnc_password">Parol</string>
+
+    <string name="vnc_password_show_label">Koʻrsatish</string>
+    <string name="vnc_password_show_description">Parolni koʻrsatish</string>
+    <string name="vnc_password_hide_label">Yashirish</string>
+    <string name="vnc_password_hide_description">Parolni yashirish</string>
+
+    <string name="vnc_certificate_unavailable">Yangi TLS ulanishlarini oʻrnatib boʻlmaydi. Keyinroq qayta urining yoki server sertifikatini almashtiring.</string>
+    <string name="vnc_certificate_deferred">Yangi TLS ulanishlarini oʻrnatib boʻlmaydi. Kirish imkoniyati tiklanmasa, translatsiya toʻxtaydi.</string>
+    <string name="vnc_certificate_fingerprint">Sertifikat izi (SHA-256)</string>
+    <string name="vnc_certificate_pin">Ochiq kalit xeshi (SHA-256)</string>
+    <string name="vnc_certificate_pem">PEM sertifikati</string>
+
+    <string name="vnc_pref_value_on">Yoqilgan</string>
+    <string name="vnc_pref_value_off">Oʻchirilgan</string>
+    <string name="vnc_pref_value_automatic">Avtomatik</string>
+    <string name="vnc_pref_value_not_set">Belgilanmagan</string>
+    <string name="vnc_pref_default_option">%1$s (birlamchi)</string>
+    <string name="vnc_pref_default_value">Birlamchi: %1$s</string>
+
+    <string name="vnc_pref_search_placeholder">Sozlamalarni qidirish</string>
+    <string name="vnc_pref_search_clear">Qidiruvni tozalash</string>
+    <string name="vnc_pref_search_no_results">Sozlamalar topilmadi</string>
+
+    <!-- Statistics -->
+    <string name="vnc_stats_title">Statistika</string>
+    <string name="vnc_stats_connections_title">Tomoshabinlarning ulanishlari</string>
+    <string name="vnc_stats_show_full_list">Hammasini koʻrish</string>
+    <string name="vnc_stats_more_connections_count">Yana %1$s ta</string>
+    <string name="vnc_stats_view_all_connections">Barcha ulanishlarni koʻrish</string>
+    <string name="vnc_stats_active_connections_full">Faol ulanishlar: %1$s</string>
+    <string name="vnc_stats_active_connections_short">Faol: %1$s</string>
+    <string name="vnc_stats_outgoing_traffic">Chiquvchi trafik</string>
+    <string name="vnc_stats_engine_title">Tasvirga olish tizimi statistikasi</string>
+    <string name="vnc_stats_frame_rate">Kadr tezligi</string>
+    <string name="vnc_stats_recently_disconnected">Yaqinda uzilganlar: %1$s</string>
+    <string name="vnc_stats_unavailable">—</string>
+    <string name="vnc_stats_fps_value">%1$s\u00A0FPS</string>
+    <string name="vnc_stats_mbps_value">%1$s\u00A0Mbps</string>
+    <string name="vnc_stats_sent_value">Yuborildi: %1$s\u00A0MB</string>
+    <string name="vnc_stats_client_current_value">Hozir: %1$s</string>
+    <string name="vnc_stats_transfer_stalled">Uzatish toʻxtab qoldi</string>
+    <string name="vnc_stats_unsupported_pixel_format">Piksel formati qoʻllab-quvvatlanmaydi</string>
+    <string name="vnc_stats_chart_title">%1$s: %2$s</string>
+    <string name="vnc_stats_chart_recorded_range">%1$s. Qayd etilgan oraliq: %2$s dan %3$s gacha.</string>
+    <string name="vnc_stats_ms_value">%1$s\u00A0ms</string>
+    <string name="vnc_stats_less_than_ms_value">&lt;%1$s\u00A0ms</string>
+    <string name="vnc_stats_bytes_value">%1$s\u00A0B</string>
+    <string name="vnc_stats_kb_value">%1$s\u00A0kB</string>
+    <string name="vnc_stats_chart_start">−60\u00A0son.</string>
+    <string name="vnc_stats_chart_middle">−30\u00A0son.</string>
+    <string name="vnc_stats_chart_now">Hozir</string>
+
+    <string name="vnc_stats_frames">Kadrlar</string>
+    <string name="vnc_stats_captured">Olingan kadrlar</string>
+    <string name="vnc_stats_processing">Qayta ishlash</string>
+    <string name="vnc_stats_mean_read">Kadrni oʻqishning oʻrtacha vaqti</string>
+    <string name="vnc_stats_encoder">VNC kodlagich</string>
+    <string name="vnc_stats_encoded_updates">Kodlangan yangilanishlar</string>
+    <string name="vnc_stats_mean_encode">Kodlashning oʻrtacha vaqti</string>
+    <string name="vnc_stats_mean_update_size">Yangilanishning oʻrtacha hajmi</string>
+    <string name="vnc_stats_drops_and_errors">Kadr yoʻqotishlari va xatolar</string>
+    <string name="vnc_stats_input_stale">Kiruvchi kadrlar · eskirgan</string>
+    <string name="vnc_stats_input_failed">Kiruvchi kadrlar · xato</string>
+    <string name="vnc_stats_input_drop_reasons_total">Kiruvchi kadrlar · barcha sabablar</string>
+    <string name="vnc_stats_encoding_failures">Kodlash xatolari</string>
+
+    <!-- Shared network labels -->
+    <string name="vnc_network_ipv4">IPv4</string>
+    <string name="vnc_network_ipv6">IPv6</string>
+    <string name="vnc_network_wifi">Wi-Fi</string>
+    <string name="vnc_network_ethernet">Ethernet</string>
+    <string name="vnc_network_mobile">Mobil maʼlumotlar</string>
+    <string name="vnc_network_vpn">VPN</string>
+    <string name="vnc_network_other">Boshqa</string>
+    <string name="vnc_network_loopback">Loopback</string>
+    <string name="vnc_network_ipv4_link_local">IPv4 link-local</string>
+
+    <!-- Stream screen and access controls -->
+    <string name="vnc_stream_start_capture">Translatsiyani boshlash</string>
+    <string name="vnc_stream_stop_capture">Translatsiyani toʻxtatish</string>
+    <string name="vnc_stream_stop_countdown">Hozir toʻxtatish\u00A0· %1$d\u00A0son.\u00A0qoldi</string>
+    <string name="vnc_stream_viewer_disconnected_warning">Tomoshabin bilan aloqa uzildi</string>
+    <string name="vnc_stream_stop_delayed">Translatsiya hali toʻxtatilmoqda…</string>
+    <string name="vnc_error_capture_failed">Ekran tasvirini olib boʻlmadi. Translatsiyani qayta boshlashga urinib koʻring.</string>
+    <string name="vnc_error_invalid_image_settings">Tasvir sozlamalari tanlangan hududga mos kelmadi. “Tasvirga olish hududi”, “Kesish” va “Tasvir oʻlchami” sozlamalarini tekshirib, qayta urinib koʻring.</string>
+    <string name="vnc_suspension_title">Translatsiya toʻxtatib turildi</string>
+    <string name="vnc_suspension_invalid_request">Tasvir sozlamalari ulashilayotgan kontentga mos emas</string>
+    <string name="vnc_suspension_unavailable">Ekran tasvirini olish hozir mavjud emas</string>
+    <string name="vnc_suspension_resources">Qurilma resurslari yetarli emas. Kichikroq tasvir oʻlchamini sinab koʻring.</string>
+    <string name="vnc_error_suspension_invalid_request">Translatsiya toʻxtatib turildi: tasvir sozlamalari ulashilayotgan kontentga mos emas</string>
+    <string name="vnc_error_suspension_unavailable">Translatsiya toʻxtatib turildi: ekran tasvirini olish hozir mavjud emas</string>
+    <string name="vnc_error_suspension_resources">Translatsiya toʻxtatib turildi: qurilma resurslari yetarli emas. Kichikroq tasvir oʻlchamini sinab koʻring.</string>
+
+    <string name="vnc_address_list_title">Translatsiya manzillari</string>
+    <string name="vnc_address_list_empty">Translatsiya manzillari mavjud emas.\nTarmoqqa ulaning yoki Ulanish sozlamalaridagi Tarmoq filtrini tekshiring.</string>
+    <!-- %1$s is the network type or Loopback. %2$s is the IP version and address scope. -->
+    <string name="vnc_address_network_details">Tarmoq:\n%1$s (%2$s)</string>
+    <string name="vnc_address_same_device">Faqat shu qurilma</string>
+    <string name="vnc_address_private_ipv4">Xususiy IPv4</string>
+    <string name="vnc_address_ipv6_ula">IPv6 ULA</string>
+    <string name="vnc_address_non_private_ipv4">Xususiy boʻlmagan IPv4</string>
+    <string name="vnc_address_non_private_ipv6">Xususiy boʻlmagan IPv6</string>
+
+    <string name="vnc_address_link">VNC havolasi</string>
+    <string name="vnc_address_copy_description">%1$s uchun VNC havolasini nusxalash</string>
+    <string name="vnc_address_copy_options_description">%1$s uchun nimani nusxalashni tanlash</string>
+    <string name="vnc_address_copy_host_port">host:port nusxasini olish</string>
+    <string name="vnc_address_copy_host_double_colon_port">host::port nusxasini olish</string>
+    <string name="vnc_address_share">Ulashish</string>
+    <string name="vnc_address_share_description">%1$s havolasini ulashish</string>
+    <string name="vnc_address_qr_code_description">%1$s uchun QR kodni koʻrsatish</string>
+    <string name="vnc_address_qr_image_description">Translatsiyani ochish uchun QR kod</string>
+
+    <string name="vnc_address_error_viewer_not_found">VNC mijozi topilmadi</string>
+    <string name="vnc_address_error_open">Havolani ochib boʻlmadi</string>
+    <string name="vnc_address_error_share">Havolani ulashib boʻlmadi</string>
+    <string name="vnc_address_error_qr_generation">QR kodni yaratib boʻlmadi</string>
+
+    <string name="vnc_local_network_permission_request">Ruxsat soʻrash</string>
+    <string name="vnc_local_network_permission_open_settings">Sozlamalarni ochish</string>
+    <string name="vnc_local_network_permission_required">Mahalliy tarmoq uchun ruxsat kerak</string>
+
+    <string name="vnc_server_pending">Tayyorlanmoqda…</string>
+    <string name="vnc_server_address_unavailable">Manzil yoki port mavjud emas</string>
+    <string name="vnc_server_permission_denied">Ruxsat berilmadi</string>
+    <string name="vnc_server_io_failure">Server mavjud emas</string>
+    <string name="vnc_server_unknown_failure">Server xatosi</string>
+    <string name="vnc_server_retry_description">%1$s manzilida serverni qayta ishga tushirishga urinish</string>
+
+    <string name="vnc_stream_username_label">Foydalanuvchi nomi:</string>
+    <string name="vnc_stream_password_label">Parol:</string>
+    <string name="vnc_stream_password_hidden">Parol yashirilgan</string>
+    <string name="vnc_stream_password_unavailable">Ulanishga ruxsat berish uchun Kirish sozlamalarida tomoshabin parolini belgilang.</string>
+    <string name="vnc_stream_password_copy_description">Parolni nusxalash</string>
+    <string name="vnc_stream_fingerprint_label">Sertifikat izi (SHA-256):</string>
+    <string name="vnc_stream_access_hint">Yuqoridagi havola yoki QR kodni ulashing.\nTomoshabinlar ulanish uchun shu parolni kiritadi.</string>
+    <string name="vnc_stream_access_hint_tls">Yuqoridagi havola yoki QR kodni ulashing.\nTomoshabinlar sertifikatni tekshirib, soʻng ushbu foydalanuvchi nomi va parolni kiritadi.</string>
+
+    <!-- Image settings -->
+    <string name="vnc_pref_image_group">Tasvir sozlamalari</string>
+    <string name="vnc_pref_image_save_error">Tasvir sozlamalarini saqlab boʻlmadi</string>
+
+    <string name="vnc_pref_image_region">Tasvirga olish hududi</string>
+    <string name="vnc_pref_image_region_summary">Uzatish uchun hududni tanlang</string>
+    <string name="vnc_pref_image_region_full">Butun hudud</string>
+    <string name="vnc_pref_image_region_left">Chap yarmi</string>
+    <string name="vnc_pref_image_region_right">Oʻng yarmi</string>
+
+    <string name="vnc_pref_image_crop">Kesish</string>
+    <string name="vnc_pref_image_crop_summary">Tasvir chetlarini kesing</string>
+    <string name="vnc_pref_image_crop_purpose">Har bir chetdan olib tashlanadigan piksellar sonini kiriting</string>
+    <string name="vnc_pref_image_crop_empty_warning">Tasvirning bir qismini koʻrinadigan qoldiring. Aks holda yangi kadrlarni olib boʻlmaydi.</string>
+    <string name="vnc_pref_image_crop_enabled">Kesishni yoqish</string>
+    <string name="vnc_pref_image_crop_left">Chap (px)</string>
+    <string name="vnc_pref_image_crop_top">Yuqori (px)</string>
+    <string name="vnc_pref_image_crop_right">Oʻng (px)</string>
+    <string name="vnc_pref_image_crop_bottom">Past (px)</string>
+    <string name="vnc_pref_image_crop_error">0 yoki undan katta butun son kiriting</string>
+    <string name="vnc_pref_image_crop_required">Qiymat kiriting</string>
+
+    <string name="vnc_pref_image_size">Tasvir oʻlchami</string>
+    <string name="vnc_pref_image_size_summary">Masshtab yoki oʻlchamlarni sozlang</string>
+    <string name="vnc_pref_image_size_scale_value">%1$s%%</string>
+    <string name="vnc_pref_image_size_stretch">Tasvirni choʻzish</string>
+    <string name="vnc_pref_image_size_stretch_value">Choʻzish</string>
+    <string name="vnc_pref_image_size_fit_description">Kenglik va balandlikka sigʻadi; nisbatni saqlaydi</string>
+    <string name="vnc_pref_image_size_stretch_description">Aniq kenglik va balandlikni toʻldiradi. Tasvir choʻzilgan koʻrinishi mumkin.</string>
+    <string name="vnc_pref_image_size_estimate_note">Ekran asosida taxmin; ulashilgan ilova oʻlchami boshqacha boʻlishi mumkin</string>
+    <string name="vnc_pref_image_size_source">Ekran: %1$s</string>
+    <string name="vnc_pref_image_size_result">Taxminiy tasvir oʻlchami: %1$s</string>
+    <string name="vnc_pref_image_size_scale">Masshtab</string>
+    <string name="vnc_pref_image_size_target">Oʻlcham</string>
+    <string name="vnc_pref_image_size_default">Birlamchi: %1$s %2$s</string>
+    <string name="vnc_pref_image_size_scale_label" formatted="false">Masshtab (200% gacha)</string>
+    <string name="vnc_pref_image_size_width_label">Kenglik (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_height_label">Balandlik (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_scale_error">0,01 dan 200 gacha son kiriting</string>
+    <string name="vnc_pref_image_size_dimension_error">1 dan 8192 gacha butun son kiriting</string>
+    <string name="vnc_pref_image_size_enlargement_warning">Tasvirni kattalashtirish tafsilot qoʻshmaydi va translatsiyani sekinlashtirishi mumkin</string>
+    <string name="vnc_pref_image_size_value">%1$d × %2$d</string>
+
+    <string name="vnc_pref_image_rotation">Burish</string>
+    <string name="vnc_pref_image_rotation_summary">Tasvirni soat yoʻnalishida buring</string>
+    <string name="vnc_pref_image_rotation_option">%1$d°</string>
+
+    <string name="vnc_pref_image_mirror">Akslantirish</string>
+    <string name="vnc_pref_image_mirror_summary">Tasvirni gorizontal yoki vertikal akslantiring</string>
+    <string name="vnc_pref_image_mirror_none">Yoʻq</string>
+    <string name="vnc_pref_image_mirror_horizontal">Gorizontal</string>
+    <string name="vnc_pref_image_mirror_vertical">Vertikal</string>
+
+    <string name="vnc_pref_image_grayscale">Kulrang tuslar</string>
+    <string name="vnc_pref_image_grayscale_summary">Tasvirni kulrang tuslarda koʻrsating</string>
+
+    <string name="vnc_pref_image_rate">Kadr tezligi</string>
+    <string name="vnc_pref_image_rate_summary">Tasvir qanchalik tez yangilanishini sozlang</string>
+
+    <string name="vnc_pref_image_rate_auto_description">Eng yuqori kadr tezligini saqlashga harakat qiladi</string>
+
+    <string name="vnc_pref_image_rate_fps">FPS chegarasi</string>
+    <string name="vnc_pref_image_rate_fps_description">Ekrandan har soniyada olinadigan yangi kadrlar sonini cheklaydi</string>
+    <string name="vnc_pref_image_rate_fps_value">Koʻpi bilan %1$d\u00A0FPS</string>
+    <string name="vnc_pref_image_rate_fps_label">Kadr/soniya (1–120)</string>
+    <string name="vnc_pref_image_rate_fps_error">1 dan 120 gacha butun son kiriting</string>
+    <string name="vnc_pref_image_rate_fps_help">Haqiqiy kadr tezligi chegaradan past boʻlishi mumkin</string>
+
+    <string name="vnc_pref_image_rate_interval">Interval</string>
+    <string name="vnc_pref_image_rate_interval_description">Tasvirga olishning minimal intervalini belgilaydi</string>
+    <string name="vnc_pref_image_rate_interval_value">%1$s\u00A0son.</string>
+    <string name="vnc_pref_image_rate_interval_label">Interval (1–3600 soniya)</string>
+    <string name="vnc_pref_image_rate_interval_error">1 dan 3600 soniyagacha interval kiriting</string>
+    <string name="vnc_pref_image_rate_interval_help">Interval yangi kadrlar qanchalik tez olinishini cheklaydi</string>
+
+    <!-- Automation settings -->
+    <string name="vnc_pref_automation_group">Avtomatlashtirish sozlamalari</string>
+    <string name="vnc_pref_automation_save_error">Avtomatlashtirish sozlamalarini saqlab boʻlmadi</string>
+
+    <string name="vnc_pref_automation_address_loss_timeout">Translatsiyani avtomatik toʻxtatish</string>
+    <string name="vnc_pref_automation_address_loss_timeout_summary">Hech bir manzil tayyor boʻlmasa, translatsiya qachon toʻxtashini sozlang</string>
+    <string name="vnc_pref_automation_address_loss_timeout_value">%1$d\u00A0soniyadan soʻng</string>
+    <string name="vnc_pref_automation_address_loss_timeout_label">Kechikish (10–1800 soniya)</string>
+    <string name="vnc_pref_automation_address_loss_timeout_default">Birlamchi: %1$s\u00A0soniya</string>
+    <string name="vnc_pref_automation_address_loss_timeout_error">10 dan 1800 gacha butun son kiriting</string>
+    <string name="vnc_pref_automation_address_loss_timeout_help">Biror translatsiya manzili vaqtida tayyor boʻlsa, translatsiya davom etadi. Aks holda u hamma uchun toʻxtaydi.</string>
+
+    <string name="vnc_pref_automation_keep_awake">Ekranni yoniq saqlash</string>
+    <string name="vnc_pref_automation_keep_awake_summary">Imkon boʻlsa, translatsiya vaqtida ekranni yoniq saqlash</string>
+
+    <string name="vnc_pref_automation_stop_on_screen_off">Qurilma uxlaganda toʻxtatish</string>
+    <string name="vnc_pref_automation_stop_on_screen_off_summary">Bu parametr oʻchiq boʻlsa ham, ekran qulflanganda Android ekran tasvirini olishni toʻxtatishi mumkin.</string>
+
+    <string name="vnc_pref_automation_viewer_warnings">Tomoshabin aloqasi uzilganda ogohlantirish</string>
+    <string name="vnc_pref_automation_viewer_warnings_summary">Xato tufayli tomoshabin aloqasi uzilganda xabar koʻrsatish</string>
+
+    <!-- Connection settings -->
+    <string name="vnc_pref_connection_group">Ulanish sozlamalari</string>
+    <string name="vnc_pref_connection_save_error">Ulanish sozlamalarini saqlab boʻlmadi</string>
+
+    <string name="vnc_pref_connection_filter">Tarmoq filtri</string>
+    <string name="vnc_pref_connection_filter_summary">Tomoshabinlarga qaysi manzillar taklif qilinishini tanlang</string>
+    <string name="vnc_pref_connection_filter_ip_version">IP versiyasi</string>
+    <string name="vnc_pref_connection_filter_network_type">Tarmoq turi</string>
+    <string name="vnc_pref_connection_filter_address_type">Manzil turi</string>
+    <string name="vnc_pref_connection_filter_private">Xususiy</string>
+    <string name="vnc_pref_connection_filter_non_private">Xususiy boʻlmagan</string>
+    <string name="vnc_pref_connection_filter_selection_help">Har bir guruhda kamida bitta variantni tanlang</string>
+    <string name="vnc_pref_connection_filter_default">Birlamchi: %1$s · %2$s · %3$s</string>
+    <string name="vnc_pref_connection_filter_help">Manzillar uchala guruhga mos kelishi kerak. Oʻzgarishlar tomoshabinlarni uzib qoʻyishi mumkin.</string>
+
+    <string name="vnc_pref_connection_tcp_port">TCP porti</string>
+    <string name="vnc_pref_connection_tcp_port_summary">Tomoshabinlar ulanishda ishlatadigan portni sozlang</string>
+    <string name="vnc_pref_connection_tcp_port_label">Port (1024–65535)</string>
+    <string name="vnc_pref_connection_tcp_port_error">1024 dan 65535 gacha butun son kiriting</string>
+    <string name="vnc_pref_connection_tcp_port_help">Port oʻzgartirilsa, barcha translatsiya manzillari oʻzgaradi. Avval ulashilgan havolalar ishlamay qoladi.</string>
+
+    <string name="vnc_pref_connection_stream_name">Translatsiya nomi</string>
+    <string name="vnc_pref_connection_stream_name_summary">Tomoshabinlarga koʻrsatiladigan nomni belgilang</string>
+    <string name="vnc_pref_connection_stream_name_label">Translatsiya nomi (64 tagacha belgi)</string>
+    <string name="vnc_pref_connection_stream_name_help">Tomoshabinlar yangi nomni keyingi safar ulanganda koʻradi.</string>
+    <string name="vnc_pref_connection_stream_name_empty">Nomsiz</string>
+
+    <!-- Access settings -->
+    <string name="vnc_pref_access_group">Kirish sozlamalari</string>
+    <string name="vnc_pref_access_save_error">Kirish sozlamalarini saqlab boʻlmadi</string>
+
+    <string name="vnc_pref_access_profile">Autentifikatsiya usuli</string>
+    <string name="vnc_pref_access_profile_summary">Tomoshabinlar tizimga qanday kirishini tanlang. Kirish usulini oʻzgartirsangiz, barcha tomoshabinlar uziladi.</string>
+
+    <string name="vnc_pref_access_password">Tomoshabin paroli</string>
+    <string name="vnc_pref_access_password_summary">Kirish uchun parol belgilang yoki yarating</string>
+    <string name="vnc_pref_access_policy_new_on_module_start">Ochilganda yangi parol</string>
+    <string name="vnc_pref_access_policy_permanent">Doimiy parol</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_short">Ochilganda yangi</string>
+    <string name="vnc_pref_access_policy_permanent_short">Doimiy</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_help">VNC rejimini har safar ochganingizda yangi parol yaratiladi. Translatsiyani boshlash parolni oʻzgartirmaydi.</string>
+    <string name="vnc_pref_access_policy_permanent_help">Parolni oʻzgartirmaguningizcha u bir xil qoladi.</string>
+    <string name="vnc_pref_access_password_vnc_auth_label">Parol (8 ta belgi)</string>
+    <string name="vnc_pref_access_password_x509_plain_label">Parol (8–16 ta belgi)</string>
+    <string name="vnc_pref_access_password_vnc_auth_rule">Aynan 8 ta harf yoki raqam ishlating (A–Z, a–z, 0–9).</string>
+    <string name="vnc_pref_access_password_x509_plain_rule">8 tadan 16 tagacha harf yoki raqam ishlating (A–Z, a–z, 0–9).</string>
+    <string name="vnc_pref_access_password_change_effect">Parolni oʻzgartirsangiz, ushbu muharrirni yopganingizda barcha tomoshabinlar uziladi.</string>
+    <string name="vnc_pref_access_password_regenerate">Yangi parol yaratish</string>
+
+    <string name="vnc_pref_access_login_limit">Kirishga urinishlar sonini cheklash</string>
+    <string name="vnc_pref_access_login_limit_summary">5 ta muvaffaqiyatsiz urinishdan keyin shu IP manzildan kirishni vaqtincha bloklash</string>
+    <string name="vnc_pref_access_login_limit_value">%1$d\u00A0daq</string>
+    <string name="vnc_pref_access_login_limit_label">Bloklash muddati (1–60 daqiqa)</string>
+    <string name="vnc_pref_access_login_limit_default">Birlamchi: %1$s · %2$s\u00A0daq</string>
+    <string name="vnc_pref_access_login_limit_error">1 dan 60 gacha butun son kiriting</string>
+    <string name="vnc_pref_access_login_limit_help">Ulangan tomoshabinlar aloqada qoladi.</string>
+
+    <string name="vnc_pref_access_hide_password_on_start">Translatsiya boshlanganda parolni yashirish</string>
+    <string name="vnc_pref_access_hide_password_on_start_summary">Parolni yana koʻrsatishingiz mumkin</string>
+
+    <string name="vnc_pref_access_certificate">Server sertifikati</string>
+    <string name="vnc_pref_access_certificate_summary">TLS sertifikatini koʻrish va boshqarish</string>
+    <string name="vnc_pref_access_certificate_tab_fingerprint">Sertifikat izi</string>
+    <string name="vnc_pref_access_certificate_tab_pin">Ochiq kalit xeshi</string>
+    <string name="vnc_pref_access_certificate_fingerprint_help">Sertifikat izini mijozdagi iz bilan toʻliq solishtiring. Farq boʻlsa, ulanishni bekor qiling.</string>
+    <string name="vnc_pref_access_certificate_pin_help">Qoʻshtirnoq ichidagi pin-sha256 qiymatini sha256/ dan keyingi matn bilan solishtiring. Biror belgi yoki harf registri farq qilsa, bekor qiling.</string>
+    <string name="vnc_pref_access_certificate_pem_help">Mijoz PEM sertifikatini soʻrasa, butun blokni, jumladan BEGIN va END qatorlarini nusxalang.</string>
+    <string name="vnc_pref_access_certificate_copy_fingerprint">Sertifikat izini nusxalash</string>
+    <string name="vnc_pref_access_certificate_copy_pin">Ochiq kalit xeshini nusxalash</string>
+    <string name="vnc_pref_access_certificate_copy_pem">PEM sertifikatini nusxalash</string>
+    <string name="vnc_pref_access_certificate_valid_from">Amal qilish boshlanishi</string>
+    <string name="vnc_pref_access_certificate_valid_until">Amal qilish tugashi</string>
+    <string name="vnc_pref_access_certificate_regenerate">Yangi sertifikat yaratish</string>
+    <string name="vnc_pref_access_certificate_regenerate_error">Oʻzgarishlarni qoʻllab boʻlmadi. Qayta urining.</string>
+    <string name="vnc_pref_access_certificate_replace_warning">Sertifikat va kalit almashtirilsa, X509Plain mijozlari uziladi. Qayta ulanishda yangi sertifikat izi yoki kalit xeshini tekshiring.</string>
+    <string name="vnc_pref_access_certificate_replace">Sertifikatni almashtirish</string>
+</resources>

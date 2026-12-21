@@ -101,7 +101,7 @@ private fun AdaptiveAppScreenLayout(
     initialMethodChooserPending: MutableState<Boolean>,
 ) {
     val instanceId = state.instanceId
-    val (combinedScrollState, overviewScrollState, settingsScrollState) = key(instanceId) {
+    val (combinedScrollState, overviewScrollState, settingsScrollState) = key(instanceId ?: Unit) {
         Triple(rememberScrollState(), rememberScrollState(), rememberScrollState())
     }
     val movableHeader = remember { movableContentOf<@Composable () -> Unit> { it() } }

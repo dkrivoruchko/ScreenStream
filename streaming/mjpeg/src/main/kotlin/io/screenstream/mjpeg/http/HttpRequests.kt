@@ -7,10 +7,11 @@ import kotlinx.coroutines.Job
 import kotlin.uuid.Uuid
 
 /**
- * Tracks one runtime's requests, endpoint history and completed JPEG totals.
+ * Tracks one HTTP delivery's requests, endpoint history and completed JPEG totals.
  *
- * The delivery calls every method under its control monitor and supplies the current listeners.
+ * The delivery calls every method under its control monitor and indicates which listeners are current.
  * It registers request completion handlers outside the monitor.
+ * The delivery cancels returned jobs after releasing the monitor.
  */
 internal class HttpRequests {
     private val mediaRequests = LinkedHashMap<JpegResponse, MediaRequest>()
@@ -25,14 +26,14 @@ internal class HttpRequests {
         writer: JpegResponse,
         listener: HttpListener,
         serverId: Uuid,
-        ip: String,
-        port: Int,
+        remoteIp: String,
+        remotePort: Int,
         job: Job,
-        now: Long,
+        nowMillis: Long,
     ) {
         check(writer !in mediaRequests) { "Media writer already registered" }
-        val key = Endpoint.Key(serverId, ip, port)
-        if (endpoints[key]?.hasExpired(now) == true) endpoints.remove(key)
+        val key = Endpoint.Key(serverId, remoteIp, remotePort)
+        if (endpoints[key]?.hasExpired(nowMillis) == true) endpoints.remove(key)
         val endpoint = endpoints.getOrPut(key) { Endpoint(++lastEndpointId, key, writer.format) }
         endpoint.lastAdmittedFormat = writer.format
         endpoint.activeUntilMillis = null
@@ -49,7 +50,7 @@ internal class HttpRequests {
     }
 
     /** Completion transfers final progress exactly once; old listeners cannot start Active grace. */
-    fun retireMedia(writer: JpegResponse, now: Long, currentListeners: Set<HttpListener>) {
+    fun retireMedia(writer: JpegResponse, nowMillis: Long, isListenerCurrent: Boolean) {
         val request = mediaRequests.remove(writer) ?: return
         writer.close()
         val progress = writer.progress
@@ -58,11 +59,12 @@ internal class HttpRequests {
         val endpoint = request.endpoint
         if (endpoints[endpoint.key] !== endpoint) return
         endpoint.retiredJpegBytes += progress.completedJpegBytes
-        val startsGrace = request.listener in currentListeners && mediaRequests.values.none {
-            it.endpoint === endpoint && it.listener in currentListeners
+        // A server UUID can survive a rebind, but only one physical listener is current for it.
+        val startsGrace = isListenerCurrent && mediaRequests.values.none {
+            it.endpoint === endpoint && it.listener === request.listener
         }
         if (startsGrace) {
-            endpoint.activeUntilMillis = now + ACTIVE_GRACE_MILLIS
+            endpoint.activeUntilMillis = nowMillis + ACTIVE_GRACE_MILLIS
         }
     }
 
@@ -78,9 +80,9 @@ internal class HttpRequests {
     }
 
     /** Cutoff skips Active grace; late completion cannot extend the retention deadline. */
-    fun cutoff(listener: HttpListener, serverId: Uuid, now: Long): List<Job> {
+    fun cutoff(listener: HttpListener, serverId: Uuid, nowMillis: Long): List<Job> {
         endpoints.values.filter { it.key.serverId == serverId }.forEach { endpoint ->
-            endpoint.activeUntilMillis = minOf(endpoint.activeUntilMillis ?: now, now)
+            endpoint.activeUntilMillis = minOf(endpoint.activeUntilMillis ?: nowMillis, nowMillis)
         }
         val jobs = mediaRequests.filterValues { it.listener === listener }.map { (writer, request) ->
             writer.close()
@@ -96,11 +98,15 @@ internal class HttpRequests {
         return mediaRequests.values.map { it.job } + webSocketRequests.keys
     }
 
-    /** Capture [currentListeners] under the same control monitor. This method does not retain the set. */
-    fun sample(now: Long, captureGeneration: Any?, currentListeners: Set<HttpListener>): Sample {
+    /**
+     * Capture [currentListeners] under the same control monitor. This method does not retain the set.
+     * Every tracked writer contributes to global totals. Only the same endpoint instance receives its bytes.
+     * Active writers must belong to current listeners, and slow observations must also match the capture generation.
+     */
+    fun sample(nowMillis: Long, captureGeneration: Any?, currentListeners: Set<HttpListener>): Sample {
         var completedJpegs = retiredJpegCount
         var completedJpegBytes = retiredJpegBytes
-        endpoints.values.removeAll { it.hasExpired(now) }
+        endpoints.values.removeAll { it.hasExpired(nowMillis) }
         val writerBytesByEndpoint = HashMap<Endpoint, Long>()
         val slowEndpoints = HashSet<Endpoint>()
         val liveEndpoints = HashSet<Endpoint>()
@@ -121,13 +127,13 @@ internal class HttpRequests {
         val clients = endpoints.values.map { endpoint ->
             ClientInfo(
                 id = endpoint.id,
-                ip = endpoint.key.ip,
-                remotePort = endpoint.key.port,
+                ip = endpoint.key.remoteIp,
+                remotePort = endpoint.key.remotePort,
                 serverId = endpoint.key.serverId,
                 format = endpoint.lastAdmittedFormat,
                 isSlow = endpoint in slowEndpoints,
                 completedJpegBytes = endpoint.retiredJpegBytes + (writerBytesByEndpoint[endpoint] ?: 0L),
-                state = if (endpoint in liveEndpoints || endpoint.isInGrace(now)) ClientInfo.State.Active else ClientInfo.State.Disconnected,
+                state = if (endpoint in liveEndpoints || endpoint.isInGrace(nowMillis)) ClientInfo.State.Active else ClientInfo.State.Disconnected,
             )
         }
         return Sample(clients, completedJpegs, completedJpegBytes)
@@ -142,12 +148,12 @@ internal class HttpRequests {
         var retiredJpegBytes = 0L
         var activeUntilMillis: Long? = null
 
-        fun hasExpired(now: Long): Boolean =
-            activeUntilMillis?.let { now >= it + DISCONNECTED_HOLD_MILLIS } == true
+        fun hasExpired(nowMillis: Long): Boolean =
+            activeUntilMillis?.let { nowMillis >= it + DISCONNECTED_HOLD_MILLIS } == true
 
-        fun isInGrace(now: Long): Boolean = activeUntilMillis?.let { now < it } == true
+        fun isInGrace(nowMillis: Long): Boolean = activeUntilMillis?.let { nowMillis < it } == true
 
-        data class Key(val serverId: Uuid, val ip: String, val port: Int)
+        data class Key(val serverId: Uuid, val remoteIp: String, val remotePort: Int)
     }
 
     private companion object {

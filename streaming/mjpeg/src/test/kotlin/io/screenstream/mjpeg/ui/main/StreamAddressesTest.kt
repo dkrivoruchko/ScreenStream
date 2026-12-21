@@ -17,31 +17,38 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import io.screenstream.core.compose.LocalRuntimePermissions
+import io.screenstream.core.networkaddress.AddressCategory
+import io.screenstream.core.networkaddress.AddressFamily
+import io.screenstream.core.networkaddress.InterfaceType
+import io.screenstream.core.networkaddress.NetworkAddress
 import io.screenstream.core.permission.PermissionState
 import io.screenstream.core.permission.RuntimePermission
 import io.screenstream.core.permission.RuntimePermissions
 import io.screenstream.mjpeg.R
-import io.screenstream.mjpeg.networkaddress.AddressFamily
-import io.screenstream.mjpeg.networkaddress.InterfaceType
+import io.screenstream.mjpeg.http.HttpDelivery.ServerFailure
 import io.screenstream.mjpeg.settings.SecretValue
 import io.screenstream.mjpeg.ui.MjpegTestTheme
 import io.screenstream.mjpeg.ui.RecordingClipboard
 import io.screenstream.mjpeg.ui.UiController.AddressServer
-import io.screenstream.mjpeg.ui.UiController.ServerFailureReason
 import io.screenstream.mjpeg.ui.UiController.ServerStatus
 import io.screenstream.shared.qr.generateQRBitmap
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +59,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
+import java.net.InetAddress
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.uuid.Uuid
@@ -83,22 +91,31 @@ internal class StreamAddressesTest {
     private val serverId = Uuid.parse("00000000-0000-0000-0000-000000000001")
     private val replacementId = Uuid.parse("00000000-0000-0000-0000-000000000002")
     private val pending = AddressServer(
-        addressId = 1,
+        ip = NetworkAddress(InetAddress.getByName("192.168.1.10"), "wlan0", InterfaceType.Wifi).ipKey,
         serverId = serverId,
-        interfaceName = "wlan0",
         interfaceType = InterfaceType.Wifi,
         family = AddressFamily.Ipv4,
-        isPrivate = true,
+        category = AddressCategory.Private,
         address = "192.168.1.10",
         port = 9000,
         status = ServerStatus.Pending,
         accessUrl = null,
-        isLoopback = false,
-        isLinkLocal = false,
         isPortable = true,
     )
     private val listening = pending.copy(status = ServerStatus.Listening, accessUrl = SecretValue(PROTECTED_URL))
+    private val scoped = pending.copy(
+        ip = NetworkAddress(InetAddress.getByName("2001:db8::89%7"), "wlan0", InterfaceType.Wifi).ipKey,
+        family = AddressFamily.Ipv6,
+        address = "2001:db8::89%7",
+        category = AddressCategory.NonPrivate,
+    )
+    private val otherZone = scoped.copy(
+        ip = NetworkAddress(InetAddress.getByName("2001:db8::89%8"), "wlan1", InterfaceType.Wifi).ipKey,
+        serverId = replacementId,
+        address = "2001:db8::89%8",
+    )
     private val addresses = mutableStateOf(listOf(pending))
+    private val discovering = mutableStateOf(false)
     private val pin = mutableStateOf<SecretValue?>(null)
     private val permissions = RecordingRuntimePermissions(PermissionState.Requestable)
     private val retries = mutableListOf<Uuid>()
@@ -107,10 +124,71 @@ internal class StreamAddressesTest {
     private var launchFailure: RuntimeException? = null
 
     @Test
+    fun emptySelectionIsReportedOnlyAfterDiscoverySettles() {
+        discovering.value = true
+        showAddresses()
+        val waiting = compose.onNodeWithText(text(R.string.mjpeg_server_pending))
+        val empty = compose.onNodeWithText(text(R.string.mjpeg_address_list_empty))
+        waiting.assertIsDisplayed()
+        empty.assertDoesNotExist()
+        compose.runOnIdle { discovering.value = false }
+        waiting.assertDoesNotExist()
+        empty.assertIsDisplayed()
+        replaceAddresses(listening)
+        empty.assertDoesNotExist()
+    }
+
+    @Test
+    fun addressDetailsDistinguishNetworkScopeAndSameDeviceLinks() {
+        showAddresses(pending)
+        val sameDevice = compose.onNodeWithText(text(R.string.mjpeg_address_same_device))
+        for ((host, scopeLabel) in listOf(
+            "192.168.1.10" to R.string.mjpeg_address_private_ipv4,
+            "192.0.2.1" to R.string.mjpeg_address_non_private_ipv4,
+            "169.254.1.1" to R.string.mjpeg_network_ipv4_link_local,
+            "fd00::1" to R.string.mjpeg_address_ipv6_ula,
+            "2001:db8::1" to R.string.mjpeg_address_non_private_ipv6,
+            "127.0.0.1" to R.string.mjpeg_network_ipv4,
+            "::1" to R.string.mjpeg_network_ipv6,
+        )) {
+            val ip = InetAddress.getByName(host)
+            val row = NetworkAddress(ip, "wlan0", InterfaceType.Wifi)
+            replaceAddresses(pending.copy(ip = row.ipKey, address = host, family = row.family, category = row.category))
+            val label = if (ip.isLoopbackAddress) R.string.mjpeg_network_loopback else R.string.mjpeg_network_wifi
+            val details = compose.activity.getString(R.string.mjpeg_address_network_details, text(label), text(scopeLabel))
+            compose.onNodeWithText(details).performScrollTo().assertIsDisplayed()
+            if (ip.isLoopbackAddress) sameDevice.performScrollTo().assertIsDisplayed() else sameDevice.assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun failedListenerShowsItsReasonAndOffersRetryUntilRecovery() {
+        showAddresses(pending)
+        val retry = compose.onNode(retryAction())
+        retry.assertDoesNotExist()
+        for ((reason, message) in listOf(
+            ServerFailure.AddressUnavailable to R.string.mjpeg_server_address_unavailable,
+            ServerFailure.IoFailure to R.string.mjpeg_server_io_failure,
+            ServerFailure.Unknown to R.string.mjpeg_server_unknown_failure,
+        )) {
+            replaceAddresses(pending.copy(status = ServerStatus.Failed(reason)))
+            retry.performScrollTo().assertIsDisplayed().assertIsEnabled().assertTextEquals(text(message))
+            replaceAddresses(listening)
+            compose.onNodeWithText(text(message)).assertDoesNotExist()
+            retry.assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun openingUsesThePublicAddressAndSharingAndCopyingUseTheCurrentLink() {
         showAddresses(listening)
         compose.onNodeWithText(PROTECTED_URL).assertDoesNotExist()
-        assertOpenShareAndCopy(PROTECTED_URL)
+        val address = compose.onNodeWithText(PUBLIC_URL)
+        address.assertIsDisplayed().assertIsEnabled().performClick()
+        val open = takeIntent(Intent.ACTION_VIEW)
+        assertEquals(PUBLIC_URL, open.dataString)
+        assertTrue(open.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        assertShareAndCopy(PROTECTED_URL)
         copyFromMenu(R.string.mjpeg_address_copy_page, PROTECTED_URL)
         copyFromMenu(R.string.mjpeg_address_copy_jpeg, "${PUBLIC_URL}jpeg?token=$ENCODED_TOKEN")
         copyFromMenu(R.string.mjpeg_address_copy_mjpeg, "${PUBLIC_URL}mjpeg?token=$ENCODED_TOKEN")
@@ -120,13 +198,19 @@ internal class StreamAddressesTest {
         jpeg.assertIsDisplayed()
         replaceAddresses(pending)
         jpeg.assertDoesNotExist()
-        assertOpenShareAndCopy(PUBLIC_URL)
+        address.assertIsDisplayed().assertIsNotEnabled()
+        assertShareAndCopy(PUBLIC_URL)
         copyFromMenu(R.string.mjpeg_address_copy_jpeg, "${PUBLIC_URL}jpeg")
+
+        replaceAddresses(pending.copy(status = ServerStatus.Failed(ServerFailure.AddressUnavailable)))
+        address.assertIsNotEnabled()
+        replaceAddresses(pending.copy(serverId = null, status = ServerStatus.PermissionRequired))
+        address.assertIsNotEnabled()
     }
 
     @Test
     fun failedOpenAndShareEachShowOneShortMessageForTheAttemptedAction() {
-        showAddresses(pending)
+        showAddresses(listening)
         val open = compose.onNodeWithText(PUBLIC_URL)
         val share = action(R.string.mjpeg_address_share_description)
         for (failure in listOf(ActivityNotFoundException(), SecurityException())) {
@@ -169,32 +253,29 @@ internal class StreamAddressesTest {
 
     @Test
     fun queuedQrClickCannotOpenThePreviousLinkAfterReplacement() {
-        showAddresses(listening)
-        val qr = action(R.string.mjpeg_address_qr_code_description)
+        val url = "http://[2001:db8::89]:9000/"
+        showAddresses(scoped.copy(status = ServerStatus.Listening, accessUrl = SecretValue("$url?token=$ENCODED_TOKEN")))
+        val qr = compose.onNodeWithContentDescription(compose.activity.getString(R.string.mjpeg_address_qr_code_description, url))
         qr.performSemanticsAction(SemanticsActions.OnClick) { click ->
             // Deliver the old click in the same turn as a link change, before the new row can compose.
-            addresses.value = listOf(pending)
+            addresses.value = listOf(scoped)
             click()
         }
         compose.onNode(isDialog()).assertDoesNotExist()
         qr.performClick()
         compose.onNode(isDialog()).assertIsDisplayed()
-        replaceAddresses(pending.copy(addressId = 2, serverId = replacementId))
+        // The portable URL stays the same, but a different IPv6 zone replaces the row.
+        replaceAddresses(otherZone)
         compose.onNode(isDialog()).assertDoesNotExist()
     }
 
     @Test
     fun retryFollowsTheScopedServerWhenPortableUrlsCoincideAndRowsReorder() {
-        val host = "2001:db8::89"
-        val first = pending.copy(
-            family = AddressFamily.Ipv6,
-            address = "$host%7",
-            isPrivate = false,
-            status = ServerStatus.Failed(ServerFailureReason.AddressUnavailable),
-        )
-        val second = first.copy(addressId = 2, serverId = replacementId, address = "$host%8", interfaceName = "wlan1")
-        val url = "http://[$host]:9000/"
-        val retry = hasContentDescription(compose.activity.getString(R.string.mjpeg_server_retry_description, url))
+        val failed = ServerStatus.Failed(ServerFailure.AddressUnavailable)
+        val first = scoped.copy(status = failed)
+        val second = otherZone.copy(status = failed)
+        val url = "http://[2001:db8::89]:9000/"
+        val retry = retryAction(url)
         showAddresses(first, second)
         compose.onAllNodes(retry)[0].performScrollTo().performClick()
         replaceAddresses(second, first)
@@ -215,14 +296,13 @@ internal class StreamAddressesTest {
 
     @Test
     fun retryTargetsTheDisplayedServerEvenWhenTheBindWasDenied() {
-        showAddresses(pending.copy(status = ServerStatus.Failed(ServerFailureReason.AddressUnavailable)))
-        val retry = action(R.string.mjpeg_server_retry_description)
+        showAddresses(pending.copy(status = ServerStatus.Failed(ServerFailure.AddressUnavailable)))
+        val retry = compose.onNode(retryAction())
         retry.performClick()
         compose.runOnIdle { assertEquals(listOf(serverId), retries) }
 
-        replaceAddresses(pending.copy(serverId = replacementId, status = ServerStatus.Failed(ServerFailureReason.PermissionDenied)))
-        compose.onNodeWithText(text(R.string.mjpeg_server_permission_denied)).assertIsDisplayed()
-        retry.performClick()
+        replaceAddresses(pending.copy(serverId = replacementId, status = ServerStatus.Failed(ServerFailure.PermissionDenied)))
+        retry.assertIsDisplayed().assertTextEquals(text(R.string.mjpeg_server_permission_denied)).performClick()
         compose.runOnIdle {
             assertEquals(listOf(serverId, replacementId), retries)
             assertTrue(permissions.requests.isEmpty())
@@ -230,11 +310,28 @@ internal class StreamAddressesTest {
     }
 
     @Test
+    fun replacingTheFailedServerDuringPressCancelsRetryAtTheSameAddress() {
+        val failed = pending.copy(status = ServerStatus.Failed(ServerFailure.AddressUnavailable))
+        showAddresses(failed)
+        val retry = compose.onNode(retryAction())
+        val buttonCenter = retry.performScrollTo().assertIsEnabled().fetchSemanticsNode().boundsInRoot.center
+
+        compose.onRoot().performTouchInput { down(buttonCenter) }
+        replaceAddresses(failed.copy(serverId = replacementId))
+        retry.assertIsEnabled()
+        compose.onRoot().performTouchInput { up() }
+        compose.runOnIdle { assertTrue(retries.isEmpty()) }
+
+        retry.performClick()
+        compose.runOnIdle { assertEquals(listOf(replacementId), retries) }
+    }
+
+    @Test
     fun freshGrantHidesTheRequestWhileTheHostIsStillRequesting() {
-        showAddresses(pending.copy(serverId = null, status = ServerStatus.Failed(ServerFailureReason.PermissionDenied)))
+        showAddresses(pending.copy(serverId = null, status = ServerStatus.PermissionRequired))
         val request = compose.onNodeWithText(text(R.string.mjpeg_local_network_permission_request))
         val settings = compose.onNodeWithText(text(R.string.mjpeg_local_network_permission_open_settings))
-        val retry = action(R.string.mjpeg_server_retry_description)
+        val retry = compose.onNode(retryAction())
         retry.assertDoesNotExist()
         request.assertIsEnabled().performClick()
         compose.runOnIdle {
@@ -262,17 +359,16 @@ internal class StreamAddressesTest {
     @Test
     fun pinHintRequiresAListeningAddressBeyondLoopback() {
         val loopback = listening.copy(
-            addressId = 2,
+            ip = NetworkAddress(InetAddress.getByName("127.0.0.1"), "lo", InterfaceType.Other).ipKey,
             serverId = replacementId,
             address = "127.0.0.1",
-            isPrivate = false,
-            isLoopback = true,
+            category = AddressCategory.Loopback,
             accessUrl = SecretValue("http://127.0.0.1:9000/?token=$ENCODED_TOKEN"),
         )
         pin.value = SecretValue("123456")
         showAddresses(loopback, pending)
         val pinLabel = compose.onNodeWithText(text(R.string.mjpeg_stream_pin_label))
-        val hint = compose.onNodeWithText(text(R.string.mjpeg_stream_pin_hint_access))
+        val hint = compose.onNodeWithText(text(R.string.mjpeg_stream_access_hint))
         pinLabel.assertExists()
         hint.assertDoesNotExist()
         replaceAddresses(loopback, listening)
@@ -300,6 +396,7 @@ internal class StreamAddressesTest {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         StreamAddressesContent(
                             addressServers = addresses.value,
+                            isDiscovering = discovering.value,
                             appliedPin = pin.value,
                             hidePinOnCapture = false,
                             expanded = true,
@@ -316,11 +413,7 @@ internal class StreamAddressesTest {
         compose.runOnIdle { addresses.value = rows.toList() }
     }
 
-    private fun assertOpenShareAndCopy(expectedLink: String) {
-        compose.onNodeWithText(PUBLIC_URL).assertIsDisplayed().performClick()
-        val open = takeIntent(Intent.ACTION_VIEW)
-        assertEquals(PUBLIC_URL, open.dataString)
-        assertTrue(open.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    private fun assertShareAndCopy(expectedLink: String) {
         action(R.string.mjpeg_address_share_description).performClick()
         val chooser = takeIntent(Intent.ACTION_CHOOSER)
         val share = checkNotNull(chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java))
@@ -356,7 +449,7 @@ internal class StreamAddressesTest {
     }
 
     private fun assertCopied(expected: String) {
-        compose.runOnIdle { clipboard.assertSensitiveCopy(text(R.string.mjpeg_address_copy_url), expected) }
+        compose.runOnIdle { clipboard.assertSensitiveCopy(text(R.string.mjpeg_address_link), expected) }
     }
 
     private fun assertCopyFeedback(before: Int, copies: Int) {
@@ -371,6 +464,11 @@ internal class StreamAddressesTest {
         assertEquals(expectedCount, ShadowToast.shownToastCount())
         assertEquals(text(message), ShadowToast.getTextOfLatestToast())
         assertEquals(Toast.LENGTH_SHORT, ShadowToast.getLatestToast().duration)
+    }
+
+    private fun retryAction(url: String = PUBLIC_URL): SemanticsMatcher {
+        val label = compose.activity.getString(R.string.mjpeg_server_retry_description, url)
+        return SemanticsMatcher("Retry action: $label") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }
     }
 
     private fun action(description: Int) = compose.onNodeWithContentDescription(compose.activity.getString(description, PUBLIC_URL))

@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mode -->
+    <string name="vnc_method_title">VNC: সরাসরি দেখা</string>
+    <string name="vnc_method_summary">নেটওয়ার্কে এই ডিভাইসের সাথে কানেক্ট করতে পারে এমন VNC ক্লায়েন্টের সাথে স্ক্রিন শেয়ার করুন।</string>
+    <string name="vnc_method_conditions">শুধু দেখা যাবে · VNC ক্লায়েন্ট প্রয়োজন · অডিও নেই</string>
+    <string name="vnc_method_intro">অন্য ডিভাইসে VNC ক্লায়েন্ট খুলুন, এখানে দেখানো হোস্ট ও পোর্ট লিখে সাইন-ইন করুন। স্ক্রিন শেয়ার করতে স্ট্রিম শুরু করুন।</string>
+    <string-array name="vnc_method_benefits">
+        <item>স্ট্রিম শুরু করার আগেই দর্শকরা কানেক্ট করতে পারবেন এবং বন্ধ করার পরেও কানেক্ট থাকতে পারবেন।</item>
+        <item>স্ট্রিম চলাকালীন ছবি ও ফ্রেম রেট পরিবর্তন করুন।</item>
+        <item>VncAuth বেছে নিন অথবা উপযুক্ত ক্লায়েন্টে TLS সহ X509Plain ব্যবহার করুন।</item>
+    </string-array>
+    <string-array name="vnc_method_things_to_know">
+        <item>দর্শকদের এই ডিভাইসের সাথে সরাসরি কানেক্ট করতে হবে। গেস্ট নেটওয়ার্কে এই কানেকশন ব্লক করা হতে পারে।</item>
+        <item>দর্শকরা আপনার স্ক্রিন দেখতে পারবেন। রিমোট কন্ট্রোল, ফাইল ট্রান্সফার ও ক্লিপবোর্ড শেয়ার করার সুবিধা নেই।</item>
+        <item>ছবির আকার বদলালে কিছু ক্লায়েন্টে আবার কানেক্ট করতে হয়।</item>
+    </string-array>
+    <string name="vnc_mode_unresponsive">VNC সাড়া দিচ্ছে না। একটু অপেক্ষা করুন বা মোডটি আবার চালু করুন।</string>
+    <string name="vnc_mode_unavailable">VNC মোড উপলভ্য নয়। কিছুক্ষণ পর আবার চেষ্টা করুন।</string>
+    <string name="vnc_mode_failed">VNC মোডে সমস্যা হয়েছে। VNC মোড আবার চালু করুন।</string>
+
+    <!-- Shared UI and settings -->
+    <string name="vnc_expanded">প্রসারিত</string>
+    <string name="vnc_collapsed">সংকুচিত</string>
+    <string name="vnc_value_unavailable">উপলভ্য নয়</string>
+
+    <string name="vnc_cancel">বাতিল করুন</string>
+    <string name="vnc_copy_label">কপি করুন</string>
+    <string name="vnc_copy_description">%1$s কপি করুন</string>
+    <string name="vnc_copied">কপি করা হয়েছে</string>
+
+    <string name="vnc_username">ব্যবহারকারীর নাম</string>
+    <string name="vnc_password">পাসওয়ার্ড</string>
+
+    <string name="vnc_password_show_label">দেখান</string>
+    <string name="vnc_password_show_description">পাসওয়ার্ড দেখান</string>
+    <string name="vnc_password_hide_label">লুকান</string>
+    <string name="vnc_password_hide_description">পাসওয়ার্ড লুকান</string>
+
+    <string name="vnc_certificate_unavailable">নতুন TLS কানেকশন করা যাচ্ছে না। পরে আবার চেষ্টা করুন অথবা সার্ভারের সার্টিফিকেট বদলান।</string>
+    <string name="vnc_certificate_deferred">নতুন TLS কানেকশন করা যাচ্ছে না। অ্যাক্সেস ফিরে না এলে স্ট্রিম বন্ধ হয়ে যাবে।</string>
+    <string name="vnc_certificate_fingerprint">সার্টিফিকেটের ফিঙ্গারপ্রিন্ট (SHA-256)</string>
+    <string name="vnc_certificate_pin">পাবলিক কী-এর হ্যাশ (SHA-256)</string>
+    <string name="vnc_certificate_pem">PEM সার্টিফিকেট</string>
+
+    <string name="vnc_pref_value_on">চালু</string>
+    <string name="vnc_pref_value_off">বন্ধ</string>
+    <string name="vnc_pref_value_automatic">অটো</string>
+    <string name="vnc_pref_value_not_set">সেট করা নেই</string>
+    <string name="vnc_pref_default_option">%1$s (ডিফল্ট)</string>
+    <string name="vnc_pref_default_value">ডিফল্ট: %1$s</string>
+
+    <string name="vnc_pref_search_placeholder">সেটিংস খুঁজুন</string>
+    <string name="vnc_pref_search_clear">সার্চ মুছুন</string>
+    <string name="vnc_pref_search_no_results">কোনও সেটিংস পাওয়া যায়নি</string>
+
+    <!-- Statistics -->
+    <string name="vnc_stats_title">পরিসংখ্যান</string>
+    <string name="vnc_stats_connections_title">দর্শকদের কানেকশন</string>
+    <string name="vnc_stats_show_full_list">সব দেখুন</string>
+    <string name="vnc_stats_more_connections_count">আরও %1$s</string>
+    <string name="vnc_stats_view_all_connections">সব কানেকশন দেখুন</string>
+    <string name="vnc_stats_active_connections_full">সক্রিয় কানেকশন: %1$s</string>
+    <string name="vnc_stats_active_connections_short">সক্রিয়: %1$s</string>
+    <string name="vnc_stats_outgoing_traffic">বহির্গামী ট্রাফিক</string>
+    <string name="vnc_stats_engine_title">ইঞ্জিনের পরিসংখ্যান</string>
+    <string name="vnc_stats_frame_rate">ফ্রেম রেট</string>
+    <string name="vnc_stats_recently_disconnected">সম্প্রতি কানেকশন বিচ্ছিন্ন: %1$s</string>
+    <string name="vnc_stats_unavailable">—</string>
+    <string name="vnc_stats_fps_value">%1$s\u00A0FPS</string>
+    <string name="vnc_stats_mbps_value">%1$s\u00A0Mbps</string>
+    <string name="vnc_stats_sent_value">পাঠানো হয়েছে: %1$s\u00A0MB</string>
+    <string name="vnc_stats_client_current_value">বর্তমানে: %1$s</string>
+    <string name="vnc_stats_transfer_stalled">ট্রান্সফার আটকে গেছে</string>
+    <string name="vnc_stats_unsupported_pixel_format">পিক্সেল ফর্ম্যাট সমর্থিত নয়</string>
+    <string name="vnc_stats_chart_title">%1$s: %2$s</string>
+    <string name="vnc_stats_chart_recorded_range">%1$s। রেকর্ড করা মানের পরিসর: %2$s থেকে %3$s।</string>
+    <string name="vnc_stats_ms_value">%1$s\u00A0ms</string>
+    <string name="vnc_stats_less_than_ms_value">&lt;%1$s\u00A0ms</string>
+    <string name="vnc_stats_bytes_value">%1$s\u00A0B</string>
+    <string name="vnc_stats_kb_value">%1$s\u00A0kB</string>
+    <string name="vnc_stats_chart_start">−60\u00A0সেকেন্ড</string>
+    <string name="vnc_stats_chart_middle">−30\u00A0সেকেন্ড</string>
+    <string name="vnc_stats_chart_now">এখন</string>
+
+    <string name="vnc_stats_frames">ফ্রেম</string>
+    <string name="vnc_stats_captured">ক্যাপচার করা ফ্রেম</string>
+    <string name="vnc_stats_processing">প্রক্রিয়াকরণ</string>
+    <string name="vnc_stats_mean_read">ফ্রেম পড়ার গড় সময়</string>
+    <string name="vnc_stats_encoder">VNC এনকোডার</string>
+    <string name="vnc_stats_encoded_updates">এনকোড করা আপডেট</string>
+    <string name="vnc_stats_mean_encode">এনকোডিংয়ের গড় সময়</string>
+    <string name="vnc_stats_mean_update_size">আপডেটের গড় আকার</string>
+    <string name="vnc_stats_drops_and_errors">বাদ পড়া ফ্রেম ও ত্রুটি</string>
+    <string name="vnc_stats_input_stale">ইনপুট · পুরনো</string>
+    <string name="vnc_stats_input_failed">ইনপুট · ব্যর্থ</string>
+    <string name="vnc_stats_input_drop_reasons_total">ইনপুট · সব কারণ</string>
+    <string name="vnc_stats_encoding_failures">এনকোডিংয়ে ত্রুটি</string>
+
+    <!-- Shared network labels -->
+    <string name="vnc_network_ipv4">IPv4</string>
+    <string name="vnc_network_ipv6">IPv6</string>
+    <string name="vnc_network_wifi">Wi-Fi</string>
+    <string name="vnc_network_ethernet">Ethernet</string>
+    <string name="vnc_network_mobile">মোবাইল ডেটা</string>
+    <string name="vnc_network_vpn">VPN</string>
+    <string name="vnc_network_other">অন্যান্য</string>
+    <string name="vnc_network_loopback">লুপব্যাক</string>
+    <string name="vnc_network_ipv4_link_local">IPv4 link-local</string>
+
+    <!-- Stream screen and access controls -->
+    <string name="vnc_stream_start_capture">স্ট্রিম শুরু করুন</string>
+    <string name="vnc_stream_stop_capture">স্ট্রিম বন্ধ করুন</string>
+    <string name="vnc_stream_stop_countdown">এখনই বন্ধ করুন\u00A0· %1$d\u00A0সেকেন্ড\u00A0বাকি</string>
+    <string name="vnc_stream_viewer_disconnected_warning">দর্শকের কানেকশন বিচ্ছিন্ন হয়েছে</string>
+    <string name="vnc_stream_stop_delayed">স্ট্রিম এখনও বন্ধ হচ্ছে…</string>
+    <string name="vnc_error_capture_failed">স্ক্রিন ক্যাপচার করা যায়নি। আবার স্ট্রিম চালু করার চেষ্টা করুন।</string>
+    <string name="vnc_error_invalid_image_settings">নির্বাচিত এলাকার জন্য ছবির সেটিংস কাজ করেনি। “ক্যাপচারের এলাকা”, “ক্রপ” ও “ছবির আকার” পরীক্ষা করে আবার চেষ্টা করুন।</string>
+    <string name="vnc_suspension_title">স্ট্রিমিং পজ করা আছে</string>
+    <string name="vnc_suspension_invalid_request">ছবির সেটিংস শেয়ার করা বিষয়বস্তুর সাথে মানানসই নয়</string>
+    <string name="vnc_suspension_unavailable">স্ক্রিন ক্যাপচার এখন উপলভ্য নয়</string>
+    <string name="vnc_suspension_resources">ডিভাইসের পর্যাপ্ত রিসোর্স নেই। ছবির আকার ছোট করে দেখুন।</string>
+    <string name="vnc_error_suspension_invalid_request">স্ট্রিমিং পজ করা আছে: ছবির সেটিংস শেয়ার করা বিষয়বস্তুর সাথে মানানসই নয়</string>
+    <string name="vnc_error_suspension_unavailable">স্ট্রিমিং পজ করা আছে: স্ক্রিন ক্যাপচার এখন উপলভ্য নয়</string>
+    <string name="vnc_error_suspension_resources">স্ট্রিমিং পজ করা আছে: ডিভাইসের পর্যাপ্ত রিসোর্স নেই। ছবির আকার ছোট করে দেখুন।</string>
+
+    <string name="vnc_address_list_title">স্ট্রিমের ঠিকানা</string>
+    <string name="vnc_address_list_empty">স্ট্রিমের কোনও ঠিকানা উপলভ্য নেই।\nকোনও নেটওয়ার্কে কানেক্ট করুন বা কানেকশন সেটিংসে নেটওয়ার্ক ফিল্টার দেখুন।</string>
+    <!-- %1$s is the network type or Loopback. %2$s is the IP version and address scope. -->
+    <string name="vnc_address_network_details">নেটওয়ার্ক:\n%1$s (%2$s)</string>
+    <string name="vnc_address_same_device">শুধু এই ডিভাইস</string>
+    <string name="vnc_address_private_ipv4">প্রাইভেট IPv4</string>
+    <string name="vnc_address_ipv6_ula">IPv6 ULA</string>
+    <string name="vnc_address_non_private_ipv4">নন-প্রাইভেট IPv4</string>
+    <string name="vnc_address_non_private_ipv6">নন-প্রাইভেট IPv6</string>
+
+    <string name="vnc_address_link">VNC লিঙ্ক</string>
+    <string name="vnc_address_copy_description">%1$s-এর VNC লিঙ্ক কপি করুন</string>
+    <string name="vnc_address_copy_options_description">%1$s-এর জন্য কী কপি করবেন তা বেছে নিন</string>
+    <string name="vnc_address_copy_host_port">host:port কপি করুন</string>
+    <string name="vnc_address_copy_host_double_colon_port">host::port কপি করুন</string>
+    <string name="vnc_address_share">শেয়ার করুন</string>
+    <string name="vnc_address_share_description">%1$s-এর লিঙ্ক শেয়ার করুন</string>
+    <string name="vnc_address_qr_code_description">%1$s-এর QR কোড দেখান</string>
+    <string name="vnc_address_qr_image_description">স্ট্রিম খোলার QR কোড</string>
+
+    <string name="vnc_address_error_viewer_not_found">কোনও VNC ক্লায়েন্ট পাওয়া যায়নি</string>
+    <string name="vnc_address_error_open">লিঙ্ক খোলা যায়নি</string>
+    <string name="vnc_address_error_share">লিঙ্ক শেয়ার করা যায়নি</string>
+    <string name="vnc_address_error_qr_generation">QR কোড তৈরি করা যায়নি</string>
+
+    <string name="vnc_local_network_permission_request">অনুমতি চান</string>
+    <string name="vnc_local_network_permission_open_settings">সেটিংস খুলুন</string>
+    <string name="vnc_local_network_permission_required">লোকাল নেটওয়ার্কের অনুমতি প্রয়োজন</string>
+
+    <string name="vnc_server_pending">প্রস্তুত করা হচ্ছে…</string>
+    <string name="vnc_server_address_unavailable">ঠিকানা বা পোর্ট উপলভ্য নয়</string>
+    <string name="vnc_server_permission_denied">অনুমতি দেওয়া হয়নি</string>
+    <string name="vnc_server_io_failure">সার্ভার উপলভ্য নয়</string>
+    <string name="vnc_server_unknown_failure">সার্ভারে সমস্যা হয়েছে</string>
+    <string name="vnc_server_retry_description">%1$s-এ সার্ভার চালু করার জন্য আবার চেষ্টা করুন</string>
+
+    <string name="vnc_stream_username_label">ব্যবহারকারীর নাম:</string>
+    <string name="vnc_stream_password_label">পাসওয়ার্ড:</string>
+    <string name="vnc_stream_password_hidden">পাসওয়ার্ড লুকানো আছে</string>
+    <string name="vnc_stream_password_unavailable">কানেকশনের অনুমতি দিতে অ্যাক্সেস সেটিংসে দর্শকদের পাসওয়ার্ড সেট করুন।</string>
+    <string name="vnc_stream_password_copy_description">পাসওয়ার্ড কপি করুন</string>
+    <string name="vnc_stream_fingerprint_label">সার্টিফিকেটের ফিঙ্গারপ্রিন্ট (SHA-256):</string>
+    <string name="vnc_stream_access_hint">উপরের একটি লিঙ্ক বা QR কোড শেয়ার করুন।\nদর্শকরা কানেক্ট করতে এই পাসওয়ার্ড লিখবেন।</string>
+    <string name="vnc_stream_access_hint_tls">উপরের একটি লিঙ্ক বা QR কোড শেয়ার করুন।\nদর্শকরা সার্টিফিকেট যাচাই করে এই ব্যবহারকারীর নাম ও পাসওয়ার্ড লিখবেন।</string>
+
+    <!-- Image settings -->
+    <string name="vnc_pref_image_group">ছবির সেটিংস</string>
+    <string name="vnc_pref_image_save_error">ছবির সেটিংস সেভ করা যায়নি</string>
+
+    <string name="vnc_pref_image_region">ক্যাপচারের এলাকা</string>
+    <string name="vnc_pref_image_region_summary">স্ট্রিম করার এলাকা বেছে নিন</string>
+    <string name="vnc_pref_image_region_full">পুরো এলাকা</string>
+    <string name="vnc_pref_image_region_left">বাম অর্ধেক</string>
+    <string name="vnc_pref_image_region_right">ডান অর্ধেক</string>
+
+    <string name="vnc_pref_image_crop">ক্রপ</string>
+    <string name="vnc_pref_image_crop_summary">ছবির প্রান্ত ছাঁটুন</string>
+    <string name="vnc_pref_image_crop_purpose">প্রতিটি প্রান্ত থেকে কত পিক্সেল সরাবেন তা লিখুন</string>
+    <string name="vnc_pref_image_crop_empty_warning">ছবির কিছু অংশ দৃশ্যমান রাখুন। নইলে নতুন ফ্রেম ক্যাপচার করা যাবে না।</string>
+    <string name="vnc_pref_image_crop_enabled">ক্রপ চালু করুন</string>
+    <string name="vnc_pref_image_crop_left">বাম (px)</string>
+    <string name="vnc_pref_image_crop_top">উপরে (px)</string>
+    <string name="vnc_pref_image_crop_right">ডান (px)</string>
+    <string name="vnc_pref_image_crop_bottom">নিচে (px)</string>
+    <string name="vnc_pref_image_crop_error">0 বা তার বেশি পূর্ণসংখ্যা লিখুন</string>
+    <string name="vnc_pref_image_crop_required">একটি মান লিখুন</string>
+
+    <string name="vnc_pref_image_size">ছবির আকার</string>
+    <string name="vnc_pref_image_size_summary">স্কেল বা মাত্রা সেট করুন</string>
+    <string name="vnc_pref_image_size_scale_value">%1$s%%</string>
+    <string name="vnc_pref_image_size_stretch">ছবি প্রসারিত করুন</string>
+    <string name="vnc_pref_image_size_stretch_value">প্রসারিত</string>
+    <string name="vnc_pref_image_size_fit_description">প্রস্থ ও উচ্চতার মধ্যে ফিট করে; অনুপাত বজায় রাখে</string>
+    <string name="vnc_pref_image_size_stretch_description">নির্দিষ্ট প্রস্থ ও উচ্চতা পুরোপুরি ভরে। ছবি প্রসারিত দেখাতে পারে।</string>
+    <string name="vnc_pref_image_size_estimate_note">স্ক্রিনের ভিত্তিতে অনুমান; শেয়ার করা অ্যাপের আকার ভিন্ন হতে পারে</string>
+    <string name="vnc_pref_image_size_source">স্ক্রিন: %1$s</string>
+    <string name="vnc_pref_image_size_result">ছবির আনুমানিক আকার: %1$s</string>
+    <string name="vnc_pref_image_size_scale">স্কেল</string>
+    <string name="vnc_pref_image_size_target">আকার</string>
+    <string name="vnc_pref_image_size_default">ডিফল্ট: %1$s %2$s</string>
+    <string name="vnc_pref_image_size_scale_label" formatted="false">স্কেল (সর্বোচ্চ 200%)</string>
+    <string name="vnc_pref_image_size_width_label">প্রস্থ (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_height_label">উচ্চতা (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_scale_error">0.01 থেকে 200 পর্যন্ত একটি সংখ্যা লিখুন</string>
+    <string name="vnc_pref_image_size_dimension_error">1 থেকে 8192 পর্যন্ত একটি পূর্ণসংখ্যা লিখুন</string>
+    <string name="vnc_pref_image_size_enlargement_warning">ছবি বড় করলে নতুন কোনও বিবরণ যোগ হয় না এবং স্ট্রিম ধীর হতে পারে</string>
+    <string name="vnc_pref_image_size_value">%1$d × %2$d</string>
+
+    <string name="vnc_pref_image_rotation">ঘোরানো</string>
+    <string name="vnc_pref_image_rotation_summary">ছবি ঘড়ির কাঁটার দিকে ঘোরান</string>
+    <string name="vnc_pref_image_rotation_option">%1$d°</string>
+
+    <string name="vnc_pref_image_mirror">মিরর</string>
+    <string name="vnc_pref_image_mirror_summary">ছবি অনুভূমিক বা উল্লম্বভাবে উল্টান</string>
+    <string name="vnc_pref_image_mirror_none">কোনওটিই নয়</string>
+    <string name="vnc_pref_image_mirror_horizontal">অনুভূমিক</string>
+    <string name="vnc_pref_image_mirror_vertical">উল্লম্ব</string>
+
+    <string name="vnc_pref_image_grayscale">গ্রেস্কেল</string>
+    <string name="vnc_pref_image_grayscale_summary">ছবি ধূসর রঙের বিভিন্ন শেডে দেখান</string>
+
+    <string name="vnc_pref_image_rate">ফ্রেম রেট</string>
+    <string name="vnc_pref_image_rate_summary">ছবি কত ঘন ঘন আপডেট হবে সেট করুন</string>
+
+    <string name="vnc_pref_image_rate_auto_description">সর্বোচ্চ ফ্রেম রেট বজায় রাখার চেষ্টা করে</string>
+
+    <string name="vnc_pref_image_rate_fps">FPS সীমা</string>
+    <string name="vnc_pref_image_rate_fps_description">প্রতি সেকেন্ডে স্ক্রিন থেকে কতটি নতুন ফ্রেম ক্যাপচার করা যাবে তা সীমিত করে</string>
+    <string name="vnc_pref_image_rate_fps_value">সর্বোচ্চ %1$d\u00A0FPS</string>
+    <string name="vnc_pref_image_rate_fps_label">ফ্রেম/সেকেন্ড (1–120)</string>
+    <string name="vnc_pref_image_rate_fps_error">1 থেকে 120 পর্যন্ত একটি পূর্ণসংখ্যা লিখুন</string>
+    <string name="vnc_pref_image_rate_fps_help">প্রকৃত ফ্রেম রেট সীমার চেয়ে কম হতে পারে</string>
+
+    <string name="vnc_pref_image_rate_interval">ব্যবধান</string>
+    <string name="vnc_pref_image_rate_interval_description">সর্বনিম্ন ক্যাপচার ব্যবধান সেট করে</string>
+    <string name="vnc_pref_image_rate_interval_value">%1$s\u00A0সেকেন্ড</string>
+    <string name="vnc_pref_image_rate_interval_label">ব্যবধান (1–3600 সেকেন্ড)</string>
+    <string name="vnc_pref_image_rate_interval_error">1 থেকে 3600 সেকেন্ড পর্যন্ত ব্যবধান লিখুন</string>
+    <string name="vnc_pref_image_rate_interval_help">ব্যবধান নতুন ফ্রেম কত ঘন ঘন ক্যাপচার হবে তা সীমিত করে</string>
+
+    <!-- Automation settings -->
+    <string name="vnc_pref_automation_group">অটোমেশন সেটিংস</string>
+    <string name="vnc_pref_automation_save_error">অটোমেশন সেটিংস সেভ করা যায়নি</string>
+
+    <string name="vnc_pref_automation_address_loss_timeout">স্বয়ংক্রিয়ভাবে স্ট্রিম বন্ধ করা</string>
+    <string name="vnc_pref_automation_address_loss_timeout_summary">কোনও ঠিকানা প্রস্তুত না থাকলে কখন স্ট্রিম বন্ধ হবে তা সেট করুন</string>
+    <string name="vnc_pref_automation_address_loss_timeout_value">%1$d\u00A0সেকেন্ড পরে</string>
+    <string name="vnc_pref_automation_address_loss_timeout_label">অপেক্ষার সময় (10–1800 সেকেন্ড)</string>
+    <string name="vnc_pref_automation_address_loss_timeout_default">ডিফল্ট: %1$s\u00A0সেকেন্ড</string>
+    <string name="vnc_pref_automation_address_loss_timeout_error">10 থেকে 1800 পর্যন্ত একটি পূর্ণসংখ্যা লিখুন</string>
+    <string name="vnc_pref_automation_address_loss_timeout_help">স্ট্রিমের কোনও ঠিকানা সময়মতো প্রস্তুত হলে স্ট্রিম চলতে থাকবে। না হলে সবার জন্য স্ট্রিম বন্ধ হয়ে যাবে।</string>
+
+    <string name="vnc_pref_automation_keep_awake">স্ক্রিন চালু রাখুন</string>
+    <string name="vnc_pref_automation_keep_awake_summary">সম্ভব হলে স্ট্রিমিংয়ের সময় স্ক্রিন চালু রাখুন</string>
+
+    <string name="vnc_pref_automation_stop_on_screen_off">ডিভাইস স্লিপ মোডে গেলে বন্ধ করুন</string>
+    <string name="vnc_pref_automation_stop_on_screen_off_summary">এই বিকল্পটি বন্ধ থাকলেও স্ক্রিন লক হলে Android স্ক্রিন ক্যাপচার বন্ধ করতে পারে।</string>
+
+    <string name="vnc_pref_automation_viewer_warnings">দর্শকের কানেকশন বিচ্ছিন্ন হলে সতর্ক করুন</string>
+    <string name="vnc_pref_automation_viewer_warnings_summary">ত্রুটির কারণে দর্শকের কানেকশন বিচ্ছিন্ন হলে মেসেজ দেখান</string>
+
+    <!-- Connection settings -->
+    <string name="vnc_pref_connection_group">কানেকশন সেটিংস</string>
+    <string name="vnc_pref_connection_save_error">কানেকশন সেটিংস সেভ করা যায়নি</string>
+
+    <string name="vnc_pref_connection_filter">নেটওয়ার্ক ফিল্টার</string>
+    <string name="vnc_pref_connection_filter_summary">দর্শকদের কোন ঠিকানাগুলো দেওয়া হবে তা বেছে নিন</string>
+    <string name="vnc_pref_connection_filter_ip_version">IP ভার্সন</string>
+    <string name="vnc_pref_connection_filter_network_type">নেটওয়ার্কের ধরন</string>
+    <string name="vnc_pref_connection_filter_address_type">ঠিকানার ধরন</string>
+    <string name="vnc_pref_connection_filter_private">প্রাইভেট</string>
+    <string name="vnc_pref_connection_filter_non_private">নন-প্রাইভেট</string>
+    <string name="vnc_pref_connection_filter_selection_help">প্রতিটি গ্রুপে অন্তত একটি বিকল্প বেছে নিন</string>
+    <string name="vnc_pref_connection_filter_default">ডিফল্ট: %1$s · %2$s · %3$s</string>
+    <string name="vnc_pref_connection_filter_help">ঠিকানাগুলো তিনটি গ্রুপের সাথেই মিলতে হবে। পরিবর্তনের ফলে দর্শকদের কানেকশন বিচ্ছিন্ন হতে পারে।</string>
+
+    <string name="vnc_pref_connection_tcp_port">TCP পোর্ট</string>
+    <string name="vnc_pref_connection_tcp_port_summary">দর্শকরা কানেক্ট করতে যে পোর্ট ব্যবহার করবেন তা সেট করুন</string>
+    <string name="vnc_pref_connection_tcp_port_label">পোর্ট (1024–65535)</string>
+    <string name="vnc_pref_connection_tcp_port_error">1024 থেকে 65535 পর্যন্ত একটি পূর্ণসংখ্যা লিখুন</string>
+    <string name="vnc_pref_connection_tcp_port_help">পোর্ট বদলালে স্ট্রিমের সব ঠিকানা বদলে যায়। আগে শেয়ার করা লিঙ্ক আর কাজ করবে না।</string>
+
+    <string name="vnc_pref_connection_stream_name">স্ট্রিমের নাম</string>
+    <string name="vnc_pref_connection_stream_name_summary">দর্শকদের দেখানো নাম সেট করুন</string>
+    <string name="vnc_pref_connection_stream_name_label">স্ট্রিমের নাম (সর্বোচ্চ 64টি অক্ষর)</string>
+    <string name="vnc_pref_connection_stream_name_help">পরের বার কানেক্ট করলে দর্শকরা নতুন নাম দেখতে পাবেন।</string>
+    <string name="vnc_pref_connection_stream_name_empty">নাম নেই</string>
+
+    <!-- Access settings -->
+    <string name="vnc_pref_access_group">অ্যাক্সেস সেটিংস</string>
+    <string name="vnc_pref_access_save_error">অ্যাক্সেস সেটিংস সেভ করা যায়নি</string>
+
+    <string name="vnc_pref_access_profile">পরিচয় যাচাইয়ের পদ্ধতি</string>
+    <string name="vnc_pref_access_profile_summary">দর্শকরা কীভাবে সাইন-ইন করবেন তা বেছে নিন। পদ্ধতি বদলালে সব দর্শক ডিসকানেক্ট হয়ে যাবেন।</string>
+
+    <string name="vnc_pref_access_password">দর্শকদের পাসওয়ার্ড</string>
+    <string name="vnc_pref_access_password_summary">সাইন-ইন করার পাসওয়ার্ড সেট করুন বা তৈরি করুন</string>
+    <string name="vnc_pref_access_policy_new_on_module_start">খুললে নতুন পাসওয়ার্ড</string>
+    <string name="vnc_pref_access_policy_permanent">স্থায়ী পাসওয়ার্ড</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_short">খুললে নতুন</string>
+    <string name="vnc_pref_access_policy_permanent_short">স্থায়ী</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_help">প্রতিবার VNC মোড খুললে নতুন পাসওয়ার্ড তৈরি হয়। স্ট্রিম শুরু করলে পাসওয়ার্ড বদলায় না।</string>
+    <string name="vnc_pref_access_policy_permanent_help">আপনি না বদলানো পর্যন্ত পাসওয়ার্ড একই থাকবে।</string>
+    <string name="vnc_pref_access_password_vnc_auth_label">পাসওয়ার্ড (8টি অক্ষর)</string>
+    <string name="vnc_pref_access_password_x509_plain_label">পাসওয়ার্ড (8–16টি অক্ষর)</string>
+    <string name="vnc_pref_access_password_vnc_auth_rule">ঠিক 8টি বর্ণ বা সংখ্যা ব্যবহার করুন (A–Z, a–z, 0–9)।</string>
+    <string name="vnc_pref_access_password_x509_plain_rule">8 থেকে 16টি বর্ণ বা সংখ্যা ব্যবহার করুন (A–Z, a–z, 0–9)।</string>
+    <string name="vnc_pref_access_password_change_effect">পাসওয়ার্ড বদলালে এই এডিটর বন্ধ করার সময় সব দর্শক ডিসকানেক্ট হয়ে যাবেন।</string>
+    <string name="vnc_pref_access_password_regenerate">নতুন পাসওয়ার্ড তৈরি করুন</string>
+
+    <string name="vnc_pref_access_login_limit">সাইন-ইনের চেষ্টা সীমিত করুন</string>
+    <string name="vnc_pref_access_login_limit_summary">একই IP ঠিকানা থেকে 5 বার সাইন-ইন ব্যর্থ হলে সেই ঠিকানা থেকে সাইন-ইন সাময়িকভাবে ব্লক করুন</string>
+    <string name="vnc_pref_access_login_limit_value">%1$d\u00A0মিনিট</string>
+    <string name="vnc_pref_access_login_limit_label">ব্লক করার সময় (1–60 মিনিট)</string>
+    <string name="vnc_pref_access_login_limit_default">ডিফল্ট: %1$s · %2$s\u00A0মিনিট</string>
+    <string name="vnc_pref_access_login_limit_error">1 থেকে 60 পর্যন্ত একটি পূর্ণসংখ্যা লিখুন</string>
+    <string name="vnc_pref_access_login_limit_help">বর্তমান দর্শকরা কানেক্ট থাকবেন।</string>
+
+    <string name="vnc_pref_access_hide_password_on_start">স্ট্রিম শুরু করার সময় পাসওয়ার্ড লুকান</string>
+    <string name="vnc_pref_access_hide_password_on_start_summary">আপনি আবার পাসওয়ার্ড দেখাতে পারবেন</string>
+
+    <string name="vnc_pref_access_certificate">সার্ভারের সার্টিফিকেট</string>
+    <string name="vnc_pref_access_certificate_summary">TLS সার্টিফিকেট দেখুন ও পরিচালনা করুন</string>
+    <string name="vnc_pref_access_certificate_tab_fingerprint">ফিঙ্গারপ্রিন্ট</string>
+    <string name="vnc_pref_access_certificate_tab_pin">পাবলিক কী-এর হ্যাশ</string>
+    <string name="vnc_pref_access_certificate_fingerprint_help">ক্লায়েন্টে দেখানো ফিঙ্গারপ্রিন্টের সাথে পুরো ফিঙ্গারপ্রিন্ট মিলিয়ে দেখুন। কোনও অমিল থাকলে কানেকশন বাতিল করুন।</string>
+    <string name="vnc_pref_access_certificate_pin_help">উদ্ধৃতি চিহ্নের মধ্যে থাকা pin-sha256-এর মানের সাথে sha256/ এর পরের লেখা মিলিয়ে দেখুন। কোনও অক্ষর বা তার বড় বা ছোট হাতের রূপ আলাদা হলে বাতিল করুন।</string>
+    <string name="vnc_pref_access_certificate_pem_help">ক্লায়েন্টে PEM সার্টিফিকেট চাওয়া হলে BEGIN ও END লাইন সহ পুরো ব্লক কপি করুন।</string>
+    <string name="vnc_pref_access_certificate_copy_fingerprint">ফিঙ্গারপ্রিন্ট কপি করুন</string>
+    <string name="vnc_pref_access_certificate_copy_pin">পাবলিক কী-এর হ্যাশ কপি করুন</string>
+    <string name="vnc_pref_access_certificate_copy_pem">PEM সার্টিফিকেট কপি করুন</string>
+    <string name="vnc_pref_access_certificate_valid_from">বৈধতার শুরু</string>
+    <string name="vnc_pref_access_certificate_valid_until">বৈধতার শেষ</string>
+    <string name="vnc_pref_access_certificate_regenerate">নতুন সার্টিফিকেট তৈরি করুন</string>
+    <string name="vnc_pref_access_certificate_regenerate_error">পরিবর্তন প্রয়োগ করা যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="vnc_pref_access_certificate_replace_warning">সার্টিফিকেট ও কী বদলালে X509Plain ক্লায়েন্ট ডিসকানেক্ট হয়ে যাবে। আবার কানেক্ট করার সময় নতুন ফিঙ্গারপ্রিন্ট বা কী-এর হ্যাশ যাচাই করুন।</string>
+    <string name="vnc_pref_access_certificate_replace">সার্টিফিকেট বদলান</string>
+</resources>

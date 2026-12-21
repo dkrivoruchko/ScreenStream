@@ -379,7 +379,7 @@ internal class StreamingModuleInstanceContentTest {
             )
 
             @Composable
-            override fun CaptureActionButton(modifier: Modifier) = Unit
+            override fun CaptureActionButton(allowStart: Boolean, modifier: Modifier) = Unit
         }
 
         fun reportIdle() = handle.reportStatus(

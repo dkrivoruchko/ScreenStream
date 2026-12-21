@@ -20,12 +20,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.screenstream.mjpeg.DEVICE_MODAL_CLOSE
 import io.screenstream.mjpeg.DeviceCaptureDriver
 import io.screenstream.mjpeg.R
-import io.screenstream.mjpeg.settings.MjpegSettings
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -108,24 +105,5 @@ internal class StreamNameDeviceTest {
             compose.waitUntil(12_000) { toastEvent.isCompleted }
             toastEvent.await()
         }
-    }
-}
-
-/** A no-op update joins earlier saves on a valid, prepared snapshot. Keep Compose running while waiting. */
-internal fun DeviceCaptureDriver.awaitSavedMjpegSettings(
-    settings: MjpegSettings,
-    transform: MjpegSettings.Data.() -> MjpegSettings.Data = { this },
-): MjpegSettings.Data {
-    // A runBlocking parent would wait past the timeout for a non-cancellable write.
-    val scope = CoroutineScope(Dispatchers.IO)
-    try {
-        val saved = scope.async {
-            settings.updateData(transform)
-            settings.data.first()
-        }
-        compose.waitUntil(5_000) { saved.isCompleted }
-        return runBlocking { saved.await() }
-    } finally {
-        scope.cancel()
     }
 }

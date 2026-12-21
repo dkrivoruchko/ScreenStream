@@ -1,12 +1,10 @@
 package io.screenstream.mjpeg.ui.main
 
 import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipDescription
 import android.content.Intent
 import android.os.Build
-import android.os.PersistableBundle
 import android.widget.Toast
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,7 +31,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -49,34 +46,40 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.screenstream.core.compose.LocalRuntimePermissions
 import io.screenstream.core.module.StreamingModule.Ui.ModalHost
+import io.screenstream.core.networkaddress.AddressCategory
+import io.screenstream.core.networkaddress.AddressFamily
+import io.screenstream.core.networkaddress.InterfaceType
 import io.screenstream.core.permission.PermissionState
 import io.screenstream.core.permission.RuntimePermission
 import io.screenstream.mjpeg.R
-import io.screenstream.mjpeg.networkaddress.AddressFamily
-import io.screenstream.mjpeg.networkaddress.InterfaceType
+import io.screenstream.mjpeg.http.HttpDelivery
 import io.screenstream.mjpeg.settings.SecretValue
 import io.screenstream.mjpeg.ui.ExpandableCard
 import io.screenstream.mjpeg.ui.UiController
@@ -95,11 +98,8 @@ internal fun StreamAddressesContent(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onRetry: (Uuid) -> Unit,
+    isDiscovering: Boolean = false,
 ) {
-    fun isBlockedByLocalNetworkPermission(server: UiController.AddressServer): Boolean =
-        server.serverId == null &&
-                (server.status as? UiController.ServerStatus.Failed)?.reason == UiController.ServerFailureReason.PermissionDenied
-
     ExpandableCard(
         expanded = expanded,
         onExpandedChange = onExpandedChange,
@@ -121,13 +121,16 @@ internal fun StreamAddressesContent(
                 )
                 Text(
                     text = stringResource(R.string.mjpeg_address_list_title),
-                    modifier = Modifier.padding(start = 8.dp),
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .semantics { heading() },
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
         },
     ) {
-        val runtimePermissions = if (addressServers.any(::isBlockedByLocalNetworkPermission)) LocalRuntimePermissions.current else null
+        val needsPermission = addressServers.any { it.status == UiController.ServerStatus.PermissionRequired }
+        val runtimePermissions = if (needsPermission) LocalRuntimePermissions.current else null
         val localNetworkPermissionState = runtimePermissions?.let { permissions ->
             val state = permissions.state(RuntimePermission.LocalNetwork).collectAsStateWithLifecycle().value
             if (permissions.isGranted(RuntimePermission.LocalNetwork)) null else state
@@ -142,24 +145,27 @@ internal fun StreamAddressesContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.mjpeg_icon_warning),
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (isDiscovering) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.mjpeg_icon_warning),
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
-                    text = stringResource(R.string.mjpeg_address_list_empty),
+                    text = stringResource(if (isDiscovering) R.string.mjpeg_server_pending else R.string.mjpeg_address_list_empty),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyLarge,
                 )
             }
         }
         addressServers.forEachIndexed { index, server ->
-            key(server.addressId) {
+            key(server.ip, server.port) {
                 StreamAddressRow(
                     server = server,
-                    blockedByLocalNetworkPermission = isBlockedByLocalNetworkPermission(server),
                     localNetworkPermissionState = localNetworkPermissionState,
                     onRequestLocalNetworkPermission = onRequestLocalNetworkPermission,
                     onRetry = onRetry,
@@ -174,7 +180,9 @@ internal fun StreamAddressesContent(
             StreamPinContent(
                 pin = pin,
                 hidePinOnCapture = hidePinOnCapture,
-                showAccessHint = addressServers.any { !it.isLoopback && it.status == UiController.ServerStatus.Listening },
+                showAccessHint = addressServers.any {
+                    it.category != AddressCategory.Loopback && it.status == UiController.ServerStatus.Listening
+                },
             )
         }
     }
@@ -183,7 +191,6 @@ internal fun StreamAddressesContent(
 @Composable
 private fun StreamAddressRow(
     server: UiController.AddressServer,
-    blockedByLocalNetworkPermission: Boolean,
     localNetworkPermissionState: PermissionState?,
     onRequestLocalNetworkPermission: () -> Unit,
     onRetry: (Uuid) -> Unit,
@@ -203,7 +210,7 @@ private fun StreamAddressRow(
         }
     }
 
-    val interfaceLabelRes = if (server.isLoopback) {
+    val interfaceLabelRes = if (server.category == AddressCategory.Loopback) {
         R.string.mjpeg_network_loopback
     } else {
         when (server.interfaceType) {
@@ -215,17 +222,17 @@ private fun StreamAddressRow(
         }
     }
     val addressScopeLabelRes = when (server.family) {
-        AddressFamily.Ipv4 -> when {
-            server.isLoopback -> R.string.mjpeg_network_ipv4
-            server.isLinkLocal -> R.string.mjpeg_network_ipv4_link_local
-            server.isPrivate -> R.string.mjpeg_address_private_ipv4
-            else -> R.string.mjpeg_address_non_private_ipv4
+        AddressFamily.Ipv4 -> when (server.category) {
+            AddressCategory.Loopback -> R.string.mjpeg_network_ipv4
+            AddressCategory.LinkLocal -> R.string.mjpeg_network_ipv4_link_local
+            AddressCategory.Private -> R.string.mjpeg_address_private_ipv4
+            AddressCategory.NonPrivate -> R.string.mjpeg_address_non_private_ipv4
         }
 
-        AddressFamily.Ipv6 -> when {
-            server.isLoopback -> R.string.mjpeg_network_ipv6
-            server.isPrivate -> R.string.mjpeg_address_ipv6_ula
-            else -> R.string.mjpeg_address_non_private_ipv6
+        AddressFamily.Ipv6 -> when (server.category) {
+            AddressCategory.Loopback -> R.string.mjpeg_network_ipv6
+            AddressCategory.Private -> R.string.mjpeg_address_ipv6_ula
+            AddressCategory.NonPrivate, AddressCategory.LinkLocal -> R.string.mjpeg_address_non_private_ipv6
         }
     }
     Column(
@@ -235,8 +242,10 @@ private fun StreamAddressRow(
     ) {
         TextButton(
             onClick = onOpen,
+            enabled = server.status == UiController.ServerStatus.Listening,
             shape = ButtonDefaults.squareShape,
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+            colors = ButtonDefaults.textButtonColors(disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+            contentPadding = PaddingValues(vertical = 4.dp),
         ) {
             Text(displayUrl, style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr))
         }
@@ -261,36 +270,35 @@ private fun StreamAddressRow(
                 actionUrl = actionUrl,
             )
         }
-        if (server.isLoopback) {
+        if (server.category == AddressCategory.Loopback) {
             Text(text = stringResource(R.string.mjpeg_address_same_device), style = MaterialTheme.typography.bodySmall)
         }
 
-        // The permission grant can reach the UI before the controller updates the server plan.
-        val displayStatus = if (blockedByLocalNetworkPermission && localNetworkPermissionState == null) {
-            UiController.ServerStatus.Pending
-        } else {
-            server.status
-        }
-        when (displayStatus) {
+        when (val status = server.status) {
             UiController.ServerStatus.Listening -> Unit
+            UiController.ServerStatus.Pending -> PendingAddressMessage()
+            UiController.ServerStatus.PermissionRequired -> {
+                if (localNetworkPermissionState != null) {
+                    LocalNetworkPermissionButton(localNetworkPermissionState, onRequestLocalNetworkPermission)
+                } else {
+                    // The permission grant can reach the UI before the controller updates the server plan.
+                    PendingAddressMessage()
+                }
+            }
 
-            UiController.ServerStatus.Pending -> Text(
-                text = stringResource(R.string.mjpeg_server_pending),
-                style = MaterialTheme.typography.bodySmall,
-            )
-
-            is UiController.ServerStatus.Failed -> if (blockedByLocalNetworkPermission && localNetworkPermissionState != null) {
-                LocalNetworkPermissionButton(localNetworkPermissionState, onRequestLocalNetworkPermission)
-            } else {
-                StreamAddressFailure(
-                    reason = displayStatus.reason,
-                    serverId = server.serverId,
-                    displayUrl = displayUrl,
-                    onRetry = onRetry,
-                )
+            is UiController.ServerStatus.Failed -> key(server.serverId) {
+                StreamAddressFailure(status.reason, displayUrl) { server.serverId?.let(onRetry) }
             }
         }
     }
+}
+
+@Composable
+private fun PendingAddressMessage() {
+    Text(
+        text = stringResource(R.string.mjpeg_server_pending),
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 @Composable
@@ -301,17 +309,13 @@ private fun StreamAddressActions(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
-    val copyLabel = stringResource(R.string.mjpeg_address_copy_url)
+    val copyLabel = stringResource(R.string.mjpeg_address_link)
     val shareTitle = stringResource(R.string.mjpeg_address_share)
     var showCopyMenu by remember(actionUrl) { mutableStateOf(false) }
-    var showQrCode by remember(actionUrl) { mutableStateOf(false) }
+    var showQrCode by retain(actionUrl) { mutableStateOf(false) }
     val copyLink: (String) -> Unit = { url ->
         scope.launch {
-            val clip = ClipData.newPlainText(copyLabel, url)
-            clip.description.extras = PersistableBundle().apply {
-                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-            }
-            clipboard.setClipEntry(ClipEntry(clip))
+            clipboard.setClipEntry(sensitiveClipEntry(copyLabel, url))
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                 Toast.makeText(context, R.string.mjpeg_address_copied, Toast.LENGTH_SHORT).show()
             }
@@ -411,59 +415,32 @@ private fun StreamAddressActions(
         }
     }
     if (showQrCode) {
-        QrCodeDialog(url = actionUrl, onDismiss = { showQrCode = false })
+        QrCodeDialog(url = actionUrl) { showQrCode = false }
     }
 }
 
 @Composable
 private fun StreamAddressFailure(
-    reason: UiController.ServerFailureReason,
-    serverId: Uuid?,
+    reason: HttpDelivery.ServerFailure,
     displayUrl: String,
-    onRetry: (Uuid) -> Unit,
+    onRetry: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painter = painterResource(
-                if (reason == UiController.ServerFailureReason.PermissionDenied) {
-                    R.drawable.mjpeg_icon_permission_warning
-                } else {
-                    R.drawable.mjpeg_icon_warning
-                },
-            ),
-            contentDescription = null,
-            modifier = Modifier.size(24.dp),
-            tint = MaterialTheme.colorScheme.error,
-        )
-        Text(
-            text = stringResource(
-                when (reason) {
-                    UiController.ServerFailureReason.AddressUnavailable -> R.string.mjpeg_server_address_unavailable
-                    UiController.ServerFailureReason.PermissionDenied -> R.string.mjpeg_server_permission_denied
-                    UiController.ServerFailureReason.IoFailure -> R.string.mjpeg_server_io_failure
-                    UiController.ServerFailureReason.Unknown -> R.string.mjpeg_server_unknown_failure
-                },
-            ),
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-        )
-        if (serverId != null) {
-            IconButton(
-                onClick = { onRetry(serverId) },
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.mjpeg_icon_retry),
-                    contentDescription = stringResource(R.string.mjpeg_server_retry_description, displayUrl),
-                )
-            }
-        }
-    }
+    val retryLabel = stringResource(R.string.mjpeg_server_retry_description, displayUrl)
+    AddressWarningButton(
+        onClick = onRetry,
+        modifier = Modifier.semantics { onClick(label = retryLabel, action = null) },
+        title = stringResource(
+            when (reason) {
+                HttpDelivery.ServerFailure.AddressUnavailable -> R.string.mjpeg_server_address_unavailable
+                HttpDelivery.ServerFailure.PermissionDenied -> R.string.mjpeg_server_permission_denied
+                HttpDelivery.ServerFailure.IoFailure -> R.string.mjpeg_server_io_failure
+                HttpDelivery.ServerFailure.Unknown -> R.string.mjpeg_server_unknown_failure
+            },
+        ),
+        titleColor = MaterialTheme.colorScheme.error,
+        warningIcon = R.drawable.mjpeg_icon_warning,
+        actionIcon = R.drawable.mjpeg_icon_retry,
+    )
 }
 
 @Composable
@@ -473,12 +450,37 @@ private fun LocalNetworkPermissionButton(
 ) {
     val opensSettings = permissionState == PermissionState.SettingsSuggested
 
-    FilledTonalButton(
+    AddressWarningButton(
         onClick = onClick,
         enabled = permissionState != PermissionState.Requesting,
-        modifier = Modifier
+        title = stringResource(
+            if (opensSettings) R.string.mjpeg_local_network_permission_open_settings else R.string.mjpeg_local_network_permission_request,
+        ),
+        supportingText = stringResource(R.string.mjpeg_local_network_permission_required),
+        warningIcon = R.drawable.mjpeg_icon_permission_warning,
+        actionIcon = if (opensSettings) R.drawable.mjpeg_icon_open else R.drawable.mjpeg_icon_arrow_forward,
+    )
+}
+
+@Composable
+private fun AddressWarningButton(
+    onClick: () -> Unit,
+    title: String,
+    @DrawableRes warningIcon: Int,
+    @DrawableRes actionIcon: Int,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    supportingText: String? = null,
+    titleColor: Color = Color.Unspecified,
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .padding(end = 8.dp)
             .fillMaxWidth()
             .heightIn(min = 48.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -486,7 +488,7 @@ private fun LocalNetworkPermissionButton(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Icon(
-            painter = painterResource(R.drawable.mjpeg_icon_permission_warning),
+            painter = painterResource(warningIcon),
             contentDescription = null,
             modifier = Modifier.size(24.dp),
             tint = MaterialTheme.colorScheme.error,
@@ -497,20 +499,14 @@ private fun LocalNetworkPermissionButton(
             verticalArrangement = Arrangement.spacedBy(2.dp),
             horizontalAlignment = Alignment.Start,
         ) {
-            Text(
-                text = stringResource(
-                    if (opensSettings) R.string.mjpeg_local_network_permission_open_settings else R.string.mjpeg_local_network_permission_request,
-                ),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = stringResource(R.string.mjpeg_local_network_permission_required),
-                style = MaterialTheme.typography.bodySmall,
-            )
+            Text(text = title, style = MaterialTheme.typography.titleMedium, color = titleColor)
+            if (supportingText != null) {
+                Text(text = supportingText, style = MaterialTheme.typography.bodySmall)
+            }
         }
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
         Icon(
-            painter = painterResource(if (opensSettings) R.drawable.mjpeg_icon_open else R.drawable.mjpeg_icon_arrow_forward),
+            painter = painterResource(actionIcon),
             contentDescription = null,
             modifier = Modifier.size(24.dp),
         )
@@ -563,6 +559,8 @@ private fun QrCodeDialog(
 
                         bitmap == null -> Text(
                             text = stringResource(R.string.mjpeg_address_error_qr_generation),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.error,
                         )
 

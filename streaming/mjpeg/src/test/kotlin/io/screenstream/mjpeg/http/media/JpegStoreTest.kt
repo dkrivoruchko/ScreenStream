@@ -1,9 +1,8 @@
 package io.screenstream.mjpeg.http.media
 
-import io.screenstream.core.module.StreamingModule
-import io.screenstream.core.module.StreamingModule.CaptureAttemptId
 import io.screenstream.mjpeg.MjpegCaptureSession.State.Status
 import io.screenstream.mjpeg.http.media.JpegStore.ImageKind
+import io.screenstream.mjpeg.http.newCaptureAttemptId
 import io.screenstream.mjpeg.settings.StreamBehaviorSettings.PostStopImage
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -24,8 +23,6 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 internal class JpegStoreTest {
-    private fun newCaptureAttemptId(): CaptureAttemptId = CaptureAttemptId(StreamingModule.InstanceId(StreamingModule.Id("MJPEG")))
-
     @Test
     fun logoIsInstalledOnlyOnceBeforeCapture() {
         withStore { store ->
@@ -403,23 +400,47 @@ internal class JpegStoreTest {
 
     @Test
     fun reuseRequiresCapacityBetweenOneAndTwoPayloads() {
-        for (size in listOf(3, 4, 8, 9)) withStore { store ->
+        for (size in listOf(15, 16, 32, 33)) withStore { store ->
             val generation = Any()
             store.registerCapture(newCaptureAttemptId(), generation)
             var original: ByteArray? = null
-            store.offerJpeg(generation, 8) {
+            store.offerJpeg(generation, 32) {
+                assertEquals(32, it.size)
                 original = it
                 it.fill(1)
             }
             publish(store, generation, byteArrayOf(2))
             store.offerJpeg(generation, size) {
-                if (size == 4 || size == 8) assertSame(original, it) else {
+                if (size == 16 || size == 32) assertSame(original, it) else {
                     assertNotSame(original, it)
-                    assertEquals(size, it.size)
+                    assertEquals(if (size == 33) 37 else 15, it.size)
                 }
                 it.fill(3, toIndex = size)
             }
             assertSelected(store, ByteArray(size) { 3 })
+        }
+    }
+
+    @Test
+    fun undersizedSpareGrowsByOneEighthAndCanServeTheNextLargerPayload() {
+        for ((size, capacity) in listOf(7 to 7, 8 to 9, 15 to 16, 16 to 18)) withStore { store ->
+            val generation = Any()
+            store.registerCapture(newCaptureAttemptId(), generation)
+            publish(store, generation, byteArrayOf(1))
+            publish(store, generation, byteArrayOf(2))
+            lateinit var grown: ByteArray
+            store.offerJpeg(generation, size) {
+                assertEquals(capacity, it.size)
+                grown = it
+                it.fill(3, toIndex = size)
+            }
+            assertSelected(store, ByteArray(size) { 3 })
+            publish(store, generation, byteArrayOf(4))
+            store.offerJpeg(generation, capacity) {
+                assertSame(grown, it)
+                it.fill(5)
+            }
+            assertSelected(store, ByteArray(capacity) { 5 })
         }
     }
 

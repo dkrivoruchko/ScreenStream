@@ -16,7 +16,7 @@
     "pinBlocked": "ቆጠራው ሲያበቃ እንደገና ይሞክሩ።",
     "pinBlockedAnnouncementSecond": "PIN ማስገባት ለጊዜው ታግዷል። ከ1 ሰከንድ በኋላ እንደገና ይሞክሩ።",
     "pinBlockedAnnouncementSeconds": "PIN ማስገባት ለጊዜው ታግዷል። ከ{seconds} ሰከንድ በኋላ እንደገና ይሞክሩ።",
-    "countdownSeconds": "{seconds} ሰከንድ",
+    "countdownSeconds": "{seconds}\u00A0ሰከንድ",
     "pinWrong": "የተሳሳተ PIN ነው። እንደገና ይሞክሩ።",
     "pinInvalid": "ስድስት አሃዞችን (0–9) ያስገቡ።",
     "pinSending": "PIN በመፈተሽ ላይ…",

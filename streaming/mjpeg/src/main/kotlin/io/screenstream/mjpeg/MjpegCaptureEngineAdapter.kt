@@ -24,7 +24,7 @@ internal fun interface MjpegEngineFactory {
     fun create(context: Context, mediaProjection: MediaProjection, backendMode: JpegBackendMode): MjpegEngineSession
 }
 
-/** Only the Engine state facts used by the MJPEG capture adapter. */
+/** Only the Engine state facts used by the capture session. */
 internal data class MjpegEngineState(
     val phase: Phase,
     val problem: ScreenCaptureProblem? = null,
@@ -41,7 +41,9 @@ internal data class MjpegEngineState(
     }
 }
 
+/** One capture run backed by [ScreenCaptureSession] and its [JpegEncoder]. Their contracts apply to the forwarded calls. */
 internal interface MjpegEngineSession {
+    /** Latest state, read directly. [stateNotifications] carries no state. */
     val currentState: MjpegEngineState
 
     /** Signals on collection and on observed state changes. Intermediate states may be skipped. */
@@ -52,11 +54,20 @@ internal interface MjpegEngineSession {
         get() = emptyFlow()
 
     suspend fun start(parameters: ScreenCaptureParameters): ScreenCaptureStart
+
+    /** False before the running phase or after admission closes. True does not confirm that the settings were applied. */
     fun tryUpdate(parameters: ScreenCaptureParameters): Boolean
+
+    /** Also accepted before [start]. False means the run no longer accepts work. */
     fun tryUpdateQuality(quality: Int): Boolean
     fun snapshotJpegStats(): JpegStats
     suspend fun consumeFrames(consumer: (MjpegBorrowedJpeg) -> Unit)
     fun requestStop()
+
+    /**
+     * Does not request a stop. Normal return confirms logical shutdown even if capture failed.
+     * Shutdown failure throws [io.screenstream.capture.ScreenCaptureShutdownException].
+     */
     suspend fun awaitStopped()
 }
 

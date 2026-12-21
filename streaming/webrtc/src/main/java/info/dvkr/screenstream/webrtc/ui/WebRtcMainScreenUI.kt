@@ -288,7 +288,7 @@ internal fun WebRtcMainScreenUI(
         override val sections: List<Section> = uiSections
 
         @Composable
-        override fun CaptureActionButton(modifier: Modifier) {
+        override fun CaptureActionButton(allowStart: Boolean, modifier: Modifier) {
             Button(
                 onClick = dropUnlessStarted {
                     val now = SystemClock.elapsedRealtime()
@@ -297,13 +297,13 @@ internal fun WebRtcMainScreenUI(
                     if (previousClickTimeMs == null || now - previousClickTimeMs >= 300L) {
                         if (state.isStreaming) {
                             state.captureAttempt?.let(requestStop)
-                        } else {
+                        } else if (allowStart) {
                             requestStart()
                         }
                     }
                 },
                 modifier = modifier,
-                enabled = state.isStreaming || state.isBusy.not(),
+                enabled = state.isStreaming || (allowStart && !state.isBusy),
                 shape = MaterialTheme.shapes.medium,
                 contentPadding = PaddingValues(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 16.dp),
                 elevation = ButtonDefaults.buttonElevation(

@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mode -->
+    <string name="vnc_method_title">VNC: პირდაპირი ყურება</string>
+    <string name="vnc_method_summary">გაუზიარეთ ეკრანი VNC კლიენტებს, რომლებსაც ქსელით ამ მოწყობილობასთან დაკავშირება შეუძლიათ.</string>
+    <string name="vnc_method_conditions">მხოლოდ ნახვა · საჭიროა VNC კლიენტი · აუდიოს გარეშე</string>
+    <string name="vnc_method_intro">გახსენით VNC კლიენტი სხვა მოწყობილობაზე, შეიყვანეთ აქ ნაჩვენები ჰოსტი და პორტი, შემდეგ შედით სისტემაში. ეკრანის გასაზიარებლად დაიწყეთ სტრიმი.</string>
+    <string-array name="vnc_method_benefits">
+        <item>მაყურებლებს შეუძლიათ სტრიმის დაწყებამდე დაკავშირება და მისი შეწყვეტის შემდეგ კავშირის შენარჩუნება.</item>
+        <item>შეცვალეთ სურათი და კადრების სიხშირე სტრიმის დროს.</item>
+        <item>აირჩიეთ VncAuth ან თავსებად კლიენტებში გამოიყენეთ X509Plain TLS-ით.</item>
+    </string-array>
+    <string-array name="vnc_method_things_to_know">
+        <item>მაყურებლებს ამ მოწყობილობასთან პირდაპირი კავშირი სჭირდებათ. სტუმრებისთვის განკუთვნილმა ქსელებმა შეიძლება ის დაბლოკოს.</item>
+        <item>მაყურებლები თქვენს ეკრანს ხედავენ. დისტანციური მართვა, ფაილების გადაცემა და გაცვლის ბუფერის გაზიარება მიუწვდომელია.</item>
+        <item>სურათის ზომის შეცვლისას ზოგიერთ კლიენტს ხელახლა დაკავშირება სჭირდება.</item>
+    </string-array>
+    <string name="vnc_mode_unresponsive">VNC არ პასუხობს. ცოტა ხანს დაელოდეთ ან გადატვირთეთ რეჟიმი.</string>
+    <string name="vnc_mode_unavailable">VNC რეჟიმი მიუწვდომელია. ცოტა ხანში ხელახლა სცადეთ.</string>
+    <string name="vnc_mode_failed">VNC რეჟიმში შეცდომა მოხდა. გადატვირთეთ VNC რეჟიმი.</string>
+
+    <!-- Shared UI and settings -->
+    <string name="vnc_expanded">გაფართოებული</string>
+    <string name="vnc_collapsed">ჩაკეცილი</string>
+    <string name="vnc_value_unavailable">მიუწვდომელია</string>
+
+    <string name="vnc_cancel">გაუქმება</string>
+    <string name="vnc_copy_label">კოპირება</string>
+    <string name="vnc_copy_description">კოპირება: %1$s</string>
+    <string name="vnc_copied">დაკოპირდა</string>
+
+    <string name="vnc_username">მომხმარებლის სახელი</string>
+    <string name="vnc_password">პაროლი</string>
+
+    <string name="vnc_password_show_label">ჩვენება</string>
+    <string name="vnc_password_show_description">პაროლის ჩვენება</string>
+    <string name="vnc_password_hide_label">დამალვა</string>
+    <string name="vnc_password_hide_description">პაროლის დამალვა</string>
+
+    <string name="vnc_certificate_unavailable">ახალი TLS კავშირები მიუწვდომელია. მოგვიანებით სცადეთ ან შეცვალეთ სერვერის სერტიფიკატი.</string>
+    <string name="vnc_certificate_deferred">ახალი TLS კავშირები მიუწვდომელია. თუ წვდომა არ აღდგება, სტრიმი შეწყდება.</string>
+    <string name="vnc_certificate_fingerprint">სერტიფიკატის ანაბეჭდი (SHA-256)</string>
+    <string name="vnc_certificate_pin">ღია გასაღების ჰეში (SHA-256)</string>
+    <string name="vnc_certificate_pem">PEM სერტიფიკატი</string>
+
+    <string name="vnc_pref_value_on">ჩართულია</string>
+    <string name="vnc_pref_value_off">გამორთულია</string>
+    <string name="vnc_pref_value_automatic">ავტომატური</string>
+    <string name="vnc_pref_value_not_set">არ არის დაყენებული</string>
+    <string name="vnc_pref_default_option">%1$s (ნაგულისხმევი)</string>
+    <string name="vnc_pref_default_value">ნაგულისხმევი: %1$s</string>
+
+    <string name="vnc_pref_search_placeholder">პარამეტრების ძებნა</string>
+    <string name="vnc_pref_search_clear">ძიების გასუფთავება</string>
+    <string name="vnc_pref_search_no_results">პარამეტრები ვერ მოიძებნა</string>
+
+    <!-- Statistics -->
+    <string name="vnc_stats_title">სტატისტიკა</string>
+    <string name="vnc_stats_connections_title">მაყურებლების კავშირები</string>
+    <string name="vnc_stats_show_full_list">ყველას ნახვა</string>
+    <string name="vnc_stats_more_connections_count">კიდევ %1$s</string>
+    <string name="vnc_stats_view_all_connections">ყველა კავშირის ნახვა</string>
+    <string name="vnc_stats_active_connections_full">აქტიური კავშირები: %1$s</string>
+    <string name="vnc_stats_active_connections_short">აქტიური: %1$s</string>
+    <string name="vnc_stats_outgoing_traffic">გამავალი ტრაფიკი</string>
+    <string name="vnc_stats_engine_title">ძრავის სტატისტიკა</string>
+    <string name="vnc_stats_frame_rate">კადრების სიხშირე</string>
+    <string name="vnc_stats_recently_disconnected">ახლახან გათიშული: %1$s</string>
+    <string name="vnc_stats_unavailable">—</string>
+    <string name="vnc_stats_fps_value">%1$s\u00A0FPS</string>
+    <string name="vnc_stats_mbps_value">%1$s\u00A0მბიტი/წმ</string>
+    <string name="vnc_stats_sent_value">გაიგზავნა: %1$s\u00A0მბაიტი</string>
+    <string name="vnc_stats_client_current_value">მიმდინარე: %1$s</string>
+    <string name="vnc_stats_transfer_stalled">გადაცემა შეფერხდა</string>
+    <string name="vnc_stats_unsupported_pixel_format">პიქსელის ფორმატი მხარდაუჭერელია</string>
+    <string name="vnc_stats_chart_title">%1$s: %2$s</string>
+    <string name="vnc_stats_chart_recorded_range">%1$s. ჩაწერილი დიაპაზონი: %2$s-დან %3$s-მდე.</string>
+    <string name="vnc_stats_ms_value">%1$s\u00A0მწმ</string>
+    <string name="vnc_stats_less_than_ms_value">&lt;%1$s\u00A0მწმ</string>
+    <string name="vnc_stats_bytes_value">%1$s\u00A0ბაიტი</string>
+    <string name="vnc_stats_kb_value">%1$s\u00A0კბაიტი</string>
+    <string name="vnc_stats_chart_start">−60\u00A0წმ</string>
+    <string name="vnc_stats_chart_middle">−30\u00A0წმ</string>
+    <string name="vnc_stats_chart_now">ახლა</string>
+
+    <string name="vnc_stats_frames">კადრები</string>
+    <string name="vnc_stats_captured">გადაღებული კადრები</string>
+    <string name="vnc_stats_processing">დამუშავება</string>
+    <string name="vnc_stats_mean_read">კადრის წაკითხვის საშუალო დრო</string>
+    <string name="vnc_stats_encoder">VNC კოდერი</string>
+    <string name="vnc_stats_encoded_updates">კოდირებული განახლებები</string>
+    <string name="vnc_stats_mean_encode">კოდირების საშუალო დრო</string>
+    <string name="vnc_stats_mean_update_size">განახლების საშუალო ზომა</string>
+    <string name="vnc_stats_drops_and_errors">გამოტოვებები და შეცდომები</string>
+    <string name="vnc_stats_input_stale">შემავალი კადრები · მოძველებული</string>
+    <string name="vnc_stats_input_failed">შემავალი კადრები · წარუმატებელი</string>
+    <string name="vnc_stats_input_drop_reasons_total">შემავალი კადრები · ყველა მიზეზი</string>
+    <string name="vnc_stats_encoding_failures">კოდირების შეცდომები</string>
+
+    <!-- Shared network labels -->
+    <string name="vnc_network_ipv4">IPv4</string>
+    <string name="vnc_network_ipv6">IPv6</string>
+    <string name="vnc_network_wifi">Wi-Fi</string>
+    <string name="vnc_network_ethernet">Ethernet</string>
+    <string name="vnc_network_mobile">მობილური მონაცემები</string>
+    <string name="vnc_network_vpn">VPN</string>
+    <string name="vnc_network_other">სხვა</string>
+    <string name="vnc_network_loopback">Loopback</string>
+    <string name="vnc_network_ipv4_link_local">IPv4 link-local</string>
+
+    <!-- Stream screen and access controls -->
+    <string name="vnc_stream_start_capture">სტრიმის დაწყება</string>
+    <string name="vnc_stream_stop_capture">სტრიმის შეწყვეტა</string>
+    <string name="vnc_stream_stop_countdown">ახლავე შეწყვეტა\u00A0· დარჩა\u00A0%1$d\u00A0წმ</string>
+    <string name="vnc_stream_viewer_disconnected_warning">მაყურებელს კავშირი გაუწყდა</string>
+    <string name="vnc_stream_stop_delayed">სტრიმის შეწყვეტა ჯერ კიდევ მიმდინარეობს…</string>
+    <string name="vnc_error_capture_failed">ეკრანის გადაღება ვერ მოხერხდა. სცადეთ სტრიმის ხელახლა დაწყება.</string>
+    <string name="vnc_error_invalid_image_settings">სურათის პარამეტრები არჩეულ არეს არ შეესაბამება. შეამოწმეთ „გადაღების არე“, „მოჭრა“ და „სურათის ზომა“ და ხელახლა სცადეთ.</string>
+    <string name="vnc_suspension_title">სტრიმინგი შეჩერებულია</string>
+    <string name="vnc_suspension_invalid_request">სურათის პარამეტრები არ შეესაბამება გაზიარებულ კონტენტს</string>
+    <string name="vnc_suspension_unavailable">ეკრანის გადაღება ახლა მიუწვდომელია</string>
+    <string name="vnc_suspension_resources">მოწყობილობის რესურსები არ კმარა. სცადეთ სურათის უფრო მცირე ზომა.</string>
+    <string name="vnc_error_suspension_invalid_request">სტრიმინგი შეჩერებულია: სურათის პარამეტრები არ შეესაბამება გაზიარებულ კონტენტს</string>
+    <string name="vnc_error_suspension_unavailable">სტრიმინგი შეჩერებულია: ეკრანის გადაღება ახლა მიუწვდომელია</string>
+    <string name="vnc_error_suspension_resources">სტრიმინგი შეჩერებულია: მოწყობილობის რესურსები არ კმარა. სცადეთ სურათის უფრო მცირე ზომა.</string>
+
+    <string name="vnc_address_list_title">სტრიმის მისამართები</string>
+    <string name="vnc_address_list_empty">სტრიმის მისამართები მიუწვდომელია.\nდაუკავშირდით ქსელს ან შეამოწმეთ „ქსელის ფილტრი“ კავშირის პარამეტრებში.</string>
+    <!-- %1$s is the network type or Loopback. %2$s is the IP version and address scope. -->
+    <string name="vnc_address_network_details">ქსელი:\n%1$s (%2$s)</string>
+    <string name="vnc_address_same_device">მხოლოდ ეს მოწყობილობა</string>
+    <string name="vnc_address_private_ipv4">პირადი IPv4</string>
+    <string name="vnc_address_ipv6_ula">IPv6 ULA</string>
+    <string name="vnc_address_non_private_ipv4">არაპირადი IPv4</string>
+    <string name="vnc_address_non_private_ipv6">არაპირადი IPv6</string>
+
+    <string name="vnc_address_link">VNC ბმული</string>
+    <string name="vnc_address_copy_description">%1$s-ის VNC ბმულის კოპირება</string>
+    <string name="vnc_address_copy_options_description">აირჩიეთ, რა დააკოპიროთ მისამართისთვის %1$s</string>
+    <string name="vnc_address_copy_host_port">კოპირება host:port ფორმატით</string>
+    <string name="vnc_address_copy_host_double_colon_port">კოპირება host::port ფორმატით</string>
+    <string name="vnc_address_share">გაზიარება</string>
+    <string name="vnc_address_share_description">%1$s-ის ბმულის გაზიარება</string>
+    <string name="vnc_address_qr_code_description">%1$s-ის QR კოდის ჩვენება</string>
+    <string name="vnc_address_qr_image_description">QR კოდი სტრიმის გასახსნელად</string>
+
+    <string name="vnc_address_error_viewer_not_found">VNC კლიენტი ვერ მოიძებნა</string>
+    <string name="vnc_address_error_open">ბმული ვერ გაიხსნა</string>
+    <string name="vnc_address_error_share">ბმულის გაზიარება ვერ მოხერხდა</string>
+    <string name="vnc_address_error_qr_generation">QR კოდის შექმნა ვერ მოხერხდა</string>
+
+    <string name="vnc_local_network_permission_request">ნებართვის მოთხოვნა</string>
+    <string name="vnc_local_network_permission_open_settings">პარამეტრების გახსნა</string>
+    <string name="vnc_local_network_permission_required">საჭიროა ლოკალური ქსელის ნებართვა</string>
+
+    <string name="vnc_server_pending">მზადდება…</string>
+    <string name="vnc_server_address_unavailable">მისამართი ან პორტი მიუწვდომელია</string>
+    <string name="vnc_server_permission_denied">ნებართვა უარყოფილია</string>
+    <string name="vnc_server_io_failure">სერვერი მიუწვდომელია</string>
+    <string name="vnc_server_unknown_failure">სერვერის შეცდომა</string>
+    <string name="vnc_server_retry_description">%1$s-ზე სერვერის გაშვების ხელახლა ცდა</string>
+
+    <string name="vnc_stream_username_label">მომხმარებლის სახელი:</string>
+    <string name="vnc_stream_password_label">პაროლი:</string>
+    <string name="vnc_stream_password_hidden">პაროლი დამალულია</string>
+    <string name="vnc_stream_password_unavailable">კავშირების დასაშვებად წვდომის პარამეტრებში დააყენეთ მაყურებლის პაროლი.</string>
+    <string name="vnc_stream_password_copy_description">პაროლის კოპირება</string>
+    <string name="vnc_stream_fingerprint_label">სერტიფიკატის ანაბეჭდი (SHA-256):</string>
+    <string name="vnc_stream_access_hint">გააზიარეთ ზემოთ მოცემული ბმული ან QR კოდი.\nმაყურებლები დასაკავშირებლად ამ პაროლს შეიყვანენ.</string>
+    <string name="vnc_stream_access_hint_tls">გააზიარეთ ზემოთ მოცემული ბმული ან QR კოდი.\nმაყურებლები შეამოწმებენ სერტიფიკატს და შემდეგ შეიყვანენ მომხმარებლის ამ სახელსა და პაროლს.</string>
+
+    <!-- Image settings -->
+    <string name="vnc_pref_image_group">სურათის პარამეტრები</string>
+    <string name="vnc_pref_image_save_error">სურათის პარამეტრების შენახვა ვერ მოხერხდა</string>
+
+    <string name="vnc_pref_image_region">გადაღების არე</string>
+    <string name="vnc_pref_image_region_summary">აირჩიეთ გადასაცემი არე</string>
+    <string name="vnc_pref_image_region_full">მთელი არე</string>
+    <string name="vnc_pref_image_region_left">მარცხენა ნახევარი</string>
+    <string name="vnc_pref_image_region_right">მარჯვენა ნახევარი</string>
+
+    <string name="vnc_pref_image_crop">მოჭრა</string>
+    <string name="vnc_pref_image_crop_summary">მოჭერით სურათის კიდეები</string>
+    <string name="vnc_pref_image_crop_purpose">შეიყვანეთ თითოეული კიდიდან მოსაჭრელი პიქსელების რაოდენობა</string>
+    <string name="vnc_pref_image_crop_empty_warning">სურათის ნაწილი ხილული დატოვეთ. წინააღმდეგ შემთხვევაში ახალი კადრების გადაღება შეუძლებელი იქნება.</string>
+    <string name="vnc_pref_image_crop_enabled">მოჭრის ჩართვა</string>
+    <string name="vnc_pref_image_crop_left">მარცხნივ (px)</string>
+    <string name="vnc_pref_image_crop_top">ზემოთ (px)</string>
+    <string name="vnc_pref_image_crop_right">მარჯვნივ (px)</string>
+    <string name="vnc_pref_image_crop_bottom">ქვემოთ (px)</string>
+    <string name="vnc_pref_image_crop_error">შეიყვანეთ 0 ან მეტი მთელი რიცხვი</string>
+    <string name="vnc_pref_image_crop_required">შეიყვანეთ მნიშვნელობა</string>
+
+    <string name="vnc_pref_image_size">სურათის ზომა</string>
+    <string name="vnc_pref_image_size_summary">დააყენეთ მასშტაბი ან ზომები</string>
+    <string name="vnc_pref_image_size_scale_value">%1$s%%</string>
+    <string name="vnc_pref_image_size_stretch">სურათის გაჭიმვა</string>
+    <string name="vnc_pref_image_size_stretch_value">გაჭიმვა</string>
+    <string name="vnc_pref_image_size_fit_description">ეტევა სიგანისა და სიმაღლის ფარგლებში; ინარჩუნებს პროპორციებს</string>
+    <string name="vnc_pref_image_size_stretch_description">ზუსტად ავსებს სიგანესა და სიმაღლეს. სურათი შეიძლება გაწელილი ჩანდეს.</string>
+    <string name="vnc_pref_image_size_estimate_note">შეფასება ეკრანის მიხედვით; გაზიარებული აპის ზომა შეიძლება განსხვავდებოდეს</string>
+    <string name="vnc_pref_image_size_source">ეკრანი: %1$s</string>
+    <string name="vnc_pref_image_size_result">სურათის სავარაუდო ზომა: %1$s</string>
+    <string name="vnc_pref_image_size_scale">მასშტაბი</string>
+    <string name="vnc_pref_image_size_target">ზომა</string>
+    <string name="vnc_pref_image_size_default">ნაგულისხმევი: %1$s %2$s</string>
+    <string name="vnc_pref_image_size_scale_label" formatted="false">მასშტაბი (200%-მდე)</string>
+    <string name="vnc_pref_image_size_width_label">სიგანე (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_height_label">სიმაღლე (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_scale_error">შეიყვანეთ რიცხვი 0,01-დან 200-მდე</string>
+    <string name="vnc_pref_image_size_dimension_error">შეიყვანეთ მთელი რიცხვი 1-დან 8192-მდე</string>
+    <string name="vnc_pref_image_size_enlargement_warning">სურათის გადიდება დეტალებს არ ამატებს და შეიძლება სტრიმი შეანელოს</string>
+    <string name="vnc_pref_image_size_value">%1$d × %2$d</string>
+
+    <string name="vnc_pref_image_rotation">შემობრუნება</string>
+    <string name="vnc_pref_image_rotation_summary">მოაბრუნეთ სურათი საათის ისრის მიმართულებით</string>
+    <string name="vnc_pref_image_rotation_option">%1$d°</string>
+
+    <string name="vnc_pref_image_mirror">სარკისებური ასახვა</string>
+    <string name="vnc_pref_image_mirror_summary">შეაბრუნეთ სურათი ჰორიზონტალურად ან ვერტიკალურად</string>
+    <string name="vnc_pref_image_mirror_none">არცერთი</string>
+    <string name="vnc_pref_image_mirror_horizontal">ჰორიზონტალური</string>
+    <string name="vnc_pref_image_mirror_vertical">ვერტიკალური</string>
+
+    <string name="vnc_pref_image_grayscale">ნაცრისფერი ტონები</string>
+    <string name="vnc_pref_image_grayscale_summary">აჩვენეთ სურათი ნაცრისფერი ტონებით</string>
+
+    <string name="vnc_pref_image_rate">კადრების სიხშირე</string>
+    <string name="vnc_pref_image_rate_summary">დააყენეთ, რამდენად ხშირად განახლდება სურათი</string>
+
+    <string name="vnc_pref_image_rate_auto_description">ცდილობს კადრების მაქსიმალური სიხშირის შენარჩუნებას</string>
+
+    <string name="vnc_pref_image_rate_fps">FPS-ის ზღვარი</string>
+    <string name="vnc_pref_image_rate_fps_description">ზღუდავს წამში ეკრანიდან გადაღებული ახალი კადრების რაოდენობას</string>
+    <string name="vnc_pref_image_rate_fps_value">არაუმეტეს %1$d\u00A0FPS</string>
+    <string name="vnc_pref_image_rate_fps_label">კადრი/წამი (1–120)</string>
+    <string name="vnc_pref_image_rate_fps_error">შეიყვანეთ მთელი რიცხვი 1-დან 120-მდე</string>
+    <string name="vnc_pref_image_rate_fps_help">კადრების რეალური სიხშირე შეიძლება ზღვარზე დაბალი იყოს</string>
+
+    <string name="vnc_pref_image_rate_interval">ინტერვალი</string>
+    <string name="vnc_pref_image_rate_interval_description">გადაღების მინიმალურ ინტერვალს ადგენს</string>
+    <string name="vnc_pref_image_rate_interval_value">%1$s\u00A0წმ</string>
+    <string name="vnc_pref_image_rate_interval_label">ინტერვალი (1–3600 წამი)</string>
+    <string name="vnc_pref_image_rate_interval_error">შეიყვანეთ ინტერვალი 1-დან 3600 წამამდე</string>
+    <string name="vnc_pref_image_rate_interval_help">ინტერვალი ზღუდავს ახალი კადრების გადაღების სიხშირეს</string>
+
+    <!-- Automation settings -->
+    <string name="vnc_pref_automation_group">ავტომატიზაციის პარამეტრები</string>
+    <string name="vnc_pref_automation_save_error">ავტომატიზაციის პარამეტრების შენახვა ვერ მოხერხდა</string>
+
+    <string name="vnc_pref_automation_address_loss_timeout">სტრიმის ავტომატური შეწყვეტა</string>
+    <string name="vnc_pref_automation_address_loss_timeout_summary">დააყენეთ, როდის შეწყდეს სტრიმი, თუ არცერთი მისამართი არ არის მზად</string>
+    <string name="vnc_pref_automation_address_loss_timeout_value">%1$d\u00A0წმ-ის შემდეგ</string>
+    <string name="vnc_pref_automation_address_loss_timeout_label">დაყოვნება (10–1800 წამი)</string>
+    <string name="vnc_pref_automation_address_loss_timeout_default">ნაგულისხმევი: %1$s\u00A0წამი</string>
+    <string name="vnc_pref_automation_address_loss_timeout_error">შეიყვანეთ მთელი რიცხვი 10-დან 1800-მდე</string>
+    <string name="vnc_pref_automation_address_loss_timeout_help">თუ სტრიმის რომელიმე მისამართი დროულად იქნება მზად, სტრიმი გაგრძელდება. წინააღმდეგ შემთხვევაში ის ყველასთვის შეწყდება.</string>
+
+    <string name="vnc_pref_automation_keep_awake">ეკრანის ჩართულად შენარჩუნება</string>
+    <string name="vnc_pref_automation_keep_awake_summary">შეძლებისდაგვარად შეინარჩუნეთ ეკრანი ჩართული სტრიმინგისას</string>
+
+    <string name="vnc_pref_automation_stop_on_screen_off">შეწყვეტა მოწყობილობის ძილის რეჟიმში გადასვლისას</string>
+    <string name="vnc_pref_automation_stop_on_screen_off_summary">ეკრანის დაბლოკვისას Android-მა შეიძლება შეწყვიტოს ეკრანის გადაღება მაშინაც კი, თუ ეს პარამეტრი გამორთულია.</string>
+
+    <string name="vnc_pref_automation_viewer_warnings">გაფრთხილება მაყურებლის კავშირის გაწყვეტისას</string>
+    <string name="vnc_pref_automation_viewer_warnings_summary">შეტყობინების ჩვენება შეცდომის გამო მაყურებლის კავშირის გაწყვეტისას</string>
+
+    <!-- Connection settings -->
+    <string name="vnc_pref_connection_group">კავშირის პარამეტრები</string>
+    <string name="vnc_pref_connection_save_error">კავშირის პარამეტრების შენახვა ვერ მოხერხდა</string>
+
+    <string name="vnc_pref_connection_filter">ქსელის ფილტრი</string>
+    <string name="vnc_pref_connection_filter_summary">აირჩიეთ, რომელი მისამართები შესთავაზოთ მაყურებლებს</string>
+    <string name="vnc_pref_connection_filter_ip_version">IP ვერსია</string>
+    <string name="vnc_pref_connection_filter_network_type">ქსელის ტიპი</string>
+    <string name="vnc_pref_connection_filter_address_type">მისამართის ტიპი</string>
+    <string name="vnc_pref_connection_filter_private">პირადი</string>
+    <string name="vnc_pref_connection_filter_non_private">არაპირადი</string>
+    <string name="vnc_pref_connection_filter_selection_help">თითოეულ ჯგუფში მინიმუმ ერთი ვარიანტი აირჩიეთ</string>
+    <string name="vnc_pref_connection_filter_default">ნაგულისხმევი: %1$s · %2$s · %3$s</string>
+    <string name="vnc_pref_connection_filter_help">მისამართები სამივე ჯგუფს უნდა შეესაბამებოდეს. ცვლილებებმა შეიძლება მაყურებლები გათიშოს.</string>
+
+    <string name="vnc_pref_connection_tcp_port">TCP პორტი</string>
+    <string name="vnc_pref_connection_tcp_port_summary">დააყენეთ პორტი, რომელსაც მაყურებლები დასაკავშირებლად იყენებენ</string>
+    <string name="vnc_pref_connection_tcp_port_label">პორტი (1024–65535)</string>
+    <string name="vnc_pref_connection_tcp_port_error">შეიყვანეთ მთელი რიცხვი 1024-დან 65535-მდე</string>
+    <string name="vnc_pref_connection_tcp_port_help">პორტის შეცვლა სტრიმის ყველა მისამართს ცვლის. ადრე გაზიარებული ბმულები აღარ იმუშავებს.</string>
+
+    <string name="vnc_pref_connection_stream_name">სტრიმის სახელი</string>
+    <string name="vnc_pref_connection_stream_name_summary">დააყენეთ მაყურებლებისთვის ნაჩვენები სახელი</string>
+    <string name="vnc_pref_connection_stream_name_label">სტრიმის სახელი (მაქსიმუმ 64 სიმბოლო)</string>
+    <string name="vnc_pref_connection_stream_name_help">მაყურებლები ახალ სახელს შემდეგი დაკავშირებისას ნახავენ.</string>
+    <string name="vnc_pref_connection_stream_name_empty">სახელის გარეშე</string>
+
+    <!-- Access settings -->
+    <string name="vnc_pref_access_group">წვდომის პარამეტრები</string>
+    <string name="vnc_pref_access_save_error">წვდომის პარამეტრების შენახვა ვერ მოხერხდა</string>
+
+    <string name="vnc_pref_access_profile">ავთენტიფიკაციის მეთოდი</string>
+    <string name="vnc_pref_access_profile_summary">აირჩიეთ, როგორ შევლენ მაყურებლები სისტემაში. თუ შესვლის მეთოდს შეცვლით, ყველა მაყურებელს კავშირი გაუწყდება.</string>
+
+    <string name="vnc_pref_access_password">მაყურებლის პაროლი</string>
+    <string name="vnc_pref_access_password_summary">დააყენეთ ან შექმენით სისტემაში შესასვლელი პაროლი</string>
+    <string name="vnc_pref_access_policy_new_on_module_start">ახალი პაროლი გახსნისას</string>
+    <string name="vnc_pref_access_policy_permanent">მუდმივი პაროლი</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_short">ახალი გახსნისას</string>
+    <string name="vnc_pref_access_policy_permanent_short">მუდმივი</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_help">VNC რეჟიმის ყოველი გახსნისას ახალი პაროლი იქმნება. სტრიმის დაწყებისას პაროლი არ იცვლება.</string>
+    <string name="vnc_pref_access_policy_permanent_help">პაროლი იგივე დარჩება, სანამ არ შეცვლით.</string>
+    <string name="vnc_pref_access_password_vnc_auth_label">პაროლი (8 სიმბოლო)</string>
+    <string name="vnc_pref_access_password_x509_plain_label">პაროლი (8–16 სიმბოლო)</string>
+    <string name="vnc_pref_access_password_vnc_auth_rule">გამოიყენეთ ზუსტად 8 ასო ან ციფრი (A–Z, a–z, 0–9).</string>
+    <string name="vnc_pref_access_password_x509_plain_rule">გამოიყენეთ 8–16 ასო ან ციფრი (A–Z, a–z, 0–9).</string>
+    <string name="vnc_pref_access_password_change_effect">თუ პაროლს შეცვლით, ამ რედაქტორის დახურვისას ყველა მაყურებელს კავშირი გაუწყდება.</string>
+    <string name="vnc_pref_access_password_regenerate">ახალი პაროლის შექმნა</string>
+
+    <string name="vnc_pref_access_login_limit">შესვლის მცდელობების შეზღუდვა</string>
+    <string name="vnc_pref_access_login_limit_summary">5 წარუმატებელი მცდელობის შემდეგ ამ IP მისამართიდან შესვლის დროებით დაბლოკვა</string>
+    <string name="vnc_pref_access_login_limit_value">%1$d\u00A0წთ</string>
+    <string name="vnc_pref_access_login_limit_label">დაბლოკვის ხანგრძლივობა (1–60 წუთი)</string>
+    <string name="vnc_pref_access_login_limit_default">ნაგულისხმევი: %1$s · %2$s\u00A0წთ</string>
+    <string name="vnc_pref_access_login_limit_error">შეიყვანეთ მთელი რიცხვი 1-დან 60-მდე</string>
+    <string name="vnc_pref_access_login_limit_help">არსებული კავშირები შენარჩუნდება.</string>
+
+    <string name="vnc_pref_access_hide_password_on_start">პაროლის დამალვა სტრიმის დაწყებისას</string>
+    <string name="vnc_pref_access_hide_password_on_start_summary">პაროლის ხელახლა ჩვენება შეგიძლიათ</string>
+
+    <string name="vnc_pref_access_certificate">სერვერის სერტიფიკატი</string>
+    <string name="vnc_pref_access_certificate_summary">TLS სერტიფიკატის ნახვა და მართვა</string>
+    <string name="vnc_pref_access_certificate_tab_fingerprint">ანაბეჭდი</string>
+    <string name="vnc_pref_access_certificate_tab_pin">ღია გასაღების ჰეში</string>
+    <string name="vnc_pref_access_certificate_fingerprint_help">შეადარეთ სრული ანაბეჭდი კლიენტში ნაჩვენებ ანაბეჭდს. თუ განსხვავებას შეამჩნევთ, გააუქმეთ კავშირი.</string>
+    <string name="vnc_pref_access_certificate_pin_help">შეადარეთ ბრჭყალებში მოცემული pin-sha256 მნიშვნელობა ტექსტს, რომელიც მოსდევს sha256/-ს. თუ რომელიმე სიმბოლო ან მისი რეგისტრი განსხვავდება, გააუქმეთ კავშირი.</string>
+    <string name="vnc_pref_access_certificate_pem_help">თუ კლიენტი PEM სერტიფიკატს მოითხოვს, დააკოპირეთ მთელი ბლოკი, BEGIN და END სტრიქონების ჩათვლით.</string>
+    <string name="vnc_pref_access_certificate_copy_fingerprint">ანაბეჭდის კოპირება</string>
+    <string name="vnc_pref_access_certificate_copy_pin">ღია გასაღების ჰეშის კოპირება</string>
+    <string name="vnc_pref_access_certificate_copy_pem">PEM სერტიფიკატის კოპირება</string>
+    <string name="vnc_pref_access_certificate_valid_from">მოქმედების დასაწყისი</string>
+    <string name="vnc_pref_access_certificate_valid_until">მოქმედების დასასრული</string>
+    <string name="vnc_pref_access_certificate_regenerate">ახალი სერტიფიკატის შექმნა</string>
+    <string name="vnc_pref_access_certificate_regenerate_error">ცვლილებების გამოყენება ვერ მოხერხდა. ხელახლა სცადეთ.</string>
+    <string name="vnc_pref_access_certificate_replace_warning">სერტიფიკატისა და გასაღების შეცვლისას X509Plain კლიენტებს კავშირი გაუწყდებათ. ხელახლა დაკავშირებისას შეამოწმეთ ახალი ანაბეჭდი ან ჰეში.</string>
+    <string name="vnc_pref_access_certificate_replace">სერტიფიკატის შეცვლა</string>
+</resources>

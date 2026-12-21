@@ -1,47 +1,76 @@
 # Repository Guidelines
 
-## Project Map
-ScreenStream has Local (MJPEG, video only), Global (WebRTC), and RTSP modes. RTSP server mode serves the stream from the device. RTSP client mode publishes to an external media server. The `FDroid` and `PlayStore` flavors both include MJPEG and RTSP. Ads and WebRTC are exclusive to `PlayStore`.
+## Approval
 
-- `app`: Compose shell, DI, and flavor integration.
-- `shared` provides shared logging, QR code, and settings utilities.
-- `analytics` defines streaming analytics events and tracks sessions.
-- `streaming/core`: module lifecycle, capture consent, permissions, and notifications.
-- `streaming/mjpeg`, `streaming/rtsp`, `streaming/webrtc`: mode implementations.
-- `streaming/webrtc-runtime`: vendored Java/JNI runtime; follow its [README](streaming/webrtc-runtime/README.md) before modifying it.
-- `capture/engine`: standalone Capture Engine for transformed screen frames.
-- `capture/encoder-jpeg`: JPEG capture composition, encoding, and delivery. Both libraries have their own `AGENTS.md`.
+Change dependencies, frameworks, test configuration or production code (including public APIs) only as explicitly requested or approved by the user.
 
-## Change Approval
+## Project map
 
-- Get explicit user approval for production code changes, including public API changes and test seams. A direct request authorizes the changes it specifies.
-- Before changing logging, get explicit approval for the exact call site, trigger, level, message, fields, frequency, and purpose. An audit or high-level plan alone does not authorize logging edits.
-- Before changing dependencies, frameworks, or test configuration, consult current official guidance and present the rationale. Temporary test configuration changes require explicit approval. Use the latest stable version for new dependencies unless the user chooses otherwise.
+### Build flavors
+- `FDroid` and `PlayStore` — Local (MJPEG), RTSP and VNC.
+- `PlayStore` only — Global (WebRTC) and ads.
 
-## Sources & Verification
+### App and libraries
+- `app` — Compose UI, dependency injection and flavor integration.
+- `shared` — logging, QR codes and settings utilities.
+- `analytics` — streaming events and session tracking.
 
-- Read relevant module documentation before changing behavior: [Core](streaming/core/internal/README.md), [MJPEG](streaming/mjpeg/internal/README.md), [Capture Engine](capture/engine/internal/README.md) and [JPEG encoder](capture/encoder-jpeg/internal/README.md). Update the owning documentation when behavior changes; investigate conflicts rather than silently rewriting a promised contract.
-- Use the [adaptive layout contract](docs/adaptive-layout.md) when changing adaptive UI behavior.
-- Build files own SDK, dependency, and toolchain versions: root/module `build.gradle.kts`, `gradle/libs.versions.toml`, and `gradle/gradle-daemon-jvm.properties`. Do not confuse the Gradle/test JVM with the Kotlin compilation toolchain.
-- Build from the repository root: `./gradlew :app:assembleFDroidDebug` or `./gradlew :app:assemblePlayStoreDebug`.
-- Run focused checks using the affected module's testing guide when available. Use `./gradlew :shared:testDebugUnitTest` for the shared module's unit tests. Distinguish compilation, executed tests, and device verification, and report skipped or blocked checks.
-- Update or add coverage for affected behavior in modules with existing suites. Get separate user approval for any exception to the rule against introducing tests or test infrastructure in modules without tests. Keep tests and their documentation in the owning module, with no dependencies on other modules' tests.
-- Follow official Kotlin style and existing formatting; keep public Kotlin APIs explicit and well typed.
-- MJPEG's viewer asset is generated: edit and verify its [web-client sources](streaming/mjpeg/tools/web-client/README.md), then regenerate and commit the asset with them.
+### Streaming
+- `streaming/core` — module lifecycle, capture consent, permissions, notifications and network addresses.
+- Modes — `streaming/mjpeg` (Local), `streaming/rtsp`, `streaming/vnc`, `streaming/webrtc` (Global).
+- `streaming/webrtc-runtime` — vendored Java/JNI runtime. Follow its [README](streaming/webrtc-runtime/README.md) before editing.
 
-## Localization
+### Capture and encoding
+- `capture/engine` — standalone SDK for screen capture and frame transforms.
+- `capture/encoder-jpeg` — JPEG encoding and delivery.
+- `capture/encoder-vnc` — RFB framebuffer updates.
 
-- Android strings live in `app`, `streaming/core`, and the three mode modules. Avoid hardcoded UI text.
-- For each locale, preserve the order and grouping of translatable keys in the module's English `values/strings.xml` and keep formatting placeholders such as `%1$s` intact.
-- Use compact AOSP-style UI terms; prefer “stream”/“device”. Use standard loanwords where appropriate.
+Keep capture modules independent of app and streaming modules.
+Design public APIs for Kotlin only. Use only public APIs across module boundaries.
 
-## F-Droid Listing
+## Module docs
+- Before changing behavior, read the module's `internal/README.md` if present and follow relevant links.
+- Update docs with behavior changes. Investigate conflicts before revising documented contracts.
+- Keep public guides and KDoc self-contained, covering guarantees, limits, failures and caller obligations.
 
-- When an app or documentation change affects an F-Droid listing claim, update the affected English descriptions and their translations in the same change. Follow the [F-Droid listing guide](fastlane/README.md).
+## Implementation
+- Kotlin — follow official style and local formatting. Keep public APIs explicit and well typed.
+- Follow the [adaptive UI contract](docs/adaptive-layout.md).
+- Edit the [MJPEG web client](streaming/mjpeg/tools/web-client/README.md), regenerate the viewer asset, verify both and include both in one change.
 
-## Configuration & Tools
+## Build
+- Read SDK, dependency and toolchain versions from root and module `build.gradle.kts`, `gradle/libs.versions.toml` and `gradle/gradle-daemon-jvm.properties`.
+- Distinguish the Gradle daemon JVM, test JVMs and Kotlin toolchain.
 
-- Keep `local.properties` uncommitted. Never hardcode credentials or use `debug-key.jks` for release signing.
-- For crashes/ANRs, fetch relevant Firebase Crashlytics issues and details when its MCP tools are available. Otherwise state the limitation and use available stack traces, logs, or reproduction evidence.
-- Prefer Android CLI for Android tasks, Android Studio MCP for IDE integration, and terminal/Gradle for unsupported operations, verification, or debugging.
-- Use a connected physical Android device when available. Ask before launching an emulator unless already authorized.
+## Tests
+- In modules with tests, add or update coverage for affected behavior.
+- In modules without tests, get separate user approval before adding tests or test infrastructure.
+- Keep tests and their docs in their module, independent of other modules' tests.
+- Never test logging. Check behavior without asserting log calls, messages or delivery to services like Crashlytics.
+
+## Verification
+
+For Markdown-only changes, check affected claims, examples, links, anchors and layout. Skip builds and tests unless requested or needed to verify a claim.
+Run focused checks using the module's test guide if available. Run applicable commands from the repository root.
+
+| Task | Command |
+|---|---|
+| F-Droid debug | `./gradlew :app:assembleFDroidDebug` |
+| Play Store debug | `./gradlew :app:assemblePlayStoreDebug` |
+| Shared unit tests | `./gradlew :shared:testDebugUnitTest` |
+
+Report compilation, tests run and device checks separately. Note skipped or blocked checks.
+
+## Resources and localization
+- Each mode owns its resources. Duplicate as needed. Never reference another mode's resources.
+- Android strings belong in `app`, `streaming/core` and mode modules. Avoid hardcoded UI text.
+- In every locale, preserve translatable key order, grouping and placeholders like `%1$s` from the module's English `values/strings.xml`.
+- Use short AOSP-style UI terms. Prefer “stream” and “device”. Use standard loanwords where appropriate.
+
+## F-Droid listing
+
+If app or doc changes affect listing claims, follow the [guide](fastlane/README.md) and update affected English descriptions and translations in the same change.
+
+## Signing and devices
+- Never commit `local.properties`, hardcode credentials or sign releases with `debug-key.jks`.
+- Use a connected physical Android device if available. Ask before launching an emulator unless already authorized.

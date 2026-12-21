@@ -1,172 +1,186 @@
-# MJPEG mode
+# ScreenStream MJPEG
 
-Show a sketch from your Android tablet on a laptop, or let everyone follow along in their own browser. Viewers connect directly to your device. They need no extra app or account. On a Wi-Fi network that lets the devices reach each other, you can present without internet access. MJPEG shares pictures without sound.
+Share your Android screen with several people through a browser link. You can show a drawing
+on a projector while others follow along on their own screens and adjust the zoom independently.
+Viewers don’t need a separate app, an account or internet access.
 
-## Contents
+MJPEG sends pictures without audio. Viewers connect directly to your Android device,
+so they need a network that lets them reach it. Each viewer uses additional bandwidth.
+For encrypted viewing with a compatible client, see [VNC with X509Plain (TLS)](../vnc/README.md#control-access).
 
-1. [What you can do](#what-you-can-do)
-2. [Share your screen](#share-your-screen)
-3. [Watching in the browser](#watching-in-the-browser)
-4. [Using the stream in other apps](#using-the-stream-in-other-apps)
-5. [Choosing settings](#choosing-settings)
-6. [Reading the statistics](#reading-the-statistics)
-7. [Troubleshooting](#troubleshooting)
-8. [Learn more](#learn-more)
-
-## What you can do
-
-- **Choose what to show.** Share the whole screen or a single app when Android offers that choice. Crop the edges, rotate the picture or adjust the image size and quality as you go.
-- **Give everyone a view that fits.** One viewer can see the whole sketch with **Fit to window** while another uses **Fit to width** to read the labels on a tall drawing. Each person chooses their own view. You can put the controls in a **Separate bar** for everyone so they leave the edges of the drawing clear.
-- **Get set up before the demo.** Check the viewer page on the big screen before you start sharing. Take a break, then pick up where you left off with the same page open.
+[Share](#share-your-screen) · [Connect](#connect-viewers) · [Access](#control-access) · [Browser](#watch-in-a-browser) · [Other apps](#use-a-player-or-save-an-image) · [Picture](#adjust-the-picture) · [Stop](#stop-sharing) · [Troubleshooting](#troubleshooting) · [More documentation](#more-documentation)
 
 ## Share your screen
 
-[Start and stop](#start-and-stop) · [Network setup](#make-sure-viewers-can-reach-you) · [Who can watch](#who-can-watch) · [Projector example](#show-a-drawing-app-on-a-projector) · [Stop sharing](#stop-sharing)
-
-### Start and stop
-
 > [!WARNING]
-> Use a network you trust. By default, anyone who can reach your device at a stream address can watch. Even with **PIN protection**, HTTP carries the pictures, links and PIN without encryption. Keep protected links and QR codes private. They can let someone in without typing the PIN.
+> Use a trusted network. By default, anyone who can reach the stream can watch.
+> Even with **PIN protection**, HTTP carries the pictures, links and PIN without encryption.
+> Keep shared links and QR codes private. They can grant access without a PIN prompt.
 
-1. In ScreenStream, tap the current streaming method or **Choose a streaming method** and select **MJPEG: Direct browser viewing**.
-2. Connect both devices to the same trusted Wi-Fi. Follow any local network permission prompt. Under **Stream addresses**, choose a ready address on that network.
-3. Decide who can watch before sending the link. To limit access, turn on **PIN protection** in **Access settings**.
-4. Share the page link or let viewers scan the QR code next to the address. Open the page on the viewing device to check the connection before you start.
-5. Hide the PIN and tap **Start stream**. Approve sharing if Android asks. If you have a choice, share a single app to keep other apps and notifications out of view. On the whole screen, viewers can see incoming notifications and any PIN you reveal.
-6. Check the picture on the viewer’s screen. Tap **Stop stream** for a break. Viewers can stay connected and see the app logo by default, or the last picture if you chose **Last frame**. Exit ScreenStream or switch modes to disconnect them.
+1. Connect your Android device and the viewing device to the same trusted Wi-Fi.
+2. In ScreenStream, tap the current streaming method or **Choose a streaming method**.
+   Select **MJPEG: Direct browser viewing**. Allow local network access if asked.
+3. To [limit access](#control-access), turn on **PIN protection** in **Access settings**.
+   If protection is on, wait for the PIN row under **Stream addresses** before sharing.
+4. Under **Stream addresses**, choose a [ready Wi-Fi address](#connect-viewers).
+   Scan its QR code on the viewing device or share the page link and open it in a browser.
+   If the browser asks for a PIN, tap **Show** in ScreenStream. Enter the six digits in the browser
+   and select **Connect**. The ScreenStream logo is normal before the first stream.
+5. Tap **Hide** if the PIN is visible. Sharing the whole screen can expose notifications and the PIN.
+   On Android 7–13, sharing can start immediately without another prompt. Tap **Start stream**.
+   If ScreenStream explains screen sharing, tap **Continue**. If Android asks, choose a single app
+   when available before approving.
+6. Draw a line or scroll in the shared app. Check that the browser shows the change.
+   On a projector, try **Fit to window**.
 
-### Make sure viewers can reach you
+**Stop stream** ends live sharing. Viewers can stay connected and watch when you start again.
+[Stop sharing](#stop-sharing) explains how to hide the last picture or disconnect everyone.
 
-The viewer connects straight to your phone. The devices can use Wi-Fi or a wired network without internet access. Guest networks often prevent devices from reaching one another.
+## Connect viewers
 
-- **Waiting for an address?** Follow **Request permission** or **Open settings** to allow local network access if asked. Wait for **Preparing…** to clear. If an address shows an error, try the retry button beside it. **Start stream** needs at least one ready address.
-- **No shared Wi-Fi?** Try your phone’s hotspot. Some phones list hotspots and USB tethering under **Other** in the [Network filter](#connection). For a shared VPN, include **VPN** in that filter.
-- **Several addresses?** Pick one on the viewer’s network. An address marked **This device only** works for a preview on the phone itself.
+The viewer page is available as soon as an address is ready. You can start sharing before anyone connects.
+Under **Stream addresses**, look for an address you can tap, without **Preparing…** or an error.
+If prompted, use **Request permission** or **Open settings** to allow local network access.
 
-Try the address from the viewing device before a presentation. Type the whole address, including `http://` and the port number, for example `http://192.168.1.23:8080/`. If the page asks for a PIN or shows the app logo, it reached your phone.
+Send the page link, show its QR code or ask the viewer to enter the full address, including
+the port, for example `http://192.168.1.23:8080/`. After any PIN prompt, open **More** in the
+browser and check that **Status** says **Connected**. A ready address on the Android device
+doesn’t guarantee a connection. Guest Wi-Fi can block devices from reaching each other.
 
-### Who can watch
+For other networks, open **Connection settings** → **Network filter**.
 
-With **PIN protection** on, you can invite viewers in two ways.
+- **Hotspot or USB tethering.** Try **Other** under **Network type**.
+- **Shared VPN.** Include **VPN** under **Network type**.
+- **Preview on this device.** Include **Other** and select only **Loopback** under **Address type**.
+  A **This device only** address cannot serve another device.
 
-1. **Ask viewers to enter the PIN.** Give them the address printed under **Stream addresses**. A browser that already has access to that address may go straight in. Tap **Show** to read the six-digit PIN or **Copy PIN** to send it privately.
-2. **Send a protected link.** When one is ready, the copy, share and QR buttons include access. Anyone with that link can watch. Links can remain in browser, clipboard or chat history. Until a protected link is ready, and for some IPv6 addresses, those buttons give out the plain address and viewers may need the PIN.
+Changing the filter can disconnect viewers or make the stream reachable from more places.
+Check the addresses again before sharing.
 
-Tapping the address on your phone opens the plain address. Your browser may ask for the PIN again at a different address. If you reveal the PIN, tap **Hide** before you start sharing. Automatic hiding can take effect after the first picture.
+## Control access
 
-#### How access changes affect viewers
+With **PIN protection** on, choose how to invite viewers.
 
-| What you do | What viewers can do |
+| What you want | What to share |
 | --- | --- |
-| Stop and start again | Keep watching on the same page if the address and access settings stay the same. |
-| Reopen or restart MJPEG mode | With protection on, use a fresh link or enter the current PIN. Protected links change even with **Permanent PIN**. |
-| Turn on protection or change the PIN while protection is on | Sign in again with the current PIN or a new link. |
-| Turn off protection | Anyone who can reach an address can watch. Open pages try to reconnect. |
+| Ask for a PIN | Give viewers the plain address shown under **Stream addresses**. Tapping it opens that address on your device. A browser that already has access can go straight in. A different address may ask again. |
+| Let viewers open a link directly | Use the copy, share or QR button beside a ready address. These normally include access. Anyone with that link can watch. Until access is ready, and for some IPv6 addresses, the buttons give the plain address instead. |
 
-**Changing your audience?** Stop the stream and wait for [Access settings](#access) to unlock. Turn on protection if it’s off. If it’s already on, choose **Generate new PIN**. Choose **App logo** if a previous picture should stay private. Send new links only to the people you want to invite.
+Tap **Show** to read the six-digit PIN or **Copy** to share it privately.
+Tap **Hide** before starting. Automatic hiding can take effect after the first picture.
+Links can remain in browser, clipboard or chat history.
 
-### Show a drawing app on a projector
+### Change audiences
 
-Open the page on the laptop connected to the projector. When you start sharing, choose the drawing app if Android offers that option. Choose **Fit to window** on the laptop. If the controls cover your tools, set **Controls placement** to **Separate bar** on the phone.
+Stopping the stream leaves viewer access in place. Hide the previous picture and change the PIN before inviting a new group.
 
-### Stop sharing
+1. Tap **Stop stream** and wait for **Access settings** to unlock.
+2. In **Automation settings**, set **Inactive stream image** to **App logo**.
+   To discard the server’s copy of the picture, [close the mode](#stop-sharing) and reopen it.
+3. Turn on **PIN protection** if needed. Open **PIN**, tap **Generate new PIN**, then tap **Show**
+   to read it privately. Close the editor.
+4. Under **Stream addresses**, tap **Show** and check that the PIN matches the one you generated.
+   Tap **Hide**. If the PIN is missing or different, repeat step 3 before sharing.
+5. Open a fresh link in a trusted browser. Check that **Status** under **More** says **Connected**
+   and the page shows the logo. Share fresh links only with the new group.
 
-Tap **Stop stream** or use Stop in the ScreenStream notification. Viewers can leave their page open. Once you start again, the live picture returns automatically.
+Turning protection on, or changing the PIN while it is on, signs browsers out and invalidates old access links.
+Reopening the mode also invalidates those links, even with a **Permanent PIN**. By default, the PIN
+changes each time you open MJPEG mode with protection on. Anyone who knows the current PIN can still sign in.
+Turning protection off opens access to everyone who can reach the device.
 
-**Stop stream** keeps access in place. The [inactive picture](#automation) also applies while sharing is paused and before the next live picture arrives. **Last frame** can keep an earlier picture available even after you change the PIN. Exit ScreenStream or switch modes to disconnect viewers and close the server.
+## Watch in a browser
 
-On [Android 15 QPR1 and later](https://developer.android.com/media/grow/media-projection#status_bar_chip_auto_stop), you can also stop sharing from the status bar. Locking the device ends sharing automatically.
-
-## Watching in the browser
-
-Open the page link and enter the PIN if asked. You can change how the picture looks in your own browser while everyone else keeps their view.
+Each viewer can adjust the picture independently. Use ScreenStream on Android to start or stop sharing.
 
 | What you want | What to try |
 | --- | --- |
-| See the whole screen | Choose **Fit to window**. Try **Full screen** if your browser offers it. |
-| Read a tall page | Choose **Fit to width** and scroll down. **Original size** shows the picture at the size your browser received. |
-| Move the controls out of the way | On a touchscreen, tap the image to hide or reveal controls set to auto-hide. |
+| See the whole screen | Choose **Fit to window**. Try **Full screen** if available. |
+| Read a tall page | Choose **Fit to width** and scroll down. **Original size** shows the picture at the dimensions the browser received. |
+| Move controls out of the way | On a touchscreen, tap the image to hide or reveal controls set to auto-hide. The person sharing can choose **Web page settings** → **Controls placement** → **Separate bar** for everyone. |
 | Watch while using another app | Choose **Picture in picture** if available. Select it again if prompted. The floating window can update less often. |
-| Check what’s happening | Open **More** for connection status, picture dimensions and notices from the phone. |
+| Check the connection or picture size | Open **More** for **Status**, **Dimensions** and any notice from the Android device. |
 
-The page tries to reconnect after interruptions. If the phone is sharing and you have access but the picture keeps freezing, try **Retry connection** when offered. Under **More**, change **Streaming method** to **JPEG** to load one picture at a time. This choice lasts until you reload the page.
+The page tries to reconnect after interruptions. If the picture keeps freezing during a live stream,
+choose **Retry connection** when offered. Under **More**, change **Streaming method** to **JPEG**
+to load one picture at a time. Reloading the page restores **MJPEG**.
 
-## Using the stream in other apps
+## Use a player or save an image
 
-In **Stream addresses**, open the menu beside the copy button. Choose **Copy stream link (MJPEG)** for a compatible player or **Copy image link (JPEG)** for one picture. Paste the entire link into the other app.
+Under **Stream addresses**, open the menu beside the copy button.
 
-With PIN protection on, a player that can’t enter a PIN needs a protected media link. If you only get a plain address, wait for it to be ready and copy again, or try another address. See [Links the app shares](docs/server.md#links-the-app-shares) for examples.
+- Choose **Copy stream link (MJPEG)** and paste the entire link into a compatible player.
+- Choose **Copy image link (JPEG)**. Paste the entire link into a browser and save the picture.
+  While sharing is inactive, the image can be the logo or a previous picture.
 
-## Choosing settings
+With PIN protection on, a player that can’t enter a PIN needs a link that includes access.
+If you get a plain address, wait for access to be ready and copy again, or try another address.
+See [link examples and how to save a JPEG with curl](docs/server.md#links-the-app-shares).
 
-[Image](#image) · [Automation](#automation) · [Connection](#connection) · [Web page](#web-page) · [Access](#access)
+## Adjust the picture
 
-Type in **Search settings** to find a control across all five groups. Most changes work while you share. To change the **JPEG encoder**, **HTTP port** or access settings, wait until the stream has fully stopped. You can still change **Hide PIN when starting a stream** while sharing.
+Open **Image settings** or use **Search settings** while sharing. Close an editor to save valid changes.
 
-### Image
+| What you want | What to try |
+| --- | --- |
+| Read small text | Try **Original size** in the browser. On Android, open **Image size** and raise **Scale** from 50% toward 100%, or increase **JPEG quality** from 80. Both can increase traffic. |
+| Reduce traffic or skipped frames | Lower the image size or quality. Under **Frame rate**, choose **FPS limit** or **Interval** to capture less often. Check **Statistics** for **Outgoing traffic** and connections marked **Falling behind**. |
+| Show part of the screen | Choose a half under **Capture area**. To trim edges, enter pixels under **Crop**, leave part of the picture visible and turn on the switch beside **Crop**. |
+| Fit a particular display | Under **Image size**, choose **Size** and enter a width and height. Turn on **Stretch image** only if distortion is acceptable. |
 
-Open **Image settings** and check the result on the viewing device.
+**Never rely on cropping to hide private information.** Scaling can mix pixels across crop edges.
 
-- **Make small text clearer.** Try **Original size** in the browser first. **Image size** defaults to 50%. Raise the scale toward 100% to keep more detail. Increasing **JPEG quality** from its default of 80 can also help. Larger, sharper pictures use more data.
-- **Fit another display.** Set a width and height under **Image size** to fit the picture inside those bounds. **Stretch image** fills the exact size and can distort the picture. The size estimate can differ when you share one app.
-- **Frame a split screen.** Choose the left or right half in **Capture area**. Use **Crop** to trim the edges before rotation. Leave some of the picture visible. Cropping can still show pixels from the edges, so keep sensitive content out of the shared area.
-- **Change the orientation or color.** **Rotation** turns the picture clockwise. **Mirror** flips it after rotation. **Grayscale** removes color.
-- **Use less data.** Reduce size or quality. Under **Frame rate**, choose **FPS limit** for a maximum rate or **Interval** for occasional updates. **Auto** follows the available pictures and the phone’s processing speed. Actual updates can be slower than the limit.
-- **Try another encoder.** If you suspect a problem with the optimized **Auto** setting, stop sharing and try **Standard** under **JPEG encoder**.
+To change **JPEG encoder**, **HTTP port** or [access settings](docs/settings.md#access),
+wait for the stream to stop fully. **Hide PIN when starting a stream** stays available.
 
-### Automation
+## Stop sharing
 
-- **When sharing stops or pauses.** Under **Inactive stream image**, choose **App logo** (the default) or **Last frame**. Until the first picture is available, both show the logo.
-- **During a presentation.** **Keep screen awake** asks Android to leave the screen on. It can still dim and uses more battery. **Stop the stream when the device goes to sleep** ends sharing when the phone sleeps. After waking the phone, tap **Start stream** to share again.
-- **After a network change.** **Stop stream after address loss** always runs. Choose how long to wait when no address matches your filter, from 10 seconds to 30 minutes. The default is one minute. Any matching address cancels the countdown, even if viewers can’t use it. The number of viewers has no effect.
-- **When the picture skips.** **Warn about skipped frames** can show “Frames skipped” when an MJPEG connection falls behind. Sharing continues.
+Tap **Stop stream** in ScreenStream or **Stop** in the notification.
+Viewers can leave the page open and watch again the next time you tap **Start stream**.
 
-### Connection
+- **Take a break.** Under **Automation settings**, choose **App logo** for **Inactive stream image**.
+  Switching back to **Last frame** can reveal an earlier picture, even after a PIN change.
+- **Check connections.** Expand **Statistics** under **Stream addresses** and tap **View all** if available.
+  One person can have several connections. A browser showing only the built-in logo or PIN form
+  requests no pictures, so an empty list doesn’t mean access has ended. If you see an unfamiliar
+  connection, [change the PIN](#change-audiences) before restarting.
+- **Disconnect everyone.** Switch streaming methods or tap the power icon in the header and confirm **Exit**.
+  This also discards the server’s copy. Buffered pictures can still arrive after Stop.
+  A disconnected browser can keep its last picture. You can’t erase what viewers already received.
 
-- **Network filter** starts with private IPv4 addresses on Wi-Fi and Ethernet. Each address must match a choice in every group. Adding a network type, IP version or address type can make the stream reachable from more places. Removing one can disconnect viewers. Some hotspots and USB connections appear under **Other**.
-- **HTTP port** defaults to 8080. If another app is using it, stop sharing and try another port. Send fresh links after changing the port.
+**Use Quick Settings.** On Android 13 or later, tap the gear in the header to open **App settings**, then select
+**Add Quick Settings tile**. Tap **Stop stream** in Quick Settings while sharing.
+In standby, **Open ScreenStream** opens the app without starting capture.
 
-### Web page
-
-These choices affect everyone viewing the page. You can change them while sharing.
-
-- Set **Background** and **Stream name** for your presentation. The default name usually shows your device’s make and model. Turning off **Show stream name** hides the label on the page. The browser tab still uses the name, so clear it or choose a new one for privacy.
-- Use **Stream name placement** and **Controls placement** to place each at the top or bottom. **Over image** can auto-hide. **Separate bar** reserves space outside the picture, which helps when a toolbar sits at the edge.
-
-### Access
-
-- With **PIN protection** on, **New PIN on open** creates a fresh code each time you open MJPEG mode. Starting another stream in the same mode keeps the code. **Permanent PIN** keeps the same code for regular viewers and lets you type your own. **Generate new PIN** works with either choice.
-- **Limit PIN attempts** is on by default. After five wrong entries from the same network address, PIN entry from that address is blocked for three minutes by default. Wait for the countdown. People already watching keep their access.
-- **Hide PIN when starting a stream** is on by default. Hide the PIN yourself before Start to keep it out of the first picture.
-
-## Reading the statistics
-
-Tap **Statistics** under **Stream addresses**. These measurements come from the phone. Check a viewer’s screen to see the result.
-
-- **Viewer connections** lists connections receiving images. One person can appear more than once, and a connection can linger briefly after it ends. A page showing the built-in logo or PIN form requests no pictures. If you see an unfamiliar address, [review access](#who-can-watch).
-- **Outgoing traffic** shows how much picture data the phone sends each second across all viewers. Each viewer uses a separate connection. Watch the last minute of traffic while changing image size or quality.
-- **Frame rate** estimates how often the phone produces JPEGs. **Falling behind** means an MJPEG connection has been skipping pictures. **Engine statistics** shows the last JPEG size and average processing times to help compare settings.
+On [Android 15 QPR1 and later](https://developer.android.com/media/grow/media-projection#status_bar_chip_auto_stop),
+you can also stop sharing from the status bar. Locking the device ends sharing automatically.
 
 ## Troubleshooting
 
 | What you see | What to try |
 | --- | --- |
-| **Start stream** unavailable or no addresses | Check Wi-Fi, [permissions](#make-sure-viewers-can-reach-you) and the [Network filter](#connection). For **Address unavailable**, retry or try another port. |
-| The page won’t open | Check the full address, including `http://` and the port. Try a network that allows devices to reach one another. If the page says the browser can’t connect, try another browser. |
-| A PIN prompt or an expired link | Ask for a new link or the current PIN. Wait out any countdown. |
-| The logo or a permission notice | Check **Start stream** and finish the Android sharing prompt on the phone. |
-| “Image unavailable” or a frozen picture | Check access and confirm the phone is sharing. Try **Retry connection** or switch to **JPEG** under **More**. |
-| “Check image settings and start the stream again.” | Adjust the crop, capture area or image size, then tap **Start stream**. |
-| “Streaming is paused…” | Check the reason on the phone. Adjust the crop or image size, use a smaller image if resources are low, or wait for screen capture to return. You can stop even if the first picture hasn’t arrived. |
-| Black or missing areas | Check which app or screen you shared. Android can hide protected content. Colors can also differ, especially with HDR video. |
-| Sharing stopped on its own | Check [Automation](#automation) and whether the device locked. Tap **Start stream** to resume. |
-| Choppy picture or “Frames skipped” | Reduce image size, JPEG quality or frame rate. Check the viewer’s Wi-Fi signal. |
-| The last picture is still visible after Stop | Set **Inactive stream image** to **App logo**. |
-| “Still stopping the stream…” persists | Wait a little longer. If the app offers **Restart mode**, use it and start sharing again. |
+| No stream address or **Start stream** unavailable | Check Wi-Fi, allow [local network access](#connect-viewers) and review **Network filter**. Wait for an address to become ready and PIN changes to save. |
+| **Address or port unavailable** | Tap the error to retry. If the port is in use, stop sharing, choose another **HTTP port** in **Connection settings** and send fresh links. |
+| **Permission denied**, **Server unavailable** or **Server failed** | Tap the error to retry. |
+| **Local network permission required** | Tap **Request permission** or **Open settings** to allow local network access. |
+| The page won’t open | Check the address, including `http://` and the port. Try a network that lets devices reach each other. If the page says the browser can’t connect, try another browser. |
+| The browser blocks an unsafe or restricted port | Stop sharing. In **Connection settings**, try **HTTP port** 8080 and send fresh links. |
+| A link stops working after a network change | Tap the address error to retry. If the address still looks ready, reopen MJPEG mode and share a fresh link. |
+| A PIN prompt or an expired link | Ask for the current PIN or a fresh link. If the prompt returns after a correct PIN, allow cookies for the device address. By default, five wrong entries from one IP address block PIN entry for three minutes. Wait for the countdown to end. |
+| The logo or a permission notice | Tap **Start stream** if needed and finish the Android sharing prompt. |
+| “Image unavailable” or a frozen picture | Check access and confirm the device is sharing. Try **Retry connection** or [switch to JPEG](#watch-in-a-browser). |
+| “Screen capture failed. Try starting the stream again.” | Tap **Start stream** again. If the app offers **Restart mode**, use it. Share fresh links after restarting. |
+| You suspect a JPEG encoding problem | Once sharing has fully stopped, open **Image settings**, set **JPEG encoder** to **Standard** and try again. |
+| “The image settings don’t fit the selected area…” | Adjust **Capture area**, **Crop** or **Image size**, then tap **Start stream**. |
+| “Streaming is paused” | Check the message above the addresses. Adjust the crop or image size, try a smaller picture if resources are low, or wait for capture to return. You can stop even before the first picture arrives. |
+| Black or missing areas | Check which app or screen you shared. Android can hide protected content. Colors can differ, especially with HDR video. |
+| Sharing stops unexpectedly | Check whether the device locked or all stream addresses became unavailable. [Automatic stream stop](docs/settings.md#automation) defaults to 60 seconds without a ready address. Losing the last viewer alone won’t stop sharing. Tap **Start stream** to resume. |
+| Choppy picture or “Frames skipped” | [Reduce image size, JPEG quality or frame rate](#adjust-the-picture). Check the viewer’s Wi-Fi signal. |
+| A previous picture is visible after Stop | Choose **App logo** under **Inactive stream image**. Disconnected browsers can keep their last picture. |
+| “Still stopping the stream…” persists | Wait a little longer. If the app offers **Restart mode**, use it and start sharing again. Share fresh links after restarting. |
 
-## Learn more
+## More documentation
 
-- [Architecture](docs/architecture.md) follows a picture from your screen to each viewer.
-- [HTTP server](docs/server.md#links-the-app-shares) helps you choose a link for a browser, a player or a single picture.
-
-For work on the implementation, start with the [maintainer guide](internal/README.md).
+- [Settings](docs/settings.md) covers defaults, limits, when changes take effect and [statistics](docs/settings.md#statistics).
+- [Architecture](docs/architecture.md) explains how ScreenStream delivers one picture to multiple viewers.
+- [HTTP server](docs/server.md) describes the HTTP and WebSocket protocol for custom clients.

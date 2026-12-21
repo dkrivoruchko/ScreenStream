@@ -2,26 +2,37 @@
 <resources>
     <!-- Mode -->
     <string name="mjpeg_method_title">MJPEG: Direkt im Browser ansehen</string>
-    <string name="mjpeg_method_summary">Zuschauer sehen im Browser zu, direkt mit diesem Gerät verbunden. Kein Internet nötig.</string>
+    <string name="mjpeg_method_summary">Zuschauer verbinden sich im Browser direkt mit diesem Gerät. Kein Internet nötig.</string>
     <string name="mjpeg_method_conditions">Kein Audio · Erreichbares, vertrauenswürdiges Netzwerk · Unverschlüsseltes HTTP</string>
-    <string name="mjpeg_method_intro">MJPEG zeigt Ihren Bildschirm als schnelle Bildfolge. Zuschauer öffnen einen Link im Browser und verbinden sich direkt mit diesem Gerät.</string>
+    <string name="mjpeg_method_intro">MJPEG zeigt deinen Bildschirm als schnelle Bildfolge. Zuschauer öffnen einen Link im Browser und verbinden sich direkt mit diesem Gerät.</string>
     <string-array name="mjpeg_method_benefits">
         <item>Zuschauer öffnen einfach einen Link. Keine App und kein Konto nötig.</item>
         <item>Funktioniert ohne Internet, wenn Zuschauer dieses Gerät erreichen können.</item>
         <item>Bild zuschneiden, skalieren, drehen oder spiegeln.</item>
-        <item>Zuschauen mit optionaler PIN schützen. Mit Zugangslinks kommen eingeladene Zuschauer ohne Eingabe der PIN hinein.</item>
-        <item>Auch andere Apps, die MJPEG- oder JPEG-Links unterstützen, können den Stream anzeigen.</item>
+        <item>Du kannst den Stream mit einer PIN schützen. Wer einen Zugangslink hat, kann ohne PIN zuschauen.</item>
+        <item>Kompatible Apps können den MJPEG-Stream oder ein einzelnes JPEG-Bild öffnen.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Nur Bilder. Kein Audio.</item>
         <item>Zuschauer müssen sich direkt mit diesem Gerät verbinden, zum Beispiel im selben WLAN oder über ein VPN. Gast- und öffentliche Netzwerke blockieren das oft.</item>
-        <item>Die Verbindung ist nicht verschlüsselt. Verwenden Sie ein vertrauenswürdiges Netzwerk.</item>
+        <item>Die Verbindung ist nicht verschlüsselt. Verwende ein Netzwerk, dem du vertraust.</item>
         <item>Jeder Zuschauer erhält separate Bilder. Mehr Zuschauer verbrauchen daher mehr Daten.</item>
     </string-array>
+
+    <string name="mjpeg_mode_unresponsive">MJPEG reagiert nicht. Warte einen Moment oder starte den Modus neu.</string>
+    <string name="mjpeg_mode_unavailable">Der MJPEG-Modus ist nicht verfügbar. Versuche es gleich noch einmal.</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Ausgeklappt</string>
     <string name="mjpeg_collapsed">Eingeklappt</string>
+    <string name="mjpeg_value_unavailable">Nicht verfügbar</string>
+
+    <string name="mjpeg_copy_label">Kopieren</string>
+
+    <string name="mjpeg_pin_show_label">Anzeigen</string>
+    <string name="mjpeg_pin_show_description">PIN anzeigen</string>
+    <string name="mjpeg_pin_hide_label">Ausblenden</string>
+    <string name="mjpeg_pin_hide_description">PIN ausblenden</string>
 
     <string name="mjpeg_pref_value_on">An</string>
     <string name="mjpeg_pref_value_off">Aus</string>
@@ -29,7 +40,6 @@
     <string name="mjpeg_pref_value_not_set">Nicht festgelegt</string>
     <string name="mjpeg_pref_default_option">%1$s (Standard)</string>
     <string name="mjpeg_pref_default_value">Standard: %1$s</string>
-    <string name="mjpeg_pref_setup_locked">Verfügbar, sobald der Stream vollständig gestoppt ist</string>
 
     <string name="mjpeg_pref_search_placeholder">Einstellungen suchen</string>
     <string name="mjpeg_pref_search_clear">Suche löschen</string>
@@ -39,39 +49,40 @@
     <string name="mjpeg_stats_title">Statistik</string>
     <string name="mjpeg_stats_connections_title">Zuschauerverbindungen</string>
     <string name="mjpeg_stats_show_full_list">Alle anzeigen</string>
-    <string name="mjpeg_stats_more_connections_count">%1$s weitere</string>
+    <string name="mjpeg_stats_more_connections_count">Weitere: %1$s</string>
     <string name="mjpeg_stats_view_all_connections">Alle Verbindungen anzeigen</string>
-    <string name="mjpeg_stats_connected_clients_count">Aktive Verbindungen: %1$s</string>
-    <string name="mjpeg_stats_active_connections_count">Aktiv: %1$s</string>
+    <string name="mjpeg_stats_active_connections_full">Aktive Verbindungen: %1$s</string>
+    <string name="mjpeg_stats_active_connections_short">Aktiv: %1$s</string>
     <string name="mjpeg_stats_outgoing_traffic">Ausgehender Datenverkehr</string>
     <string name="mjpeg_stats_engine_title">Engine-Statistik</string>
     <string name="mjpeg_stats_frame_rate">Bildrate</string>
     <string name="mjpeg_stats_recently_disconnected">Kürzlich getrennt: %1$s</string>
-    <string name="mjpeg_stats_slow_reader">Fällt zurück</string>
+    <string name="mjpeg_stats_slow_reader">Verzögert</string>
     <string name="mjpeg_stats_unavailable">—</string>
-    <string name="mjpeg_stats_fps_value">%1$s FPS</string>
-    <string name="mjpeg_stats_mbps_value">%1$s Mbit/s</string>
-    <string name="mjpeg_stats_sent_value">Gesendet: %1$s MB</string>
+    <string name="mjpeg_stats_fps_value">%1$s\u00A0FPS</string>
+    <string name="mjpeg_stats_mbps_value">%1$s\u00A0Mbit/s</string>
+    <string name="mjpeg_stats_sent_value">Gesendet: %1$s\u00A0MB</string>
     <string name="mjpeg_stats_client_current_value">Aktuell: %1$s</string>
     <string name="mjpeg_stats_chart_title">%1$s: %2$s</string>
     <string name="mjpeg_stats_chart_recorded_range">%1$s. Aufgezeichneter Bereich: %2$s bis %3$s.</string>
-    <string name="mjpeg_stats_ms_value">%1$s ms</string>
-    <string name="mjpeg_stats_kb_value">%1$s kB</string>
-    <string name="mjpeg_stats_chart_start">−60 s</string>
-    <string name="mjpeg_stats_chart_middle">−30 s</string>
+    <string name="mjpeg_stats_ms_value">%1$s\u00A0ms</string>
+    <string name="mjpeg_stats_less_than_ms_value">&lt;%1$s\u00A0ms</string>
+    <string name="mjpeg_stats_kb_value">%1$s\u00A0kB</string>
+    <string name="mjpeg_stats_chart_start">−60\u00A0s</string>
+    <string name="mjpeg_stats_chart_middle">−30\u00A0s</string>
     <string name="mjpeg_stats_chart_now">Jetzt</string>
 
     <string name="mjpeg_stats_frames">Bilder</string>
-    <string name="mjpeg_stats_encoded">Codiert</string>
+    <string name="mjpeg_stats_encoded_frames">Codiert</string>
     <string name="mjpeg_stats_produced">Erzeugt</string>
     <string name="mjpeg_stats_processing">Verarbeitung</string>
     <string name="mjpeg_stats_mean_read">Durchschnittliche Lesezeit pro Bild</string>
     <string name="mjpeg_stats_mean_encode">Durchschnittliche Codierzeit</string>
     <string name="mjpeg_stats_last_jpeg">Letzte JPEG-Größe</string>
-    <string name="mjpeg_stats_skipped_frames">Bildverluste und Fehler</string>
+    <string name="mjpeg_stats_drops_and_errors">Bildverluste und Fehler</string>
     <string name="mjpeg_stats_production_stale">Erzeugung · veraltet</string>
     <string name="mjpeg_stats_production_failed">Erzeugung · fehlgeschlagen</string>
-    <string name="mjpeg_stats_production_total">Erzeugung · gesamt</string>
+    <string name="mjpeg_stats_production_drop_reasons_total">Erzeugung · alle Gründe</string>
     <string name="mjpeg_stats_delivery_errors">Übergabe · Fehler</string>
 
     <!-- Shared network labels -->
@@ -85,12 +96,18 @@
     <string name="mjpeg_network_loopback">Loopback</string>
     <string name="mjpeg_network_ipv4_link_local">IPv4 link-local</string>
 
-    <!-- Stream screen and shared PIN controls -->
+    <!-- Stream screen and access controls -->
     <string name="mjpeg_stream_start_capture">Stream starten</string>
     <string name="mjpeg_stream_stop_capture">Stream stoppen</string>
+    <string name="mjpeg_stream_stop_countdown">Jetzt stoppen\u00A0· noch\u00A0%1$d\u00A0s</string>
     <string name="mjpeg_stream_skipped_frames_warning">Bilder übersprungen</string>
     <string name="mjpeg_stream_stop_delayed">Stream wird noch gestoppt…</string>
-    <string name="mjpeg_error_start_invalid_request">Prüfe die Bildeinstellungen und starte den Stream erneut.</string>
+    <string name="mjpeg_error_capture_failed">Die Bildschirmaufnahme ist fehlgeschlagen. Versuche, den Stream erneut zu starten.</string>
+    <string name="mjpeg_error_invalid_image_settings">Die Bildeinstellungen passen nicht zum ausgewählten Bereich. Prüfe „Aufnahmebereich“, „Zuschneiden“ und „Bildgröße“ und versuche es erneut.</string>
+    <string name="mjpeg_suspension_title">Stream pausiert</string>
+    <string name="mjpeg_suspension_invalid_request">Die Bildeinstellungen passen nicht zum geteilten Inhalt</string>
+    <string name="mjpeg_suspension_unavailable">Bildschirmaufnahme ist gerade nicht verfügbar</string>
+    <string name="mjpeg_suspension_resources">Nicht genügend Geräteressourcen. Versuche eine kleinere Bildgröße.</string>
     <string name="mjpeg_error_suspension_invalid_request">Stream pausiert: Die Bildeinstellungen passen nicht zum geteilten Inhalt</string>
     <string name="mjpeg_error_suspension_unavailable">Stream pausiert: Bildschirmaufnahme ist gerade nicht verfügbar</string>
     <string name="mjpeg_error_suspension_resources">Stream pausiert: Nicht genügend Geräteressourcen. Versuche eine kleinere Bildgröße.</string>
@@ -105,7 +122,7 @@
     <string name="mjpeg_address_non_private_ipv4">Nicht privates IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">Nicht privates IPv6</string>
 
-    <string name="mjpeg_address_copy_url">Link kopieren</string>
+    <string name="mjpeg_address_link">Stream-Link</string>
     <string name="mjpeg_address_copied">Link kopiert</string>
     <string name="mjpeg_address_copy_description">Link für %1$s kopieren</string>
     <string name="mjpeg_address_copy_options_description">Link zum Kopieren für %1$s auswählen</string>
@@ -127,23 +144,18 @@
     <string name="mjpeg_local_network_permission_required">Berechtigung für lokales Netzwerk erforderlich</string>
 
     <string name="mjpeg_server_pending">Wird vorbereitet…</string>
-    <string name="mjpeg_server_address_unavailable">Adresse nicht verfügbar</string>
+    <string name="mjpeg_server_address_unavailable">Adresse oder Port nicht verfügbar</string>
     <string name="mjpeg_server_permission_denied">Zugriff verweigert</string>
     <string name="mjpeg_server_io_failure">Server nicht verfügbar</string>
     <string name="mjpeg_server_unknown_failure">Serverfehler</string>
     <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_server_retry_description">Server unter %1$s erneut starten</string>
+    <string name="mjpeg_server_retry_description">Erneut versuchen, den Server unter %1$s zu starten</string>
 
     <string name="mjpeg_stream_pin_label">PIN:</string>
-    <string name="mjpeg_pin_mask">••••••</string>
     <string name="mjpeg_stream_pin_hidden">PIN ausgeblendet</string>
-    <string name="mjpeg_pin_show_label">Anzeigen</string>
-    <string name="mjpeg_pin_show_description">PIN anzeigen</string>
-    <string name="mjpeg_pin_hide_label">Ausblenden</string>
-    <string name="mjpeg_pin_hide_description">PIN ausblenden</string>
-    <string name="mjpeg_stream_pin_copy">PIN kopieren</string>
+    <string name="mjpeg_stream_pin_copy_description">PIN kopieren</string>
     <string name="mjpeg_stream_pin_copied">PIN kopiert</string>
-    <string name="mjpeg_stream_pin_hint_access">Teile oben einen Link oder QR-Code.\nZuschauer geben diese PIN ein, wenn sie danach gefragt werden.</string>
+    <string name="mjpeg_stream_access_hint">Teile einen Link oder QR-Code von oben.\nZuschauer geben die PIN ein, wenn sie dazu aufgefordert werden.</string>
 
     <!-- Image settings -->
     <string name="mjpeg_pref_image_group">Bildeinstellungen</string>
@@ -169,22 +181,21 @@
 
     <string name="mjpeg_pref_image_size">Bildgröße</string>
     <string name="mjpeg_pref_image_size_summary">Skalierung oder Abmessungen festlegen</string>
-    <string name="mjpeg_pref_image_size_scale_value">%1$s%%</string>
+    <string name="mjpeg_pref_image_size_scale_value">%1$s\u00A0%%</string>
     <string name="mjpeg_pref_image_size_stretch">Bild strecken</string>
     <string name="mjpeg_pref_image_size_stretch_value">Strecken</string>
     <string name="mjpeg_pref_image_size_fit_description">Passt in Breite und Höhe und behält die Proportionen bei</string>
     <string name="mjpeg_pref_image_size_stretch_description">Füllt die genaue Breite und Höhe aus. Das Bild kann verzerrt wirken.</string>
-    <string name="mjpeg_pref_image_size_estimate_note">Schätzung anhand des Bildschirms; eine freigegebene App kann eine andere Größe haben</string>
+    <string name="mjpeg_pref_image_size_estimate_note">Schätzung anhand des Bildschirms; eine geteilte App kann eine andere Größe haben</string>
     <string name="mjpeg_pref_image_size_source">Bildschirm: %1$s</string>
     <string name="mjpeg_pref_image_size_result">Geschätzte Bildgröße: %1$s</string>
-    <string name="mjpeg_pref_image_size_estimate_unavailable">Nicht verfügbar</string>
     <string name="mjpeg_pref_image_size_scale">Skalierung</string>
     <string name="mjpeg_pref_image_size_target">Größe</string>
     <string name="mjpeg_pref_image_size_default">Standard: %1$s %2$s</string>
-    <string name="mjpeg_pref_image_size_scale_label" formatted="false">Skalierung (bis 200%)</string>
-    <string name="mjpeg_pref_image_size_width_label">Breite (1–8192 px)</string>
-    <string name="mjpeg_pref_image_size_height_label">Höhe (1–8192 px)</string>
-    <string name="mjpeg_pref_image_size_scale_error">Gib eine Zahl größer als 0 und höchstens 200 ein</string>
+    <string name="mjpeg_pref_image_size_scale_label" formatted="false">Skalierung (bis 200\u00A0%)</string>
+    <string name="mjpeg_pref_image_size_width_label">Breite (1–\u20608192\u00A0px)</string>
+    <string name="mjpeg_pref_image_size_height_label">Höhe (1–\u20608192\u00A0px)</string>
+    <string name="mjpeg_pref_image_size_scale_error">Gib eine Zahl von 0,01 bis 200 ein</string>
     <string name="mjpeg_pref_image_size_dimension_error">Gib eine ganze Zahl von 1 bis 8192 ein</string>
     <string name="mjpeg_pref_image_size_enlargement_warning">Vergrößern liefert keine zusätzlichen Details und kann den Stream verlangsamen</string>
     <string name="mjpeg_pref_image_size_value">%1$d × %2$d</string>
@@ -212,15 +223,15 @@
     <string name="mjpeg_pref_image_rate_auto_description">Versucht, die höchste Bildrate beizubehalten</string>
 
     <string name="mjpeg_pref_image_rate_fps">FPS-Limit</string>
-    <string name="mjpeg_pref_image_rate_fps_description">Begrenzt die Zahl der pro Sekunde aufgenommenen Bilder</string>
-    <string name="mjpeg_pref_image_rate_fps_value">Bis zu %1$d fps</string>
+    <string name="mjpeg_pref_image_rate_fps_description">Begrenzt, wie viele neue Bilder pro Sekunde vom Bildschirm aufgenommen werden</string>
+    <string name="mjpeg_pref_image_rate_fps_value">Bis zu %1$d\u00A0FPS</string>
     <string name="mjpeg_pref_image_rate_fps_label">Bilder/Sekunde (1–120)</string>
     <string name="mjpeg_pref_image_rate_fps_error">Gib eine ganze Zahl von 1 bis 120 ein</string>
     <string name="mjpeg_pref_image_rate_fps_help">Die tatsächliche Bildrate kann unter dem Limit liegen</string>
 
     <string name="mjpeg_pref_image_rate_interval">Intervall</string>
     <string name="mjpeg_pref_image_rate_interval_description">Legt den Mindestabstand zwischen Aufnahmen fest</string>
-    <string name="mjpeg_pref_image_rate_interval_value">%1$s s</string>
+    <string name="mjpeg_pref_image_rate_interval_value">%1$s\u00A0s</string>
     <string name="mjpeg_pref_image_rate_interval_label">Intervall (1–3600 Sekunden)</string>
     <string name="mjpeg_pref_image_rate_interval_error">Gib ein Intervall von 1 bis 3600 Sekunden ein</string>
     <string name="mjpeg_pref_image_rate_interval_help">Das Intervall begrenzt, wie oft neue Bilder aufgenommen werden</string>
@@ -228,7 +239,6 @@
     <string name="mjpeg_pref_image_encoder">JPEG-Encoder</string>
     <string name="mjpeg_pref_image_encoder_summary">Wähle, wie JPEG-Bilder erstellt werden</string>
     <string name="mjpeg_pref_image_encoder_standard">Standard</string>
-    <string name="mjpeg_pref_image_encoder_locked">Verfügbar, sobald der Stream vollständig gestoppt ist</string>
     <string name="mjpeg_pref_image_encoder_auto_description">Optimierte Codierung, wenn verfügbar</string>
     <string name="mjpeg_pref_image_encoder_standard_description">Deaktiviert die Codierungsoptimierung</string>
 
@@ -236,13 +246,13 @@
     <string name="mjpeg_pref_automation_group">Automatisierung</string>
     <string name="mjpeg_pref_automation_save_error">Automatisierungseinstellungen konnten nicht gespeichert werden</string>
 
-    <string name="mjpeg_pref_automation_address_loss_timeout">Stream bei Adressverlust stoppen</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_summary">Stream stoppen, wenn keine Streamadressen mehr vorhanden sind</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_value">Nach %1$d s</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout">Automatischer Stream-Stopp</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_summary">Stoppzeitpunkt festlegen, wenn keine Adresse bereit ist</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_value">Nach %1$d\u00A0s</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_label">Verzögerung (10–1800 Sekunden)</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_default">Standard: %1$s Sekunden</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_default">Standard: %1$s\u00A0Sekunden</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">Gib eine ganze Zahl von 10 bis 1800 ein</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">Wird rechtzeitig eine zum Filter passende Adresse erkannt, entfällt der automatische Stopp.</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">Ist eine Streamadresse rechtzeitig bereit, läuft der Stream weiter. Andernfalls endet er für alle.</string>
 
     <string name="mjpeg_pref_automation_inactive_image">Bild bei inaktivem Stream</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">Was Zuschauer sehen, wenn kein Livebild verfügbar ist</string>
@@ -252,7 +262,7 @@
     <string name="mjpeg_pref_automation_keep_awake">Bildschirm eingeschaltet lassen</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">Bildschirm während des Streamens nach Möglichkeit eingeschaltet lassen</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">Stream beim Wechsel in den Ruhezustand stoppen</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">Im Ruhezustand stoppen</string>
     <string name="mjpeg_pref_automation_stop_on_screen_off_summary">Bei einer Bildschirmsperre kann Android die Aufnahme auch bei deaktivierter Option beenden.</string>
 
     <string name="mjpeg_pref_automation_skipped_frames_warning">Vor übersprungenen Bildern warnen</string>
@@ -307,7 +317,7 @@
     <string name="mjpeg_pref_web_controls_placement">Position der Bedienelemente</string>
     <string name="mjpeg_pref_web_controls_placement_summary">Position und Darstellung der Bedienelemente auswählen</string>
 
-    <string name="mjpeg_pref_web_placement_value">%1$s · %2$s · %3$s</string>
+    <string name="mjpeg_pref_web_placement_value">%1$s, %2$s, %3$s</string>
     <string name="mjpeg_pref_web_position">Position</string>
     <string name="mjpeg_pref_web_position_top">Oben</string>
     <string name="mjpeg_pref_web_position_bottom">Unten</string>
@@ -323,29 +333,30 @@
     <string name="mjpeg_pref_access_save_error">Zugriffseinstellungen konnten nicht gespeichert werden</string>
 
     <string name="mjpeg_pref_access_protection">PIN-Schutz</string>
-    <string name="mjpeg_pref_access_protection_summary">PIN oder Zugangslink zum Ansehen des Streams verlangen</string>
-    <string name="mjpeg_pref_access_protection_default">Standard: %1$s · %2$s</string>
-    <string name="mjpeg_pref_access_policy_label">PIN-Regel</string>
-    <string name="mjpeg_pref_access_policy_new_on_module_start">Neue PIN beim Öffnen</string>
-    <string name="mjpeg_pref_access_policy_permanent">Feste PIN</string>
-    <string name="mjpeg_pref_access_policy_help">Wenn der PIN-Schutz aktiviert ist, erstellt „Neue PIN beim Öffnen“ bei jedem Öffnen des MJPEG-Modus eine neue PIN. Beim Starten des Streams bleibt die PIN gleich.</string>
+    <string name="mjpeg_pref_access_protection_summary">PIN oder Zugangslink zum Ansehen des Streams verlangen. Bei einer Änderung werden alle Zuschauer getrennt.</string>
 
     <string name="mjpeg_pref_access_pin">PIN</string>
-    <string name="mjpeg_pref_access_pin_summary">Gespeicherte PIN für den Streamzugriff</string>
-    <string name="mjpeg_pref_access_pin_unavailable">Keine gespeicherte PIN</string>
+    <string name="mjpeg_pref_access_pin_summary">PIN für den Streamzugriff festlegen oder generieren</string>
+    <string name="mjpeg_pref_access_policy_label">PIN-Regel</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start">Neue PIN beim Öffnen</string>
+    <string name="mjpeg_pref_access_policy_permanent">Dauerhafte PIN</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start_short">Neu beim Öffnen</string>
+    <string name="mjpeg_pref_access_policy_permanent_short">Dauerhaft</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start_help">Wenn der PIN-Schutz aktiviert ist, wird bei jedem Öffnen des MJPEG-Modus eine neue PIN generiert. Beim Starten des Streams bleibt die PIN gleich.</string>
+    <string name="mjpeg_pref_access_policy_permanent_help">Die PIN bleibt gleich, bis du sie änderst.</string>
     <string name="mjpeg_pref_access_pin_label">PIN (6 Ziffern)</string>
     <string name="mjpeg_pref_access_pin_error">Gib sechs Ziffern (0–9) ein</string>
-    <string name="mjpeg_pref_access_pin_regenerate">Neue PIN erstellen</string>
-    <string name="mjpeg_pref_access_pin_permanent_help">Um eine eigene PIN einzugeben, wähle „Feste PIN“ unter PIN-Schutz</string>
+    <string name="mjpeg_pref_access_pin_change_effect">Wenn du die PIN änderst, werden alle Zuschauer getrennt, sobald du diesen Editor schließt.</string>
+    <string name="mjpeg_pref_access_pin_regenerate">Neue PIN generieren</string>
 
-    <string name="mjpeg_pref_access_wrong_pins">PIN-Versuche begrenzen</string>
-    <string name="mjpeg_pref_access_wrong_pins_summary">PIN-Eingabe nach fünf Fehlversuchen sperren</string>
-    <string name="mjpeg_pref_access_wrong_pins_value">%1$d min</string>
-    <string name="mjpeg_pref_access_wrong_pins_label">Sperrdauer (1–60 Minuten)</string>
-    <string name="mjpeg_pref_access_wrong_pins_default">Standard: %1$s · %2$s min</string>
-    <string name="mjpeg_pref_access_wrong_pins_error">Gib eine ganze Zahl von 1 bis 60 ein</string>
-    <string name="mjpeg_pref_access_wrong_pins_help">Sperrt die PIN-Eingabe für die IP-Adresse, von der die Versuche kamen. Zuschauer, die bereits zusehen, bleiben verbunden.</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit">PIN-Versuche begrenzen</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_summary">PIN-Eingabe für eine IP-Adresse nach 5 Fehlversuchen vorübergehend sperren</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_value">%1$d\u00A0min</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_label">Sperrdauer (1–60 Minuten)</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_default">Standard: %1$s · %2$s\u00A0min</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_error">Gib eine ganze Zahl von 1 bis 60 ein</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_help">Aktuelle Zuschauer bleiben verbunden.</string>
 
-    <string name="mjpeg_pref_access_hide_pin_on_start">PIN beim Streamstart ausblenden</string>
+    <string name="mjpeg_pref_access_hide_pin_on_start">PIN beim Starten des Streams ausblenden</string>
     <string name="mjpeg_pref_access_hide_pin_on_start_summary">Du kannst die PIN wieder anzeigen</string>
 </resources>

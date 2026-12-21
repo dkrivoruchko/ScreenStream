@@ -2,11 +2,13 @@ package io.screenstream.mjpeg.ui
 
 import androidx.compose.runtime.Immutable
 import io.screenstream.core.module.StreamingModule
+import io.screenstream.core.networkaddress.AddressCategory
+import io.screenstream.core.networkaddress.AddressFamily
+import io.screenstream.core.networkaddress.InterfaceType
+import io.screenstream.core.networkaddress.IpKey
 import io.screenstream.mjpeg.MjpegCaptureSession.SessionStatistics
 import io.screenstream.mjpeg.MjpegCaptureSession.State.SuspensionProblem
 import io.screenstream.mjpeg.http.HttpDelivery
-import io.screenstream.mjpeg.networkaddress.AddressFamily
-import io.screenstream.mjpeg.networkaddress.InterfaceType
 import io.screenstream.mjpeg.settings.MjpegSettings
 import io.screenstream.mjpeg.settings.SecretValue
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +29,14 @@ internal interface UiController {
     sealed interface Command {
         data object Start : Command
 
+        /**
+         * Brackets one save of the PIN, its policy or PIN protection, including a failed, cancelled or unchanged save.
+         *
+         * Send true before the save and exactly one false when it ends.
+         * Start stays blocked until all such saves end and the controller applies a fresh settings snapshot.
+         */
+        data class AccessSaveChanged(val saving: Boolean) : Command
+
         /** A stale Stop cannot end a replacement capture. */
         data class Stop(val attempt: StreamingModule.CaptureAttemptId) : Command
 
@@ -34,11 +44,17 @@ internal interface UiController {
         data class RetryServer(val serverId: Uuid) : Command
     }
 
-    /** Setup edits remain restricted through capture cleanup and after failed cleanup. */
+    /**
+     * The last published [editPolicy] allows setup edits only if the controller was idle when it published
+     * this snapshot. The UI can retain an earlier snapshot during shutdown.
+     */
     data class State(
         val instanceId: StreamingModule.InstanceId,
         val action: Action,
         val addressServers: List<AddressServer> = emptyList(),
+        val isDiscovering: Boolean = false,
+        /** Seconds, rounded up, until capture stops for lack of an available listener. Null when no countdown runs. */
+        val remainingSeconds: Int? = null,
         val suspensionProblem: SuspensionProblem? = null,
         val editPolicy: MjpegSettings.EditPolicy = MjpegSettings.EditPolicy.LiveOnly,
         val appliedPin: SecretValue? = null,
@@ -46,6 +62,13 @@ internal interface UiController {
         val statistics: Statistics = Statistics(),
     )
 
+    /**
+     * A null rate means no measurement. [currentFps] is available only while capture is Active.
+     * Byte rates count completed JPEG payloads between HTTP samples. [clientBytesPerSecond] is keyed by
+     * [HttpDelivery.ClientInfo.id] and omits clients without a usable previous sample.
+     * Byte rates and [history] span capture attempts. [sessionStatistics] belongs to the latest attempt
+     * and remains after it ends.
+     */
     data class Statistics(
         val currentFps: Double? = null,
         val outgoingBytesPerSecond: Double? = null,
@@ -67,7 +90,7 @@ internal interface UiController {
     )
 
     /**
-     * [addressId] identifies the discovery row; [serverId] identifies its planned HTTP incarnation,
+     * [ip] and [port] identify one row. [serverId] identifies its planned HTTP incarnation,
      * including Pending/Failed, and is absent without a permitted plan.
      * Opening uses the public endpoint. Copy, share and QR use [accessUrl] when available, otherwise the public endpoint,
      * even before Listening. These actions use the supplied row without rechecking discovery or server status.
@@ -75,18 +98,15 @@ internal interface UiController {
      */
     @Immutable
     data class AddressServer(
-        val addressId: Long,
+        val ip: IpKey,
         val serverId: Uuid?,
-        val interfaceName: String,
         val interfaceType: InterfaceType,
         val family: AddressFamily,
-        val isPrivate: Boolean,
+        val category: AddressCategory,
         val address: String,
         val port: Int,
         val status: ServerStatus,
         val accessUrl: SecretValue?,
-        val isLoopback: Boolean,
-        val isLinkLocal: Boolean,
         val isPortable: Boolean = false,
     ) {
         val publicUrl: String
@@ -97,26 +117,17 @@ internal interface UiController {
             }
     }
 
-    /** Local availability; a failure does not stop other servers or capture. */
+    /** Listener state on this device. It does not prove that viewers can reach the address. */
     @Immutable
     sealed interface ServerStatus {
         data object Pending : ServerStatus
 
         data object Listening : ServerStatus
 
-        /** Missing LAN grant fails the row without a [AddressServer.serverId], so Retry is unavailable. */
-        data class Failed(val reason: ServerFailureReason) : ServerStatus
-    }
+        /** Missing LAN grant. The row has no [AddressServer.serverId], so Retry is unavailable. */
+        data object PermissionRequired : ServerStatus
 
-    enum class ServerFailureReason {
-        AddressUnavailable,
-
-        /** Missing LAN grant or a platform-denied bind. */
-        PermissionDenied,
-
-        IoFailure,
-
-        Unknown,
+        data class Failed(val reason: HttpDelivery.ServerFailure) : ServerStatus
     }
 
     /** Screen controls are advisory; module state can change before a command is handled. */
@@ -124,7 +135,10 @@ internal interface UiController {
     sealed interface Action {
         data class Start(val enabled: Boolean) : Action
 
-        /** No capture action during consent, ordinary startup or cleanup. Suspension allows Stop before Ready. */
+        /**
+         * No capture action before settings arrive or during consent, ordinary startup or cleanup.
+         * The screen shows disabled Start during initial discovery with no addresses. Suspension allows Stop before Ready.
+         */
         data object Busy : Action
 
         data class Stop(val attempt: StreamingModule.CaptureAttemptId) : Action

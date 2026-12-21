@@ -37,7 +37,7 @@ internal class JpegSession(private val state: JpegEncoderState) : RgbaSession {
 
     private var activeRevision: CaptureRevision? = null
 
-    // Keep a revision across pauses for reporting session failures, even after it becomes obsolete.
+    // Keep the latest known revision across pauses for failure reports and stale counts, even after it becomes obsolete.
     private var lastRevision: CaptureRevision? = null
     private var lastOutputInfo: CaptureOutputInfo? = null
     private var continuityToken = Any()
@@ -233,7 +233,8 @@ internal class JpegSession(private val state: JpegEncoderState) : RgbaSession {
 
     // A pause can prevent reuse without invalidating the pixels. A revision can also become
     // obsolete before the pause arrives. Check the latest revision because a frame rate change
-    // can leave pixels from an older revision usable.
+    // can leave pixels from an older revision usable. An unpublished success counts as stale
+    // if the latest known revision is obsolete, even if a retry later publishes the same pixels.
     internal fun isImageStaleForStatsLocked(metadata: FrameMetadata): Boolean =
         metadata.continuityToken !== continuityToken || lastRevision?.status == CaptureRevision.Status.Obsolete
 

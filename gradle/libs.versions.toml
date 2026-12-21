@@ -50,7 +50,7 @@ firebase-bom = "35.3.0"
 
 # Networking
 okhttp = "5.5.1"
-okio = "3.18.2"
+okio = "3.19.0"
 socket = "2.1.2"
 
 # Testing
@@ -152,6 +152,7 @@ junit = { module = "junit:junit", version.ref = "junit" }
 kotlin-test-junit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
+mockk-android = { module = "io.mockk:mockk-android", version.ref = "mockk" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 
 [plugins]

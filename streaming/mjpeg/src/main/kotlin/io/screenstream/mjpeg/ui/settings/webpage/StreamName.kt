@@ -87,7 +87,7 @@ internal fun StreamNameSettingItem(
 }
 
 @Composable
-private fun StreamNameEditor(
+internal fun StreamNameEditor(
     streamName: String,
     onWebPageChange: (WebPageSettings.() -> WebPageSettings) -> Unit,
     onDismiss: () -> Unit,

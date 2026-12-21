@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mode -->
+    <string name="vnc_method_title">VNC: 直接視聴</string>
+    <string name="vnc_method_summary">ネットワーク経由でこのデバイスに接続できる VNC ビューアに画面を共有します。</string>
+    <string name="vnc_method_conditions">閲覧のみ · VNC ビューアが必要 · 音声なし</string>
+    <string name="vnc_method_intro">別のデバイスで VNC ビューアを開き、ここに表示されているホストとポートを入力してログインします。配信を開始すると画面が共有されます。</string>
+    <string-array name="vnc_method_benefits">
+        <item>視聴者は配信開始前に接続でき、配信を停止しても接続を維持できます。</item>
+        <item>配信中に画像とフレームレートを調整できます。</item>
+        <item>VncAuth を選択するか、対応するビューアで X509Plain と TLS を組み合わせて使用します。</item>
+    </string-array>
+    <string-array name="vnc_method_things_to_know">
+        <item>視聴者はこのデバイスに直接接続する必要があります。ゲストネットワークでは接続がブロックされることがあります。</item>
+        <item>視聴者は画面を閲覧できます。リモート操作、ファイル転送、クリップボードの共有はできません。</item>
+        <item>画像サイズが変わると、ビューアによっては再接続が必要になります。</item>
+    </string-array>
+    <string name="vnc_mode_unresponsive">VNC が応答していません。しばらく待つか、モードを再起動してください。</string>
+    <string name="vnc_mode_unavailable">VNC モードを利用できません。しばらくしてからもう一度お試しください。</string>
+    <string name="vnc_mode_failed">VNC モードでエラーが発生しました。VNC モードを再起動してください。</string>
+
+    <!-- Shared UI and settings -->
+    <string name="vnc_expanded">展開済み</string>
+    <string name="vnc_collapsed">折りたたみ済み</string>
+    <string name="vnc_value_unavailable">利用不可</string>
+
+    <string name="vnc_cancel">キャンセル</string>
+    <string name="vnc_copy_label">コピー</string>
+    <string name="vnc_copy_description">%1$s をコピー</string>
+    <string name="vnc_copied">コピーしました</string>
+
+    <string name="vnc_username">ユーザー名</string>
+    <string name="vnc_password">パスワード</string>
+
+    <string name="vnc_password_show_label">表示</string>
+    <string name="vnc_password_show_description">パスワードを表示</string>
+    <string name="vnc_password_hide_label">非表示</string>
+    <string name="vnc_password_hide_description">パスワードを非表示</string>
+
+    <string name="vnc_certificate_unavailable">新しい TLS 接続を確立できません。しばらくしてからもう一度試すか、サーバー証明書を交換してください。</string>
+    <string name="vnc_certificate_deferred">新しい TLS 接続を確立できません。アクセスが回復しない場合、配信を停止します。</string>
+    <string name="vnc_certificate_fingerprint">証明書のフィンガープリント（SHA-256）</string>
+    <string name="vnc_certificate_pin">公開鍵ピン（SHA-256）</string>
+    <string name="vnc_certificate_pem">PEM 証明書</string>
+
+    <string name="vnc_pref_value_on">オン</string>
+    <string name="vnc_pref_value_off">オフ</string>
+    <string name="vnc_pref_value_automatic">自動</string>
+    <string name="vnc_pref_value_not_set">未設定</string>
+    <string name="vnc_pref_default_option">%1$s（デフォルト）</string>
+    <string name="vnc_pref_default_value">デフォルト: %1$s</string>
+
+    <string name="vnc_pref_search_placeholder">設定を検索</string>
+    <string name="vnc_pref_search_clear">検索をクリア</string>
+    <string name="vnc_pref_search_no_results">設定が見つかりません</string>
+
+    <!-- Statistics -->
+    <string name="vnc_stats_title">統計</string>
+    <string name="vnc_stats_connections_title">視聴者の接続</string>
+    <string name="vnc_stats_show_full_list">すべて表示</string>
+    <string name="vnc_stats_more_connections_count">他 %1$s 件</string>
+    <string name="vnc_stats_view_all_connections">すべての接続を表示</string>
+    <string name="vnc_stats_active_connections_full">アクティブな接続: %1$s</string>
+    <string name="vnc_stats_active_connections_short">アクティブ: %1$s</string>
+    <string name="vnc_stats_outgoing_traffic">送信トラフィック</string>
+    <string name="vnc_stats_engine_title">エンジンの統計</string>
+    <string name="vnc_stats_frame_rate">フレームレート</string>
+    <string name="vnc_stats_recently_disconnected">最近切断された接続: %1$s</string>
+    <string name="vnc_stats_unavailable">—</string>
+    <string name="vnc_stats_fps_value">%1$s\u00A0FPS</string>
+    <string name="vnc_stats_mbps_value">%1$s\u00A0Mbps</string>
+    <string name="vnc_stats_sent_value">送信済み: %1$s\u00A0MB</string>
+    <string name="vnc_stats_client_current_value">現在: %1$s</string>
+    <string name="vnc_stats_transfer_stalled">転送が停滞しています</string>
+    <string name="vnc_stats_unsupported_pixel_format">非対応のピクセル形式</string>
+    <string name="vnc_stats_chart_title">%1$s: %2$s</string>
+    <string name="vnc_stats_chart_recorded_range">%1$s。記録範囲: %2$s から %3$s。</string>
+    <string name="vnc_stats_ms_value">%1$s\u00A0ms</string>
+    <string name="vnc_stats_less_than_ms_value">&lt;%1$s\u00A0ms</string>
+    <string name="vnc_stats_bytes_value">%1$s\u00A0B</string>
+    <string name="vnc_stats_kb_value">%1$s\u00A0kB</string>
+    <string name="vnc_stats_chart_start">−60\u00A0秒</string>
+    <string name="vnc_stats_chart_middle">−30\u00A0秒</string>
+    <string name="vnc_stats_chart_now">現在</string>
+
+    <string name="vnc_stats_frames">フレーム</string>
+    <string name="vnc_stats_captured">キャプチャ済みフレーム数</string>
+    <string name="vnc_stats_processing">処理</string>
+    <string name="vnc_stats_mean_read">フレーム読み取りの平均時間</string>
+    <string name="vnc_stats_encoder">VNC エンコーダ</string>
+    <string name="vnc_stats_encoded_updates">エンコード済みの更新数</string>
+    <string name="vnc_stats_mean_encode">エンコードの平均時間</string>
+    <string name="vnc_stats_mean_update_size">更新の平均サイズ</string>
+    <string name="vnc_stats_drops_and_errors">フレーム落ちとエラー</string>
+    <string name="vnc_stats_input_stale">入力 · 古いフレーム</string>
+    <string name="vnc_stats_input_failed">入力 · 失敗</string>
+    <string name="vnc_stats_input_drop_reasons_total">入力 · すべての理由</string>
+    <string name="vnc_stats_encoding_failures">エンコード失敗数</string>
+
+    <!-- Shared network labels -->
+    <string name="vnc_network_ipv4">IPv4</string>
+    <string name="vnc_network_ipv6">IPv6</string>
+    <string name="vnc_network_wifi">Wi-Fi</string>
+    <string name="vnc_network_ethernet">Ethernet</string>
+    <string name="vnc_network_mobile">モバイルデータ</string>
+    <string name="vnc_network_vpn">VPN</string>
+    <string name="vnc_network_other">その他</string>
+    <string name="vnc_network_loopback">ループバック</string>
+    <string name="vnc_network_ipv4_link_local">IPv4 link-local</string>
+
+    <!-- Stream screen and access controls -->
+    <string name="vnc_stream_start_capture">配信を開始</string>
+    <string name="vnc_stream_stop_capture">配信を停止</string>
+    <string name="vnc_stream_stop_countdown">今すぐ停止\u00A0· 残り\u00A0%1$d\u00A0秒</string>
+    <string name="vnc_stream_viewer_disconnected_warning">視聴者の接続が切れました</string>
+    <string name="vnc_stream_stop_delayed">配信の停止処理が続いています…</string>
+    <string name="vnc_error_capture_failed">画面のキャプチャに失敗しました。もう一度配信を開始してみてください。</string>
+    <string name="vnc_error_invalid_image_settings">画像設定が選択した範囲に合っていません。「キャプチャ範囲」「切り抜き」「画像サイズ」を確認して、もう一度お試しください。</string>
+    <string name="vnc_suspension_title">配信を一時停止中</string>
+    <string name="vnc_suspension_invalid_request">画像設定が共有中の内容に合っていません</string>
+    <string name="vnc_suspension_unavailable">現在、画面キャプチャを利用できません</string>
+    <string name="vnc_suspension_resources">デバイスのリソースが不足しています。画像サイズを小さくしてみてください。</string>
+    <string name="vnc_error_suspension_invalid_request">配信を一時停止中: 画像設定が共有中の内容に合っていません</string>
+    <string name="vnc_error_suspension_unavailable">配信を一時停止中: 現在、画面キャプチャを利用できません</string>
+    <string name="vnc_error_suspension_resources">配信を一時停止中: デバイスのリソースが不足しています。画像サイズを小さくしてみてください。</string>
+
+    <string name="vnc_address_list_title">配信アドレス</string>
+    <string name="vnc_address_list_empty">利用できる配信アドレスがありません。\nネットワークに接続するか、接続設定のネットワークフィルタを確認してください。</string>
+    <!-- %1$s is the network type or Loopback. %2$s is the IP version and address scope. -->
+    <string name="vnc_address_network_details">ネットワーク:\n%1$s (%2$s)</string>
+    <string name="vnc_address_same_device">このデバイスのみ</string>
+    <string name="vnc_address_private_ipv4">プライベート IPv4</string>
+    <string name="vnc_address_ipv6_ula">IPv6 ULA</string>
+    <string name="vnc_address_non_private_ipv4">非プライベート IPv4</string>
+    <string name="vnc_address_non_private_ipv6">非プライベート IPv6</string>
+
+    <string name="vnc_address_link">VNC リンク</string>
+    <string name="vnc_address_copy_description">%1$s の VNC リンクをコピー</string>
+    <string name="vnc_address_copy_options_description">%1$s のコピー内容を選択</string>
+    <string name="vnc_address_copy_host_port">host:port をコピー</string>
+    <string name="vnc_address_copy_host_double_colon_port">host::port をコピー</string>
+    <string name="vnc_address_share">共有</string>
+    <string name="vnc_address_share_description">%1$s のリンクを共有</string>
+    <string name="vnc_address_qr_code_description">%1$s の QR コードを表示</string>
+    <string name="vnc_address_qr_image_description">配信を開くための QR コード</string>
+
+    <string name="vnc_address_error_viewer_not_found">VNC ビューアが見つかりません</string>
+    <string name="vnc_address_error_open">リンクを開けませんでした</string>
+    <string name="vnc_address_error_share">リンクを共有できませんでした</string>
+    <string name="vnc_address_error_qr_generation">QR コードを作成できませんでした</string>
+
+    <string name="vnc_local_network_permission_request">権限をリクエスト</string>
+    <string name="vnc_local_network_permission_open_settings">設定を開く</string>
+    <string name="vnc_local_network_permission_required">ローカルネットワークへのアクセス権限が必要です</string>
+
+    <string name="vnc_server_pending">準備中…</string>
+    <string name="vnc_server_address_unavailable">アドレスまたはポートを利用できません</string>
+    <string name="vnc_server_permission_denied">権限が拒否されました</string>
+    <string name="vnc_server_io_failure">サーバーを利用できません</string>
+    <string name="vnc_server_unknown_failure">サーバーでエラーが発生しました</string>
+    <string name="vnc_server_retry_description">%1$s でサーバーの起動を再試行</string>
+
+    <string name="vnc_stream_username_label">ユーザー名:</string>
+    <string name="vnc_stream_password_label">パスワード:</string>
+    <string name="vnc_stream_password_hidden">パスワードは非表示です</string>
+    <string name="vnc_stream_password_unavailable">接続を許可するには、アクセス設定で視聴者用パスワードを設定してください。</string>
+    <string name="vnc_stream_password_copy_description">パスワードをコピー</string>
+    <string name="vnc_stream_fingerprint_label">証明書のフィンガープリント（SHA-256）:</string>
+    <string name="vnc_stream_access_hint">上のリンクまたは QR コードを共有してください。\n視聴者はこのパスワードを入力して接続します。</string>
+    <string name="vnc_stream_access_hint_tls">上のリンクまたは QR コードを共有してください。\n視聴者は証明書を確認してから、このユーザー名とパスワードを入力します。</string>
+
+    <!-- Image settings -->
+    <string name="vnc_pref_image_group">画像設定</string>
+    <string name="vnc_pref_image_save_error">画像設定を保存できませんでした</string>
+
+    <string name="vnc_pref_image_region">キャプチャ範囲</string>
+    <string name="vnc_pref_image_region_summary">配信する範囲を選択</string>
+    <string name="vnc_pref_image_region_full">範囲全体</string>
+    <string name="vnc_pref_image_region_left">左半分</string>
+    <string name="vnc_pref_image_region_right">右半分</string>
+
+    <string name="vnc_pref_image_crop">切り抜き</string>
+    <string name="vnc_pref_image_crop_summary">画像の端を切り取る</string>
+    <string name="vnc_pref_image_crop_purpose">各辺から削除するピクセル数を入力</string>
+    <string name="vnc_pref_image_crop_empty_warning">画像の一部を残してください。全体を切り取ると、新しいフレームをキャプチャできません。</string>
+    <string name="vnc_pref_image_crop_enabled">切り抜きを有効にする</string>
+    <string name="vnc_pref_image_crop_left">左（px）</string>
+    <string name="vnc_pref_image_crop_top">上（px）</string>
+    <string name="vnc_pref_image_crop_right">右（px）</string>
+    <string name="vnc_pref_image_crop_bottom">下（px）</string>
+    <string name="vnc_pref_image_crop_error">0 以上の整数を入力してください</string>
+    <string name="vnc_pref_image_crop_required">値を入力してください</string>
+
+    <string name="vnc_pref_image_size">画像サイズ</string>
+    <string name="vnc_pref_image_size_summary">倍率または寸法を設定</string>
+    <string name="vnc_pref_image_size_scale_value">%1$s%%</string>
+    <string name="vnc_pref_image_size_stretch">画像を引き伸ばす</string>
+    <string name="vnc_pref_image_size_stretch_value">引き伸ばす</string>
+    <string name="vnc_pref_image_size_fit_description">縦横比を保って幅と高さの範囲内に収めます</string>
+    <string name="vnc_pref_image_size_stretch_description">指定した幅と高さにぴったり合わせます。画像が引き伸ばされて見える場合があります。</string>
+    <string name="vnc_pref_image_size_estimate_note">画面に基づく推定です。共有するアプリのサイズは異なる場合があります。</string>
+    <string name="vnc_pref_image_size_source">画面: %1$s</string>
+    <string name="vnc_pref_image_size_result">推定画像サイズ: %1$s</string>
+    <string name="vnc_pref_image_size_scale">倍率</string>
+    <string name="vnc_pref_image_size_target">サイズ</string>
+    <string name="vnc_pref_image_size_default">デフォルト: %1$s %2$s</string>
+    <string name="vnc_pref_image_size_scale_label" formatted="false">倍率（最大 200%）</string>
+    <string name="vnc_pref_image_size_width_label">幅（1–\u20608192\u00A0px）</string>
+    <string name="vnc_pref_image_size_height_label">高さ（1–\u20608192\u00A0px）</string>
+    <string name="vnc_pref_image_size_scale_error">0.01 以上 200 以下の数値を入力してください</string>
+    <string name="vnc_pref_image_size_dimension_error">1 から 8192 の整数を入力してください</string>
+    <string name="vnc_pref_image_size_enlargement_warning">拡大しても細部は増えず、配信が遅くなる場合があります</string>
+    <string name="vnc_pref_image_size_value">%1$d × %2$d</string>
+
+    <string name="vnc_pref_image_rotation">回転</string>
+    <string name="vnc_pref_image_rotation_summary">画像を時計回りに回転</string>
+    <string name="vnc_pref_image_rotation_option">%1$d°</string>
+
+    <string name="vnc_pref_image_mirror">反転</string>
+    <string name="vnc_pref_image_mirror_summary">画像を左右または上下に反転</string>
+    <string name="vnc_pref_image_mirror_none">なし</string>
+    <string name="vnc_pref_image_mirror_horizontal">左右</string>
+    <string name="vnc_pref_image_mirror_vertical">上下</string>
+
+    <string name="vnc_pref_image_grayscale">グレースケール</string>
+    <string name="vnc_pref_image_grayscale_summary">画像をグレースケールで表示</string>
+
+    <string name="vnc_pref_image_rate">フレームレート</string>
+    <string name="vnc_pref_image_rate_summary">画像の更新頻度を設定</string>
+
+    <string name="vnc_pref_image_rate_auto_description">可能な限り高いフレームレートを維持します</string>
+
+    <string name="vnc_pref_image_rate_fps">FPS 上限</string>
+    <string name="vnc_pref_image_rate_fps_description">1 秒間に画面から新たにキャプチャするフレーム数を制限</string>
+    <string name="vnc_pref_image_rate_fps_value">最大 %1$d\u00A0FPS</string>
+    <string name="vnc_pref_image_rate_fps_label">フレーム/秒（1–120）</string>
+    <string name="vnc_pref_image_rate_fps_error">1 から 120 の整数を入力してください</string>
+    <string name="vnc_pref_image_rate_fps_help">実際のフレームレートは上限より低くなる場合があります</string>
+
+    <string name="vnc_pref_image_rate_interval">間隔</string>
+    <string name="vnc_pref_image_rate_interval_description">キャプチャの最小間隔を設定</string>
+    <string name="vnc_pref_image_rate_interval_value">%1$s\u00A0秒</string>
+    <string name="vnc_pref_image_rate_interval_label">間隔（1–3600 秒）</string>
+    <string name="vnc_pref_image_rate_interval_error">1 から 3600 秒の間隔を入力してください</string>
+    <string name="vnc_pref_image_rate_interval_help">間隔は新しいフレームのキャプチャ頻度を制限します</string>
+
+    <!-- Automation settings -->
+    <string name="vnc_pref_automation_group">自動化設定</string>
+    <string name="vnc_pref_automation_save_error">自動化設定を保存できませんでした</string>
+
+    <string name="vnc_pref_automation_address_loss_timeout">配信の自動停止</string>
+    <string name="vnc_pref_automation_address_loss_timeout_summary">使用できるアドレスがない場合の停止までの時間を設定</string>
+    <string name="vnc_pref_automation_address_loss_timeout_value">%1$d\u00A0秒後</string>
+    <string name="vnc_pref_automation_address_loss_timeout_label">待ち時間（10–1800 秒）</string>
+    <string name="vnc_pref_automation_address_loss_timeout_default">デフォルト: %1$s\u00A0秒</string>
+    <string name="vnc_pref_automation_address_loss_timeout_error">10 から 1800 の整数を入力してください</string>
+    <string name="vnc_pref_automation_address_loss_timeout_help">時間内に配信アドレスが 1 つでも使用可能になると、配信は続きます。そうでなければ、すべての視聴者への配信が停止します。</string>
+
+    <string name="vnc_pref_automation_keep_awake">画面をオンに保つ</string>
+    <string name="vnc_pref_automation_keep_awake_summary">配信中は可能な限り画面をオンに保つ</string>
+
+    <string name="vnc_pref_automation_stop_on_screen_off">スリープ時に停止</string>
+    <string name="vnc_pref_automation_stop_on_screen_off_summary">この設定がオフでも、画面がロックされると Android が画面キャプチャを停止することがあります。</string>
+
+    <string name="vnc_pref_automation_viewer_warnings">視聴者の接続が切れたときに警告</string>
+    <string name="vnc_pref_automation_viewer_warnings_summary">エラーで視聴者の接続が切れたときにメッセージを表示</string>
+
+    <!-- Connection settings -->
+    <string name="vnc_pref_connection_group">接続設定</string>
+    <string name="vnc_pref_connection_save_error">接続設定を保存できませんでした</string>
+
+    <string name="vnc_pref_connection_filter">ネットワークフィルタ</string>
+    <string name="vnc_pref_connection_filter_summary">視聴者に提示するアドレスを選択</string>
+    <string name="vnc_pref_connection_filter_ip_version">IP バージョン</string>
+    <string name="vnc_pref_connection_filter_network_type">ネットワークの種類</string>
+    <string name="vnc_pref_connection_filter_address_type">アドレスの種類</string>
+    <string name="vnc_pref_connection_filter_private">プライベート</string>
+    <string name="vnc_pref_connection_filter_non_private">非プライベート</string>
+    <string name="vnc_pref_connection_filter_selection_help">各グループで少なくとも 1 つ選択してください</string>
+    <string name="vnc_pref_connection_filter_default">デフォルト: %1$s · %2$s · %3$s</string>
+    <string name="vnc_pref_connection_filter_help">アドレスは 3 つのグループすべてに一致する必要があります。変更すると視聴者の接続が切れる場合があります。</string>
+
+    <string name="vnc_pref_connection_tcp_port">TCP ポート</string>
+    <string name="vnc_pref_connection_tcp_port_summary">視聴者の接続に使うポートを設定</string>
+    <string name="vnc_pref_connection_tcp_port_label">ポート（1024–65535）</string>
+    <string name="vnc_pref_connection_tcp_port_error">1024 から 65535 の整数を入力してください</string>
+    <string name="vnc_pref_connection_tcp_port_help">ポートを変更すると、すべての配信アドレスが変わります。以前に共有したリンクは使えなくなります。</string>
+
+    <string name="vnc_pref_connection_stream_name">配信名</string>
+    <string name="vnc_pref_connection_stream_name_summary">視聴者に表示する名前を設定</string>
+    <string name="vnc_pref_connection_stream_name_label">配信名（最大 64 文字）</string>
+    <string name="vnc_pref_connection_stream_name_help">次回の接続時に新しい名前が視聴者に表示されます。</string>
+    <string name="vnc_pref_connection_stream_name_empty">名前なし</string>
+
+    <!-- Access settings -->
+    <string name="vnc_pref_access_group">アクセス設定</string>
+    <string name="vnc_pref_access_save_error">アクセス設定を保存できませんでした</string>
+
+    <string name="vnc_pref_access_profile">認証方法</string>
+    <string name="vnc_pref_access_profile_summary">視聴者のログイン方法を選択します。変更すると、すべての視聴者の接続が切れます。</string>
+
+    <string name="vnc_pref_access_password">視聴者用パスワード</string>
+    <string name="vnc_pref_access_password_summary">ログイン用パスワードを設定または生成</string>
+    <string name="vnc_pref_access_policy_new_on_module_start">開くたびに新しいパスワードを生成</string>
+    <string name="vnc_pref_access_policy_permanent">固定パスワード</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_short">開くたびに生成</string>
+    <string name="vnc_pref_access_policy_permanent_short">固定</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_help">VNC モードを開くたびに新しいパスワードが生成されます。配信を開始してもパスワードは変わりません。</string>
+    <string name="vnc_pref_access_policy_permanent_help">変更するまで同じパスワードを使用します。</string>
+    <string name="vnc_pref_access_password_vnc_auth_label">パスワード（8 文字）</string>
+    <string name="vnc_pref_access_password_x509_plain_label">パスワード（8–16 文字）</string>
+    <string name="vnc_pref_access_password_vnc_auth_rule">半角英数字（A–Z, a–z, 0–9）をちょうど 8 文字入力してください。</string>
+    <string name="vnc_pref_access_password_x509_plain_rule">半角英数字（A–Z, a–z, 0–9）を 8～16 文字入力してください。</string>
+    <string name="vnc_pref_access_password_change_effect">パスワードを変更すると、この編集画面を閉じたときにすべての視聴者の接続が切れます。</string>
+    <string name="vnc_pref_access_password_regenerate">新しいパスワードを生成</string>
+
+    <string name="vnc_pref_access_login_limit">ログイン試行回数を制限</string>
+    <string name="vnc_pref_access_login_limit_summary">同じ IP アドレスからのログインに 5 回失敗すると、そのアドレスからのログインを一時的にブロック</string>
+    <string name="vnc_pref_access_login_limit_value">%1$d\u00A0分</string>
+    <string name="vnc_pref_access_login_limit_label">ブロック時間（1–60 分）</string>
+    <string name="vnc_pref_access_login_limit_default">デフォルト: %1$s · %2$s\u00A0分</string>
+    <string name="vnc_pref_access_login_limit_error">1 から 60 の整数を入力してください</string>
+    <string name="vnc_pref_access_login_limit_help">視聴中の接続は維持されます。</string>
+
+    <string name="vnc_pref_access_hide_password_on_start">配信開始時にパスワードを非表示にする</string>
+    <string name="vnc_pref_access_hide_password_on_start_summary">パスワードは再表示できます</string>
+
+    <string name="vnc_pref_access_certificate">サーバー証明書</string>
+    <string name="vnc_pref_access_certificate_summary">TLS 証明書の表示と管理</string>
+    <string name="vnc_pref_access_certificate_tab_fingerprint">フィンガープリント</string>
+    <string name="vnc_pref_access_certificate_tab_pin">公開鍵ピン</string>
+    <string name="vnc_pref_access_certificate_fingerprint_help">ビューアのフィンガープリントと 1 桁ずつ照合してください。1 桁でも違う場合は接続をキャンセルしてください。</string>
+    <string name="vnc_pref_access_certificate_pin_help">引用符内の pin-sha256 の値と sha256/ の後の文字列を照合してください。大文字と小文字の違いも含め、1 文字でも違う場合はキャンセルしてください。</string>
+    <string name="vnc_pref_access_certificate_pem_help">ビューアが PEM 証明書を要求した場合は、BEGIN 行と END 行を含むブロック全体をコピーしてください。</string>
+    <string name="vnc_pref_access_certificate_copy_fingerprint">フィンガープリントをコピー</string>
+    <string name="vnc_pref_access_certificate_copy_pin">公開鍵ピンをコピー</string>
+    <string name="vnc_pref_access_certificate_copy_pem">PEM 証明書をコピー</string>
+    <string name="vnc_pref_access_certificate_valid_from">有効期間の開始日</string>
+    <string name="vnc_pref_access_certificate_valid_until">有効期限</string>
+    <string name="vnc_pref_access_certificate_regenerate">新しい証明書を生成</string>
+    <string name="vnc_pref_access_certificate_regenerate_error">変更を適用できませんでした。もう一度お試しください。</string>
+    <string name="vnc_pref_access_certificate_replace_warning">証明書と鍵を交換すると、X509Plain を使用している視聴者の接続が切れます。再接続時に新しいフィンガープリントまたは公開鍵ピンを確認してください。</string>
+    <string name="vnc_pref_access_certificate_replace">証明書を交換</string>
+</resources>

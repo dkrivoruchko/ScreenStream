@@ -52,91 +52,116 @@ internal fun PrimaryModulePane(
     modifier: Modifier,
     fixedHeaderModifier: Modifier,
 ) {
-    val instanceId = streamingModuleManagerState.instanceId
+    val state = streamingModuleManagerState
+    val instanceId = state.instanceId
+    val moduleUi = streamingModuleUi.takeUnless { state is StreamingModuleManager.State.Failed }
     Column(modifier.clipToBounds()) {
-        if (streamingModuleUi == null && shortHeader != null) {
+        if (moduleUi == null && shortHeader != null) {
             Box(fixedHeaderModifier) {
                 shortHeader()
             }
         }
 
-        when {
-            instanceId == null ->
-                if (streamingModuleManagerState == StreamingModuleManager.State.Opening) {
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(stringResource(R.string.app_stream_switching_modes))
-                    }
+        if (instanceId == null) {
+            if (state == StreamingModuleManager.State.Opening) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(R.string.app_stream_switching_modes))
                 }
+            }
+            return@Column
+        }
 
-            streamingModuleUi == null -> ModuleUnavailableContent(
-                onRestart = { streamingModuleManager.restartModule(instanceId) },
-                message = (streamingModuleManagerState as? StreamingModuleManager.State.Failed)?.messageResource?.let { stringResource(it) },
+        val restart = { streamingModuleManager.restartModule(instanceId) }
+        val description = when (state) {
+            is StreamingModuleManager.State.Unresponsive, is StreamingModuleManager.State.Failed ->
+                streamingModuleManager.modules.firstOrNull { it.id == instanceId.moduleId }?.description
+
+            else -> null
+        }
+        if (moduleUi == null) {
+            val messageRes = if (state is StreamingModuleManager.State.Failed) {
+                description?.unavailableMessageRes ?: state.messageResource
+            } else {
+                null
+            }
+            ModuleUnavailableContent(
+                onRestart = restart,
+                message = messageRes?.let { stringResource(it) },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
             )
+            return@Column
+        }
 
-            else -> key(instanceId) {
-                val streamError = (streamingModuleManagerState as? StreamingModuleManager.State.Running)?.status?.error
-                val scrollbar = scrollState.scrollIndicatorState?.let { indicator ->
-                    Modifier.nonInteractiveScrollbar(
-                        state = indicator,
-                        orientation = Orientation.Vertical,
-                        thumbMaxLengthFraction = 1f,
-                        crossAxisTrackInset = 4.dp,
-                    )
-                } ?: Modifier
+        val runningError = if (state is StreamingModuleManager.State.Running) state.status.error else null
+        key(instanceId) {
+            val scrollbar = scrollState.scrollIndicatorState?.let { indicator ->
+                Modifier.nonInteractiveScrollbar(
+                    state = indicator,
+                    orientation = Orientation.Vertical,
+                    thumbMaxLengthFraction = 1f,
+                    crossAxisTrackInset = 4.dp,
+                )
+            } ?: Modifier
 
-                val background = MaterialTheme.colorScheme.background
-                StreamingModule.Ui.ModalHost.Provide(PaneModalHost(dialogBounds)) {
-                    Scaffold(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(scrollbar),
-                        containerColor = Color.Transparent,
-                        contentColor = LocalContentColor.current,
-                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                        bottomBar = {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .background(Brush.verticalGradient(listOf(background.copy(alpha = 0f), background.copy(alpha = 0.9f))))
-                                    // Block taps on settings behind the entire fade, including the button margins.
-                                    .pointerInput(Unit) {}
-                                    .padding(vertical = 12.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                streamingModuleUi.CaptureActionButton(Modifier.padding(horizontal = 12.dp))
+            val background = MaterialTheme.colorScheme.background
+            StreamingModule.Ui.ModalHost.Provide(PaneModalHost(dialogBounds)) {
+                Scaffold(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(scrollbar),
+                    containerColor = Color.Transparent,
+                    contentColor = LocalContentColor.current,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    bottomBar = {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(Brush.verticalGradient(listOf(background.copy(alpha = 0f), background.copy(alpha = 0.9f))))
+                                // Block taps on settings behind the entire fade, including the button margins.
+                                .pointerInput(Unit) {}
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            moduleUi.CaptureActionButton(
+                                allowStart = state !is StreamingModuleManager.State.Unresponsive,
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                            )
+                        }
+                    },
+                ) { padding ->
+                    PrimaryScrollColumn(scrollState, padding) {
+                        shortHeader?.invoke()
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = 12.dp,
+                                    top = if (shortHeader != null) 12.dp else 4.dp,
+                                    end = 12.dp,
+                                    bottom = 4.dp,
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            when {
+                                state is StreamingModuleManager.State.Unresponsive -> ModuleRecoveryCard(
+                                    onRestart = restart,
+                                    errorDetail = description?.unresponsiveMessageRes?.let { stringResource(it) },
+                                )
+
+                                runningError is StreamingModule.Status.Error.Visible -> ModuleRecoveryCard(
+                                    onRestart = restart.takeIf { runningError.offersRestart },
+                                    errorDetail = runningError.messageRes?.let { stringResource(it) },
+                                )
                             }
-                        },
-                    ) { padding ->
-                        PrimaryScrollColumn(scrollState, padding) {
-                            shortHeader?.invoke()
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(
-                                        start = 12.dp,
-                                        top = if (shortHeader != null) 12.dp else 4.dp,
-                                        end = 12.dp,
-                                        bottom = 4.dp,
-                                    ),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                if (streamingModuleManagerState is StreamingModuleManager.State.Unresponsive || streamError != null) {
-                                    ModuleRecoveryCard(
-                                        { streamingModuleManager.restartModule(instanceId) },
-                                        streamError?.message,
-                                    )
-                                }
-                                streamingModuleUiSections.forEach {
-                                    if (showSettings || it.role == StreamingModule.Ui.Section.Role.Overview) it.content()
-                                }
+                            streamingModuleUiSections.forEach {
+                                if (showSettings || it.role == StreamingModule.Ui.Section.Role.Overview) it.content()
                             }
                         }
                     }

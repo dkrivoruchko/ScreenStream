@@ -2,15 +2,15 @@
 <resources>
     <!-- Mode -->
     <string name="mjpeg_method_title">MJPEG: براؤزر میں براہ راست دیکھنا</string>
-    <string name="mjpeg_method_summary">ناظرین براؤزر میں دیکھتے ہیں اور براہ راست اس آلے سے منسلک ہوتے ہیں۔ انٹرنیٹ کی ضرورت نہیں۔</string>
+    <string name="mjpeg_method_summary">ناظرین براؤزر کے ذریعے براہ راست اس آلے سے منسلک ہوتے ہیں۔ انٹرنیٹ کی ضرورت نہیں۔</string>
     <string name="mjpeg_method_conditions">آڈیو نہیں · قابلِ رسائی، قابل اعتماد نیٹ ورک · غیر خفیہ کردہ HTTP</string>
     <string name="mjpeg_method_intro">MJPEG آپ کی اسکرین کو تیزی سے بدلتی تصاویر کی صورت میں دکھاتا ہے۔ ناظرین براؤزر میں لنک کھولتے ہیں اور براہ راست اس آلے سے منسلک ہوتے ہیں۔</string>
     <string-array name="mjpeg_method_benefits">
         <item>ناظرین بس لنک کھولتے ہیں۔ کسی ایپ یا اکاؤنٹ کی ضرورت نہیں۔</item>
         <item>جب ناظرین اس آلے تک پہنچ سکیں تو انٹرنیٹ کے بغیر کام کرتا ہے۔</item>
         <item>تصویر کو کراپ کریں، اس کا سائز بدلیں، گھمائیں یا پلٹیں۔</item>
-        <item>اختیاری PIN سے دیکھنے کو محفوظ کریں۔ رسائی کے لنکس مدعو ناظرین کو PIN ٹائپ کیے بغیر داخل ہونے دیتے ہیں۔</item>
-        <item>MJPEG یا JPEG لنکس قبول کرنے والی دوسری ایپس بھی اسٹریم دکھا سکتی ہیں۔</item>
+        <item>اختیاری PIN سے دیکھنے کو محفوظ کریں۔ رسائی کے لنکس ناظرین کو PIN ٹائپ کیے بغیر داخل ہونے دیتے ہیں۔</item>
+        <item>مطابقت رکھنے والی ایپس MJPEG اسٹریم یا ایک JPEG تصویر کھول سکتی ہیں۔</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>صرف تصاویر۔ آڈیو نہیں۔</item>
@@ -19,9 +19,20 @@
         <item>ہر ناظر کو الگ تصاویر ملتی ہیں، اس لیے زیادہ ناظرین زیادہ ڈیٹا استعمال کرتے ہیں۔</item>
     </string-array>
 
+    <string name="mjpeg_mode_unresponsive">MJPEG جواب نہیں دے رہا ہے۔ تھوڑی دیر انتظار کریں یا موڈ دوبارہ شروع کریں۔</string>
+    <string name="mjpeg_mode_unavailable">MJPEG موڈ دستیاب نہیں ہے۔ کچھ دیر بعد دوبارہ کوشش کریں۔</string>
+
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">پھیلایا گیا</string>
     <string name="mjpeg_collapsed">سکیڑا گیا</string>
+    <string name="mjpeg_value_unavailable">دستیاب نہیں</string>
+
+    <string name="mjpeg_copy_label">کاپی کریں</string>
+
+    <string name="mjpeg_pin_show_label">دکھائیں</string>
+    <string name="mjpeg_pin_show_description">PIN دکھائیں</string>
+    <string name="mjpeg_pin_hide_label">چھپائیں</string>
+    <string name="mjpeg_pin_hide_description">PIN چھپائیں</string>
 
     <string name="mjpeg_pref_value_on">آن</string>
     <string name="mjpeg_pref_value_off">آف</string>
@@ -29,7 +40,6 @@
     <string name="mjpeg_pref_value_not_set">سیٹ نہیں</string>
     <string name="mjpeg_pref_default_option">%1$s (ڈیفالٹ)</string>
     <string name="mjpeg_pref_default_value">ڈیفالٹ: %1$s</string>
-    <string name="mjpeg_pref_setup_locked">اسٹریم مکمل طور پر رکنے کے بعد دستیاب</string>
 
     <string name="mjpeg_pref_search_placeholder">ترتیبات تلاش کریں</string>
     <string name="mjpeg_pref_search_clear">تلاش صاف کریں</string>
@@ -41,37 +51,38 @@
     <string name="mjpeg_stats_show_full_list">سب دیکھیں</string>
     <string name="mjpeg_stats_more_connections_count">مزید %1$s</string>
     <string name="mjpeg_stats_view_all_connections">تمام کنکشن دیکھیں</string>
-    <string name="mjpeg_stats_connected_clients_count">فعال کنکشن: %1$s</string>
-    <string name="mjpeg_stats_active_connections_count">فعال: %1$s</string>
-    <string name="mjpeg_stats_outgoing_traffic">باہر جانے والا ٹریفک</string>
+    <string name="mjpeg_stats_active_connections_full">فعال کنکشن: %1$s</string>
+    <string name="mjpeg_stats_active_connections_short">فعال: %1$s</string>
+    <string name="mjpeg_stats_outgoing_traffic">باہر جانے والی ٹریفک</string>
     <string name="mjpeg_stats_engine_title">انجن کے اعداد و شمار</string>
     <string name="mjpeg_stats_frame_rate">فریم ریٹ</string>
     <string name="mjpeg_stats_recently_disconnected">حال ہی میں منقطع: %1$s</string>
     <string name="mjpeg_stats_slow_reader">پیچھے رہ رہا ہے</string>
     <string name="mjpeg_stats_unavailable">—</string>
-    <string name="mjpeg_stats_fps_value">%1$s FPS</string>
-    <string name="mjpeg_stats_mbps_value">%1$s Mbps</string>
-    <string name="mjpeg_stats_sent_value">بھیجا گیا: %1$s MB</string>
+    <string name="mjpeg_stats_fps_value">\u2066%1$s\u00A0FPS\u2069</string>
+    <string name="mjpeg_stats_mbps_value">\u2066%1$s\u00A0Mbps\u2069</string>
+    <string name="mjpeg_stats_sent_value">بھیجا گیا: \u2066%1$s\u00A0MB\u2069</string>
     <string name="mjpeg_stats_client_current_value">موجودہ: %1$s</string>
     <string name="mjpeg_stats_chart_title">%1$s: %2$s</string>
     <string name="mjpeg_stats_chart_recorded_range">%1$s۔ ریکارڈ شدہ حد: %2$s سے %3$s تک۔</string>
-    <string name="mjpeg_stats_ms_value">%1$s ملی سیکنڈ</string>
-    <string name="mjpeg_stats_kb_value">%1$s kB</string>
-    <string name="mjpeg_stats_chart_start">−60 سیکنڈ</string>
-    <string name="mjpeg_stats_chart_middle">−30 سیکنڈ</string>
+    <string name="mjpeg_stats_ms_value">%1$s\u00A0ملی\u00A0سیکنڈ</string>
+    <string name="mjpeg_stats_less_than_ms_value">\u2066&lt;%1$s\u2069\u00A0ملی\u00A0سیکنڈ</string>
+    <string name="mjpeg_stats_kb_value">\u2066%1$s\u00A0kB\u2069</string>
+    <string name="mjpeg_stats_chart_start">\u2066−60\u2069\u00A0سیکنڈ</string>
+    <string name="mjpeg_stats_chart_middle">\u2066−30\u2069\u00A0سیکنڈ</string>
     <string name="mjpeg_stats_chart_now">اب</string>
 
     <string name="mjpeg_stats_frames">فریم</string>
-    <string name="mjpeg_stats_encoded">انکوڈ شدہ</string>
+    <string name="mjpeg_stats_encoded_frames">انکوڈ شدہ</string>
     <string name="mjpeg_stats_produced">تیار کردہ</string>
     <string name="mjpeg_stats_processing">پروسیسنگ</string>
     <string name="mjpeg_stats_mean_read">فریم پڑھنے کا اوسط وقت</string>
     <string name="mjpeg_stats_mean_encode">انکوڈنگ کا اوسط وقت</string>
     <string name="mjpeg_stats_last_jpeg">آخری JPEG کا سائز</string>
-    <string name="mjpeg_stats_skipped_frames">ضائع شدہ فریم اور خرابیاں</string>
-    <string name="mjpeg_stats_production_stale">پیداوار · پرانا</string>
-    <string name="mjpeg_stats_production_failed">پیداوار · ناکام</string>
-    <string name="mjpeg_stats_production_total">پیداوار · کل</string>
+    <string name="mjpeg_stats_drops_and_errors">ضائع شدہ فریم اور خرابیاں</string>
+    <string name="mjpeg_stats_production_stale">فریم کی تیاری · پرانے فریم</string>
+    <string name="mjpeg_stats_production_failed">فریم کی تیاری · ناکام</string>
+    <string name="mjpeg_stats_production_drop_reasons_total">فریم کی تیاری · تمام وجوہات</string>
     <string name="mjpeg_stats_delivery_errors">ترسیل · خرابیاں</string>
 
     <!-- Shared network labels -->
@@ -85,12 +96,18 @@
     <string name="mjpeg_network_loopback">لوپ بیک</string>
     <string name="mjpeg_network_ipv4_link_local">IPv4 link-local</string>
 
-    <!-- Stream screen and shared PIN controls -->
+    <!-- Stream screen and access controls -->
     <string name="mjpeg_stream_start_capture">اسٹریم شروع کریں</string>
     <string name="mjpeg_stream_stop_capture">اسٹریم روکیں</string>
+    <string name="mjpeg_stream_stop_countdown">ابھی روکیں\u00A0· %1$d\u00A0سیکنڈ\u00A0باقی</string>
     <string name="mjpeg_stream_skipped_frames_warning">فریم چھوڑ دیے گئے</string>
     <string name="mjpeg_stream_stop_delayed">اسٹریم ابھی تک روکا جا رہا ہے…</string>
-    <string name="mjpeg_error_start_invalid_request">تصویر کی ترتیبات چیک کریں اور اسٹریم دوبارہ شروع کریں۔</string>
+    <string name="mjpeg_error_capture_failed">اسکرین کیپچر نہیں ہو سکی۔ اسٹریم دوبارہ شروع کرنے کی کوشش کریں۔</string>
+    <string name="mjpeg_error_invalid_image_settings">تصویر کی ترتیبات منتخب علاقے کے لیے موزوں نہیں ہیں۔ «کیپچر کا علاقہ»، «کراپ» اور «تصویر کا سائز» چیک کریں، پھر دوبارہ کوشش کریں۔</string>
+    <string name="mjpeg_suspension_title">اسٹریمنگ موقوف ہے</string>
+    <string name="mjpeg_suspension_invalid_request">تصویر کی ترتیبات شیئر کیے جانے والے مواد سے مطابقت نہیں رکھتیں</string>
+    <string name="mjpeg_suspension_unavailable">اسکرین کیپچر فی الحال دستیاب نہیں</string>
+    <string name="mjpeg_suspension_resources">آلے کے وسائل ناکافی ہیں۔ تصویر کا چھوٹا سائز آزمائیں۔</string>
     <string name="mjpeg_error_suspension_invalid_request">اسٹریمنگ موقوف ہے: تصویر کی ترتیبات شیئر کیے جانے والے مواد سے مطابقت نہیں رکھتیں</string>
     <string name="mjpeg_error_suspension_unavailable">اسٹریمنگ موقوف ہے: اسکرین کیپچر فی الحال دستیاب نہیں</string>
     <string name="mjpeg_error_suspension_resources">اسٹریمنگ موقوف ہے: آلے کے وسائل ناکافی ہیں۔ تصویر کا چھوٹا سائز آزمائیں۔</string>
@@ -105,16 +122,16 @@
     <string name="mjpeg_address_non_private_ipv4">غیر نجی IPv4</string>
     <string name="mjpeg_address_non_private_ipv6">غیر نجی IPv6</string>
 
-    <string name="mjpeg_address_copy_url">لنک کاپی کریں</string>
+    <string name="mjpeg_address_link">اسٹریم کا لنک</string>
     <string name="mjpeg_address_copied">لنک کاپی ہو گیا</string>
-    <string name="mjpeg_address_copy_description">%1$s کا لنک کاپی کریں</string>
-    <string name="mjpeg_address_copy_options_description">%1$s کے لیے کاپی کرنے کا لنک منتخب کریں</string>
+    <string name="mjpeg_address_copy_description">\u2066%1$s\u2069 کا لنک کاپی کریں</string>
+    <string name="mjpeg_address_copy_options_description">\u2066%1$s\u2069 کے لیے کاپی کرنے کا لنک منتخب کریں</string>
     <string name="mjpeg_address_copy_page">صفحے کا لنک کاپی کریں</string>
     <string name="mjpeg_address_copy_mjpeg">اسٹریم کا لنک کاپی کریں (MJPEG)</string>
     <string name="mjpeg_address_copy_jpeg">تصویر کا لنک کاپی کریں (JPEG)</string>
     <string name="mjpeg_address_share">شیئر کریں</string>
-    <string name="mjpeg_address_share_description">%1$s کا لنک شیئر کریں</string>
-    <string name="mjpeg_address_qr_code_description">%1$s کا QR کوڈ دکھائیں</string>
+    <string name="mjpeg_address_share_description">\u2066%1$s\u2069 کا لنک شیئر کریں</string>
+    <string name="mjpeg_address_qr_code_description">\u2066%1$s\u2069 کا QR کوڈ دکھائیں</string>
     <string name="mjpeg_address_qr_image_description">اسٹریم کھولنے کا QR کوڈ</string>
 
     <string name="mjpeg_address_error_browser_not_found">کوئی ویب براؤزر نہیں ملا</string>
@@ -127,23 +144,18 @@
     <string name="mjpeg_local_network_permission_required">مقامی نیٹ ورک کی اجازت درکار ہے</string>
 
     <string name="mjpeg_server_pending">تیاری ہو رہی ہے…</string>
-    <string name="mjpeg_server_address_unavailable">پتہ دستیاب نہیں</string>
+    <string name="mjpeg_server_address_unavailable">پتہ یا پورٹ دستیاب نہیں</string>
     <string name="mjpeg_server_permission_denied">اجازت مسترد</string>
     <string name="mjpeg_server_io_failure">سرور دستیاب نہیں</string>
     <string name="mjpeg_server_unknown_failure">سرور میں خرابی</string>
     <!-- %1$s is the public displayed URL, without a token. -->
-    <string name="mjpeg_server_retry_description">%1$s پر سرور کے لیے دوبارہ کوشش کریں</string>
+    <string name="mjpeg_server_retry_description">\u2066%1$s\u2069 پر سرور دوبارہ شروع کرنے کی کوشش کریں</string>
 
     <string name="mjpeg_stream_pin_label">PIN:</string>
-    <string name="mjpeg_pin_mask">••••••</string>
-    <string name="mjpeg_stream_pin_hidden">PIN پوشیدہ ہے</string>
-    <string name="mjpeg_pin_show_label">دکھائیں</string>
-    <string name="mjpeg_pin_show_description">PIN دکھائیں</string>
-    <string name="mjpeg_pin_hide_label">چھپائیں</string>
-    <string name="mjpeg_pin_hide_description">PIN چھپائیں</string>
-    <string name="mjpeg_stream_pin_copy">PIN کاپی کریں</string>
+    <string name="mjpeg_stream_pin_hidden">PIN چھپا ہوا ہے</string>
+    <string name="mjpeg_stream_pin_copy_description">PIN کاپی کریں</string>
     <string name="mjpeg_stream_pin_copied">PIN کاپی ہو گیا</string>
-    <string name="mjpeg_stream_pin_hint_access">اوپر سے لنک یا QR کوڈ شیئر کریں۔\nپوچھے جانے پر ناظرین یہ PIN درج کریں۔</string>
+    <string name="mjpeg_stream_access_hint">اوپر سے لنک یا QR کوڈ شیئر کریں۔\nپوچھے جانے پر ناظرین یہ PIN درج کرتے ہیں۔</string>
 
     <!-- Image settings -->
     <string name="mjpeg_pref_image_group">تصویر کی ترتیبات</string>
@@ -174,17 +186,16 @@
     <string name="mjpeg_pref_image_size_stretch_value">پھیلائیں</string>
     <string name="mjpeg_pref_image_size_fit_description">چوڑائی اور اونچائی کے اندر فٹ ہوتا ہے؛ تناسب برقرار رکھتا ہے</string>
     <string name="mjpeg_pref_image_size_stretch_description">عین چوڑائی اور اونچائی بھرتا ہے۔ تصویر کھنچی ہوئی لگ سکتی ہے۔</string>
-    <string name="mjpeg_pref_image_size_estimate_note">اسکرین کا تخمینہ؛ شیئر کردہ ایپ کا سائز مختلف ہو سکتا ہے</string>
+    <string name="mjpeg_pref_image_size_estimate_note">تخمینہ اسکرین کے سائز پر مبنی ہے۔ شیئر کی گئی ایپ کا سائز مختلف ہو سکتا ہے۔</string>
     <string name="mjpeg_pref_image_size_source">اسکرین: %1$s</string>
     <string name="mjpeg_pref_image_size_result">تصویر کا تخمینی سائز: %1$s</string>
-    <string name="mjpeg_pref_image_size_estimate_unavailable">دستیاب نہیں</string>
     <string name="mjpeg_pref_image_size_scale">اسکیل</string>
     <string name="mjpeg_pref_image_size_target">سائز</string>
     <string name="mjpeg_pref_image_size_default">ڈیفالٹ: %1$s %2$s</string>
     <string name="mjpeg_pref_image_size_scale_label" formatted="false">اسکیل (200% تک)</string>
-    <string name="mjpeg_pref_image_size_width_label">چوڑائی (1–8192 px)</string>
-    <string name="mjpeg_pref_image_size_height_label">اونچائی (1–8192 px)</string>
-    <string name="mjpeg_pref_image_size_scale_error">0 سے زیادہ اور 200 تک کا عدد درج کریں</string>
+    <string name="mjpeg_pref_image_size_width_label">چوڑائی (\u20661–\u20608192\u00A0px\u2069)</string>
+    <string name="mjpeg_pref_image_size_height_label">اونچائی (\u20661–\u20608192\u00A0px\u2069)</string>
+    <string name="mjpeg_pref_image_size_scale_error">0.01 سے 200 تک کوئی عدد درج کریں</string>
     <string name="mjpeg_pref_image_size_dimension_error">1 سے 8192 تک صحیح عدد درج کریں</string>
     <string name="mjpeg_pref_image_size_enlargement_warning">تصویر بڑی کرنے سے تفصیل نہیں بڑھتی اور اسٹریم سست ہو سکتا ہے</string>
     <string name="mjpeg_pref_image_size_value">%1$d × %2$d</string>
@@ -213,22 +224,21 @@
 
     <string name="mjpeg_pref_image_rate_fps">FPS کی حد</string>
     <string name="mjpeg_pref_image_rate_fps_description">ہر سیکنڈ میں اسکرین سے کیپچر کیے جانے والے نئے فریموں کی تعداد محدود کرتا ہے</string>
-    <string name="mjpeg_pref_image_rate_fps_value">زیادہ سے زیادہ %1$d FPS</string>
-    <string name="mjpeg_pref_image_rate_fps_label">فریم فی سیکنڈ (1–120)</string>
+    <string name="mjpeg_pref_image_rate_fps_value">زیادہ سے زیادہ \u2066%1$d\u00A0FPS\u2069</string>
+    <string name="mjpeg_pref_image_rate_fps_label">فریم فی سیکنڈ (\u20661–120\u2069)</string>
     <string name="mjpeg_pref_image_rate_fps_error">1 سے 120 تک صحیح عدد درج کریں</string>
     <string name="mjpeg_pref_image_rate_fps_help">اصل فریم ریٹ حد سے کم ہو سکتا ہے</string>
 
     <string name="mjpeg_pref_image_rate_interval">وقفہ</string>
     <string name="mjpeg_pref_image_rate_interval_description">کم از کم کیپچر وقفہ سیٹ کرتا ہے</string>
-    <string name="mjpeg_pref_image_rate_interval_value">%1$s سیکنڈ</string>
-    <string name="mjpeg_pref_image_rate_interval_label">وقفہ (1–3600 سیکنڈ)</string>
+    <string name="mjpeg_pref_image_rate_interval_value">%1$s\u00A0سیکنڈ</string>
+    <string name="mjpeg_pref_image_rate_interval_label">وقفہ (\u20661–3600\u2069 سیکنڈ)</string>
     <string name="mjpeg_pref_image_rate_interval_error">1 سے 3600 سیکنڈ تک کا وقفہ درج کریں</string>
     <string name="mjpeg_pref_image_rate_interval_help">وقفہ نئے فریم کیپچر ہونے کی رفتار محدود کرتا ہے</string>
 
     <string name="mjpeg_pref_image_encoder">JPEG انکوڈر</string>
     <string name="mjpeg_pref_image_encoder_summary">JPEG تصاویر بنانے کا طریقہ منتخب کریں</string>
     <string name="mjpeg_pref_image_encoder_standard">معیاری</string>
-    <string name="mjpeg_pref_image_encoder_locked">اسٹریم مکمل طور پر رکنے کے بعد دستیاب</string>
     <string name="mjpeg_pref_image_encoder_auto_description">دستیاب ہونے پر آپٹمائزڈ انکوڈنگ</string>
     <string name="mjpeg_pref_image_encoder_standard_description">انکوڈنگ کی آپٹمائزیشن بند کرتا ہے</string>
 
@@ -236,13 +246,13 @@
     <string name="mjpeg_pref_automation_group">خودکاری کی ترتیبات</string>
     <string name="mjpeg_pref_automation_save_error">خودکاری کی ترتیبات محفوظ نہیں ہو سکیں</string>
 
-    <string name="mjpeg_pref_automation_address_loss_timeout">پتے کھونے کے بعد اسٹریم روکیں</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_summary">جب اسٹریم کا کوئی پتہ باقی نہ رہے تو اسٹریم روکیں</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_value">%1$d سیکنڈ بعد</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_label">تاخیر (10–1800 سیکنڈ)</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_default">ڈیفالٹ: %1$s سیکنڈ</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout">اسٹریم خودکار طور پر روکنا</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_summary">سیٹ کریں کہ اگر کوئی پتہ تیار نہ ہو تو اسٹریم کب رکے</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_value">%1$d\u00A0سیکنڈ بعد</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_label">تاخیر (\u206610–1800\u2069 سیکنڈ)</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_default">ڈیفالٹ: %1$s\u00A0سیکنڈ</string>
     <string name="mjpeg_pref_automation_address_loss_timeout_error">10 سے 1800 تک صحیح عدد درج کریں</string>
-    <string name="mjpeg_pref_automation_address_loss_timeout_help">اگر وقت پر نیٹ ورک فلٹر سے مطابقت رکھنے والا کوئی بھی پتہ مل جائے تو اسٹریم کو خودکار طور پر روکنے کا عمل منسوخ ہو جاتا ہے۔</string>
+    <string name="mjpeg_pref_automation_address_loss_timeout_help">اگر اسٹریم کا کوئی بھی پتہ وقت پر تیار ہو جائے تو اسٹریم جاری رہتا ہے۔ ورنہ یہ سب کے لیے رک جاتا ہے۔</string>
 
     <string name="mjpeg_pref_automation_inactive_image">غیر فعال اسٹریم کی تصویر</string>
     <string name="mjpeg_pref_automation_inactive_image_summary">لائیو تصویر نہ ہونے پر ناظرین کیا دیکھتے ہیں</string>
@@ -252,10 +262,10 @@
     <string name="mjpeg_pref_automation_keep_awake">اسکرین آن رکھیں</string>
     <string name="mjpeg_pref_automation_keep_awake_summary">ممکن ہو تو اسٹریمنگ کے دوران اسکرین آن رکھیں</string>
 
-    <string name="mjpeg_pref_automation_stop_on_screen_off">آلے کے سلیپ موڈ میں جانے پر اسٹریم روکیں</string>
+    <string name="mjpeg_pref_automation_stop_on_screen_off">آلے کے سلیپ موڈ میں روکیں</string>
     <string name="mjpeg_pref_automation_stop_on_screen_off_summary">یہ آپشن بند ہو تب بھی اسکرین لاک ہونے پر Android اسکرین کیپچر روک سکتا ہے۔</string>
 
-    <string name="mjpeg_pref_automation_skipped_frames_warning">چھوڑے گئے فریموں کی وارننگ دیں</string>
+    <string name="mjpeg_pref_automation_skipped_frames_warning">فریم چھوڑے جانے پر خبردار کریں</string>
     <string name="mjpeg_pref_automation_skipped_frames_warning_summary">جب کوئی ناظر پیچھے رہ جائے تو پیغام دکھائیں</string>
 
     <!-- Connection settings -->
@@ -275,24 +285,24 @@
 
     <string name="mjpeg_pref_connection_http_port">HTTP پورٹ</string>
     <string name="mjpeg_pref_connection_http_port_summary">ناظرین کے کنکشن کے لیے پورٹ سیٹ کریں</string>
-    <string name="mjpeg_pref_connection_http_port_label">پورٹ (1024–65535)</string>
+    <string name="mjpeg_pref_connection_http_port_label">پورٹ (\u20661024–65535\u2069)</string>
     <string name="mjpeg_pref_connection_http_port_error">1024 سے 65535 تک صحیح عدد درج کریں</string>
     <string name="mjpeg_pref_connection_http_port_help">پورٹ بدلنے سے اسٹریم کے تمام پتے بدل جاتے ہیں۔ پہلے شیئر کیے گئے لنکس کام کرنا بند کر دیں گے۔</string>
 
     <!-- Web page settings -->
-    <string name="mjpeg_pref_web_group">ویب صفحہ کی ترتیبات</string>
-    <string name="mjpeg_pref_web_save_error">ویب صفحہ کی ترتیبات محفوظ نہیں ہو سکیں</string>
+    <string name="mjpeg_pref_web_group">ویب صفحے کی ترتیبات</string>
+    <string name="mjpeg_pref_web_save_error">ویب صفحے کی ترتیبات محفوظ نہیں ہو سکیں</string>
 
     <string name="mjpeg_pref_web_background">پس منظر</string>
-    <string name="mjpeg_pref_web_background_summary">ویب صفحہ کے پس منظر کا رنگ منتخب کریں</string>
+    <string name="mjpeg_pref_web_background_summary">ویب صفحے کے پس منظر کا رنگ منتخب کریں</string>
     <string name="mjpeg_pref_web_background_hex_label">ہیکس رنگ</string>
-    <string name="mjpeg_pref_web_background_hex_error">6 حروف استعمال کریں: 0–9، A–F</string>
+    <string name="mjpeg_pref_web_background_hex_error">6 حروف استعمال کریں: \u20660–9\u2069، A–F</string>
     <string name="mjpeg_pref_web_background_red">سرخ</string>
     <string name="mjpeg_pref_web_background_green">سبز</string>
     <string name="mjpeg_pref_web_background_blue">نیلا</string>
     <string name="mjpeg_pref_web_background_palette">پہلے سے سیٹ رنگ</string>
-    <string name="mjpeg_pref_web_background_color_option">رنگ %1$s</string>
-    <string name="mjpeg_pref_web_background_color_preview">منتخب رنگ %1$s</string>
+    <string name="mjpeg_pref_web_background_color_option">رنگ \u2066%1$s\u2069</string>
+    <string name="mjpeg_pref_web_background_color_preview">منتخب رنگ \u2066%1$s\u2069</string>
 
     <string name="mjpeg_pref_web_stream_name">اسٹریم کا نام</string>
     <string name="mjpeg_pref_web_stream_name_summary">ناظرین کو دکھایا جانے والا نام سیٹ کریں</string>
@@ -307,7 +317,7 @@
     <string name="mjpeg_pref_web_controls_placement">کنٹرولز کی جگہ</string>
     <string name="mjpeg_pref_web_controls_placement_summary">منتخب کریں کہ کنٹرولز کہاں اور کیسے دکھائی دیں</string>
 
-    <string name="mjpeg_pref_web_placement_value">%1$s · %2$s · %3$s</string>
+    <string name="mjpeg_pref_web_placement_value">%1$s، %2$s، %3$s</string>
     <string name="mjpeg_pref_web_position">جگہ</string>
     <string name="mjpeg_pref_web_position_top">اوپر</string>
     <string name="mjpeg_pref_web_position_bottom">نیچے</string>
@@ -323,28 +333,29 @@
     <string name="mjpeg_pref_access_save_error">رسائی کی ترتیبات محفوظ نہیں ہو سکیں</string>
 
     <string name="mjpeg_pref_access_protection">PIN تحفظ</string>
-    <string name="mjpeg_pref_access_protection_summary">اسٹریم دیکھنے کے لیے PIN یا رسائی کا لنک لازم کریں</string>
-    <string name="mjpeg_pref_access_protection_default">ڈیفالٹ: %1$s · %2$s</string>
+    <string name="mjpeg_pref_access_protection_summary">اسٹریم دیکھنے کے لیے PIN یا رسائی کا لنک لازم کریں۔ یہ ترتیب بدلنے سے تمام ناظرین کا کنکشن منقطع ہو جائے گا۔</string>
+
+    <string name="mjpeg_pref_access_pin">PIN</string>
+    <string name="mjpeg_pref_access_pin_summary">اسٹریم تک رسائی کے لیے PIN سیٹ کریں یا بنائیں</string>
     <string name="mjpeg_pref_access_policy_label">PIN پالیسی</string>
     <string name="mjpeg_pref_access_policy_new_on_module_start">کھولنے پر نیا PIN</string>
     <string name="mjpeg_pref_access_policy_permanent">مستقل PIN</string>
-    <string name="mjpeg_pref_access_policy_help">PIN تحفظ آن ہونے پر، “کھولنے پر نیا PIN” ہر بار MJPEG موڈ کھولنے پر نیا PIN بناتا ہے۔ اسٹریم شروع کرنے سے وہی PIN برقرار رہتا ہے۔</string>
-
-    <string name="mjpeg_pref_access_pin">PIN</string>
-    <string name="mjpeg_pref_access_pin_summary">اسٹریم تک رسائی کے لیے محفوظ PIN</string>
-    <string name="mjpeg_pref_access_pin_unavailable">کوئی PIN محفوظ نہیں</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start_short">کھولنے پر نیا</string>
+    <string name="mjpeg_pref_access_policy_permanent_short">مستقل</string>
+    <string name="mjpeg_pref_access_policy_new_on_module_start_help">PIN تحفظ آن ہونے پر، ہر بار MJPEG موڈ کھولنے پر نیا PIN بنتا ہے۔ اسٹریم شروع کرنے سے PIN تبدیل نہیں ہوتا۔</string>
+    <string name="mjpeg_pref_access_policy_permanent_help">جب تک آپ اسے تبدیل نہیں کرتے، PIN وہی رہتا ہے۔</string>
     <string name="mjpeg_pref_access_pin_label">PIN (6 ہندسے)</string>
-    <string name="mjpeg_pref_access_pin_error">چھ ہندسے درج کریں (0–9)</string>
+    <string name="mjpeg_pref_access_pin_error">چھ ہندسے درج کریں (\u20660–9\u2069)</string>
+    <string name="mjpeg_pref_access_pin_change_effect">اگر آپ PIN بدلتے ہیں تو یہ ایڈیٹر بند کرتے ہی تمام ناظرین کا کنکشن منقطع ہو جائے گا۔</string>
     <string name="mjpeg_pref_access_pin_regenerate">نیا PIN بنائیں</string>
-    <string name="mjpeg_pref_access_pin_permanent_help">اپنا PIN درج کرنے کے لیے PIN تحفظ میں “مستقل PIN” منتخب کریں</string>
 
-    <string name="mjpeg_pref_access_wrong_pins">PIN کی کوششیں محدود کریں</string>
-    <string name="mjpeg_pref_access_wrong_pins_summary">پانچ غلط کوششوں کے بعد PIN کا اندراج بلاک کریں</string>
-    <string name="mjpeg_pref_access_wrong_pins_value">%1$d منٹ</string>
-    <string name="mjpeg_pref_access_wrong_pins_label">بلاک کی مدت (1–60 منٹ)</string>
-    <string name="mjpeg_pref_access_wrong_pins_default">ڈیفالٹ: %1$s · %2$s منٹ</string>
-    <string name="mjpeg_pref_access_wrong_pins_error">1 سے 60 تک صحیح عدد درج کریں</string>
-    <string name="mjpeg_pref_access_wrong_pins_help">کوششیں کرنے والے IP پتے سے PIN کا اندراج بلاک کرتا ہے۔ پہلے سے دیکھ رہے ناظرین منسلک رہتے ہیں۔</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit">PIN کی کوششیں محدود کریں</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_summary">ایک ہی IP پتے سے 5 بار غلط PIN درج کرنے پر اس پتے سے PIN کا اندراج عارضی طور پر بلاک کریں</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_value">%1$d\u00A0منٹ</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_label">بلاک کی مدت (\u20661–60\u2069 منٹ)</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_default">ڈیفالٹ: %1$s · %2$s\u00A0منٹ</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_error">1 سے 60 تک صحیح عدد درج کریں</string>
+    <string name="mjpeg_pref_access_pin_attempt_limit_help">موجودہ ناظرین منسلک رہتے ہیں۔</string>
 
     <string name="mjpeg_pref_access_hide_pin_on_start">اسٹریم شروع کرتے وقت PIN چھپائیں</string>
     <string name="mjpeg_pref_access_hide_pin_on_start_summary">آپ PIN دوبارہ دکھا سکتے ہیں</string>

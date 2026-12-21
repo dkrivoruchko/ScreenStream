@@ -31,7 +31,7 @@ import info.dvkr.screenstream.R
 
 @Composable
 internal fun ModuleRecoveryCard(
-    onRestart: () -> Unit,
+    onRestart: (() -> Unit)?,
     errorDetail: String?,
 ) {
     val title = stringResource(R.string.app_module_error_title)
@@ -63,16 +63,18 @@ internal fun ModuleRecoveryCard(
                     }
                 }
             }
-            // FlowRow uses the minimum intrinsic width of weighted items. Reserve the full label before wrapping.
-            Button(
-                onClick = onRestart,
-                modifier = Modifier
-                    .weight(1f)
-                    .wrapContentWidth(Alignment.End)
-                    .width(IntrinsicSize.Max),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                Text(text = stringResource(R.string.app_module_error_restart), textAlign = TextAlign.Center)
+            if (onRestart != null) {
+                // FlowRow uses the minimum intrinsic width of weighted items. Reserve the full label before wrapping.
+                Button(
+                    onClick = onRestart,
+                    modifier = Modifier
+                        .weight(1f)
+                        .wrapContentWidth(Alignment.End)
+                        .width(IntrinsicSize.Max),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(text = stringResource(R.string.app_module_error_restart), textAlign = TextAlign.Center)
+                }
             }
         }
     }

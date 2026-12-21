@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mode -->
+    <string name="vnc_method_title">VNC: visione diretta</string>
+    <string name="vnc_method_summary">Condividi lo schermo con i client VNC che possono raggiungere questo dispositivo tramite la rete.</string>
+    <string name="vnc_method_conditions">Sola visualizzazione · Client VNC richiesto · Senza audio</string>
+    <string name="vnc_method_intro">Apri un client VNC su un altro dispositivo, inserisci l’host e la porta indicati qui, quindi accedi. Avvia lo streaming per condividere lo schermo.</string>
+    <string-array name="vnc_method_benefits">
+        <item>Gli spettatori possono connettersi prima dell’avvio dello streaming e restare connessi quando lo interrompi.</item>
+        <item>Regola l’immagine e la frequenza dei fotogrammi durante lo streaming.</item>
+        <item>Scegli VncAuth o usa X509Plain con TLS nei client compatibili.</item>
+    </string-array>
+    <string-array name="vnc_method_things_to_know">
+        <item>Gli spettatori devono connettersi direttamente a questo dispositivo. Le reti ospiti potrebbero bloccare la connessione.</item>
+        <item>Gli spettatori possono vedere il tuo schermo. Il controllo remoto, il trasferimento di file e la condivisione degli appunti non sono disponibili.</item>
+        <item>Alcuni client devono riconnettersi quando cambiano le dimensioni dell’immagine.</item>
+    </string-array>
+    <string name="vnc_mode_unresponsive">VNC non risponde. Attendi un momento o riavvia la modalità.</string>
+    <string name="vnc_mode_unavailable">La modalità VNC non è disponibile. Riprova tra poco.</string>
+    <string name="vnc_mode_failed">Si è verificato un errore in modalità VNC. Riavvia la modalità.</string>
+
+    <!-- Shared UI and settings -->
+    <string name="vnc_expanded">Espanso</string>
+    <string name="vnc_collapsed">Compresso</string>
+    <string name="vnc_value_unavailable">Non disponibile</string>
+
+    <string name="vnc_cancel">Annulla</string>
+    <string name="vnc_copy_label">Copia</string>
+    <string name="vnc_copy_description">Copia %1$s</string>
+    <string name="vnc_copied">Copiato</string>
+
+    <string name="vnc_username">Nome utente</string>
+    <string name="vnc_password">Password</string>
+
+    <string name="vnc_password_show_label">Mostra</string>
+    <string name="vnc_password_show_description">Mostra password</string>
+    <string name="vnc_password_hide_label">Nascondi</string>
+    <string name="vnc_password_hide_description">Nascondi password</string>
+
+    <string name="vnc_certificate_unavailable">Le nuove connessioni TLS non sono disponibili. Riprova più tardi o sostituisci il certificato del server.</string>
+    <string name="vnc_certificate_deferred">Le nuove connessioni TLS non sono disponibili. Lo streaming si interromperà se l’accesso non viene ripristinato.</string>
+    <string name="vnc_certificate_fingerprint">Impronta del certificato (SHA-256)</string>
+    <string name="vnc_certificate_pin">Impronta della chiave pubblica (SHA-256)</string>
+    <string name="vnc_certificate_pem">Certificato PEM</string>
+
+    <string name="vnc_pref_value_on">Attivo</string>
+    <string name="vnc_pref_value_off">Non attivo</string>
+    <string name="vnc_pref_value_automatic">Automatico</string>
+    <string name="vnc_pref_value_not_set">Non impostato</string>
+    <string name="vnc_pref_default_option">%1$s (predefinito)</string>
+    <string name="vnc_pref_default_value">Predefinito: %1$s</string>
+
+    <string name="vnc_pref_search_placeholder">Cerca impostazioni</string>
+    <string name="vnc_pref_search_clear">Cancella ricerca</string>
+    <string name="vnc_pref_search_no_results">Nessuna impostazione trovata</string>
+
+    <!-- Statistics -->
+    <string name="vnc_stats_title">Statistiche</string>
+    <string name="vnc_stats_connections_title">Connessioni degli spettatori</string>
+    <string name="vnc_stats_show_full_list">Mostra tutto</string>
+    <string name="vnc_stats_more_connections_count">%1$s in più</string>
+    <string name="vnc_stats_view_all_connections">Mostra tutte le connessioni</string>
+    <string name="vnc_stats_active_connections_full">Connessioni attive: %1$s</string>
+    <string name="vnc_stats_active_connections_short">Attive: %1$s</string>
+    <string name="vnc_stats_outgoing_traffic">Traffico in uscita</string>
+    <string name="vnc_stats_engine_title">Statistiche del motore</string>
+    <string name="vnc_stats_frame_rate">Frequenza dei fotogrammi</string>
+    <string name="vnc_stats_recently_disconnected">Disconnesse di recente: %1$s</string>
+    <string name="vnc_stats_unavailable">—</string>
+    <string name="vnc_stats_fps_value">%1$s\u00A0FPS</string>
+    <string name="vnc_stats_mbps_value">%1$s\u00A0Mbps</string>
+    <string name="vnc_stats_sent_value">Inviati: %1$s\u00A0MB</string>
+    <string name="vnc_stats_client_current_value">Attuale: %1$s</string>
+    <string name="vnc_stats_transfer_stalled">Trasferimento bloccato</string>
+    <string name="vnc_stats_unsupported_pixel_format">Formato pixel non supportato</string>
+    <string name="vnc_stats_chart_title">%1$s: %2$s</string>
+    <string name="vnc_stats_chart_recorded_range">%1$s. Intervallo registrato: da %2$s a %3$s.</string>
+    <string name="vnc_stats_ms_value">%1$s\u00A0ms</string>
+    <string name="vnc_stats_less_than_ms_value">&lt;%1$s\u00A0ms</string>
+    <string name="vnc_stats_bytes_value">%1$s\u00A0B</string>
+    <string name="vnc_stats_kb_value">%1$s\u00A0kB</string>
+    <string name="vnc_stats_chart_start">−60\u00A0s</string>
+    <string name="vnc_stats_chart_middle">−30\u00A0s</string>
+    <string name="vnc_stats_chart_now">Ora</string>
+
+    <string name="vnc_stats_frames">Fotogrammi</string>
+    <string name="vnc_stats_captured">Fotogrammi acquisiti</string>
+    <string name="vnc_stats_processing">Elaborazione</string>
+    <string name="vnc_stats_mean_read">Tempo medio di lettura dei fotogrammi</string>
+    <string name="vnc_stats_encoder">Codificatore VNC</string>
+    <string name="vnc_stats_encoded_updates">Aggiornamenti codificati</string>
+    <string name="vnc_stats_mean_encode">Tempo medio di codifica</string>
+    <string name="vnc_stats_mean_update_size">Dimensione media degli aggiornamenti</string>
+    <string name="vnc_stats_drops_and_errors">Scarti ed errori</string>
+    <string name="vnc_stats_input_stale">Input · obsoleto</string>
+    <string name="vnc_stats_input_failed">Input · non riuscito</string>
+    <string name="vnc_stats_input_drop_reasons_total">Input · tutti i motivi</string>
+    <string name="vnc_stats_encoding_failures">Errori di codifica</string>
+
+    <!-- Shared network labels -->
+    <string name="vnc_network_ipv4">IPv4</string>
+    <string name="vnc_network_ipv6">IPv6</string>
+    <string name="vnc_network_wifi">Wi-Fi</string>
+    <string name="vnc_network_ethernet">Ethernet</string>
+    <string name="vnc_network_mobile">Dati mobili</string>
+    <string name="vnc_network_vpn">VPN</string>
+    <string name="vnc_network_other">Altra</string>
+    <string name="vnc_network_loopback">Loopback</string>
+    <string name="vnc_network_ipv4_link_local">IPv4 link-local</string>
+
+    <!-- Stream screen and access controls -->
+    <string name="vnc_stream_start_capture">Avvia streaming</string>
+    <string name="vnc_stream_stop_capture">Interrompi streaming</string>
+    <string name="vnc_stream_stop_countdown">Interrompi ora\u00A0· fine\u00A0tra\u00A0%1$d\u00A0s</string>
+    <string name="vnc_stream_viewer_disconnected_warning">Spettatore disconnesso</string>
+    <string name="vnc_stream_stop_delayed">Arresto dello streaming ancora in corso…</string>
+    <string name="vnc_error_capture_failed">Acquisizione dello schermo non riuscita. Prova a riavviare lo streaming.</string>
+    <string name="vnc_error_invalid_image_settings">Le impostazioni dell’immagine non sono adatte all’area selezionata. Controlla «Area di acquisizione», «Ritaglio» e «Dimensioni dell’immagine», poi riprova.</string>
+    <string name="vnc_suspension_title">Streaming in pausa</string>
+    <string name="vnc_suspension_invalid_request">Le impostazioni dell’immagine non sono adatte a ciò che viene condiviso</string>
+    <string name="vnc_suspension_unavailable">L’acquisizione dello schermo non è disponibile al momento</string>
+    <string name="vnc_suspension_resources">Risorse del dispositivo insufficienti. Prova dimensioni dell’immagine più piccole.</string>
+    <string name="vnc_error_suspension_invalid_request">Streaming in pausa: le impostazioni dell’immagine non sono adatte a ciò che viene condiviso</string>
+    <string name="vnc_error_suspension_unavailable">Streaming in pausa: l’acquisizione dello schermo non è disponibile al momento</string>
+    <string name="vnc_error_suspension_resources">Streaming in pausa: risorse del dispositivo insufficienti. Prova dimensioni dell’immagine più piccole.</string>
+
+    <string name="vnc_address_list_title">Indirizzi dello streaming</string>
+    <string name="vnc_address_list_empty">Nessun indirizzo dello streaming disponibile.\nConnettiti a una rete o controlla il filtro di rete nelle impostazioni di connessione.</string>
+    <!-- %1$s is the network type or Loopback. %2$s is the IP version and address scope. -->
+    <string name="vnc_address_network_details">Rete:\n%1$s (%2$s)</string>
+    <string name="vnc_address_same_device">Solo questo dispositivo</string>
+    <string name="vnc_address_private_ipv4">IPv4 privato</string>
+    <string name="vnc_address_ipv6_ula">IPv6 ULA</string>
+    <string name="vnc_address_non_private_ipv4">IPv4 non privato</string>
+    <string name="vnc_address_non_private_ipv6">IPv6 non privato</string>
+
+    <string name="vnc_address_link">Link VNC</string>
+    <string name="vnc_address_copy_description">Copia link VNC di %1$s</string>
+    <string name="vnc_address_copy_options_description">Scegli cosa copiare per %1$s</string>
+    <string name="vnc_address_copy_host_port">Copia host:port</string>
+    <string name="vnc_address_copy_host_double_colon_port">Copia host::port</string>
+    <string name="vnc_address_share">Condividi</string>
+    <string name="vnc_address_share_description">Condividi link di %1$s</string>
+    <string name="vnc_address_qr_code_description">Mostra codice QR di %1$s</string>
+    <string name="vnc_address_qr_image_description">Codice QR per aprire lo streaming</string>
+
+    <string name="vnc_address_error_viewer_not_found">Nessun client VNC trovato</string>
+    <string name="vnc_address_error_open">Impossibile aprire il link</string>
+    <string name="vnc_address_error_share">Impossibile condividere il link</string>
+    <string name="vnc_address_error_qr_generation">Impossibile creare il codice QR</string>
+
+    <string name="vnc_local_network_permission_request">Richiedi autorizzazione</string>
+    <string name="vnc_local_network_permission_open_settings">Apri impostazioni</string>
+    <string name="vnc_local_network_permission_required">È richiesta l’autorizzazione per la rete locale</string>
+
+    <string name="vnc_server_pending">Preparazione…</string>
+    <string name="vnc_server_address_unavailable">Indirizzo o porta non disponibile</string>
+    <string name="vnc_server_permission_denied">Autorizzazione negata</string>
+    <string name="vnc_server_io_failure">Server non disponibile</string>
+    <string name="vnc_server_unknown_failure">Errore del server</string>
+    <string name="vnc_server_retry_description">Riprova ad avviare il server all’indirizzo %1$s</string>
+
+    <string name="vnc_stream_username_label">Nome utente:</string>
+    <string name="vnc_stream_password_label">Password:</string>
+    <string name="vnc_stream_password_hidden">Password nascosta</string>
+    <string name="vnc_stream_password_unavailable">Imposta una password per gli spettatori in Impostazioni di accesso per consentire le connessioni.</string>
+    <string name="vnc_stream_password_copy_description">Copia password</string>
+    <string name="vnc_stream_fingerprint_label">Impronta del certificato (SHA-256):</string>
+    <string name="vnc_stream_access_hint">Condividi un link o un codice QR qui sopra.\nGli spettatori inseriscono questa password per connettersi.</string>
+    <string name="vnc_stream_access_hint_tls">Condividi un link o un codice QR qui sopra.\nGli spettatori verificano il certificato, poi inseriscono questo nome utente e questa password.</string>
+
+    <!-- Image settings -->
+    <string name="vnc_pref_image_group">Impostazioni dell’immagine</string>
+    <string name="vnc_pref_image_save_error">Impossibile salvare le impostazioni dell’immagine</string>
+
+    <string name="vnc_pref_image_region">Area di acquisizione</string>
+    <string name="vnc_pref_image_region_summary">Scegli l’area da trasmettere</string>
+    <string name="vnc_pref_image_region_full">Area intera</string>
+    <string name="vnc_pref_image_region_left">Metà sinistra</string>
+    <string name="vnc_pref_image_region_right">Metà destra</string>
+
+    <string name="vnc_pref_image_crop">Ritaglio</string>
+    <string name="vnc_pref_image_crop_summary">Ritaglia i bordi dell’immagine</string>
+    <string name="vnc_pref_image_crop_purpose">Inserisci il numero di pixel da rimuovere da ogni bordo</string>
+    <string name="vnc_pref_image_crop_empty_warning">Lascia visibile parte dell’immagine. Altrimenti non sarà possibile acquisire nuovi fotogrammi.</string>
+    <string name="vnc_pref_image_crop_enabled">Attiva ritaglio</string>
+    <string name="vnc_pref_image_crop_left">Sinistra (px)</string>
+    <string name="vnc_pref_image_crop_top">Alto (px)</string>
+    <string name="vnc_pref_image_crop_right">Destra (px)</string>
+    <string name="vnc_pref_image_crop_bottom">Basso (px)</string>
+    <string name="vnc_pref_image_crop_error">Inserisci un numero intero maggiore o uguale a 0</string>
+    <string name="vnc_pref_image_crop_required">Inserisci un valore</string>
+
+    <string name="vnc_pref_image_size">Dimensioni dell’immagine</string>
+    <string name="vnc_pref_image_size_summary">Imposta scala o dimensioni</string>
+    <string name="vnc_pref_image_size_scale_value">%1$s%%</string>
+    <string name="vnc_pref_image_size_stretch">Allunga immagine</string>
+    <string name="vnc_pref_image_size_stretch_value">Allunga</string>
+    <string name="vnc_pref_image_size_fit_description">Rientra in larghezza e altezza; mantiene le proporzioni</string>
+    <string name="vnc_pref_image_size_stretch_description">Riempie esattamente larghezza e altezza. L’immagine potrebbe apparire allungata.</string>
+    <string name="vnc_pref_image_size_estimate_note">Stima basata sullo schermo; un’app condivisa può avere dimensioni diverse</string>
+    <string name="vnc_pref_image_size_source">Schermo: %1$s</string>
+    <string name="vnc_pref_image_size_result">Dimensioni stimate: %1$s</string>
+    <string name="vnc_pref_image_size_scale">Scala</string>
+    <string name="vnc_pref_image_size_target">Dimensioni</string>
+    <string name="vnc_pref_image_size_default">Predefinito: %1$s %2$s</string>
+    <string name="vnc_pref_image_size_scale_label" formatted="false">Scala (fino al 200%)</string>
+    <string name="vnc_pref_image_size_width_label">Larghezza (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_height_label">Altezza (1–\u20608192\u00A0px)</string>
+    <string name="vnc_pref_image_size_scale_error">Inserisci un numero da 0,01 a 200</string>
+    <string name="vnc_pref_image_size_dimension_error">Inserisci un numero intero da 1 a 8192</string>
+    <string name="vnc_pref_image_size_enlargement_warning">Ingrandire l’immagine non aggiunge dettagli e può rallentare lo streaming</string>
+    <string name="vnc_pref_image_size_value">%1$d × %2$d</string>
+
+    <string name="vnc_pref_image_rotation">Rotazione</string>
+    <string name="vnc_pref_image_rotation_summary">Ruota l’immagine in senso orario</string>
+    <string name="vnc_pref_image_rotation_option">%1$d°</string>
+
+    <string name="vnc_pref_image_mirror">Specchiatura</string>
+    <string name="vnc_pref_image_mirror_summary">Rifletti l’immagine in orizzontale o in verticale</string>
+    <string name="vnc_pref_image_mirror_none">Nessuna</string>
+    <string name="vnc_pref_image_mirror_horizontal">Orizzontale</string>
+    <string name="vnc_pref_image_mirror_vertical">Verticale</string>
+
+    <string name="vnc_pref_image_grayscale">Scala di grigi</string>
+    <string name="vnc_pref_image_grayscale_summary">Mostra l’immagine in scala di grigi</string>
+
+    <string name="vnc_pref_image_rate">Frequenza dei fotogrammi</string>
+    <string name="vnc_pref_image_rate_summary">Imposta la frequenza di aggiornamento dell’immagine</string>
+
+    <string name="vnc_pref_image_rate_auto_description">Tenta di mantenere la frequenza dei fotogrammi più alta</string>
+
+    <string name="vnc_pref_image_rate_fps">Limite FPS</string>
+    <string name="vnc_pref_image_rate_fps_description">Limita il numero di nuovi fotogrammi acquisiti dallo schermo al secondo</string>
+    <string name="vnc_pref_image_rate_fps_value">Fino a %1$d\u00A0FPS</string>
+    <string name="vnc_pref_image_rate_fps_label">Fotogrammi al secondo (1–120)</string>
+    <string name="vnc_pref_image_rate_fps_error">Inserisci un numero intero da 1 a 120</string>
+    <string name="vnc_pref_image_rate_fps_help">La frequenza effettiva può essere inferiore al limite</string>
+
+    <string name="vnc_pref_image_rate_interval">Intervallo</string>
+    <string name="vnc_pref_image_rate_interval_description">Imposta l’intervallo minimo di acquisizione</string>
+    <string name="vnc_pref_image_rate_interval_value">%1$s\u00A0s</string>
+    <string name="vnc_pref_image_rate_interval_label">Intervallo (1–3600 secondi)</string>
+    <string name="vnc_pref_image_rate_interval_error">Inserisci un intervallo da 1 a 3600 secondi</string>
+    <string name="vnc_pref_image_rate_interval_help">L’intervallo limita la frequenza di acquisizione dei nuovi fotogrammi</string>
+
+    <!-- Automation settings -->
+    <string name="vnc_pref_automation_group">Impostazioni di automazione</string>
+    <string name="vnc_pref_automation_save_error">Impossibile salvare le impostazioni di automazione</string>
+
+    <string name="vnc_pref_automation_address_loss_timeout">Arresto automatico dello streaming</string>
+    <string name="vnc_pref_automation_address_loss_timeout_summary">Imposta quando interrompere lo streaming se nessun indirizzo è pronto</string>
+    <string name="vnc_pref_automation_address_loss_timeout_value">Dopo %1$d\u00A0s</string>
+    <string name="vnc_pref_automation_address_loss_timeout_label">Attesa (10–1800 secondi)</string>
+    <string name="vnc_pref_automation_address_loss_timeout_default">Predefinito: %1$s\u00A0secondi</string>
+    <string name="vnc_pref_automation_address_loss_timeout_error">Inserisci un numero intero da 10 a 1800</string>
+    <string name="vnc_pref_automation_address_loss_timeout_help">Se un indirizzo dello streaming è pronto in tempo, lo streaming continua. Altrimenti si interrompe per tutti.</string>
+
+    <string name="vnc_pref_automation_keep_awake">Mantieni lo schermo acceso</string>
+    <string name="vnc_pref_automation_keep_awake_summary">Mantieni lo schermo acceso durante lo streaming, se possibile</string>
+
+    <string name="vnc_pref_automation_stop_on_screen_off">Interrompi quando il dispositivo entra in sospensione</string>
+    <string name="vnc_pref_automation_stop_on_screen_off_summary">Quando lo schermo si blocca, Android può interrompere l’acquisizione anche se questa opzione è disattivata.</string>
+
+    <string name="vnc_pref_automation_viewer_warnings">Avvisa se uno spettatore si disconnette</string>
+    <string name="vnc_pref_automation_viewer_warnings_summary">Mostra un messaggio se un errore disconnette uno spettatore</string>
+
+    <!-- Connection settings -->
+    <string name="vnc_pref_connection_group">Impostazioni di connessione</string>
+    <string name="vnc_pref_connection_save_error">Impossibile salvare le impostazioni di connessione</string>
+
+    <string name="vnc_pref_connection_filter">Filtro di rete</string>
+    <string name="vnc_pref_connection_filter_summary">Scegli quali indirizzi offrire agli spettatori</string>
+    <string name="vnc_pref_connection_filter_ip_version">Versione IP</string>
+    <string name="vnc_pref_connection_filter_network_type">Tipo di rete</string>
+    <string name="vnc_pref_connection_filter_address_type">Tipo di indirizzo</string>
+    <string name="vnc_pref_connection_filter_private">Privato</string>
+    <string name="vnc_pref_connection_filter_non_private">Non privato</string>
+    <string name="vnc_pref_connection_filter_selection_help">Seleziona almeno un’opzione in ogni gruppo</string>
+    <string name="vnc_pref_connection_filter_default">Predefinito: %1$s · %2$s · %3$s</string>
+    <string name="vnc_pref_connection_filter_help">Gli indirizzi devono corrispondere a tutti e tre i gruppi. Le modifiche potrebbero disconnettere gli spettatori.</string>
+
+    <string name="vnc_pref_connection_tcp_port">Porta TCP</string>
+    <string name="vnc_pref_connection_tcp_port_summary">Imposta la porta usata dagli spettatori per connettersi</string>
+    <string name="vnc_pref_connection_tcp_port_label">Porta (1024–65535)</string>
+    <string name="vnc_pref_connection_tcp_port_error">Inserisci un numero intero da 1024 a 65535</string>
+    <string name="vnc_pref_connection_tcp_port_help">Cambiare la porta modifica tutti gli indirizzi dello streaming. I link condivisi in precedenza smetteranno di funzionare.</string>
+
+    <string name="vnc_pref_connection_stream_name">Nome dello streaming</string>
+    <string name="vnc_pref_connection_stream_name_summary">Imposta il nome mostrato agli spettatori</string>
+    <string name="vnc_pref_connection_stream_name_label">Nome dello streaming (fino a 64 caratteri)</string>
+    <string name="vnc_pref_connection_stream_name_help">Gli spettatori vedranno il nuovo nome alla prossima connessione.</string>
+    <string name="vnc_pref_connection_stream_name_empty">Nessun nome</string>
+
+    <!-- Access settings -->
+    <string name="vnc_pref_access_group">Impostazioni di accesso</string>
+    <string name="vnc_pref_access_save_error">Impossibile salvare le impostazioni di accesso</string>
+
+    <string name="vnc_pref_access_profile">Metodo di autenticazione</string>
+    <string name="vnc_pref_access_profile_summary">Scegli come accedono gli spettatori. Se cambi metodo, tutti gli spettatori verranno disconnessi.</string>
+
+    <string name="vnc_pref_access_password">Password degli spettatori</string>
+    <string name="vnc_pref_access_password_summary">Imposta o genera una password di accesso</string>
+    <string name="vnc_pref_access_policy_new_on_module_start">Nuova password all’apertura</string>
+    <string name="vnc_pref_access_policy_permanent">Password permanente</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_short">Nuova all’apertura</string>
+    <string name="vnc_pref_access_policy_permanent_short">Permanente</string>
+    <string name="vnc_pref_access_policy_new_on_module_start_help">Ogni volta che apri la modalità VNC viene generata una nuova password. La password rimane la stessa quando avvii lo streaming.</string>
+    <string name="vnc_pref_access_policy_permanent_help">Mantieni la stessa password finché non la cambi.</string>
+    <string name="vnc_pref_access_password_vnc_auth_label">Password (8 caratteri)</string>
+    <string name="vnc_pref_access_password_x509_plain_label">Password (8–16 caratteri)</string>
+    <string name="vnc_pref_access_password_vnc_auth_rule">Usa esattamente 8 lettere o cifre (A–Z, a–z, 0–9).</string>
+    <string name="vnc_pref_access_password_x509_plain_rule">Usa da 8 a 16 lettere o cifre (A–Z, a–z, 0–9).</string>
+    <string name="vnc_pref_access_password_change_effect">Se cambi la password, tutti gli spettatori verranno disconnessi alla chiusura di questo editor.</string>
+    <string name="vnc_pref_access_password_regenerate">Genera nuova password</string>
+
+    <string name="vnc_pref_access_login_limit">Limita i tentativi di accesso</string>
+    <string name="vnc_pref_access_login_limit_summary">Blocca temporaneamente l’accesso da un indirizzo IP dopo 5 tentativi non riusciti</string>
+    <string name="vnc_pref_access_login_limit_value">%1$d\u00A0min</string>
+    <string name="vnc_pref_access_login_limit_label">Durata del blocco (1–60 minuti)</string>
+    <string name="vnc_pref_access_login_limit_default">Predefinito: %1$s · %2$s\u00A0min</string>
+    <string name="vnc_pref_access_login_limit_error">Inserisci un numero intero da 1 a 60</string>
+    <string name="vnc_pref_access_login_limit_help">Gli spettatori attuali restano connessi.</string>
+
+    <string name="vnc_pref_access_hide_password_on_start">Nascondi la password all’avvio dello streaming</string>
+    <string name="vnc_pref_access_hide_password_on_start_summary">Puoi mostrare di nuovo la password</string>
+
+    <string name="vnc_pref_access_certificate">Certificato del server</string>
+    <string name="vnc_pref_access_certificate_summary">Visualizza e gestisci il certificato TLS</string>
+    <string name="vnc_pref_access_certificate_tab_fingerprint">Impronta</string>
+    <string name="vnc_pref_access_certificate_tab_pin">Impronta della chiave pubblica</string>
+    <string name="vnc_pref_access_certificate_fingerprint_help">Confronta l’intera impronta con quella mostrata nel client VNC. Se non coincidono, annulla la connessione.</string>
+    <string name="vnc_pref_access_certificate_pin_help">Confronta il valore di pin-sha256 tra virgolette con il testo dopo sha256/. Annulla se anche un solo carattere è diverso, comprese maiuscole e minuscole.</string>
+    <string name="vnc_pref_access_certificate_pem_help">Se il client richiede un certificato PEM, copia l’intero blocco, incluse le righe BEGIN e END.</string>
+    <string name="vnc_pref_access_certificate_copy_fingerprint">Copia impronta</string>
+    <string name="vnc_pref_access_certificate_copy_pin">Copia impronta della chiave pubblica</string>
+    <string name="vnc_pref_access_certificate_copy_pem">Copia certificato PEM</string>
+    <string name="vnc_pref_access_certificate_valid_from">Valido dal</string>
+    <string name="vnc_pref_access_certificate_valid_until">Valido fino al</string>
+    <string name="vnc_pref_access_certificate_regenerate">Genera nuovo certificato</string>
+    <string name="vnc_pref_access_certificate_regenerate_error">Impossibile applicare le modifiche. Riprova.</string>
+    <string name="vnc_pref_access_certificate_replace_warning">La sostituzione del certificato e della chiave disconnette i client X509Plain. Quando ti riconnetti, verifica la nuova impronta del certificato o della chiave pubblica.</string>
+    <string name="vnc_pref_access_certificate_replace">Sostituisci certificato</string>
+</resources>

@@ -54,7 +54,7 @@ internal class LimitPinAttemptsTest {
     fun attemptSwitchHonorsLockAndFlipsLatestValueWithoutOpeningEditor() {
         canEdit.value = false
         showLimit()
-        val switch = compose.onNodeWithContentDescription(compose.activity.getString(R.string.mjpeg_pref_access_wrong_pins))
+        val switch = compose.onNodeWithContentDescription(compose.activity.getString(R.string.mjpeg_pref_access_pin_attempt_limit))
         switch.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).assertIsOn().assertIsNotEnabled()
         switch.performTouchInput { click() }
         compose.runOnIdle {
@@ -75,9 +75,9 @@ internal class LimitPinAttemptsTest {
     @Test
     fun blockDurationRespectsEditorLimitsAndLatestAccess() {
         showLimit()
-        val item = compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_pref_access_wrong_pins))
-        val field = compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_pref_access_wrong_pins_label))
-        val error = compose.activity.getString(R.string.mjpeg_pref_access_wrong_pins_error)
+        val item = compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_pref_access_pin_attempt_limit))
+        val field = compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_pref_access_pin_attempt_limit_label))
+        val error = compose.activity.getString(R.string.mjpeg_pref_access_pin_attempt_limit_error)
         item.performClick()
         field.performTextReplacement("03")
         field.assertTextContains("03").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))

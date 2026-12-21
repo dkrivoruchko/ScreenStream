@@ -1,6 +1,7 @@
 package io.screenstream.mjpeg.ui.settings.access
 
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,7 +20,6 @@ import io.screenstream.mjpeg.DeviceCaptureDriver
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.AccessSettings
 import io.screenstream.mjpeg.settings.SecretValue
-import io.screenstream.mjpeg.ui.settings.webpage.awaitSavedMjpegSettings
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,15 +46,17 @@ internal class PinDeviceTest {
             sections.performScrollToNode(hasText(group))
             compose.onNodeWithText(group).performClick()
             val item = hasText(context.getString(R.string.mjpeg_pref_access_pin)) and hasClickAction()
+            val policy = context.getString(R.string.mjpeg_pref_access_policy_permanent)
             val mask = context.getString(R.string.mjpeg_pin_mask)
-            val field = compose.onNodeWithText(context.getString(R.string.mjpeg_pref_access_pin_label))
+            val field = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText) and hasAnyAncestor(isDialog()))
             val reveal = compose.onNode(
                 hasContentDescription(context.getString(R.string.mjpeg_pin_show_description)) and hasAnyAncestor(isDialog()),
                 useUnmergedTree = true,
             )
             sections.performScrollToNode(item)
-            compose.waitUntilExactlyOneExists(item and hasText(mask), timeoutMillis = 5_000)
+            compose.waitUntilExactlyOneExists(item and hasText(policy), timeoutMillis = 5_000)
             compose.onNode(item).performClick()
+            field.performScrollTo()
             reveal.performClick()
             field.performTextReplacement(draft.value)
             assertTrue(field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text == draft.value)
@@ -63,10 +66,11 @@ internal class PinDeviceTest {
             compose.onNode(isDialog()).assertDoesNotExist()
             assertEquals(seededAccess, awaitSavedMjpegSettings(settings).access)
             sections.performScrollToNode(item)
-            compose.waitUntilExactlyOneExists(item and hasText(mask), timeoutMillis = 5_000)
+            compose.waitUntilExactlyOneExists(item and hasText(policy), timeoutMillis = 5_000)
             compose.onNode(item).performClick()
             compose.onNode(isDialog()).assertIsDisplayed()
             assertTrue(field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text == mask)
+            field.performScrollTo()
             reveal.performClick()
             assertTrue(field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text == saved.value)
         }

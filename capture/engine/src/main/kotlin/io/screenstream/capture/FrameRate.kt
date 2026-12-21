@@ -5,17 +5,18 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Timing policy for fresh-read grants, whose variants are immutable structural values.
+ * Timing policy for read grants. A grant lets the engine attempt to read the latest image. Consecutive reads
+ * can return the same image. Variants are immutable and compare by value.
  *
  * Adopting a different policy resets capture pacing history. Sinks control any separate pacing for their output.
  */
 public sealed interface FrameRate {
 
-    /** Grants fresh reads as source availability and processing capacity allow. */
+    /** Grants reads as source availability and processing capacity allow. */
     public data object Auto : FrameRate
 
     /**
-     * Caps the rate of fresh-read grants at [fps] per second, based on their elapsed-realtime timestamps.
+     * Caps the rate of read grants at [fps] per second, based on their elapsed-realtime timestamps.
      *
      * The cap does not guarantee that frames are produced at that rate.
      *
@@ -42,7 +43,7 @@ public sealed interface FrameRate {
     }
 
     /**
-     * Spaces fresh-read grant timestamps at least [interval] apart under the same pacing history. The first eligible
+     * Spaces read grant timestamps at least [interval] apart under the same pacing history. The first eligible
      * grant can be immediate.
      *
      * @property interval sampling interval in [SAMPLING_INTERVAL_RANGE].

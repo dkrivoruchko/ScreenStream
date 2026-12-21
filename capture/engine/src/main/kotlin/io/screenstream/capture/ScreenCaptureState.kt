@@ -137,14 +137,19 @@ public sealed interface ScreenCaptureState {
     }
 
     /**
-     * Capture is paused because of a recoverable problem and may resume when the problem is resolved.
+     * Capture is paused.
      *
      * This state occurs only after the first [Active] assignment; [ScreenCaptureSession.start] may still be pending.
      * [problem] is one of [ScreenCaptureProblem.InvalidRequest],
-     * [ScreenCaptureProblem.CaptureUnavailable], or [ScreenCaptureProblem.ResourceExhausted]. There is no retry timer;
-     * changed metrics, a projection resize or a changed request via [ScreenCaptureSession.tryUpdate] can reopen
-     * capture. Use [ScreenCaptureSession.tryRetrySuspended] to retry the retained request. A previously admitted
-     * callback may still enter or finish with its earlier immutable frame.
+     * [ScreenCaptureProblem.CaptureUnavailable], or [ScreenCaptureProblem.ResourceExhausted]. There is no retry timer.
+     *
+     * For [ScreenCaptureProblem.CaptureUnavailable], capture can resume only when usable metrics return.
+     * The engine retains the latest accepted request for reevaluation. If the source completes during the
+     * outage, this run cannot recover. Stop this session and start a new one.
+     *
+     * For other problems, changed geometry, a changed request via [ScreenCaptureSession.tryUpdate] or an
+     * explicit call to [ScreenCaptureSession.tryRetrySuspended] can trigger reevaluation.
+     * A previously admitted callback may still enter or finish with its earlier immutable frame.
      *
      * @property requestedParameters the adopted request retained while paused. A newer accepted update can still be
      *     pending.

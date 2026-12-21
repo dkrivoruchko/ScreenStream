@@ -29,11 +29,12 @@ internal class ModuleErrorNotificationCoordinatorTest {
         assertAttempts(null)
 
         notifications.errorDeliveryEnabled = false
-        val firstError = IDLE.copy(error = Status.Error())
+        val firstError = IDLE.copy(error = Status.Error.Visible(messageRes = null, offersRestart = false))
         update(State.Running(id, firstError))
         assertAttempts(null, warning)
         notifications.errorDeliveryEnabled = true
-        val changed = IDLE.copy(error = Status.Error("changed"))
+        update(State.Running(id, IDLE.copy(error = Status.Error.Hidden)))
+        val changed = IDLE.copy(error = Status.Error.Visible(messageRes = android.R.string.cancel, offersRestart = false))
         update(State.Running(id, changed))
         update(State.Unresponsive(id, changed))
         update(State.Running(id, firstError))
@@ -63,7 +64,7 @@ internal class ModuleErrorNotificationCoordinatorTest {
     fun failedPostAndFailedCancellationAreEachAttemptedOnce() {
         notifications.onErrorUpdate = { throw IllegalStateException("provider") }
         update(State.Unresponsive(id, IDLE))
-        update(State.Running(id, IDLE.copy(error = Status.Error("changed"))))
+        update(State.Running(id, IDLE.copy(error = Status.Error.Hidden)))
         update(State.Running(id, IDLE))
         update(State.Running(id, IDLE.copy(hasConsumer = true)))
         assertAttempts(warning, null)
