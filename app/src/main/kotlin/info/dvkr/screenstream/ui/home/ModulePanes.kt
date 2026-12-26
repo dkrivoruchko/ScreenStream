@@ -141,12 +141,7 @@ internal fun PrimaryModulePane(
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(
-                                    start = 12.dp,
-                                    top = if (shortHeader != null) 12.dp else 4.dp,
-                                    end = 12.dp,
-                                    bottom = 4.dp,
-                                ),
+                                .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             when {

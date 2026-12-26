@@ -72,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -489,11 +490,10 @@ internal fun SettingNote(text: String) {
 internal fun SettingInfo(
     text: String,
     @DrawableRes iconRes: Int = R.drawable.vnc_icon_info,
-    centered: Boolean = false,
 ) {
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, if (centered) Alignment.CenterHorizontally else Alignment.Start),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -504,10 +504,12 @@ internal fun SettingInfo(
         )
         Text(
             text,
-            modifier = Modifier.weight(1f, fill = !centered),
+            modifier = Modifier.weight(1f),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+            style = MaterialTheme.typography.bodySmall.copy(
+                lineBreak = LineBreak.Simple.copy(strategy = LineBreak.Strategy.Balanced),
+            ),
+            textAlign = TextAlign.Start,
         )
     }
 }

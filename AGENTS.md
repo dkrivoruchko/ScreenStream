@@ -44,8 +44,8 @@ Design public APIs for Kotlin only. Use only public APIs across module boundarie
 
 ## Tests
 - For ScreenStream release tests or named APP, MJPEG or VNC case IDs, use `$screenstream-release-tests`.
-- In modules with tests, add or update coverage for affected behavior.
-- In modules without tests, get separate user approval before adding tests or test infrastructure.
+- Unless the user explicitly requests new tests, ask for approval and wait for it before adding any, including cases in existing suites.
+- In modules without tests, get separate user approval before adding test infrastructure.
 - Keep tests and their docs in their module, independent of other modules' tests.
 - Never test logging. Check behavior without asserting log calls, messages or delivery to services like Crashlytics.
 

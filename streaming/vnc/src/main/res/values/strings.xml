@@ -210,7 +210,7 @@
     <string name="vnc_pref_image_size_stretch_value">Stretch</string>
     <string name="vnc_pref_image_size_fit_description">Fits the image within the selected dimensions and keeps its proportions</string>
     <string name="vnc_pref_image_size_stretch_description">Fills the exact width and height. The image may look stretched.</string>
-    <string name="vnc_pref_image_size_estimate_note">Estimated from the screen size. A shared app may be a different size.</string>
+    <string name="vnc_pref_image_size_estimate_note">Estimated from the screen size. A shared app may differ in size.</string>
     <string name="vnc_pref_image_size_source">Screen: %1$s</string>
     <string name="vnc_pref_image_size_result">Estimated image size: %1$s</string>
     <string name="vnc_pref_image_size_scale">Scale</string>
