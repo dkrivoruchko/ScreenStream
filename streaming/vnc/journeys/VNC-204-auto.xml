@@ -1,0 +1,9 @@
+<journey name="VNC-204-auto">
+    <description>Set the frame rate to Auto.</description>
+    <actions>
+        <action>Tap "Frame rate".</action>
+        <action>Tap "Auto (default)".</action>
+        <action>Tap "Close" in the editor header.</action>
+        <action>Verify that "Frame rate" shows "Auto".</action>
+    </actions>
+</journey>

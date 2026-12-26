@@ -1,0 +1,6 @@
+<journey name="APP-02-dark-selected">
+  <description>Check the applied "Always" policy in App settings.</description>
+  <actions>
+    <action>Verify that the menu is closed and the "Dark theme" row shows "Always".</action>
+  </actions>
+</journey>

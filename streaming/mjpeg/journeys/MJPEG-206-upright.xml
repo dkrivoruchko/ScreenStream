@@ -1,0 +1,8 @@
+<journey name="MJPEG-206-upright">
+  <description>Select 0° (default) for Rotation.</description>
+  <actions>
+    <action>Tap the "Rotation" row.</action>
+    <action>Tap "0° (default)".</action>
+    <action>Verify that the "Rotation" row shows "0°".</action>
+  </actions>
+</journey>

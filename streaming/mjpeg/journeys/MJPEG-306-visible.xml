@@ -1,0 +1,9 @@
+<journey name="MJPEG-306-visible">
+  <description>Keep the overlaid controls visible.</description>
+  <actions>
+    <action>Tap the "Controls placement" row.</action>
+    <action>Tap the "Auto-hide" row.</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Controls placement" row shows "Top, Over image, Always visible".</action>
+  </actions>
+</journey>

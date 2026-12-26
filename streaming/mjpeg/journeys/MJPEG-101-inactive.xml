@@ -1,0 +1,7 @@
+<journey name="MJPEG-101-inactive">
+  <description>Check the single denied route after the permission decision.</description>
+  <actions>
+    <action>Verify that the stream address link is disabled.</action>
+    <action>Verify that "Start stream" is disabled.</action>
+  </actions>
+</journey>

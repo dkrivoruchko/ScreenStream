@@ -1,0 +1,7 @@
+<journey name="MJPEG-106-exit">
+  <description>Open the shutdown confirmation.</description>
+  <actions>
+    <action>Tap the "Exit" icon.</action>
+    <action>Verify that "Exit ScreenStream?" is visible.</action>
+  </actions>
+</journey>

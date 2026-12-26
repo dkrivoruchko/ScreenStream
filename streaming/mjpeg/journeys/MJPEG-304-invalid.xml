@@ -1,0 +1,13 @@
+<journey name="MJPEG-304-invalid">
+  <description>Reject a reserved port.</description>
+  <actions>
+    <action>Verify that the "HTTP port" row shows "8080".</action>
+    <action>Tap the "HTTP port" row.</action>
+    <action>Tap the "Port (1024–65535)" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "1023" in the focused field.</action>
+    <action>Verify that "Enter a whole number from 1024 to 65535" is visible.</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "HTTP port" row shows "8080".</action>
+  </actions>
+</journey>

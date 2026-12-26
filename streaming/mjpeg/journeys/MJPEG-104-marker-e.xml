@@ -1,0 +1,8 @@
+<journey name="MJPEG-104-marker-e">
+  <description>Display the E75 marker in settings search.</description>
+  <actions>
+    <action>Tap the "Search settings" field.</action>
+    <action>Type "E75" in the focused field.</action>
+    <action>Verify that the search field shows "E75".</action>
+  </actions>
+</journey>

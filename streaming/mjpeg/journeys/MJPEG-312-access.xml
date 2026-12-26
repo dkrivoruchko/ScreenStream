@@ -1,0 +1,6 @@
+<journey name="MJPEG-312-access">
+  <description>Check the protection switch during capture.</description>
+  <actions>
+    <action>Verify that the "PIN protection" switch is disabled.</action>
+  </actions>
+</journey>

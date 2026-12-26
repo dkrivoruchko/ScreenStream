@@ -1,0 +1,6 @@
+<journey name="MJPEG-102-address">
+  <description>Check the available route after address discovery.</description>
+  <actions>
+    <action>Verify that the stream address link is enabled.</action>
+  </actions>
+</journey>

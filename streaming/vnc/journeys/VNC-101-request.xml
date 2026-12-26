@@ -1,0 +1,6 @@
+<journey name="VNC-101-request">
+    <description>Request access to the local network.</description>
+    <actions>
+        <action>Tap "Request permission".</action>
+    </actions>
+</journey>

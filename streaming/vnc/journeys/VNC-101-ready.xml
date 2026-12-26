@@ -1,0 +1,7 @@
+<journey name="VNC-101-ready">
+    <description>Check the granted Wi-Fi route.</description>
+    <actions>
+        <action>Verify that the Wi-Fi address link is enabled.</action>
+        <action>Verify that "Start stream" is enabled.</action>
+    </actions>
+</journey>

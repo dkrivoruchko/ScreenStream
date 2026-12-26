@@ -1,0 +1,8 @@
+<journey name="MJPEG-201-marker-h">
+  <description>Display the H18 marker in settings search.</description>
+  <actions>
+    <action>Tap the "Search settings" field.</action>
+    <action>Type "H18" in the focused field.</action>
+    <action>Verify that the search field shows "H18".</action>
+  </actions>
+</journey>

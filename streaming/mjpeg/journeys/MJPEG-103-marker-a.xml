@@ -1,0 +1,8 @@
+<journey name="MJPEG-103-marker-a">
+  <description>Display the A31 marker in settings search.</description>
+  <actions>
+    <action>Tap the "Search settings" field.</action>
+    <action>Type "A31" in the focused field.</action>
+    <action>Verify that the search field shows "A31".</action>
+  </actions>
+</journey>

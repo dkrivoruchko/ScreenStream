@@ -1,0 +1,6 @@
+<journey name="VNC-103-stop">
+    <description>Stop capture in the app.</description>
+    <actions>
+        <action>Tap "Stop stream".</action>
+    </actions>
+</journey>

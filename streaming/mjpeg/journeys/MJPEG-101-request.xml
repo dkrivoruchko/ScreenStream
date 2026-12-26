@@ -1,0 +1,6 @@
+<journey name="MJPEG-101-request">
+  <description>Request local network access.</description>
+  <actions>
+    <action>Tap "Request permission".</action>
+  </actions>
+</journey>

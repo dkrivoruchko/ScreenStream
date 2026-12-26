@@ -1,0 +1,7 @@
+<journey name="VNC-103-marker-a">
+    <description>Set marker A.</description>
+    <actions>
+        <action>Type "A" into the focused search field.</action>
+        <action>Verify that the search text ends in "A".</action>
+    </actions>
+</journey>

@@ -1,0 +1,6 @@
+<journey name="VNC-102-ready">
+    <description>Check capture readiness.</description>
+    <actions>
+        <action>Verify that "Start stream" is enabled.</action>
+    </actions>
+</journey>

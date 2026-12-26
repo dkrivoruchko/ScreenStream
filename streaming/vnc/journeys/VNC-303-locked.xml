@@ -1,0 +1,8 @@
+<journey name="VNC-303-locked">
+    <description>Inspect the locked port.</description>
+    <actions>
+        <action>Tap "TCP port".</action>
+        <action>Verify that the "Port (1024–65535)" field is disabled.</action>
+        <action>Tap "Close" in the editor header.</action>
+    </actions>
+</journey>

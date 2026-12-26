@@ -1,0 +1,6 @@
+<journey name="MJPEG-312-digit">
+  <description>Check masked replacement in standby.</description>
+  <actions>
+    <action>Verify that the PIN field shows one mask character.</action>
+  </actions>
+</journey>

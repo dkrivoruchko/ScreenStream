@@ -43,6 +43,7 @@ Design public APIs for Kotlin only. Use only public APIs across module boundarie
 - Distinguish the Gradle daemon JVM, test JVMs and Kotlin toolchain.
 
 ## Tests
+- For ScreenStream release tests or named APP, MJPEG or VNC case IDs, use `$screenstream-release-tests`.
 - In modules with tests, add or update coverage for affected behavior.
 - In modules without tests, get separate user approval before adding tests or test infrastructure.
 - Keep tests and their docs in their module, independent of other modules' tests.

@@ -1,0 +1,6 @@
+<journey name="MJPEG-312-masked">
+  <description>Check that capture hid the PIN.</description>
+  <actions>
+    <action>Verify in a screenshot that the PIN under "Stream addresses" shows six mask characters and the "Show" button is available.</action>
+  </actions>
+</journey>

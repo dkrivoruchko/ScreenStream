@@ -1,0 +1,6 @@
+<journey name="MJPEG-102-idle">
+  <description>Check readiness for screen capture.</description>
+  <actions>
+    <action>Verify that "Start stream" is enabled.</action>
+  </actions>
+</journey>

@@ -1,0 +1,6 @@
+<journey name="MJPEG-312-hide">
+  <description>Check automatic PIN masking.</description>
+  <actions>
+    <action>Verify that "Hide PIN when starting a stream" is switched on.</action>
+  </actions>
+</journey>

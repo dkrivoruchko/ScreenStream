@@ -1,0 +1,6 @@
+<journey name="VNC-402-input">
+    <description>Check the local marker after remote input.</description>
+    <actions>
+        <action>Verify that the search text ends in "B".</action>
+    </actions>
+</journey>

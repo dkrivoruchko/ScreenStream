@@ -1,0 +1,8 @@
+<journey name="VNC-404-tls">
+    <description>Select X509Plain (TLS) for Authentication method.</description>
+    <actions>
+        <action>Tap "Authentication method".</action>
+        <action>Tap "X509Plain (TLS)".</action>
+        <action>Verify that "Authentication method" shows "X509Plain (TLS)".</action>
+    </actions>
+</journey>

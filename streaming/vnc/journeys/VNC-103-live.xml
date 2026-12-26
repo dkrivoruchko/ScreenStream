@@ -1,0 +1,6 @@
+<journey name="VNC-103-live">
+    <description>Check the capture control.</description>
+    <actions>
+        <action>Verify that "Stop stream" is enabled.</action>
+    </actions>
+</journey>

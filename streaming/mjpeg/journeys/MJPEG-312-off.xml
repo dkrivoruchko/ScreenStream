@@ -1,0 +1,8 @@
+<journey name="MJPEG-312-off">
+  <description>Turn Hide PIN when starting a stream off.</description>
+  <actions>
+    <action>Verify that the "Hide PIN when starting a stream" switch is on.</action>
+    <action>Tap the "Hide PIN when starting a stream" row.</action>
+    <action>Verify that "Hide PIN when starting a stream" is switched off.</action>
+  </actions>
+</journey>

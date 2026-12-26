@@ -1,0 +1,12 @@
+<journey name="MJPEG-209-interval">
+  <description>Choose the Interval frame rate mode.</description>
+  <actions>
+    <action>Tap the "Frame rate" row.</action>
+    <action>Tap "Interval".</action>
+    <action>Tap the "Interval (1–3600 seconds)" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "3" in the focused field.</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Frame rate" row shows "3 s".</action>
+  </actions>
+</journey>

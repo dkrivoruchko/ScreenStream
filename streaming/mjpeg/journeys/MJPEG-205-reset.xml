@@ -1,0 +1,9 @@
+<journey name="MJPEG-205-reset">
+  <description>Return to percentage scaling.</description>
+  <actions>
+    <action>Tap the "Image size" row.</action>
+    <action>Tap "Scale".</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Image size" row shows "100%".</action>
+  </actions>
+</journey>

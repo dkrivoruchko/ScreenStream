@@ -1,0 +1,8 @@
+<journey name="MJPEG-203-full">
+  <description>Select Full area (default) for Capture area.</description>
+  <actions>
+    <action>Tap the "Capture area" row.</action>
+    <action>Tap "Full area (default)".</action>
+    <action>Verify that the "Capture area" row shows "Full area".</action>
+  </actions>
+</journey>

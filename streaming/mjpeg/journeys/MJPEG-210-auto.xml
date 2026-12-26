@@ -1,0 +1,8 @@
+<journey name="MJPEG-210-auto">
+  <description>Select Auto (default) for JPEG encoder.</description>
+  <actions>
+    <action>Tap the "JPEG encoder" row.</action>
+    <action>Tap "Auto (default)".</action>
+    <action>Verify that the "JPEG encoder" row shows "Auto".</action>
+  </actions>
+</journey>

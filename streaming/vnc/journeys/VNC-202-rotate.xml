@@ -1,0 +1,8 @@
+<journey name="VNC-202-rotate">
+    <description>Select 90° for Rotation.</description>
+    <actions>
+        <action>Tap "Rotation".</action>
+        <action>Tap "90°".</action>
+        <action>Verify that "Rotation" shows "90°".</action>
+    </actions>
+</journey>

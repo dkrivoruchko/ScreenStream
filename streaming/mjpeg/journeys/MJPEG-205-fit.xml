@@ -1,0 +1,15 @@
+<journey name="MJPEG-205-fit">
+  <description>Fit the image within 640 by 360 pixels.</description>
+  <actions>
+    <action>Tap the "Image size" row.</action>
+    <action>Tap "Size".</action>
+    <action>Tap the "Width (1–8192 px)" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "640" in the focused field.</action>
+    <action>Tap the "Height (1–8192 px)" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "360" in the focused field.</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Image size" row shows "640 × 360" without the "Stretch" label.</action>
+  </actions>
+</journey>

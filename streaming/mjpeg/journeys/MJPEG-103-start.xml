@@ -1,0 +1,6 @@
+<journey name="MJPEG-103-start">
+  <description>Request capture.</description>
+  <actions>
+    <action>Tap "Start stream".</action>
+  </actions>
+</journey>

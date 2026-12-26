@@ -1,0 +1,6 @@
+<journey name="VNC-304-valid">
+    <description>Check the corrected VncAuth entry before saving.</description>
+    <actions>
+        <action>Verify that the password field shows eight mask characters and no validation error.</action>
+    </actions>
+</journey>

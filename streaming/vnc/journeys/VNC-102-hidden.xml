@@ -1,0 +1,7 @@
+<journey name="VNC-102-hidden">
+    <description>Check password masking.</description>
+    <actions>
+        <action>Verify that the "Show password" control is visible under "Stream addresses".</action>
+        <action>Verify in a screenshot that the password under "Stream addresses" is masked.</action>
+    </actions>
+</journey>

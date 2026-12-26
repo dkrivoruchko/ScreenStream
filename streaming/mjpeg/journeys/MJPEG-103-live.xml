@@ -1,0 +1,6 @@
+<journey name="MJPEG-103-live">
+  <description>Check the active capture control.</description>
+  <actions>
+    <action>Verify that "Stop stream" is enabled.</action>
+  </actions>
+</journey>

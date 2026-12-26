@@ -1,0 +1,7 @@
+<journey name="APP-04-about">
+  <description>Open app information.</description>
+  <actions>
+    <action>Tap the "About" icon.</action>
+    <action>Verify that the "About" panel shows a version number after "Version:".</action>
+  </actions>
+</journey>

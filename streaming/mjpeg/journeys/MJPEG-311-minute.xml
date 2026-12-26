@@ -1,0 +1,12 @@
+<journey name="MJPEG-311-minute">
+  <description>Set Limit PIN attempts to 1.</description>
+  <actions>
+    <action>Verify that the "Limit PIN attempts" switch is on.</action>
+    <action>Tap the "Limit PIN attempts" row.</action>
+    <action>Tap the "Block duration (1–60 minutes)" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "1" in the focused field.</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Limit PIN attempts" row shows "1 min".</action>
+  </actions>
+</journey>

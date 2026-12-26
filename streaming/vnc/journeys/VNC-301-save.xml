@@ -1,0 +1,6 @@
+<journey name="VNC-301-save">
+    <description>Commit the password editor.</description>
+    <actions>
+        <action>Tap "Close" in the editor header.</action>
+    </actions>
+</journey>

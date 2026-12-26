@@ -1,0 +1,12 @@
+<journey name="VNC-305-limit">
+    <description>Set a one-minute block.</description>
+    <actions>
+        <action>Verify that the "Limit sign-in attempts" switch is on.</action>
+        <action>Tap the "Limit sign-in attempts" label.</action>
+        <action>Tap the "Block duration (1–60 minutes)" field.</action>
+        <action>Select all text in the focused field.</action>
+        <action>Type "1" into the focused field.</action>
+        <action>Tap "Close" in the editor header.</action>
+        <action>Verify that "Limit sign-in attempts" shows "1 min".</action>
+    </actions>
+</journey>

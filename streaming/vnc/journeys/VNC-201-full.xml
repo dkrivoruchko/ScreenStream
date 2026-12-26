@@ -1,0 +1,8 @@
+<journey name="VNC-201-full">
+    <description>Select Full area (default) for Capture area.</description>
+    <actions>
+        <action>Tap "Capture area".</action>
+        <action>Tap "Full area (default)".</action>
+        <action>Verify that "Capture area" shows "Full area".</action>
+    </actions>
+</journey>

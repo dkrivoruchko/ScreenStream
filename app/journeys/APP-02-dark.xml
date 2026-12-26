@@ -1,0 +1,10 @@
+<journey name="APP-02-dark">
+  <description>Request "Always" for Dark theme.</description>
+  <actions>
+    <action>Verify that the "Dark theme" row shows a policy other than "Always".</action>
+    <action>Tap the "Dark theme" row.</action>
+    <action>Scroll the open menu until "Always" is visible.</action>
+    <action>Verify that the open menu offers "Always".</action>
+    <action>Tap "Always" in the open menu.</action>
+  </actions>
+</journey>

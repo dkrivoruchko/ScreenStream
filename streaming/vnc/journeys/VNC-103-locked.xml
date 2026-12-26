@@ -1,0 +1,6 @@
+<journey name="VNC-103-locked">
+    <description>Check the authentication lock.</description>
+    <actions>
+        <action>Verify that "Authentication method" is disabled.</action>
+    </actions>
+</journey>

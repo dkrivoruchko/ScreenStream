@@ -1,0 +1,6 @@
+<journey name="APP-01-russian-header">
+  <description>Check the Russian app header after changing language.</description>
+  <actions>
+    <action>Verify that the app header has icons labeled "Настройки приложения" and "О приложении".</action>
+  </actions>
+</journey>

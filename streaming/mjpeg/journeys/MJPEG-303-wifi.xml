@@ -1,0 +1,12 @@
+<journey name="MJPEG-303-wifi">
+  <description>Select Wi-Fi as the only network type.</description>
+  <actions>
+    <action>Tap the "Network filter" row.</action>
+    <action>Scroll the editor until the "Wi-Fi" chip is visible.</action>
+    <action>Tap the "Wi-Fi" chip.</action>
+    <action>Scroll the editor until the "Other" chip is visible.</action>
+    <action>Tap the "Other" chip.</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Network filter" row shows IPv4 as the only IP version and "Wi-Fi" as the only network type.</action>
+  </actions>
+</journey>

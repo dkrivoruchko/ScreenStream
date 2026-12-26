@@ -1,0 +1,9 @@
+<journey name="MJPEG-306-controls-overlay">
+  <description>Overlay the controls on the picture.</description>
+  <actions>
+    <action>Tap the "Controls placement" row.</action>
+    <action>Tap "Over image".</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Controls placement" row shows "Top, Over image, Auto-hide".</action>
+  </actions>
+</journey>

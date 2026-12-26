@@ -1,0 +1,8 @@
+<journey name="MJPEG-104-marker-c">
+  <description>Display the C53 marker in settings search.</description>
+  <actions>
+    <action>Tap the "Search settings" field.</action>
+    <action>Type "C53" in the focused field.</action>
+    <action>Verify that the search field shows "C53".</action>
+  </actions>
+</journey>

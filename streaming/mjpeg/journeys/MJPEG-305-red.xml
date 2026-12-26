@@ -1,0 +1,11 @@
+<journey name="MJPEG-305-red">
+  <description>Set Background to FF0000.</description>
+  <actions>
+    <action>Tap the "Background" row.</action>
+    <action>Tap the "Hex color" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "FF0000" in the focused field.</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Background" row shows "#FF0000".</action>
+  </actions>
+</journey>

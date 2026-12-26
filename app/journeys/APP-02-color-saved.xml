@@ -1,0 +1,6 @@
+<journey name="APP-02-color-saved">
+  <description>Check the palette preference after relaunch.</description>
+  <actions>
+    <action>Verify that "Dynamic color" is switched on.</action>
+  </actions>
+</journey>

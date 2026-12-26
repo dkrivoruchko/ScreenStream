@@ -1,0 +1,6 @@
+<journey name="MJPEG-101-denied">
+  <description>Check the unavailable local endpoint.</description>
+  <actions>
+    <action>Verify that "Local network permission required" is visible.</action>
+  </actions>
+</journey>

@@ -1,0 +1,11 @@
+<journey name="VNC-303-port">
+    <description>Change the listener port.</description>
+    <actions>
+        <action>Tap "TCP port".</action>
+        <action>Tap the "Port (1024–65535)" field.</action>
+        <action>Select all text in the focused field.</action>
+        <action>Type "5901" into the focused field.</action>
+        <action>Tap "Close" in the editor header.</action>
+        <action>Verify that "TCP port" shows "5901".</action>
+    </actions>
+</journey>

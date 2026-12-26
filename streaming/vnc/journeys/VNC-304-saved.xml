@@ -1,0 +1,6 @@
+<journey name="VNC-304-saved">
+    <description>Check the applied password policy after closing the editor.</description>
+    <actions>
+        <action>Verify that the "Viewer password" row shows "Permanent password".</action>
+    </actions>
+</journey>

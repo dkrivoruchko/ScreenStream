@@ -1,0 +1,6 @@
+<journey name="VNC-302-no-address">
+    <description>Check an empty address list after discovery.</description>
+    <actions>
+        <action>Verify that the expanded "Stream addresses" card shows a message beginning with "No stream addresses available."</action>
+    </actions>
+</journey>

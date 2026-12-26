@@ -1,0 +1,6 @@
+<journey name="MJPEG-309-saved">
+  <description>Check the warning preference after reopening.</description>
+  <actions>
+    <action>Verify that "Warn about skipped frames" is switched on.</action>
+  </actions>
+</journey>

@@ -1,0 +1,8 @@
+<journey name="MJPEG-312-encoder">
+  <description>Inspect encoder choices during capture.</description>
+  <actions>
+    <action>Tap the "JPEG encoder" row.</action>
+    <action>Verify that the "Standard" encoder option is disabled.</action>
+    <action>Tap the "Close" icon.</action>
+  </actions>
+</journey>

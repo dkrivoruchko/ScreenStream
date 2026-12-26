@@ -1,0 +1,6 @@
+<journey name="APP-01-russian-selected">
+  <description>Check the built-in picker after relaunch.</description>
+  <actions>
+    <action>Verify that "Русский" is selected in the language picker.</action>
+  </actions>
+</journey>

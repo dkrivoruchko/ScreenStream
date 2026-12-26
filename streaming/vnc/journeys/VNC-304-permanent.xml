@@ -1,0 +1,8 @@
+<journey name="VNC-304-permanent">
+    <description>Choose an editable VncAuth password.</description>
+    <actions>
+        <action>Tap "Viewer password".</action>
+        <action>Tap "Permanent".</action>
+        <action>Verify that "Permanent" is selected.</action>
+    </actions>
+</journey>

@@ -1,0 +1,7 @@
+<journey name="MJPEG-302-link">
+  <description>Copy the protected page address.</description>
+  <actions>
+    <action>Tap the arrow next to the copy button for the stream address.</action>
+    <action>Tap "Copy page link".</action>
+  </actions>
+</journey>

@@ -1,0 +1,14 @@
+<journey name="VNC-202-crop">
+    <description>Trim the left edge.</description>
+    <actions>
+        <action>Tap the "Crop" label.</action>
+        <action>Tap the "Left (px)" field.</action>
+        <action>Select all text in the focused field.</action>
+        <action>Type "100" into the focused field.</action>
+        <action>Verify that the "Left (px)" field shows "100".</action>
+        <action>Tap "Close" in the editor header.</action>
+        <action>Verify that the "Enable crop" switch is off.</action>
+        <action>Tap the "Enable crop" switch.</action>
+        <action>Verify that "Enable crop" is on.</action>
+    </actions>
+</journey>

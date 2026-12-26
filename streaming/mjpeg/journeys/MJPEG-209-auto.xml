@@ -1,0 +1,9 @@
+<journey name="MJPEG-209-auto">
+  <description>Resume automatic frame rate.</description>
+  <actions>
+    <action>Tap the "Frame rate" row.</action>
+    <action>Tap the "Auto (default)" segment.</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Frame rate" row shows "Auto".</action>
+  </actions>
+</journey>

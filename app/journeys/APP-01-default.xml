@@ -1,0 +1,7 @@
+<journey name="APP-01-default">
+  <description>Return to the system locale in the built-in picker.</description>
+  <actions>
+    <action>Verify that "Как в системе" is visible and unselected in the language picker.</action>
+    <action>Tap "Как в системе".</action>
+  </actions>
+</journey>

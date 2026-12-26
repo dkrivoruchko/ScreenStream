@@ -1,0 +1,6 @@
+<journey name="MJPEG-101-settings">
+  <description>Open the permission settings flow.</description>
+  <actions>
+    <action>Tap "Open settings".</action>
+  </actions>
+</journey>

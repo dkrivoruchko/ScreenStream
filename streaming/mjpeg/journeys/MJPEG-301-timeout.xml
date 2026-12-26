@@ -1,0 +1,11 @@
+<journey name="MJPEG-301-timeout">
+  <description>Set Automatic stream stop to 30 seconds.</description>
+  <actions>
+    <action>Tap the "Automatic stream stop" row.</action>
+    <action>Tap the "Delay (10–1800 seconds)" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "30" in the focused field.</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Automatic stream stop" row shows "After 30 s".</action>
+  </actions>
+</journey>

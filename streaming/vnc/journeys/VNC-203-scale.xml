@@ -1,0 +1,12 @@
+<journey name="VNC-203-scale">
+    <description>Increase the scale to 100%.</description>
+    <actions>
+        <action>Verify that "Image size" shows "50%".</action>
+        <action>Tap "Image size".</action>
+        <action>Tap the "Scale (up to 200%)" field.</action>
+        <action>Select all text in the focused field.</action>
+        <action>Type "100" into the focused field.</action>
+        <action>Tap "Close" in the editor header.</action>
+        <action>Verify that "Image size" shows "100%".</action>
+    </actions>
+</journey>

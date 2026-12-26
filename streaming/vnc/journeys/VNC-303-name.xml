@@ -1,0 +1,11 @@
+<journey name="VNC-303-name">
+    <description>Change the advertised stream name.</description>
+    <actions>
+        <action>Tap "Stream name".</action>
+        <action>Tap the "Stream name (up to 64 characters)" field.</action>
+        <action>Select all text in the focused field.</action>
+        <action>Type "Demo" into the focused field.</action>
+        <action>Tap "Close" in the editor header.</action>
+        <action>Verify that "Stream name" shows "Demo".</action>
+    </actions>
+</journey>

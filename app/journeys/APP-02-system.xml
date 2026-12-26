@@ -1,0 +1,10 @@
+<journey name="APP-02-system">
+  <description>Request "Follow system" for Dark theme.</description>
+  <actions>
+    <action>Verify that the "Dark theme" row shows "Never".</action>
+    <action>Tap the "Dark theme" row.</action>
+    <action>Scroll the open menu until "Follow system" is visible.</action>
+    <action>Verify that the open menu offers "Follow system".</action>
+    <action>Tap "Follow system" in the open menu.</action>
+  </actions>
+</journey>

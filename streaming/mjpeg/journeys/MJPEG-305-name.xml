@@ -1,0 +1,11 @@
+<journey name="MJPEG-305-name">
+  <description>Rename the device title.</description>
+  <actions>
+    <action>Tap the "Stream name" row.</action>
+    <action>Tap the "Stream name (up to 64 characters)" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "Demo" in the focused field.</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Stream name" row shows "Demo".</action>
+  </actions>
+</journey>

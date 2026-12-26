@@ -1,0 +1,8 @@
+<journey name="MJPEG-309-on">
+  <description>Turn Warn about skipped frames on.</description>
+  <actions>
+    <action>Verify that the "Warn about skipped frames" switch is off.</action>
+    <action>Tap the "Warn about skipped frames" row.</action>
+    <action>Verify that "Warn about skipped frames" is switched on.</action>
+  </actions>
+</journey>

@@ -1,0 +1,6 @@
+<journey name="MJPEG-303-empty">
+  <description>Check that the filter excludes the only address after discovery.</description>
+  <actions>
+    <action>Verify that the expanded "Stream addresses" card shows a message beginning with "No stream addresses available."</action>
+  </actions>
+</journey>

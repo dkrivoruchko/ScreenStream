@@ -1,0 +1,8 @@
+<journey name="VNC-103-marker-d">
+    <description>Set marker D.</description>
+    <actions>
+        <action>Press Backspace in the focused search field.</action>
+        <action>Type "D" into the focused search field.</action>
+        <action>Verify that the search text ends in "D".</action>
+    </actions>
+</journey>

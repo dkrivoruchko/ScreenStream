@@ -1,0 +1,8 @@
+<journey name="VNC-403-marker-f">
+    <description>Set marker F.</description>
+    <actions>
+        <action>Press Backspace in the focused search field.</action>
+        <action>Type "F" into the focused search field.</action>
+        <action>Verify that the search text ends in "F".</action>
+    </actions>
+</journey>

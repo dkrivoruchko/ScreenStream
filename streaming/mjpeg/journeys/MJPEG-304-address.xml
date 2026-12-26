@@ -1,0 +1,6 @@
+<journey name="MJPEG-304-address">
+  <description>Check the advertised port after the listener change.</description>
+  <actions>
+    <action>Verify that the HTTP address link under "Stream addresses" is enabled and uses port 8081.</action>
+  </actions>
+</journey>

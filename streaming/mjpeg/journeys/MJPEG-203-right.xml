@@ -1,0 +1,8 @@
+<journey name="MJPEG-203-right">
+  <description>Select Right half for Capture area.</description>
+  <actions>
+    <action>Tap the "Capture area" row.</action>
+    <action>Tap "Right half".</action>
+    <action>Verify that the "Capture area" row shows "Right half".</action>
+  </actions>
+</journey>

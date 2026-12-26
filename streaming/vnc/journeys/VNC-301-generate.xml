@@ -1,0 +1,8 @@
+<journey name="VNC-301-generate">
+    <description>Stage a fresh password.</description>
+    <actions>
+        <action>Tap "Viewer password".</action>
+        <action>Scroll the editor until "Generate new password" is visible.</action>
+        <action>Tap "Generate new password".</action>
+    </actions>
+</journey>

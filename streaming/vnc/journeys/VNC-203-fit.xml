@@ -1,0 +1,15 @@
+<journey name="VNC-203-fit">
+    <description>Fit inside a square.</description>
+    <actions>
+        <action>Tap "Image size".</action>
+        <action>Tap "Size".</action>
+        <action>Tap the "Width (1–8192 px)" field.</action>
+        <action>Select all text in the focused field.</action>
+        <action>Type "640" into the focused field.</action>
+        <action>Tap the "Height (1–8192 px)" field.</action>
+        <action>Select all text in the focused field.</action>
+        <action>Type "640" into the focused field.</action>
+        <action>Tap "Close" in the editor header.</action>
+        <action>Verify that the "Image size" row shows "640 × 640" without the "Stretch" label.</action>
+    </actions>
+</journey>

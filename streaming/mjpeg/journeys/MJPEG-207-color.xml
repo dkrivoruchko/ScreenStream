@@ -1,0 +1,8 @@
+<journey name="MJPEG-207-color">
+  <description>Turn Grayscale off.</description>
+  <actions>
+    <action>Verify that the "Grayscale" switch is on.</action>
+    <action>Tap the "Grayscale" row.</action>
+    <action>Verify that "Grayscale" is switched off.</action>
+  </actions>
+</journey>

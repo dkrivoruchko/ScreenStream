@@ -1,0 +1,6 @@
+<journey name="MJPEG-301-countdown">
+  <description>Inspect the address loss timer.</description>
+  <actions>
+    <action>Verify in a screenshot that the stream button shows "Stop now" followed by a positive number of seconds remaining.</action>
+  </actions>
+</journey>

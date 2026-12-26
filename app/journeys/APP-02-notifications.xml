@@ -1,0 +1,6 @@
+<journey name="APP-02-notifications">
+  <description>Open Android settings for ScreenStream.</description>
+  <actions>
+    <action>Tap the "App notifications" row.</action>
+  </actions>
+</journey>

@@ -1,0 +1,6 @@
+<journey name="VNC-303-address">
+    <description>Check the advertised port after the listener change.</description>
+    <actions>
+        <action>Verify that the VNC address link under "Stream addresses" is enabled and uses port 5901.</action>
+    </actions>
+</journey>

@@ -1,0 +1,10 @@
+<journey name="MJPEG-306-name-bar">
+  <description>Reserve a separate bar for name.</description>
+  <actions>
+    <action>Tap the "Stream name placement" row.</action>
+    <action>Tap "Bottom".</action>
+    <action>Tap "Separate bar".</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Stream name placement" row shows "Bottom, Separate bar, Always visible".</action>
+  </actions>
+</journey>

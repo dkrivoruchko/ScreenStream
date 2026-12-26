@@ -1,0 +1,6 @@
+<journey name="MJPEG-312-stats">
+  <description>Check active capture without viewers.</description>
+  <actions>
+    <action>Verify that the collapsed "Statistics" card shows a positive current FPS and zero active connections.</action>
+  </actions>
+</journey>

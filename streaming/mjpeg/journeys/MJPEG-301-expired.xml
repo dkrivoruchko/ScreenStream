@@ -1,0 +1,6 @@
+<journey name="MJPEG-301-expired">
+  <description>Check standby before restoring the route.</description>
+  <actions>
+    <action>Verify that "Start stream" is disabled.</action>
+  </actions>
+</journey>

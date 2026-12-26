@@ -1,0 +1,6 @@
+<journey name="APP-02-system-selected">
+  <description>Check the applied "Follow system" policy in App settings.</description>
+  <actions>
+    <action>Verify that the menu is closed and the "Dark theme" row shows "Follow system".</action>
+  </actions>
+</journey>

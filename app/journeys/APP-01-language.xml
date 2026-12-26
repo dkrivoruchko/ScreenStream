@@ -1,0 +1,6 @@
+<journey name="APP-01-language">
+  <description>Open the language selector.</description>
+  <actions>
+    <action>Tap the "App language" row.</action>
+  </actions>
+</journey>

@@ -1,0 +1,8 @@
+<journey name="MJPEG-204-reset">
+  <description>Disable clipping.</description>
+  <actions>
+    <action>Verify that the "Enable crop" switch is on.</action>
+    <action>Tap the "Enable crop" switch.</action>
+    <action>Verify that "Enable crop" is off.</action>
+  </actions>
+</journey>
