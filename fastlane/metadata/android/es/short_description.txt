@@ -1,1 +1,1 @@
-Transmite tu pantalla a navegadores web (MJPEG) y reproductores RTSP
+Transmite tu pantalla a navegadores (MJPEG), reproductores RTSP y clientes VNC

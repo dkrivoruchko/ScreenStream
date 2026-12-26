@@ -1,1 +1,1 @@
-Streaming layar ke browser web (MJPEG) dan pemutar RTSP
+Streaming layar ke browser (MJPEG), pemutar RTSP, dan klien VNC

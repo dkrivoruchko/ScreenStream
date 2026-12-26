@@ -1,34 +1,46 @@
-ScreenStream teilt den Bildschirm Ihres Geräts mit anderen. Zeigen Sie Folien, führen Sie eine App vor oder begleiten Sie jemanden durch eine Einrichtung, während andere im Webbrowser oder in einem Videoplayer zusehen. Die F-Droid-Version ist werbefrei.
+Teile deinen Bildschirm live mit anderen, die im Browser, im Videoplayer oder im VNC-Client zusehen. Zeige Folien, führe eine App vor oder hilf jemandem bei der Einrichtung. Teile den ganzen Bildschirm oder eine einzelne App, wenn Android diese Option anbietet. Die F-Droid-Version ist werbefrei.
 
-Wählen Sie MJPEG zum Ansehen im Browser oder RTSP für Videoplayer und Medienserver mit optionalem Ton.
+Direkt per Browser teilen (MJPEG)
 
-MJPEG-Modus für die Wiedergabe im Browser
+Öffne den Link oder scanne den QR-Code, um live im Browser zuzusehen.
 
-Ihr Gerät arbeitet als kleiner Webserver. Zuschauer scannen einen QR-Code oder öffnen den in der App angezeigten Link in einem Browser auf dem Computer oder Mobilgerät, ohne App oder Konto. Das eignet sich für den Bildschirm im Besprechungsraum, den Fernseher der Familie oder schnelles Teilen mit Personen in der Nähe.
+• Keine zusätzliche App und kein Konto nötig
+• Passe Bildausschnitt, -größe und -qualität während des Streamings an
+• Die Bildrate passt sich standardmäßig automatisch an
+• Beschränke den Zugriff bei Bedarf mit einer PIN
+• Nur Bilder. Kein Audio.
+• Keine Verschlüsselung. Nutze ein vertrauenswürdiges Netzwerk oder teile deinen Bildschirm über ein VPN.
+• Wenn du das Netzwerk wechselst, brauchen Zuschauer möglicherweise einen neuen Link
 
-• Funktioniert ohne Internet, wenn Zuschauer Ihr Gerät erreichen können, zum Beispiel im selben WLAN, über seinen Hotspot oder per USB-Tethering
-• Ganzen Bildschirm oder eine einzelne App teilen, wenn Ihre Android-Version diese Wahl bietet
-• Bild zuschneiden, skalieren, drehen oder spiegeln sowie JPEG-Qualität und Bildrate einstellen
-• Optionale sechsstellige PIN hinzufügen und Zuschauer mit geschützten Links oder QR-Codes einladen, die ohne Eingabe der PIN Zugang geben
-• Live-Statistiken in der App zeigen Bildrate, verbundene Zuschauer und ausgehende Daten
+Player und Medienserver (RTSP)
 
-MJPEG überträgt nur Bilder, ohne Ton. Die Verbindung nutzt unverschlüsseltes HTTP, verwenden Sie daher ein vertrauenswürdiges Netzwerk. Jeder Zuschauer erhält eine eigene Kopie des Streams, daher verbrauchen mehr Zuschauer mehr Daten.
+Sieh dir den Stream in einem Videoplayer an, füge Ton hinzu oder sende den Bildschirminhalt an einen Medienserver.
 
-RTSP-Modus für Player und Medienserver
+• Starte im Servermodus den Stream und öffne seine Adresse in einem Player wie VLC
+• Sende den Stream im Clientmodus an einen Medienserver wie MediaMTX, bei Bedarf mit Benutzername und Passwort
+• Füge Mikrofonton, internes Audio oder beides hinzu
+• Passe Video- und Audioformate, Größe und Qualität an deinen Player oder Server an
+• Aktiviere im Servermodus die ONVIF-Erkennung, damit kompatible Apps H.264-Streams finden
 
-RTSP eignet sich zum Ansehen in einem Videoplayer, zum Streamen mit Ton oder zum Einbinden Ihres Bildschirms in eine bestehende Streaming-Umgebung.
+Je nach Gerät kannst du H.264 oder H.265 für Video und Opus, AAC oder G.711 für Audio wählen. Dein Player oder Server muss die gewählten Formate unterstützen. Für die Tonübertragung ist die Mikrofonberechtigung erforderlich. Internes Audio setzt Android 10 oder höher voraus und lässt sich nur übertragen, wenn Android und die App, die den Ton wiedergibt, die Aufnahme erlauben.
 
-• Im Servermodus öffnen Player wie VLC die in der App angezeigte Adresse und verbinden sich direkt mit Ihrem Gerät, ganz ohne Internet
-• Im Clientmodus wird der Stream an einen RTSP-Medienserver wie MediaMTX gesendet, auch an Server, die Benutzername und Passwort verlangen
-• Mikrofonton, internes Audio oder beides hinzufügen
-• Video- und Audioformate, Größe und Qualität an Ihren Player oder Server anpassen
+Im Servermodus gibt es kein Passwort. Um den Stream im Clientmodus zu verschlüsseln, verwende eine Adresse mit rtsps:// und wähle für RTSP das Transportprotokoll TCP. Der Medienserver muss RTSPS unterstützen.
 
-Ihr Player oder Server muss RTSP und die gewählten Formate unterstützen. Im Clientmodus muss Ihr Gerät den Server erreichen können. Internes Audio erfordert Android 10 oder höher und wird nur aufgenommen, wenn Android und die Quell-App dies erlauben.
+Per Viewer-App teilen (VNC)
 
-RTSP nutzt H.264- oder H.265-Video und OPUS-, AAC- oder G.711-Audio, je nach Unterstützung durch das Gerät. Der Clientmodus unterstützt verschlüsseltes RTSPS über TCP. Der Servermodus bietet optional ONVIF-Erkennung für H.264-Streams.
+Gib Adresse und Passwort im VNC-Client ein, um live zuzusehen.
+
+• Unterstützt RFB 3.3 und 3.8, Raw und ZRLE. Clients: TigerVNC, AVNC, minimalVNC, „Bildschirmfreigabe“ auf dem Mac u. a.
+• Passe Bildausschnitt und -größe während des Streamings an. Die Bildrate passt sich standardmäßig automatisch an.
+• Behalte dein Passwort oder erhalte bei jedem Öffnen des VNC-Modus ein neues
+• Nur Ansicht. Keine Fernsteuerung, kein Audio.
+• Nutze ein vertrauenswürdiges Netzwerk oder aktiviere die Verschlüsselung
+• Teile das Passwort separat. Der Link enthält es nicht.
 
 Voraussetzungen
 
-• Android 7.0 oder höher
-• Ein schnelles, stabiles Netzwerk liefert die besten Ergebnisse, und die Verzögerung hängt vom Modus, vom Gerät und vom Netzwerk ab
-• Gast- und öffentliche WLANs sowie manche Mobilfunkanbieter können verhindern, dass sich Zuschauer direkt mit Ihrem Gerät verbinden
+• Android 7.0 oder höher. Erlaube den Zugriff auf das lokale Netzwerk, wenn du dazu aufgefordert wirst.
+• MJPEG, RTSP im Servermodus und VNC funktionieren ohne Internet, wenn die Zuschauer dein Gerät direkt erreichen können, etwa im selben WLAN
+• Nutze für RTSP im Servermodus ein vertrauenswürdiges Netzwerk, da der Stream unverschlüsselt ist
+• Gast-WLANs und manche Mobilfunknetze können direkte Verbindungen blockieren
+• Ein schnelles, stabiles Netzwerk hilft, die Verzögerung zu verringern. Jeder weitere direkt verbundene Zuschauer benötigt zusätzliche Bandbreite.

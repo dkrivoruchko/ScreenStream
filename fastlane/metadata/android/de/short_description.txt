@@ -1,1 +1,1 @@
-Bildschirm an Webbrowser (MJPEG) und RTSP-Player streamen
+Bildschirm an Browser (MJPEG), RTSP-Player und VNC-Clients streamen
