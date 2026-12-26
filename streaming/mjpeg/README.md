@@ -19,7 +19,7 @@ For encrypted viewing with a compatible client, see [VNC with X509Plain (TLS)](.
 
 1. Connect your Android device and the viewing device to the same trusted Wi-Fi.
 2. In ScreenStream, tap the current streaming method or **Choose a streaming method**.
-   Select **MJPEG: Direct browser viewing**. Allow local network access if asked.
+   Select **Direct browser sharing (MJPEG)**. Allow local network access if asked.
 3. To [limit access](#control-access), turn on **PIN protection** in **Access settings**.
    If protection is on, wait for the PIN row under **Stream addresses** before sharing.
 4. Under **Stream addresses**, choose a [ready Wi-Fi address](#connect-viewers).

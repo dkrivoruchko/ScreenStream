@@ -1,114 +1,112 @@
-![](docs/images/hero.png)
+![ScreenStream banner](docs/images/hero.svg)
 # ScreenStream
 
-ScreenStream is an open-source Android application for streaming your device screen and audio. Use Local mode (MJPEG) or Global mode (WebRTC) to view the stream in a web browser, or use RTSP mode with a compatible RTSP client, server, or player.
+[![Latest GitHub release](https://img.shields.io/github/v/release/dkrivoruchko/ScreenStream?sort=date&logo=github&label=GitHub&style=flat-square&labelColor=24292F&color=51459A)](https://github.com/dkrivoruchko/ScreenStream/releases/latest) [![F-Droid version](https://img.shields.io/f-droid/v/info.dvkr.screenstream?label=F-Droid&logo=fdroid&logoColor=white&style=flat-square&labelColor=24292F&color=22697B)](https://f-droid.org/packages/info.dvkr.screenstream/) ![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-26734D?style=flat-square&labelColor=24292F&logo=android&logoColor=3DDC84) [![MIT License](https://img.shields.io/badge/License-MIT-2867A3?style=flat-square&labelColor=24292F)](LICENSE)
 
-The Google Play version supports all modes: **Global mode (WebRTC)**, **Local mode (MJPEG)**, and **RTSP mode**, with ads included.<br>
-F-Droid versions are ad-free and support only **Local mode (MJPEG)** and **RTSP mode**.
+ScreenStream is an open-source Android app for sharing your screen live. Viewers can watch in a browser, a video player or a VNC viewer.
+
+The ad-free F-Droid build includes MJPEG, RTSP and VNC. The Google Play build also includes WebRTC and shows ads. Both require Android 7.0 or later.
 
 <a href='https://play.google.com/store/apps/details?id=info.dvkr.screenstream'><img alt='Get it on Google Play' src='https://play.google.com/intl/en_us/badges/images/generic/en_badge_web_generic.png' height="100"/></a> <a href="https://f-droid.org/packages/info.dvkr.screenstream/" target="_blank"><img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="100"/></a>
 
-## Project support
-
-If **ScreenStream** is useful to you, you can support its continued development using any of the options below.
-
-**Preferred (Tether Wallet / Tether.me):** `dmkr0@tether.me`
-
-This human-readable Tether.me address is the simplest option for Tether Wallet users.
-
-For direct on-chain transfers:
-
-**USD₮ / USA₮ (Ethereum / ERC-20):** `0x5bb898c72dd3dD5E7f7A0Ab12854a60374B7c1dA`
-
-**BTC (on-chain):** `bc1q8wuv4esej0rdyn2jwkd93v7wvyep7uutzsmlh9`
-
 ## Stream modes
 
-ScreenStream offers three stream modes: **Global mode (WebRTC)** (available only in the [Google Play Store](https://play.google.com/store/apps/details?id=info.dvkr.screenstream) version), **Local mode (MJPEG)**, and **RTSP mode**. The app's mode chooser lists them as **WebRTC: Worldwide sharing**, **MJPEG: Direct browser viewing**, and **RTSP: Players and media servers**. All modes stream the Android device screen, but they function differently. Audio support is available in **Global mode (WebRTC)** and **RTSP mode** only. In these modes, microphone and internal device audio are optional. Internal device audio requires Android 10 or higher and is captured only when Android and the source app allow it. The modes are independent of each other and have different capabilities, restrictions, and customization options.
+| Name in the app | How viewers watch | Internet | Audio | Encryption |
+|---|---|---|---|---|
+| [Direct browser sharing (MJPEG)](#mjpeg) | Web browser | Optional | No | No |
+| [Worldwide browser sharing (WebRTC)](#webrtc) | Web browser | Required | Optional | Always encrypted |
+| [Players and media servers (RTSP)](#rtsp) | Video player or media server | Optional | Optional | Optional (Client only) |
+| [Sharing via a viewer app (VNC)](#vnc) | VNC viewer | Optional | No | Optional |
 
-| Mode                     | Delivery                     | Video                     | Audio                 | Internet required              | Connection model                                                       | Security                                     |
-|--------------------------|------------------------------|---------------------------|--------------------|--------------------------------|------------------------------------------------------------------------|----------------------------------------------|
-| **Local mode (MJPEG)**   | MJPEG over HTTP              | JPEG images               | No                 | No                             | Built-in HTTP server                                                   | Optional 6-digit PIN                         |
-| **Global mode (WebRTC)** | WebRTC                       | WebRTC video              | Microphone / internal audio | Yes                            | Public signaling service at [screenstream.io](https://screenstream.io) | End-to-end encryption + password             |
-| **RTSP mode**            | RTSP/RTP over TCP or UDP     | H.264 / H.265             | OPUS / AAC / G.711 | No (server) / Depends (client) | Built-in server (server mode) / External server (client mode)          | Client mode supports RTSP auth + RTSPS (TLS) |
+To share your screen, tap **Start stream** and approve screen sharing if Android asks.
 
-In **Global mode (WebRTC)** and **Local mode (MJPEG)**, the number of clients is not directly limited, but each client uses CPU resources and separate bandwidth.
-
-ScreenStream uses Android's [MediaProjection](https://developer.android.com/reference/android/media/projection/MediaProjection) API and requires Android 7.0 or higher.
-
-> [!WARNING]
->
-> - **High traffic on mobile networks:** Streaming over 3G/4G/5G/LTE can consume a large amount of data.
->
-> - **Streaming delay:** Latency depends on the selected mode, device performance, and network conditions. RTSP and WebRTC are generally better suited for lower-latency streaming, while Local mode prioritizes broad browser compatibility.
->
-> - **Video playback:** Streaming quality depends on the selected mode, resolution, device encoders, available bandwidth, and CPU load.
-
-### Local mode (MJPEG)
-
-Local mode uses MJPEG and a built-in HTTP server. It works on a local network without internet, such as Wi-Fi, a device hotspot, USB tethering, or any other network connection between the Android device and the client's browser.
-
-For optimal performance, a fast and stable network connection is recommended due to high traffic and low network delay requirements.
-
-In Local mode, the app processes each frame independently, one by one, enabling additional image transformations such as cropping, resizing, rotating, and more before sending the image to the client's web browser.
-
-The Local mode offers the following functionality:
-
-- Uses MJPEG.
-- PIN protection, no encryption.
-- Video only, sent as separate images.
-- Works on your local network, no internet required.
-- Built-in HTTP server.
-- Allows resizing by percentage or exact resolution.
-- Supports Wi-Fi, mobile networks, IPv4, and IPv6.
-- Clients connect in a browser using the app address.
-- Highly configurable.
-- Each client uses separate bandwidth.
+MJPEG, VNC and RTSP **Server** mode work without internet when viewers can reach your device, for example on the same Wi-Fi. In RTSP **Client** mode, your device must be able to reach the media server.
 
 > [!NOTE]
->
-> - Some mobile carriers may block incoming connections to your device. Even if the device has a mobile network IP address, clients may not be able to connect to it directly.
->
-> - Some Wi-Fi networks, particularly public or guest networks, isolate connected devices from each other. In this case, a phone and a client device on the same Wi-Fi network may still be unable to connect directly.
+> Public or guest Wi-Fi can isolate devices on the same network, preventing direct connections.
+> Some mobile carriers block incoming connections even when the device has a mobile IP address.
 
-### Global mode (WebRTC)
+In WebRTC and RTSP, open **Audio settings** to include **Microphone**, **Internal audio** or both. Either option requires microphone permission. Internal audio requires Android 10 or later and works only when Android and the playing app allow capture.
 
-Global mode uses WebRTC and the public ScreenStream signaling service to connect the streaming host (the app) with viewers using the ScreenStream [Web Client](https://screenstream.io).
+ScreenStream uses Android's [MediaProjection](https://developer.android.com/reference/android/media/projection/MediaProjection) API to capture your screen.
 
-Both the signaling server and web client are open-source and available in the [ScreenStreamWeb](https://github.com/dkrivoruchko/ScreenStreamWeb) repository. The hosted web client is available at [screenstream.io](https://screenstream.io) and works with modern desktop and mobile browsers that support WebRTC.
+Streaming can use a lot of mobile data, both for you and your viewers. Use Wi-Fi when you can. Delay and picture quality depend on your device, resolution and network.
 
-Opening the web client from the app fills in the Stream ID. Enter the stream password in the web client to join.
+## MJPEG
 
-Global mode offers the following functionality:
+ScreenStream’s built-in HTTP server sends the screen to web browsers as a sequence of JPEG images. A link or QR code opens the web viewer, with no extra app or account.
 
-- Uses WebRTC technology.
-- End-to-end encrypted communication.
-- Stream protection with password.
-- Supports video, microphone audio, and internal device audio.
-- Connect using a unique stream ID and password.
-- Requires an internet connection for streaming.
-- Each client uses separate internet bandwidth.
+**Documentation** · [MJPEG guide](streaming/mjpeg/README.md) · [Architecture](streaming/mjpeg/docs/architecture.md) · [Settings](streaming/mjpeg/docs/settings.md) · [Troubleshooting](streaming/mjpeg/README.md#troubleshooting)
 
-> [!NOTE]
-> Global mode (WebRTC) is available only in the Google Play version.
+- Multiple viewers can connect directly to the Android device at once.
+- Image size, crop, rotation, mirroring and frame rate are adjustable while streaming.
+- The frame rate adjusts automatically by default. A manual limit or lower JPEG quality can reduce traffic.
+- An optional PIN limits who can watch.
+- Direct links to the MJPEG stream and to single JPEG images work with compatible players and other apps.
+- Connection settings let you choose IPv4, IPv6 or both and specify which address and network types to allow. Supported connections include Wi-Fi, Ethernet, mobile data, VPNs, device hotspots and USB tethering.
+- Live statistics show viewer connections, frame rate and outgoing traffic.
 
-### RTSP mode
+The stream and PIN are **unencrypted**. Each viewer uses additional bandwidth.
 
-RTSP mode supports two sub-modes. Server mode (default) hosts the Android device as an RTSP server so compatible players can connect directly. Client mode publishes the stream to an external RTSP media server, such as MediaMTX.
+## WebRTC
 
-For optimal performance, a fast and stable network connection is recommended due to high traffic and low network delay requirements.
+WebRTC mode streams the screen live over the internet to web browsers, including those on other networks. ScreenStream’s public signaling service helps the app connect to each viewer’s browser. WebRTC is available only in the [**Google Play version**](https://play.google.com/store/apps/details?id=info.dvkr.screenstream). The streaming device requires Google Play Store and up-to-date Google Play services.
 
-- Uses RTSP/RTP over TCP or UDP.
-- Server mode hosts the device as an RTSP server.
-- Client mode publishes to a remote RTSP or RTSPS server.
-- Supports H.264/H.265 video and OPUS/AAC/G.711 audio, with codec configuration based on device support.
-- Server mode adds protocol, interface/address filters, IPv4/IPv6, and port settings.
-- Optional ONVIF discovery lets compatible clients find RTSP server streams; H.264 only.
-- Requires an RTSP client or player for viewing.
-- Tested with [VLC media player](https://www.videolan.org/vlc/), [FFplay](https://ffmpeg.org/ffplay.html), [mpv](https://mpv.io/), and [gst-play-1.0](https://gstreamer.freedesktop.org/) (GStreamer) players.
+**Browser viewing**
 
-> [!NOTE]
-> Client mode requires an RTSP‑capable media server (e.g., [MediaMTX](https://github.com/bluenviron/mediamtx)).
+- Viewers watch at [screenstream.io](https://screenstream.io) in a desktop or mobile browser that supports WebRTC.
+- Streams can include microphone audio, internal audio or both.
+- Video and audio are always encrypted between the device and each viewer’s browser.
+
+**Access control**
+
+- Every stream has its own ID and is protected by a password.
+- Shared links and QR codes include the ID and password. The web viewer fills in both fields automatically.
+- The app lists connected viewers and can disconnect them individually.
+
+Each viewer receives a separate stream and adds to the device’s upload traffic.
+
+The web viewer and signaling server are open source in [ScreenStreamWeb](https://github.com/dkrivoruchko/ScreenStreamWeb).
+
+## RTSP
+
+RTSP mode streams the screen, with optional audio, to video players and media servers. Compatible players include [VLC media player](https://www.videolan.org/vlc/), [FFplay](https://ffmpeg.org/ffplay.html), [mpv](https://mpv.io/) and [gst-play-1.0](https://gstreamer.freedesktop.org/) (GStreamer).
+
+| Feature | Server (default) | Client |
+|---|---|---|
+| Connection | Players connect directly to the device. | A media server such as [MediaMTX](https://github.com/bluenviron/mediamtx) distributes the stream. |
+| Upload bandwidth | Increases with each viewer. | One stream for all viewers. |
+| Access and security | No password or encryption support. | Supports authentication and optional encryption. |
+
+To encrypt the stream to the media server, use an `rtsps://` address and set **RTSP protocol** to **TCP**.
+
+- Video resolution, frame rate and bitrate are adjustable.
+- Video uses H.264 or H.265, and audio uses Opus, AAC or G.711, depending on device and receiver support.
+- Both modes support media transport over TCP or UDP.
+- Server mode supports IPv4 and IPv6, network interface and address filters, and a configurable port.
+- Optional ONVIF discovery lets compatible apps on the local network find active H.264 streams in Server mode.
+
+## VNC
+
+VNC mode streams the screen directly from the Android device to VNC viewer apps on computers, phones and tablets. Several viewers can watch at the same time. They can connect before a stream starts and stay connected between streams.
+
+**Documentation** · [VNC guide](streaming/vnc/README.md) · [Architecture](streaming/vnc/docs/architecture.md) · [Settings](streaming/vnc/docs/settings.md) · [Troubleshooting](streaming/vnc/README.md#troubleshooting)
+
+| Platform | [Tested viewers](streaming/vnc/README.md#choose-a-vnc-viewer) |
+|---|---|
+| Windows | TigerVNC, TightVNC Viewer |
+| macOS | Screen Sharing, TigerVNC |
+| Android | AVNC, bVNC |
+| iOS | minimalVNC, Mocha VNC Lite |
+
+Other compatible VNC viewers can also connect.
+
+- The mode supports RFB 3.3 and 3.8 with Raw and ZRLE encoding.
+- Sharing is view-only. No audio or remote control.
+- Image size, crop, rotation, mirroring and frame rate are adjustable while streaming.
+- Streams are always password-protected. By default, a new password is generated each time VNC mode opens. A permanent password is also supported.
+- Optional encryption is available with viewers that support X509Plain (TLS).
+- Live statistics show viewer connections, frame rate and outgoing traffic.
 
 ## Screenshots
 
@@ -125,25 +123,11 @@ For optimal performance, a fast and stable network connection is recommended due
   <img src="docs/images/rtsp-1.png" alt="RTSP server mode" width="270" />
 </p>
 
-## Contribution
-
-To contribute a translation, translate the following five files:
-
-1. [app/src/main/res/values/strings.xml](app/src/main/res/values/strings.xml)
-1. [streaming/core/src/main/res/values/strings.xml](streaming/core/src/main/res/values/strings.xml)
-1. [streaming/mjpeg/src/main/res/values/strings.xml](streaming/mjpeg/src/main/res/values/strings.xml)
-1. [streaming/webrtc/src/main/res/values/strings.xml](streaming/webrtc/src/main/res/values/strings.xml)
-1. [streaming/rtsp/src/main/res/values/strings.xml](streaming/rtsp/src/main/res/values/strings.xml)
-
-Preserve the order and grouping of translatable keys in the English source files and keep formatting placeholders such as `%1$s` and `%1$d` intact.
-
-Please submit a [pull request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request). If that is not possible, you can send the translated files to the developer via e-mail at <dkrivoruchko@gmail.com>.
-
-Your contribution helps make the application more accessible. Thank you for your efforts.
-
 ## Developer
 
-Developed by [Dmytro Kryvoruchko](mailto:dkrivoruchko@gmail.com). If you have any issues or ideas, feel free to contact me.
+Developed by [Dmytro Kryvoruchko](https://www.linkedin.com/in/dkrivoruchko/). If you have any issues or ideas, feel free to contact me.
+
+For supported Google Play releases, report vulnerabilities privately as described in the [security policy](SECURITY.md).
 
 ## Privacy and Terms
 
@@ -151,26 +135,4 @@ App [Privacy Policy](PrivacyPolicy.md) and [Terms & Conditions](TermsConditions.
 
 ## License
 
-```
-The MIT License (MIT)
-
-Copyright (c) 2016 Dmytro Kryvoruchko
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+[MIT License](LICENSE)

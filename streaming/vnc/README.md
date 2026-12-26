@@ -19,7 +19,7 @@ For direct viewing in a browser without a VNC client, try [MJPEG mode](../mjpeg/
 
 1. Connect your Android device and the viewing device to the same trusted Wi-Fi.
 2. In ScreenStream, tap the current streaming method or **Choose a streaming method**.
-   Select **VNC: Direct viewing**. Allow local network access if asked.
+   Select **Sharing via a viewer app (VNC)**. Allow local network access if asked.
 3. Under **Stream addresses**, choose a [ready Wi-Fi address](#connect-viewers).
    For example, if the link is `vnc://192.168.1.23:5900`, enter host `192.168.1.23` and TCP port `5900` in the viewer.
 4. For **VncAuth**, tap **Show** beside the password in ScreenStream and enter it in the viewer.
@@ -107,7 +107,7 @@ Check that your version supports the [selected sign-in method](#control-access) 
 Look for **DesktopSize** support so the viewer can follow changes in picture size,
 for example when you rotate the device or start sharing a single app. Otherwise, reconnect after a resize.
 
-| Platform | Viewers to check |
+| Platform | Tested viewers |
 | --- | --- |
 | Windows | TigerVNC, TightVNC Viewer |
 | macOS | Screen Sharing, TigerVNC |
