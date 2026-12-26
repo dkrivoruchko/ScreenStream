@@ -11,7 +11,10 @@ import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import io.screenstream.vnc.R
@@ -36,10 +39,16 @@ internal fun PortSettingItem(
     val numberFormat = rememberSettingNumberFormat()
     var showEditor by retain { mutableStateOf(false) }
     val openerFocus = rememberSettingOpenerFocus(editorVisible = showEditor)
+    val focusManager = LocalFocusManager.current
+    val inputModeManager = LocalInputModeManager.current
     SettingsValueItem(
         setting = Setting.Port,
         iconRes = R.drawable.vnc_icon_settings_ethernet,
-        onClick = { showEditor = true },
+        onClick = {
+            // A focused search field can reopen the keyboard when the editor closes.
+            if (inputModeManager.inputMode == InputMode.Touch) focusManager.clearFocus()
+            showEditor = true
+        },
         modifier = Modifier.focusRequester(openerFocus.requester),
         valueContent = {
             Text(

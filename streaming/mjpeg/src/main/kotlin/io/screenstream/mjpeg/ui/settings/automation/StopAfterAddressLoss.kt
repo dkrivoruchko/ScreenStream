@@ -10,6 +10,9 @@ import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import io.screenstream.mjpeg.R
@@ -44,11 +47,17 @@ internal fun StopAfterAddressLossSettingItem(
 ) {
     var showEditor by retain { mutableStateOf(false) }
     val openerFocus = rememberSettingOpenerFocus(editorVisible = showEditor)
+    val focusManager = LocalFocusManager.current
+    val inputModeManager = LocalInputModeManager.current
     SettingsValueItem(
         title = stringResource(StopAfterAddressLossSearch.info.titleRes),
         summary = stringResource(StopAfterAddressLossSearch.info.summaryRes),
         iconRes = R.drawable.mjpeg_icon_timer,
-        onClick = { showEditor = true },
+        onClick = {
+            // A focused search field can reopen the keyboard when the editor closes.
+            if (inputModeManager.inputMode == InputMode.Touch) focusManager.clearFocus()
+            showEditor = true
+        },
         modifier = Modifier.focusRequester(openerFocus.requester),
         valueContent = {
             Text(

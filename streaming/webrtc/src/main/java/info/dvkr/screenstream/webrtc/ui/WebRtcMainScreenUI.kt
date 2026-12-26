@@ -198,6 +198,8 @@ internal fun WebRtcMainScreenUI(
     }
 
     val uiSections = buildList {
+        // The host pane supplies the spacing above the first card.
+        val firstCardModifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
         state.error?.let { error ->
             add(Section("error", Section.Role.Overview) {
                 val errorVisibility = remember { BringIntoViewRequester() }
@@ -238,8 +240,7 @@ internal fun WebRtcMainScreenUI(
                             requestPermissionForError(RuntimePermission.Notifications)
                         }
                     },
-                    modifier = Modifier
-                        .padding(8.dp)
+                    modifier = firstCardModifier
                         .bringIntoViewRequester(errorVisibility)
                         .onPlaced { isErrorPlaced = true },
                     showRecoverAction = !(state.isStreaming && error is WebRtcError.SignalingServerUnavailable)
@@ -251,7 +252,7 @@ internal fun WebRtcMainScreenUI(
                 state = state,
                 onGetNewStreamId = { sendEvent(WebRtcEvent.GetNewStreamId) }, //TODO notify user that this will disconnect all clients
                 onCreateNewPassword = { sendEvent(WebRtcEvent.CreateNewPassword) }, //TODO notify user that this will disconnect all clients
-                modifier = Modifier.padding(8.dp)
+                modifier = if (state.error == null) firstCardModifier else Modifier.padding(8.dp)
             )
         })
 

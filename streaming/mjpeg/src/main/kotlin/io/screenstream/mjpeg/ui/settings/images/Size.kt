@@ -390,7 +390,7 @@ internal fun SizeEditor(
                 modifier = Modifier.weight(1f),
             )
         }
-        SettingInfo(stringResource(R.string.mjpeg_pref_image_size_estimate_note), centered = true)
+        SettingInfo(stringResource(R.string.mjpeg_pref_image_size_estimate_note))
     }
 }
 

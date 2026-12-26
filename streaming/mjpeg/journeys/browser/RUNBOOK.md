@@ -5,28 +5,32 @@ Reuse MJPEG-102 through MJPEG-104 in the [MJPEG runbook](../RUNBOOK.md). The bro
 
 ## Assign the clients
 
-1. Cover **Safari, Chrome and Firefox on Mac** and **Safari and Chrome on a physical iPhone**.
-   Run MJPEG-401 once per client. Each required Android version needs at least one viewer.
-   Credit the same run to both lists. Use dedicated English test sessions. Keep one controller
-   per device and session, including the shared Mac desktop.
-2. The Mac agent can use three visible, nonoverlapping windows. If desktop control is insufficient,
-   enable Safari remote automation for one safaridriver session and use compatible ChromeDriver
-   and geckodriver sessions in the installed browsers.
-3. The iPhone agent runs one browser at a time. Check that the agent can tap, rotate, background,
-   resume and capture the whole screen. If needed, use [Appium XCUITest](https://appium.github.io/appium-xcuitest-driver/latest/getting-started/device-setup/)
-   in native mode with each installed app's bundle ID. This requires compatible Xcode, a trusted Mac,
-   Developer Mode, UI Automation and a signed WebDriverAgent. ChromeDriver doesn't target iOS.
-4. Mac and iPhone can observe the same stream concurrently. Separate independent streams by
-   endpoint and execution ID within the shared run. Isolate network interruption and PIN lockout checks.
-5. Allow 15 seconds per expected frame change from the source action or return to the foreground.
-   Capture each viewer within that window. Hold the source until all participating viewers report
-   their observations for this execution. A confirmed stale frame at the deadline fails the check.
+1. Cover **Safari, Chrome and Firefox on Mac** and **Safari and Chrome on iPhone**.
+   Run MJPEG-401 once per client during the required Android cycles. Give each Android at least one viewer.
+   Assign remaining browsers to the same stream when all can meet the deadline. Run 402 and 404 in each
+   iPhone browser and 403 once. Credit the same observations to both checklists.
+2. Use dedicated English sessions. Open URLs directly with Return or Go. Never select suggestions.
+   Check the origin before entering credentials. For Firefox, connect by bundle ID and bound the control
+   request to 15 seconds before starting the case. If desktop control is insufficient, use an available
+   safaridriver, ChromeDriver or geckodriver session for the corresponding Mac browser.
+3. Assign one subagent per independent device or session. One controls the Mac desktop, including any
+   shared windows. Keep them visible and nonoverlapping. Use separate endpoints for independent streams.
+   Isolate network interruption and PIN lockout checks.
+4. Prefer a physical iPhone on the source LAN. Otherwise use an [iPhone Simulator](https://developer.apple.com/documentation/safari-developer-tools/installing-xcode-and-simulators)
+   with the actual target browser and a verified route. Record simulated coverage separately.
+   Run one browser at a time per mobile device. Use an available native UI driver such as XCUITest
+   for independent control. Verify tap, rotation, background, resume and whole-screen
+   capture before testing. Mark unavailable browsers, routes or observations **BLOCKED**. Desktop emulation
+   cannot establish mobile coverage.
+5. Begin timestamped capture before the source action or foreground return. Allow up to 15 seconds per
+   expected picture change from that trigger. Hold the source until every viewer reports its observation.
+   A confirmed stale frame at the deadline fails the check.
 
 ## MJPEG-401 — Start, stop and restart
 
 1. During MJPEG-102, open the supplied PlayStore Release APK's plain HTTP page from **Stream addresses** on a trusted
-   network. Use **App logo**, **PIN protection** off and default overlay controls. The iPhone needs
-   a reachable LAN address. Record Mac loopback forwarding separately from LAN. Confirm the logo
+   network. Use **App logo**, **PIN protection** off and default overlay controls.
+   Record loopback forwarding separately from LAN. Confirm the logo
    and **More** → **Status** → **Connected** before Start.
 2. Keep every assigned tab open. The Android agent runs MJPEG-103. On the live page open **More**,
    read **Dimensions** on a screenshot, confirm **MJPEG** under **Streaming method**, then close the menu.
@@ -47,7 +51,7 @@ and capture settings fixed.
 
 | ID | Agent actions | Required observation |
 | --- | --- | --- |
-| MJPEG-402 | In each iPhone browser, with **More** closed, wait for controls to hide after four idle seconds. Tap the picture. Open **More**, rotate the iPhone and compare **Dimensions**. Close the menu, background the browser for 35 seconds and return. Request the next marker. | Controls reappear on tap. The menu is accessible in both orientations and the dimensions match. A new marker appears after return without a manual reload. |
+| MJPEG-402 | In each iPhone browser, with **More** closed, wait for controls to hide after four idle seconds. Tap the picture. Open **More**, rotate the iPhone and compare **Dimensions**. Close the menu, keep the browser hidden for [more than 30 seconds](../../internal/web-client.md#page-suspension-and-visibility-return) and return. Request the next marker. | Controls reappear on tap. The menu is accessible in both orientations and the dimensions match. A new marker appears after return without a manual reload. |
 | MJPEG-403 | Once per release, after the initial MJPEG pair, use **More** → **Streaming method** in one live tab. Switch to **JPEG**, then back to **MJPEG**. After each switch keep **More** open until the selected method is correct and **Image** shows **Displayed**. If browser tools are available, also check just the visible stream image’s path (`/jpeg`, then `/mjpeg`). | **Restoring image…** and **Image unavailable** do not confirm a switch. After each confirmed switch close the menu and require two fresh markers before proceeding. |
 | MJPEG-404 | In each iPhone browser reveal the controls. Enter and exit **Full screen**, then **Picture in picture**. Tap again if prompted. Check each mode separately. | Two markers appear in sequence inside the full screen or floating window. A fresh marker appears on the page after exit. Mark only an absent control **N/A**. |
 

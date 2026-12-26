@@ -6,21 +6,23 @@ Agents perform every action and check. The user provides initial access and devi
 ## Assign runs
 
 1. **Android checklist** — Android 7 (API 24), 12 (31) or 12L (32), 15 (35) and 17 (37).
-   Use a physical phone where available for each version, otherwise an emulator. Run at most one Android emulator globally.
+   Prefer available hardware, otherwise use at most one Android emulator globally.
    Run VNC-102 → VNC-103 on each API. Start with a fresh process on 24 and 31/32.
    Deny notifications on 35, allow them on 37. Apply the API-specific steps below.
 2. **Mac checklist** — include VNC-401 in every VNC-103 using either TigerVNC or Screen Sharing.
-   Fold VNC-402 and VNC-403 into one such run, on any API. Use TigerVNC for VNC-404 on 24 to cover TLS at the minimum API.
+   Fold VNC-402 and VNC-403 into one such run. Prefer Screen Sharing for the single viewer on 24.
+   Use TigerVNC for VNC-404 on 24 to cover TLS at the minimum API.
    Run each other case once. Reopen VNC for independent cases. Keep combined cases in the same session.
 3. **Targeted regressions only** — on notification or consent changes, check denial of notifications and VNC-102 → VNC-103
-   on API 33 with a fresh process. For service or capture changes compare restarts there and on 34 QPR2,
-   including VNC-104 on 34 QPR2.
-   For geometry, encoder or RFB write changes also run the VNC-104 rotation with VncAuth on 34 QPR2
-   to combine window capture with the older buffer path. Pixels cannot establish the internal write path.
+   on API 33 with a fresh process. For service or capture changes compare restarts on 33 and 34 using
+   full-display capture. For geometry, encoder or RFB write changes, put the paired rotation on an API below 35.
+   For service, capture, geometry, encoder or RFB write changes repeat VNC-104 with VncAuth on 34 only if Android offers
+   single-app sharing. Otherwise record that combination as untested and keep VNC-104 on 35.
+   Do not infer QPR or the internal write path from pixels.
 
 ## Prepare and coordinate
 
-1. Assign one controller per device and session. Parallelize independent Android work. Reserve the Mac console
+1. Assign one subagent per independent device or session. Run independent Android work in parallel. Reserve the Mac console
    for one agent using Computer Use. Confirm access to window pixels, precise input and local networking.
    Open Screen Sharing as a **client**. Keep incoming Mac sharing off. Disable automatic reconnect where offered. Do not
    save credentials in clients or the keychain. Use viewers supporting DesktopSize for transitions without reconnecting.
@@ -44,17 +46,21 @@ Agents perform every action and check. The user provides initial access and devi
    Mark unavailable operations or missing evidence BLOCKED.
 5. Files below are relative to this directory. Wait for UI transitions to settle between actions.
    Expand the relevant group and scroll to the named row first. Use **Stream addresses** for links and the password.
-   Clear **Search settings** with **Clear search** before opening settings.
+   Clear **Search settings** before opening settings. Before opening an editor, hide the keyboard
+   if visible and press Tab if search still has focus. Verify the field is empty without `FOCUSED`
+   in the layout and the keyboard is hidden.
    In an editor keep fields visible with portrait layout and a hardware keyboard when needed.
    Evaluate XML actions in order with the Android CLI skill. Never scroll during a Verify action.
-6. At each picture checkpoint hold Android steady while the Mac agent inspects **each** actual viewer window in turn.
+6. Begin timestamped capture before each timed trigger. Hold Android steady while the Mac agent inspects
+   **each** viewer window in turn.
    For each observation match the run ID, execution ID and viewer endpoint (host and port) to the source.
    Check the exact marker, orientation and expected picture before advancing. Confirm the next distinct update
    after resize. Reject black, stale, paused or reconnecting output. Statistics alone cannot establish freshness.
    Allow 15 seconds per expected picture change from the triggering action. A confirmed stale picture at
    the deadline is FAIL. Missing observations are BLOCKED. After each Stop allow a final in-flight update,
    then require the logo. Display a new marker on Android (C at the first VNC-401 Stop) and watch every
-   connected viewer for 15 seconds. Refresh TigerVNC with **Refresh screen**. Only the logo may appear.
+   connected viewer for 15 seconds. Use this same observation for VNC-401. In TigerVNC confirm the menu
+   opens and select **Refresh screen**. Only the logo may appear.
 
 ## Common actions
 
