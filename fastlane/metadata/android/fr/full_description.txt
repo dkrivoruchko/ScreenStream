@@ -1,46 +1,37 @@
-Partagez votre écran en direct dans un navigateur, un lecteur vidéo ou un client VNC. Montrez des diapositives, présentez une appli ou guidez quelqu’un à chaque étape de la configuration. Partagez tout l’écran ou une seule appli si Android vous propose ce choix. La version F-Droid est sans publicité.
+Partagez tout l’écran ou une seule appli si Android vous propose ce choix. Plusieurs personnes peuvent suivre la diffusion en même temps sur ordinateur, téléphone ou tablette.
 
 Partage direct via navigateur (MJPEG)
 
-Pour regarder en direct dans un navigateur, ouvrez le lien ou scannez le code QR.
+Pour regarder la diffusion dans un navigateur, les spectateurs ouvrent un lien ou scannent un code QR.
 
-• Aucune appli supplémentaire ni aucun compte requis
-• Réglez le cadrage, la taille et la qualité de l’image pendant la diffusion
-• Par défaut, la fréquence d’images s’ajuste automatiquement
-• Vous pouvez limiter l’accès avec un PIN
-• Images uniquement. Pas de son.
-• La connexion n’est pas chiffrée. Utilisez un réseau de confiance ou partagez votre écran via un VPN.
-• Si vous changez de réseau, les spectateurs auront peut-être besoin d’un nouveau lien
+• Pas besoin d’appli supplémentaire ni de compte.
+• Pendant la diffusion, vous pouvez recadrer l’image, la faire pivoter, la retourner ou la redimensionner.
+• Suivez les connexions des spectateurs, la fréquence d’images et le trafic sortant.
+• Limitez l’accès avec un code PIN. Ne partagez les liens et les codes QR qu’avec vos spectateurs.
+• Pas de son ni de chiffrement. Utilisez un réseau de confiance ou un VPN.
 
 Lecteurs et serveurs multimédias (RTSP)
 
-Regardez la diffusion dans un lecteur vidéo, ajoutez du son ou envoyez le contenu de votre écran à un serveur multimédia.
-
-• En mode serveur, lancez la diffusion et ouvrez son adresse dans un lecteur comme VLC
-• En mode client, envoyez le flux à un serveur multimédia comme MediaMTX, avec un nom d’utilisateur et un mot de passe si nécessaire
-• Ajoutez l’audio du micro, l’audio interne ou les deux
-• Adaptez les formats vidéo et audio, la taille et la qualité à votre lecteur ou serveur
-• En mode serveur, activez la découverte ONVIF pour aider les applis compatibles à trouver les flux H.264
-
-Selon votre appareil, choisissez H.264 ou H.265 pour la vidéo et Opus, AAC ou G.711 pour l’audio. Votre lecteur ou serveur doit prendre en charge les formats choisis. La diffusion du son nécessite l’autorisation d’accéder au micro. L’audio interne nécessite Android 10 ou une version ultérieure et ne peut être capturé que si Android et l’appli qui lit le son l’autorisent.
-
-Le mode serveur n’utilise pas de mot de passe. Pour chiffrer le flux en mode client, utilisez une adresse commençant par rtsps:// et choisissez TCP comme protocole de transport pour RTSP. Le serveur multimédia doit prendre en charge RTSPS.
+• En mode serveur, les lecteurs comme VLC se connectent directement à votre appareil. Utilisez un réseau de confiance, car il n’y a ni mot de passe ni chiffrement.
+• En mode client, envoyez un seul flux à un serveur multimédia comme MediaMTX. Vous pouvez vous identifier et chiffrer la connexion.
+• Ajoutez le son du micro, l’audio interne ou les deux. Chaque option nécessite l’autorisation d’accéder au micro.
+• L’audio interne nécessite Android 10 ou une version ultérieure. Sa capture n’est possible que si Android et l’appli qui lit le son l’autorisent.
 
 Partage via une appli de visualisation (VNC)
 
-Pour regarder en direct, saisissez l’adresse et le mot de passe dans un client VNC.
+Pour regarder en direct, les spectateurs saisissent l’adresse et le mot de passe dans un client VNC.
 
-• Prend en charge RFB 3.3 et 3.8, Raw et ZRLE. Clients : TigerVNC, AVNC, minimalVNC, « Partage d’écran » sur Mac, etc.
-• Réglez le cadrage et la taille pendant la diffusion. Par défaut, la fréquence d’images s’ajuste automatiquement.
-• Gardez le même mot de passe ou obtenez-en un nouveau à chaque ouverture du mode VNC
-• Visualisation uniquement. Pas de contrôle à distance ni de son.
-• Utilisez un réseau de confiance ou activez le chiffrement
-• Partagez le mot de passe séparément. Le lien ne le contient pas.
+• Fonctionne avec des clients comme TigerVNC, AVNC, minimalVNC et « Partage d’écran » sur Mac.
+• Prend en charge RFB 3.3 et 3.8 avec les encodages Raw et ZRLE.
+• Les spectateurs peuvent se connecter avant le début de la diffusion et rester connectés entre deux diffusions.
+• Réglez l’image et consultez les statistiques en temps réel pendant la diffusion.
+• Visualisation uniquement. Pas de son ni de contrôle à distance.
+• Utilisez un réseau de confiance ou activez le chiffrement si votre client VNC prend en charge X509Plain (TLS).
 
 Configuration requise
 
-• Android 7.0 ou version ultérieure. Autorisez l’accès au réseau local si vous y êtes invité.
-• MJPEG, RTSP en mode serveur et VNC fonctionnent sans Internet si les spectateurs peuvent se connecter directement à votre appareil, par exemple sur le même réseau Wi-Fi
-• Pour RTSP en mode serveur, utilisez un réseau de confiance, car le flux n’est pas chiffré
-• Les réseaux Wi-Fi invités et certains réseaux mobiles peuvent bloquer les connexions directes
-• Un réseau rapide et stable aide à réduire le délai. Chaque spectateur supplémentaire en connexion directe consomme davantage de bande passante.
+• Autorisez l’accès au réseau local si vous y êtes invité.
+• MJPEG, VNC et RTSP en mode serveur fonctionnent sans Internet si les spectateurs peuvent se connecter directement à votre appareil, par exemple sur le même réseau Wi-Fi.
+• Vous devrez peut-être autoriser les connexions par VPN, point d’accès Wi-Fi ou partage de connexion USB dans les paramètres du mode choisi.
+• Les réseaux Wi-Fi invités et certains réseaux mobiles peuvent bloquer les connexions directes.
+• Chaque spectateur supplémentaire en connexion directe consomme davantage de bande passante.

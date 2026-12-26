@@ -1,1 +1,1 @@
-Diffusez l’écran vers un navigateur (MJPEG), un lecteur RTSP ou un client VNC
+Votre écran en direct dans un navigateur, un lecteur vidéo ou un client VNC

@@ -1,1 +1,1 @@
-Streaming layar ke browser (MJPEG), pemutar RTSP, dan klien VNC
+Bagikan layar secara live di browser, pemutar video, atau klien VNC

@@ -1,1 +1,1 @@
-Stream your screen to web browsers (MJPEG), RTSP players and VNC viewers
+Show your screen live in a browser, video player or VNC viewer

@@ -1,1 +1,1 @@
-Transmita a tela para navegadores (MJPEG), players RTSP e clientes VNC
+Mostre sua tela ao vivo no navegador, em um player de vídeo ou em um cliente VNC

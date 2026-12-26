@@ -1,1 +1,1 @@
-Bildschirm an Browser (MJPEG), RTSP-Player und VNC-Clients streamen
+Bildschirm live im Browser, Videoplayer oder VNC-Client zeigen

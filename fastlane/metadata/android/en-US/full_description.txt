@@ -1,46 +1,37 @@
-Share your screen live with web browsers, video players and VNC viewers. Show slides, demo an app or walk someone through a setup. Share the whole screen, or a single app when Android offers that choice. The F-Droid version is ad-free.
+Share your whole screen or a single app when Android offers that choice. Several people can watch at once on computers, phones and tablets.
 
 Direct browser sharing (MJPEG)
 
-Open the link or scan the QR code to watch live in a browser.
+Viewers open a link or scan a QR code to watch in a browser.
 
-• No extra app or account needed
-• Adjust framing, size and picture quality while sharing
-• The frame rate adjusts automatically by default
-• Use a PIN to limit access
-• Pictures only. No audio.
-• No encryption. Use a trusted network or share through a VPN.
-• If you switch networks, viewers may need a new link
+• No extra app or account needed.
+• Crop, rotate, mirror or resize the picture while sharing.
+• Track viewer connections, frame rate and outgoing traffic.
+• Use a PIN to limit access. Keep links and QR codes private.
+• No audio or encryption. Use a trusted network or a VPN.
 
 Players and media servers (RTSP)
 
-Watch in a video player, add sound or send your screen to a media server.
-
-• In Server mode, start the stream and open its address in a player such as VLC
-• In Client mode, send the stream to a media server such as MediaMTX, with a username and password if needed
-• Add microphone audio, device audio or both
-• Adjust video and audio formats, size and quality to suit your player or server
-• Turn on ONVIF discovery in Server mode to help compatible apps find H.264 streams
-
-Depending on your device, choose H.264 or H.265 video and Opus, AAC or G.711 audio. Your player or server must support the formats you choose. Streaming audio requires microphone permission. Device audio requires Android 10 or later and works only when Android and the app playing the sound allow capture.
-
-Server mode has no password. To encrypt the stream in Client mode, use an rtsps:// address and set RTSP protocol to TCP. The media server must support RTSPS.
+• In Server mode, players such as VLC connect directly to your device. Use a trusted network because there’s no password or encryption.
+• In Client mode, send one stream to a media server such as MediaMTX. You can sign in and encrypt the connection.
+• Add microphone audio, internal audio or both. Either option requires microphone permission.
+• Internal audio requires Android 10 or later and works only when Android and the app playing the sound allow capture.
 
 Sharing via a viewer app (VNC)
 
-Enter the address and password in a VNC viewer to watch live.
+Viewers enter the address and password in a VNC viewer to watch live.
 
-• Supports RFB 3.3 and 3.8, Raw and ZRLE. Viewers: TigerVNC, AVNC, minimalVNC, Screen Sharing on Mac, etc.
-• Adjust framing and size while sharing. The frame rate adjusts automatically by default.
-• Keep the same password or get a new one each time you open VNC mode
-• View only. No remote control or audio.
-• Use a trusted network or turn on encryption
-• Share the password separately. The link doesn’t include it.
+• Works with viewers such as TigerVNC, AVNC, minimalVNC and Screen Sharing on Mac.
+• Supports RFB 3.3 and 3.8 with Raw and ZRLE encoding.
+• Viewers can connect before you start and stay connected between streams.
+• Adjust the picture and check live statistics while sharing.
+• View only. No audio or remote control.
+• Use a trusted network or turn on encryption if your viewer supports X509Plain (TLS).
 
 Requirements
 
-• Android 7.0 or later. Allow local network access if prompted.
-• MJPEG, RTSP Server mode and VNC work without internet when viewers can reach your device directly, for example on the same Wi-Fi
-• Use a network you trust for RTSP Server mode because it doesn’t encrypt the stream
-• Guest Wi-Fi and some mobile networks can block direct connections
-• A fast, stable network helps reduce delay, and each additional direct viewer uses more bandwidth
+• Allow local network access if prompted.
+• MJPEG, VNC and RTSP Server mode work without internet when viewers can reach your device directly, for example on the same Wi-Fi.
+• VPN, hotspot and USB tethering connections may need to be allowed in the mode’s settings.
+• Guest Wi-Fi and some mobile networks can block direct connections.
+• Each additional direct viewer uses more bandwidth.
