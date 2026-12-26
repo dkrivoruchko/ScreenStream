@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG: Tonton langsung di browser</string>
-    <string name="mjpeg_method_summary">Penonton terhubung langsung ke perangkat ini melalui browser. Tidak perlu internet.</string>
-    <string name="mjpeg_method_conditions">Tanpa audio · Jaringan tepercaya yang dapat dijangkau · HTTP tanpa enkripsi</string>
-    <string name="mjpeg_method_intro">MJPEG menampilkan layar Anda sebagai rangkaian gambar yang cepat. Penonton membuka link di browser dan terhubung langsung ke perangkat ini.</string>
+    <string name="mjpeg_method_title">Berbagi lewat koneksi langsung di browser (MJPEG)</string>
+    <string name="mjpeg_method_summary">Buka link atau pindai kode QR untuk menonton di perangkat lain.</string>
+    <string name="mjpeg_method_conditions">Internet opsional · Tanpa audio · Perlindungan PIN opsional</string>
+    <string name="mjpeg_method_intro">Buka link atau pindai kode QR untuk menonton live di browser.</string>
     <string-array name="mjpeg_method_benefits">
-        <item>Penonton cukup membuka link. Tidak perlu aplikasi atau akun.</item>
-        <item>Berfungsi tanpa internet jika penonton dapat menjangkau perangkat ini.</item>
-        <item>Pangkas, ubah ukuran, putar, atau cerminkan gambar.</item>
-        <item>Lindungi streaming dengan PIN opsional. Link akses memungkinkan penonton masuk tanpa mengetik PIN.</item>
-        <item>Aplikasi yang kompatibel dapat membuka stream MJPEG atau satu gambar JPEG.</item>
+        <item>Tidak perlu aplikasi tambahan atau akun.</item>
+        <item>Berfungsi melalui Wi-Fi meski tanpa internet.</item>
+        <item>Sesuaikan area tampilan, ukuran, dan kualitas gambar saat streaming.</item>
+        <item>Secara default, frekuensi frame disesuaikan otomatis.</item>
+        <item>Anda bisa membatasi akses dengan PIN.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Hanya gambar. Tanpa audio.</item>
-        <item>Penonton harus terhubung langsung ke perangkat ini, misalnya di Wi-Fi yang sama atau melalui VPN. Jaringan tamu dan publik sering memblokir hal ini.</item>
-        <item>Koneksi tidak dienkripsi. Gunakan jaringan tepercaya.</item>
-        <item>Setiap penonton menerima gambar tersendiri, jadi makin banyak penonton, makin banyak data yang digunakan.</item>
+        <item>Penonton memerlukan koneksi langsung ke perangkat ini. Wi-Fi tamu mungkin memblokirnya.</item>
+        <item>Koneksi tidak dienkripsi. Gunakan jaringan tepercaya atau bagikan layar melalui VPN.</item>
+        <item>Jika Anda berganti jaringan, penonton mungkin memerlukan link baru.</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG tidak merespons. Tunggu sebentar atau mulai ulang mode.</string>

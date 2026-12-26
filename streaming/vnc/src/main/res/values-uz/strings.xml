@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: Bevosita koʻrish</string>
-    <string name="vnc_method_summary">Ekraningizni tarmoq orqali ushbu qurilmaga ulana oladigan VNC mijozlari bilan ulashing.</string>
-    <string name="vnc_method_conditions">Faqat koʻrish · VNC mijozi kerak · Audio yoʻq</string>
-    <string name="vnc_method_intro">Boshqa qurilmada VNC mijozini oching, bu yerda koʻrsatilgan xost va portni kiriting, soʻng tizimga kiring. Ekranni ulashish uchun translatsiyani boshlang.</string>
+    <string name="vnc_method_title">Koʻrish ilovasi orqali ulashish (VNC)</string>
+    <string name="vnc_method_summary">Boshqalar VNC mijozida koʻra olishi uchun manzilni ulashing.</string>
+    <string name="vnc_method_conditions">Internet shart emas · Faqat koʻrish uchun · Parol bilan himoyalangan · Shifrlash ixtiyoriy</string>
+    <string name="vnc_method_intro">Jonli koʻrish uchun VNC mijoziga manzil va parolni kiriting.</string>
     <string-array name="vnc_method_benefits">
-        <item>Tomoshabinlar translatsiya boshlanishidan oldin ulanishi va u toʻxtatilganda ham aloqada qolishi mumkin.</item>
-        <item>Translatsiya paytida tasvir va kadr tezligini sozlang.</item>
-        <item>VncAuth usulini tanlang yoki mos mijozlarda X509Plain usulidan TLS bilan foydalaning.</item>
+        <item>RFB 3.3 va 3.8, Raw va ZRLE bilan ishlaydi. Mijozlar: TigerVNC, AVNC, minimalVNC, Mac’dagi Screen Sharing va boshqalar.</item>
+        <item>Wi-Fi orqali internetsiz ham ishlaydi.</item>
+        <item>Translatsiya paytida tasvirning koʻrinadigan qismi va oʻlchamini sozlang.</item>
+        <item>Birlamchi sozlamada kadr tezligi avtomatik moslashadi.</item>
+        <item>Doimiy paroldan foydalaning yoki VNC rejimini har safar ochganda yangisini oling.</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>Tomoshabinlar bu qurilmaga bevosita ulanishi kerak. Mehmonlar uchun tarmoqlar bunday ulanishni bloklashi mumkin.</item>
-        <item>Tomoshabinlar ekraningizni koʻra oladi. Masofadan boshqarish, fayl uzatish va vaqtinchalik xotirani ulashish imkoni yoʻq.</item>
-        <item>Tasvir oʻlchami oʻzgarganda ayrim mijozlar qayta ulanishi kerak.</item>
+        <item>Faqat koʻrish uchun. Masofadan boshqarish va audio yoʻq.</item>
+        <item>Tomoshabinlar bu qurilmaga bevosita ulanishi kerak. Mehmonlar uchun Wi-Fi tarmogʻi bu ulanishni bloklashi mumkin.</item>
+        <item>Ishonchli tarmoqdan foydalaning yoki shifrlashni yoqing.</item>
+        <item>Parolni alohida ulashing. Havolada parol yoʻq.</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC javob bermayapti. Biroz kuting yoki rejimni qayta ishga tushiring.</string>
     <string name="vnc_mode_unavailable">VNC rejimi mavjud emas. Birozdan keyin qayta urinib koʻring.</string>

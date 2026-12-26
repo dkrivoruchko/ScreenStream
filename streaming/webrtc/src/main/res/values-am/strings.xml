@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">ማይክሮፎንን ይፍቀዱ</string>
     <string name="webrtc_error_signaling_server_unavailable">አገልጋዩን መድረስ አልተቻለም። ተመልካቾች መቀላቀል ላይችሉ ይችላሉ።</string>
 
-    <string name="webrtc_method_title">WebRTC፦ በዓለም ዙሪያ ማጋራት</string>
-    <string name="webrtc_method_summary">ማያ ገጽዎን በየትኛውም ቦታ ካሉ ተመልካቾች ጋር በአገናኝ ያጋሩ።</string>
-    <string name="webrtc_method_conditions">በአሳሽ መመልከት · አማራጭ ድምፅ · በይነመረብ ያስፈልጋል</string>
+    <string name="webrtc_method_title">በዓለም ዙሪያ በአሳሽ ማጋራት (WebRTC)</string>
+    <string name="webrtc_method_summary">ሌሎች ያለ መተግበሪያ እንዲመለከቱ አገናኝ ይላኩ።</string>
+    <string name="webrtc_method_conditions">በይነመረብ ያስፈልጋል · ድምፅ ማካተት ይቻላል · በይለፍ ቃል የተጠበቀ · ሁልጊዜ የተመሰጠረ</string>
     <string name="webrtc_method_intro">WebRTC የቀጥታ ቪዲዮን፣ ከመረጡም ድምፅን፣ በበይነመረብ በኩል ወደ ተመልካቾች አሳሾች ይልካል። ተመልካቾች በማጋሪያ አገናኝዎ፣ ወይም በስርጭት መታወቂያዎ እና የይለፍ ቃልዎ ይቀላቀላሉ።</string>
     <string-array name="webrtc_method_benefits">
         <item>በሌሎች አውታረ መረቦች ላይ ያሉ ተመልካቾችን በስርጭት መታወቂያዎ እና የይለፍ ቃልዎ ወደ screenstream.io ይጋብዙ።</item>

@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG: Brauzerda bevosita koʻrish</string>
-    <string name="mjpeg_method_summary">Tomoshabinlar brauzer orqali bevosita shu qurilmaga ulanadi. Internet kerak emas.</string>
-    <string name="mjpeg_method_conditions">Audio yoʻq · Ulanish mumkin boʻlgan ishonchli tarmoq · Shifrlanmagan HTTP</string>
-    <string name="mjpeg_method_intro">MJPEG ekraningizni tez almashinadigan tasvirlar ketma-ketligi sifatida koʻrsatadi. Tomoshabinlar brauzerda havolani ochadi va bevosita shu qurilmaga ulanadi.</string>
+    <string name="mjpeg_method_title">Brauzer orqali bevosita ulashish (MJPEG)</string>
+    <string name="mjpeg_method_summary">Boshqa qurilmada koʻrish uchun havolani oching yoki QR kodni skanerlang.</string>
+    <string name="mjpeg_method_conditions">Internet shart emas · Audio yoʻq · PIN bilan himoyalash ixtiyoriy</string>
+    <string name="mjpeg_method_intro">Brauzerda jonli koʻrish uchun havolani oching yoki QR kodni skanerlang.</string>
     <string-array name="mjpeg_method_benefits">
-        <item>Tomoshabinlar faqat havolani ochadi. Ilova yoki hisob kerak emas.</item>
-        <item>Tomoshabinlar shu qurilmaga ulana olsa, internetsiz ishlaydi.</item>
-        <item>Tasvirni kesing, oʻlchamini oʻzgartiring, buring yoki akslantiring.</item>
-        <item>Koʻrishni ixtiyoriy PIN bilan himoyalang. Kirish havolalari tomoshabinlarga PIN kiritmasdan kirish imkonini beradi.</item>
-        <item>Mos ilovalarda MJPEG translatsiyasini yoki bitta JPEG tasvirini ochish mumkin.</item>
+        <item>Qoʻshimcha ilova yoki hisob kerak emas.</item>
+        <item>Wi-Fi orqali internetsiz ham ishlaydi.</item>
+        <item>Translatsiya paytida tasvirning koʻrinadigan qismi, oʻlchami va sifatini sozlang.</item>
+        <item>Birlamchi sozlamada kadr tezligi avtomatik moslashadi.</item>
+        <item>Kirishni PIN bilan cheklashingiz mumkin.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Faqat tasvirlar. Audio yoʻq.</item>
-        <item>Tomoshabinlar shu qurilmaga bevosita ulanishi kerak, masalan, bir xil Wi-Fi tarmogʻida yoki VPN orqali. Mehmon va ommaviy tarmoqlar koʻpincha buni bloklaydi.</item>
-        <item>Ulanish shifrlanmagan. Ishonchli tarmoqdan foydalaning.</item>
-        <item>Har bir tomoshabin alohida tasvirlarni oladi, shuning uchun tomoshabinlar koʻpaysa, trafik sarfi ham oshadi.</item>
+        <item>Tomoshabinlar bu qurilmaga bevosita ulanishi kerak. Mehmonlar uchun Wi-Fi tarmogʻi bu ulanishni bloklashi mumkin.</item>
+        <item>Ulanish shifrlanmagan. Ishonchli tarmoqdan foydalaning yoki ekranni VPN orqali ulashing.</item>
+        <item>Tarmoqni almashtirsangiz, tomoshabinlarga yangi havola kerak boʻlishi mumkin.</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG javob bermayapti. Biroz kuting yoki rejimni qayta ishga tushiring.</string>

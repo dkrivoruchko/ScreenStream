@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: Ikusi zuzenean</string>
-    <string name="vnc_method_summary">Partekatu pantaila gailu honetara sare bidez konekta daitezkeen VNC bezeroekin.</string>
-    <string name="vnc_method_conditions">Ikusi soilik · VNC bezeroa behar da · Audiorik ez</string>
-    <string name="vnc_method_intro">Ireki VNC bezero bat beste gailu batean, idatzi hemen agertzen diren ostalaria eta ataka eta hasi saioa. Hasi transmisioa pantaila partekatzeko.</string>
+    <string name="vnc_method_title">Partekatzea ikusteko aplikazio baten bidez (VNC)</string>
+    <string name="vnc_method_summary">Partekatu helbidea besteek VNC bezero batean ikusi ahal izan dezaten.</string>
+    <string name="vnc_method_conditions">Internet aukerakoa da · Ikusteko soilik · Pasahitz bidez babestuta · Aukerako zifratzea</string>
+    <string name="vnc_method_intro">Zuzenean ikusteko, idatzi helbidea eta pasahitza VNC bezero batean.</string>
     <string-array name="vnc_method_benefits">
-        <item>Ikusleak transmisioa hasi aurretik konekta daitezke, eta konektatuta jarrai dezakete transmisioa gelditzean.</item>
-        <item>Doitu irudia eta fotograma-tasa transmisioan zehar.</item>
-        <item>Aukeratu VncAuth edo erabili X509Plain TLS bidez bezero bateragarrietan.</item>
+        <item>RFB 3.3 eta 3.8, Raw eta ZRLE onartzen ditu. Bezeroak: TigerVNC, AVNC, minimalVNC, Mac-eko Screen Sharing, etab.</item>
+        <item>Wi-Fi bidez funtzionatzen du, baita Internetik gabe ere.</item>
+        <item>Doitu enkoadraketa eta tamaina transmisioan zehar.</item>
+        <item>Lehenespenez, fotograma-tasa automatikoki doitzen da.</item>
+        <item>Mantendu pasahitz bera edo lortu berri bat VNC modua irekitzen duzun bakoitzean.</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>Ikusleek konexio zuzena behar dute gailu honekin. Gonbidatuen sareek blokeatu egin dezakete.</item>
-        <item>Ikusleek zure pantaila ikus dezakete. Ezin dute gailua urrunetik kontrolatu, fitxategirik transferitu edo arbela partekatu.</item>
-        <item>Irudiaren tamaina aldatzean, bezero batzuek berriro konektatu behar dute.</item>
+        <item>Ikusteko soilik. Urruneko kontrolik eta audiorik ez.</item>
+        <item>Ikusleek konexio zuzena behar dute gailu honekin. Gonbidatuen Wi-Fi sareek blokeatu egin dezakete.</item>
+        <item>Erabili sare fidagarri bat edo aktibatu zifratzea.</item>
+        <item>Partekatu pasahitza bereiz. Ez dago estekan sartuta.</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC moduak ez du erantzuten. Itxaron pixka bat edo berrabiarazi modua.</string>
     <string name="vnc_mode_unavailable">VNC modua ez dago erabilgarri. Saiatu berriro hemendik gutxira.</string>

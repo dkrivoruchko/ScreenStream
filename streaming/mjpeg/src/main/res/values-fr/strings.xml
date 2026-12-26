@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG\u00A0: visionnage direct dans le navigateur</string>
-    <string name="mjpeg_method_summary">Les spectateurs se connectent directement à cet appareil depuis leur navigateur. Aucune connexion Internet requise.</string>
-    <string name="mjpeg_method_conditions">Pas de son · Réseau accessible et de confiance · HTTP non chiffré</string>
-    <string name="mjpeg_method_intro">MJPEG affiche votre écran sous forme d’une suite rapide d’images. Les spectateurs ouvrent un lien dans un navigateur et se connectent directement à cet appareil.</string>
+    <string name="mjpeg_method_title">Partage direct via navigateur (MJPEG)</string>
+    <string name="mjpeg_method_summary">Ouvrez un lien ou scannez un code QR pour regarder sur un autre appareil.</string>
+    <string name="mjpeg_method_conditions">Internet facultatif · Pas de son · Protection par PIN facultative</string>
+    <string name="mjpeg_method_intro">Pour regarder en direct dans un navigateur, ouvrez le lien ou scannez le code QR.</string>
     <string-array name="mjpeg_method_benefits">
-        <item>Les spectateurs ouvrent simplement un lien. Aucune appli ni aucun compte requis.</item>
-        <item>Fonctionne sans Internet si les spectateurs peuvent accéder à cet appareil.</item>
-        <item>Recadrez, redimensionnez, faites pivoter ou mettez en miroir l’image.</item>
-        <item>Protégez l’accès avec un PIN facultatif. Les liens d’accès permettent aux spectateurs d’entrer sans le saisir.</item>
-        <item>Les applis compatibles peuvent ouvrir la diffusion MJPEG ou une seule image JPEG.</item>
+        <item>Aucune appli supplémentaire ni aucun compte requis.</item>
+        <item>Fonctionne en Wi-Fi, même sans Internet.</item>
+        <item>Réglez le cadrage, la taille et la qualité de l’image pendant la diffusion.</item>
+        <item>Par défaut, la fréquence d’images s’ajuste automatiquement.</item>
+        <item>Vous pouvez limiter l’accès avec un PIN.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Images uniquement. Pas de son.</item>
-        <item>Les spectateurs doivent se connecter directement à cet appareil, par exemple sur le même réseau Wi-Fi ou via un VPN. Les réseaux invités et publics le bloquent souvent.</item>
-        <item>La connexion n’est pas chiffrée. Utilisez un réseau de confiance.</item>
-        <item>Chaque spectateur reçoit des images distinctes, donc plus de spectateurs consomment plus de données.</item>
+        <item>Les spectateurs doivent se connecter directement à cet appareil. Le Wi-Fi invité peut bloquer cette connexion.</item>
+        <item>La connexion n’est pas chiffrée. Utilisez un réseau de confiance ou partagez votre écran via un VPN.</item>
+        <item>Si vous changez de réseau, les spectateurs auront peut-être besoin d’un nouveau lien.</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG ne répond pas. Patientez un instant ou redémarrez le mode.</string>

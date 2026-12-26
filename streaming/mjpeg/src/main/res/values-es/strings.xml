@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG: Visualización directa en el navegador</string>
-    <string name="mjpeg_method_summary">Los espectadores se conectan directamente a este dispositivo desde el navegador. No necesitan Internet.</string>
-    <string name="mjpeg_method_conditions">Sin audio · Red accesible y de confianza · HTTP sin cifrar</string>
-    <string name="mjpeg_method_intro">MJPEG muestra tu pantalla como una serie rápida de imágenes. Los espectadores abren un enlace en un navegador y se conectan directamente a este dispositivo.</string>
+    <string name="mjpeg_method_title">Compartir directamente en el navegador (MJPEG)</string>
+    <string name="mjpeg_method_summary">Abre un enlace o escanea un código QR para ver la transmisión en otro dispositivo.</string>
+    <string name="mjpeg_method_conditions">Internet opcional · Sin audio · Protección con PIN opcional</string>
+    <string name="mjpeg_method_intro">Para ver la transmisión en directo en el navegador, abre el enlace o escanea el código QR.</string>
     <string-array name="mjpeg_method_benefits">
-        <item>Los espectadores solo abren un enlace. No necesitan app ni cuenta.</item>
-        <item>Funciona sin Internet si los espectadores pueden acceder a este dispositivo.</item>
-        <item>Recorta, cambia el tamaño, gira o refleja la imagen.</item>
-        <item>Protege la visualización con un PIN opcional. Los enlaces de acceso permiten entrar a los espectadores sin escribirlo.</item>
-        <item>Las apps compatibles pueden abrir la transmisión MJPEG o una sola imagen JPEG.</item>
+        <item>No necesitas otra app ni una cuenta.</item>
+        <item>Funciona por Wi-Fi, incluso sin Internet.</item>
+        <item>Ajusta el encuadre, el tamaño y la calidad de la imagen durante la transmisión.</item>
+        <item>La frecuencia de fotogramas se ajusta automáticamente de forma predeterminada.</item>
+        <item>Puedes limitar el acceso con un PIN.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Solo imágenes. Sin audio.</item>
-        <item>Los espectadores deben conectarse directamente a este dispositivo, por ejemplo en la misma red Wi-Fi o a través de una VPN. Las redes públicas y de invitados suelen bloquearlo.</item>
-        <item>La conexión no está cifrada. Usa una red de confianza.</item>
-        <item>Cada espectador recibe imágenes por separado, así que más espectadores consumen más datos.</item>
+        <item>Los espectadores necesitan una conexión directa con este dispositivo. Las redes Wi-Fi de invitados pueden bloquearla.</item>
+        <item>La conexión no está cifrada. Usa una red de confianza o comparte la pantalla a través de una VPN.</item>
+        <item>Si cambias de red, los espectadores podrían necesitar un enlace nuevo.</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG no responde. Espera un momento o reinicia el modo.</string>

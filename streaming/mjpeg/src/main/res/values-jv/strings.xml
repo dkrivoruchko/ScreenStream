@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG: Nonton langsung ing browser</string>
-    <string name="mjpeg_method_summary">Pamirsa nyambung langsung menyang piranti iki liwat browser. Ora butuh internet.</string>
-    <string name="mjpeg_method_conditions">Tanpa audio · Jaringan sing bisa digayuh lan dipercaya · HTTP tanpa enkripsi</string>
-    <string name="mjpeg_method_intro">MJPEG nampilake layar sampeyan minangka urutan gambar sing cepet. Pamirsa mbukak pranala ing browser lan nyambung langsung menyang piranti iki.</string>
+    <string name="mjpeg_method_title">Enggo bareng liwat sambungan langsung ing browser (MJPEG)</string>
+    <string name="mjpeg_method_summary">Bukak pranala utawa pindai kode QR kanggo nonton ing piranti liya.</string>
+    <string name="mjpeg_method_conditions">Internet opsional · Tanpa audio · Perlindungan PIN opsional</string>
+    <string name="mjpeg_method_intro">Bukak pranala utawa pindai kode QR kanggo nonton siaran langsung ing browser.</string>
     <string-array name="mjpeg_method_benefits">
-        <item>Pamirsa cukup mbukak pranala. Ora butuh aplikasi utawa akun.</item>
-        <item>Bisa tanpa internet yen pamirsa bisa nggayuh piranti iki.</item>
-        <item>Potong, owahi ukuran, puter utawa walikke gambar.</item>
-        <item>Lindhungi tontonan nganggo PIN opsional. Pranala akses ngidini pamirsa mlebu tanpa ngetik PIN.</item>
-        <item>Aplikasi sing kompatibel bisa mbukak streaming MJPEG utawa siji gambar JPEG.</item>
+        <item>Ora butuh aplikasi tambahan utawa akun.</item>
+        <item>Bisa liwat Wi-Fi, sanajan tanpa internet.</item>
+        <item>Setel area sing katon, ukuran, lan kualitas gambar nalika streaming.</item>
+        <item>Ing setelan standar, laju frame diatur otomatis.</item>
+        <item>Sampeyan bisa mbatesi akses nganggo PIN.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Mung gambar. Tanpa audio.</item>
-        <item>Pamirsa kudu nyambung langsung menyang piranti iki, contone ing Wi-Fi sing padha utawa liwat VPN. Jaringan tamu lan umum asring mblokir iki.</item>
-        <item>Sambungan ora dienkripsi. Gunakake jaringan sing sampeyan percaya.</item>
-        <item>Saben pamirsa nampa gambar kapisah, mula luwih akeh pamirsa nggunakake luwih akeh data.</item>
+        <item>Pamirsa kudu nyambung langsung menyang piranti iki. Wi-Fi tamu bisa mblokir sambungan iki.</item>
+        <item>Sambungan ora dienkripsi. Gunakake jaringan sing dipercaya utawa enggo bareng layar liwat VPN.</item>
+        <item>Yen sampeyan ganti jaringan, pamirsa bisa uga butuh pranala anyar.</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG ora nanggapi. Enteni sedhela utawa wiwiti maneh mode.</string>

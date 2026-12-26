@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG：浏览器直接观看</string>
-    <string name="mjpeg_method_summary">观看者通过浏览器直接连接到此设备，无需互联网。</string>
-    <string name="mjpeg_method_conditions">无音频 · 可访问的可信网络 · 未加密的 HTTP</string>
-    <string name="mjpeg_method_intro">MJPEG 以快速连续的图片显示您的屏幕。观看者在浏览器中打开链接，直接连接到此设备。</string>
+    <string name="mjpeg_method_title">浏览器直连共享（MJPEG）</string>
+    <string name="mjpeg_method_summary">在另一台设备上打开链接或扫描二维码即可观看。</string>
+    <string name="mjpeg_method_conditions">互联网非必需 · 无音频 · 可选 PIN 码保护</string>
+    <string name="mjpeg_method_intro">打开链接或扫描二维码，即可在浏览器中实时观看。</string>
     <string-array name="mjpeg_method_benefits">
-        <item>观看者只需打开链接，无需应用或账号。</item>
-        <item>只要观看者能访问此设备，无需互联网即可使用。</item>
-        <item>可裁剪、调整大小、旋转或镜像图片。</item>
-        <item>可设置 PIN 码来限制观看权限。使用访问链接的观看者无需输入 PIN 码。</item>
-        <item>兼容的应用可以打开 MJPEG 串流或单张 JPEG 图片。</item>
+        <item>无需额外应用或账号。</item>
+        <item>通过 Wi-Fi 即可使用，无需连接互联网。</item>
+        <item>串流期间可调整画面范围、大小和画质。</item>
+        <item>默认自动调整帧率。</item>
+        <item>可设置 PIN 码来限制观看权限。</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>仅有图片，没有音频。</item>
-        <item>观看者必须直接连接到此设备，例如在同一 Wi-Fi 中或通过 VPN。访客网络和公共网络通常会阻止这种连接。</item>
-        <item>连接未加密，请使用可信网络。</item>
-        <item>每位观看者接收单独的图片，因此观看者越多，流量消耗越大。</item>
+        <item>观看者需要直接连接到此设备。访客 Wi-Fi 可能会阻止此类连接。</item>
+        <item>连接未加密。请使用可信网络或通过 VPN 共享屏幕。</item>
+        <item>切换网络后，观看者可能需要新链接。</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG 无响应。请稍候或重启模式。</string>

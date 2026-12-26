@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">Allow microphone</string>
     <string name="rtsp_error_local_network_permission_required">Local network access is required so devices can connect to your stream.</string>
 
-    <string name="rtsp_method_title">RTSP: Players and media servers</string>
-    <string name="rtsp_method_summary">Watch in a video player, or send the stream to a media server.</string>
-    <string name="rtsp_method_conditions">Compatible RTSP software · Optional audio</string>
+    <string name="rtsp_method_title">Players and media servers (RTSP)</string>
+    <string name="rtsp_method_summary">Watch in a video player or send the stream to a media server.</string>
+    <string name="rtsp_method_conditions">Optional internet · Optional audio · Adjustable quality</string>
     <string name="rtsp_method_intro">RTSP is a common streaming standard used by video players and media servers. By default, this device hosts the stream. You can also send it to a media server.</string>
     <string-array name="rtsp_method_benefits">
         <item>Watch in players such as VLC by opening the RTSP address shown in the app.</item>

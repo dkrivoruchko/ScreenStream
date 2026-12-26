@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: Tonton langsung</string>
-    <string name="vnc_method_summary">Bagikan layar Anda dengan klien VNC yang dapat menjangkau perangkat ini melalui jaringan.</string>
-    <string name="vnc_method_conditions">Hanya lihat · Perlu klien VNC · Tanpa audio</string>
-    <string name="vnc_method_intro">Buka klien VNC di perangkat lain, masukkan host dan port yang ditampilkan di sini, lalu login. Mulai streaming untuk membagikan layar Anda.</string>
+    <string name="vnc_method_title">Berbagi lewat aplikasi penampil (VNC)</string>
+    <string name="vnc_method_summary">Bagikan alamat agar orang lain dapat menonton di klien VNC.</string>
+    <string name="vnc_method_conditions">Internet opsional · Hanya melihat · Dilindungi sandi · Enkripsi opsional</string>
+    <string name="vnc_method_intro">Untuk menonton live, masukkan alamat dan sandi di klien VNC.</string>
     <string-array name="vnc_method_benefits">
-        <item>Penonton dapat terhubung sebelum streaming dimulai dan tetap terhubung setelah streaming dihentikan.</item>
-        <item>Sesuaikan gambar dan frekuensi frame saat streaming.</item>
-        <item>Pilih VncAuth atau gunakan X509Plain dengan TLS di klien yang kompatibel.</item>
+        <item>Mendukung RFB 3.3 dan 3.8, Raw dan ZRLE. Klien: TigerVNC, AVNC, minimalVNC, Berbagi Layar di Mac, dll.</item>
+        <item>Berfungsi melalui Wi-Fi meski tanpa internet.</item>
+        <item>Sesuaikan area tampilan dan ukuran gambar saat streaming.</item>
+        <item>Secara default, frekuensi frame disesuaikan otomatis.</item>
+        <item>Pertahankan sandi yang sama atau dapatkan yang baru setiap kali membuka mode VNC.</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>Penonton memerlukan koneksi langsung ke perangkat ini. Jaringan tamu dapat memblokir koneksi tersebut.</item>
-        <item>Penonton dapat melihat layar Anda. Kontrol jarak jauh, transfer file, dan berbagi papan klip tidak tersedia.</item>
-        <item>Beberapa klien perlu terhubung kembali jika ukuran gambar berubah.</item>
+        <item>Hanya melihat. Tanpa kontrol jarak jauh atau audio.</item>
+        <item>Penonton memerlukan koneksi langsung ke perangkat ini. Wi-Fi tamu mungkin memblokirnya.</item>
+        <item>Gunakan jaringan tepercaya atau aktifkan enkripsi.</item>
+        <item>Bagikan sandi secara terpisah. Link tidak menyertakan sandi.</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC tidak merespons. Tunggu sebentar atau mulai ulang mode.</string>
     <string name="vnc_mode_unavailable">Mode VNC tidak tersedia. Coba kembali sebentar lagi.</string>

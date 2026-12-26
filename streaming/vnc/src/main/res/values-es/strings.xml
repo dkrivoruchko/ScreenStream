@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: Visualización directa</string>
-    <string name="vnc_method_summary">Comparte tu pantalla con clientes VNC que puedan acceder a este dispositivo por la red.</string>
-    <string name="vnc_method_conditions">Solo visualización · Se requiere un cliente VNC · Sin audio</string>
-    <string name="vnc_method_intro">Abre un cliente VNC en otro dispositivo, introduce el host y el puerto que se muestran aquí e inicia sesión. Inicia la transmisión para compartir tu pantalla.</string>
+    <string name="vnc_method_title">Compartir con una app de visualización (VNC)</string>
+    <string name="vnc_method_summary">Comparte la dirección para que otros vean la transmisión en un cliente VNC.</string>
+    <string name="vnc_method_conditions">Internet opcional · Solo visualización · Protección con contraseña · Cifrado opcional</string>
+    <string name="vnc_method_intro">Para ver la transmisión en directo, introduce la dirección y la contraseña en un cliente VNC.</string>
     <string-array name="vnc_method_benefits">
-        <item>Los espectadores pueden conectarse antes de que inicies la transmisión y seguir conectados cuando la detengas.</item>
-        <item>Ajusta la imagen y la frecuencia de fotogramas durante la transmisión.</item>
-        <item>Elige VncAuth o usa X509Plain con TLS en clientes compatibles.</item>
+        <item>Compatible con RFB 3.3 y 3.8, Raw y ZRLE. Clientes: TigerVNC, AVNC, minimalVNC, Compartir Pantalla en Mac, etc.</item>
+        <item>Funciona por Wi-Fi, incluso sin Internet.</item>
+        <item>Ajusta el encuadre y el tamaño durante la transmisión.</item>
+        <item>La frecuencia de fotogramas se ajusta automáticamente de forma predeterminada.</item>
+        <item>Mantén la misma contraseña u obtén una nueva cada vez que abras el modo VNC.</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>Los espectadores necesitan una conexión directa con este dispositivo. Las redes de invitados pueden bloquearla.</item>
-        <item>Los espectadores pueden ver tu pantalla. El control remoto, la transferencia de archivos y el uso compartido del portapapeles no están disponibles.</item>
-        <item>Algunos clientes tienen que volver a conectarse cuando cambia el tamaño de la imagen.</item>
+        <item>Solo visualización. Sin control remoto ni audio.</item>
+        <item>Los espectadores necesitan una conexión directa con este dispositivo. Las redes Wi-Fi de invitados pueden bloquearla.</item>
+        <item>Usa una red de confianza o activa el cifrado.</item>
+        <item>Comparte la contraseña por separado. El enlace no la incluye.</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC no responde. Espera un momento o reinicia el modo.</string>
     <string name="vnc_mode_unavailable">El modo VNC no está disponible. Inténtalo de nuevo en un momento.</string>

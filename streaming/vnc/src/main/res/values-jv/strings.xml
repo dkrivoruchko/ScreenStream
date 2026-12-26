@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: Nonton langsung</string>
-    <string name="vnc_method_summary">Enggo bareng layar karo klien VNC sing bisa nyambung menyang piranti iki liwat jaringan.</string>
-    <string name="vnc_method_conditions">Mung kanggo ndeleng · Perlu klien VNC · Tanpa audio</string>
-    <string name="vnc_method_intro">Bukak klien VNC ing piranti liya, lebokake host lan port sing ditampilake ing kene, banjur mlebu. Wiwiti streaming supaya layar sampeyan bisa dienggo bareng.</string>
+    <string name="vnc_method_title">Enggo bareng liwat aplikasi panampil (VNC)</string>
+    <string name="vnc_method_summary">Enggo bareng alamat supaya wong liya bisa nonton ing klien VNC.</string>
+    <string name="vnc_method_conditions">Internet opsional · Mung kanggo nonton · Dilindhungi tembung sandhi · Enkripsi opsional</string>
+    <string name="vnc_method_intro">Kanggo nonton siaran langsung, lebokake alamat lan tembung sandhi ing klien VNC.</string>
     <string-array name="vnc_method_benefits">
-        <item>Pamirsa bisa nyambung sadurunge streaming diwiwiti lan tetep nyambung sawise streaming dipungkasi.</item>
-        <item>Setel gambar lan laju frame nalika streaming.</item>
-        <item>Pilih VncAuth utawa gunakake X509Plain nganggo TLS ing klien sing ndhukung.</item>
+        <item>Ndhukung RFB 3.3 lan 3.8, Raw lan ZRLE. Klien: TigerVNC, AVNC, minimalVNC, Screen Sharing ing Mac, lsp.</item>
+        <item>Bisa liwat Wi-Fi, sanajan tanpa internet.</item>
+        <item>Setel area sing katon lan ukuran gambar nalika streaming.</item>
+        <item>Ing setelan standar, laju frame diatur otomatis.</item>
+        <item>Tetep nganggo tembung sandhi sing padha utawa entuk sing anyar saben mbukak mode VNC.</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>Pamirsa kudu nyambung langsung menyang piranti iki. Jaringan tamu bisa mblokir sambungan iki.</item>
-        <item>Pamirsa bisa ndeleng layar sampeyan. Kontrol jarak adoh, transfer file, lan enggo bareng papan klip ora kasedhiya.</item>
-        <item>Sawetara klien kudu nyambung maneh yen ukuran gambar owah.</item>
+        <item>Mung kanggo nonton. Tanpa kontrol jarak adoh utawa audio.</item>
+        <item>Pamirsa kudu nyambung langsung menyang piranti iki. Wi-Fi tamu bisa mblokir sambungan iki.</item>
+        <item>Gunakake jaringan sing dipercaya utawa uripake enkripsi.</item>
+        <item>Enggo bareng tembung sandhi kanthi kapisah. Pranala ora ngemot tembung sandhi.</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC ora nanggapi. Enteni sedhela utawa wiwiti maneh mode.</string>
     <string name="vnc_mode_unavailable">Mode VNC ora kasedhiya. Enteni sedhela, banjur coba maneh.</string>

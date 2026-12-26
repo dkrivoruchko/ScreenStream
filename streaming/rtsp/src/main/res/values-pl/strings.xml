@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">Zezwól na mikrofon</string>
     <string name="rtsp_error_local_network_permission_required">Dostęp do sieci lokalnej jest wymagany, aby urządzenia mogły połączyć się z Twoją transmisją.</string>
 
-    <string name="rtsp_method_title">RTSP: Odtwarzacze i serwery multimediów</string>
-    <string name="rtsp_method_summary">Oglądaj w odtwarzaczu wideo lub wysyłaj transmisję do serwera multimediów.</string>
-    <string name="rtsp_method_conditions">Zgodne oprogramowanie RTSP · Opcjonalny dźwięk</string>
+    <string name="rtsp_method_title">Odtwarzacze i serwery multimediów (RTSP)</string>
+    <string name="rtsp_method_summary">Oglądaj transmisję w odtwarzaczu wideo lub wyślij ją na serwer multimediów.</string>
+    <string name="rtsp_method_conditions">Internet opcjonalny · Opcjonalny dźwięk · Regulowana jakość</string>
     <string name="rtsp_method_intro">RTSP to popularny standard przesyłania strumieniowego używany przez odtwarzacze wideo i serwery multimediów. Domyślnie to urządzenie udostępnia transmisję. Możesz też wysłać ją do serwera multimediów.</string>
     <string-array name="rtsp_method_benefits">
         <item>Oglądaj w odtwarzaczach, takich jak VLC, otwierając adres RTSP widoczny w aplikacji.</item>

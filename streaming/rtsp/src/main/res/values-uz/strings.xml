@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">Mikrofonga ruxsat berish</string>
     <string name="rtsp_error_local_network_permission_required">Qurilmalar translatsiyangizga ulanishi uchun mahalliy tarmoqqa kirish kerak.</string>
 
-    <string name="rtsp_method_title">RTSP: Pleyerlar va media serverlar</string>
+    <string name="rtsp_method_title">Pleyerlar va media serverlar (RTSP)</string>
     <string name="rtsp_method_summary">Video pleyerda koʻring yoki translatsiyani media serverga yuboring.</string>
-    <string name="rtsp_method_conditions">Mos RTSP dasturi · Ixtiyoriy audio</string>
+    <string name="rtsp_method_conditions">Internet shart emas · Audio ixtiyoriy · Sifatni sozlash mumkin</string>
     <string name="rtsp_method_intro">RTSP video pleyerlar va media serverlar ishlatadigan keng tarqalgan translatsiya standarti. Birlamchi holatda shu qurilma translatsiya serveri boʻlib ishlaydi. Translatsiyani media serverga ham yuborishingiz mumkin.</string>
     <string-array name="rtsp_method_benefits">
         <item>Ilovada koʻrsatilgan RTSP manzilini ochib, VLC kabi pleyerlarda koʻring.</item>

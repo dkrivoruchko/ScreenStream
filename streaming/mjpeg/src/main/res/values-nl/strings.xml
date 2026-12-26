@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG: Direct kijken in de browser</string>
-    <string name="mjpeg_method_summary">Kijkers maken via hun browser rechtstreeks verbinding met dit apparaat. Internet is niet nodig.</string>
-    <string name="mjpeg_method_conditions">Geen audio · Bereikbaar, vertrouwd netwerk · Onversleuteld HTTP</string>
-    <string name="mjpeg_method_intro">MJPEG toont je scherm als een snelle reeks afbeeldingen. Kijkers openen een link in een browser en maken rechtstreeks verbinding met dit apparaat.</string>
+    <string name="mjpeg_method_title">Rechtstreeks delen via de browser (MJPEG)</string>
+    <string name="mjpeg_method_summary">Open een link of scan een QR-code om op een ander apparaat te kijken.</string>
+    <string name="mjpeg_method_conditions">Internet optioneel · Geen audio · Pincodebeveiliging optioneel</string>
+    <string name="mjpeg_method_intro">Open de link of scan de QR-code om live mee te kijken in de browser.</string>
     <string-array name="mjpeg_method_benefits">
-        <item>Kijkers openen alleen een link. Geen app of account nodig.</item>
-        <item>Werkt zonder internet als kijkers dit apparaat kunnen bereiken.</item>
-        <item>Snijd het beeld bij, wijzig het formaat, draai of spiegel het.</item>
-        <item>Beveilig het kijken met een optionele pincode. Met toegangslinks komen kijkers binnen zonder de pincode te typen.</item>
-        <item>Geschikte apps kunnen de MJPEG-stream of één JPEG-afbeelding openen.</item>
+        <item>Geen extra app of account nodig.</item>
+        <item>Werkt via Wi-Fi, ook zonder internet.</item>
+        <item>Pas de uitsnede, grootte en beeldkwaliteit aan tijdens het streamen.</item>
+        <item>Standaard wordt de framesnelheid automatisch aangepast.</item>
+        <item>Je kunt de toegang beperken met een pincode.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Alleen beeld. Geen audio.</item>
-        <item>Kijkers moeten rechtstreeks verbinding maken met dit apparaat, bijvoorbeeld via hetzelfde Wi-Fi-netwerk of via een VPN. Gast- en openbare netwerken blokkeren dit vaak.</item>
-        <item>De verbinding is niet versleuteld. Gebruik een netwerk dat je vertrouwt.</item>
-        <item>Elke kijker ontvangt eigen afbeeldingen, dus meer kijkers verbruiken meer data.</item>
+        <item>Kijkers hebben een directe verbinding met dit apparaat nodig. Gast-Wi-Fi kan die blokkeren.</item>
+        <item>De verbinding is niet versleuteld. Gebruik een vertrouwd netwerk of deel je scherm via een VPN.</item>
+        <item>Als je van netwerk wisselt, hebben kijkers mogelijk een nieuwe link nodig.</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG reageert niet. Wacht even of start de modus opnieuw.</string>

@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: doğrudan izleme</string>
-    <string name="vnc_method_summary">Ekranınızı ağ üzerinden bu cihaza erişebilen VNC istemcileriyle paylaşın.</string>
-    <string name="vnc_method_conditions">Yalnızca görüntüleme · VNC istemcisi gerekir · Ses yok</string>
-    <string name="vnc_method_intro">Başka bir cihazda bir VNC istemcisi açın, burada gösterilen ana makineyi ve bağlantı noktasını girip oturum açın. Ekranınızı paylaşmak için yayını başlatın.</string>
+    <string name="vnc_method_title">Görüntüleyici uygulamasıyla paylaşım (VNC)</string>
+    <string name="vnc_method_summary">Başkalarının VNC istemcisinde izleyebilmesi için bir adres paylaşın.</string>
+    <string name="vnc_method_conditions">İnternet isteğe bağlı · Yalnızca görüntüleme · Parola korumalı · İsteğe bağlı şifreleme</string>
+    <string name="vnc_method_intro">Canlı izlemek için VNC istemcisine adresi ve şifreyi girin.</string>
     <string-array name="vnc_method_benefits">
-        <item>İzleyiciler yayını başlatmadan önce bağlanabilir ve durdurduğunuzda bağlı kalabilir.</item>
-        <item>Yayın sırasında görüntüyü ve kare hızını ayarlayın.</item>
-        <item>VncAuth yöntemini seçin veya uyumlu istemcilerde TLS ile X509Plain kullanın.</item>
+        <item>RFB 3.3 ve 3.8, Raw ve ZRLE desteklenir. İstemciler: TigerVNC, AVNC, minimalVNC, Mac’te Ekran Paylaşma vb.</item>
+        <item>İnternet olmasa bile Wi-Fi üzerinden çalışır.</item>
+        <item>Yayın sırasında kadrajı ve boyutu ayarlayın.</item>
+        <item>Varsayılan olarak kare hızı otomatik ayarlanır.</item>
+        <item>Aynı şifreyi kullanın veya VNC modunu her açtığınızda yeni bir şifre alın.</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>İzleyicilerin doğrudan bu cihaza bağlanması gerekir. Misafir ağları bu bağlantıyı engelleyebilir.</item>
-        <item>İzleyiciler ekranınızı görebilir. Uzaktan kontrol, dosya aktarımı ve pano paylaşımı kullanılamaz.</item>
-        <item>Görüntü boyutu değiştiğinde bazı istemcilerin yeniden bağlanması gerekir.</item>
+        <item>Yalnızca görüntüleme. Uzaktan kontrol veya ses yok.</item>
+        <item>İzleyiciler doğrudan bu cihaza bağlanmalıdır. Misafir Wi-Fi ağı bu bağlantıyı engelleyebilir.</item>
+        <item>Güvendiğiniz bir ağ kullanın veya şifrelemeyi açın.</item>
+        <item>Şifreyi ayrı olarak paylaşın. Bağlantı şifreyi içermez.</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC yanıt vermiyor. Biraz bekleyin veya modu yeniden başlatın.</string>
     <string name="vnc_mode_unavailable">VNC modu kullanılamıyor. Birazdan tekrar deneyin.</string>

@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG፦ በአሳሽ በቀጥታ መመልከት</string>
-    <string name="mjpeg_method_summary">ተመልካቾች በአሳሽ በኩል ከዚህ መሣሪያ ጋር በቀጥታ ይገናኛሉ። በይነመረብ አያስፈልግም።</string>
-    <string name="mjpeg_method_conditions">ድምፅ የለም · ሊደረስበት የሚችል፣ የታመነ አውታረ መረብ · ያልተመሰጠረ HTTP</string>
-    <string name="mjpeg_method_intro">MJPEG ማያ ገጽዎን እንደ ፈጣን ተከታታይ ምስሎች ያሳያል። ተመልካቾች በአሳሽ አገናኝ ከፍተው ከዚህ መሣሪያ ጋር በቀጥታ ይገናኛሉ።</string>
+    <string name="mjpeg_method_title">በአሳሽ በቀጥታ ማጋራት (MJPEG)</string>
+    <string name="mjpeg_method_summary">በሌላ መሣሪያ ላይ ለመመልከት አገናኝ ይክፈቱ ወይም የQR ኮድ ይቃኙ።</string>
+    <string name="mjpeg_method_conditions">በይነመረብ ግዴታ አይደለም · ድምፅ የለም · በPIN መጠበቅ ይቻላል</string>
+    <string name="mjpeg_method_intro">የቀጥታ ስርጭቱን በአሳሽ ለመመልከት አገናኙን ይክፈቱ ወይም የQR ኮዱን ይቃኙ።</string>
     <string-array name="mjpeg_method_benefits">
-        <item>ተመልካቾች አገናኝ መክፈት ብቻ ነው ያለባቸው። መተግበሪያ ወይም መለያ አያስፈልግም።</item>
-        <item>ተመልካቾች ይህን መሣሪያ መድረስ ሲችሉ ያለ በይነመረብ ይሰራል።</item>
-        <item>ምስሉን ይከርክሙ፣ መጠኑን ይቀይሩ፣ ያሽከርክሩ ወይም ያንጸባርቁ።</item>
-        <item>መመልከትን በአማራጭ PIN ይጠብቁ። የመዳረሻ አገናኞች ተመልካቾች PIN ሳይተይቡ እንዲገቡ ያስችላሉ።</item>
-        <item>ተኳኋኝ መተግበሪያዎች የMJPEG ስርጭቱን ወይም አንድ የJPEG ምስል መክፈት ይችላሉ።</item>
+        <item>ተጨማሪ መተግበሪያ ወይም መለያ አያስፈልግም።</item>
+        <item>ያለ በይነመረብም በWi-Fi ይሰራል።</item>
+        <item>በስርጭት ላይ እያሉ የሚታየውን የምስል ክፍል፣ መጠንና ጥራት ያስተካክሉ።</item>
+        <item>የፍሬም ፍጥነቱ በነባሪ በራስ-ሰር ይስተካከላል።</item>
+        <item>መዳረሻን በPIN መገደብ ይችላሉ።</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>ምስሎች ብቻ። ድምፅ የለም።</item>
-        <item>ተመልካቾች ከዚህ መሣሪያ ጋር በቀጥታ መገናኘት አለባቸው፣ ለምሳሌ በተመሳሳይ Wi-Fi ወይም በVPN በኩል። የእንግዳ እና የሕዝብ አውታረ መረቦች ብዙ ጊዜ ይህን ያግዳሉ።</item>
-        <item>ግንኙነቱ የተመሰጠረ አይደለም። የሚያምኑትን አውታረ መረብ ይጠቀሙ።</item>
-        <item>እያንዳንዱ ተመልካች የተለዩ ምስሎችን ይቀበላል፣ ስለዚህ ብዙ ተመልካቾች ብዙ ውሂብ ይጠቀማሉ።</item>
+        <item>ተመልካቾች ከዚህ መሣሪያ ጋር በቀጥታ መገናኘት አለባቸው። የእንግዳ Wi-Fi ግንኙነቱን ሊያግድ ይችላል።</item>
+        <item>ግንኙነቱ የተመሰጠረ አይደለም። የሚያምኑትን አውታረ መረብ ይጠቀሙ ወይም በVPN በኩል ያጋሩ።</item>
+        <item>አውታረ መረብ ከቀየሩ ተመልካቾች አዲስ አገናኝ ሊያስፈልጋቸው ይችላል።</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG ምላሽ እየሰጠ አይደለም። ትንሽ ይጠብቁ ወይም ሁነታውን ዳግም ያስጀምሩ።</string>

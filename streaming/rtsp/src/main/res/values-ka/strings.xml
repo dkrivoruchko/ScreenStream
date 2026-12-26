@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">მიკროფონის დაშვება</string>
     <string name="rtsp_error_local_network_permission_required">ლოკალურ ქსელზე წვდომა საჭიროა, რათა მოწყობილობები თქვენს ნაკადს დაუკავშირდნენ.</string>
 
-    <string name="rtsp_method_title">RTSP: პლეერები და მედიასერვერები</string>
+    <string name="rtsp_method_title">პლეერები და მედიასერვერები (RTSP)</string>
     <string name="rtsp_method_summary">უყურეთ ვიდეოპლეერში ან გაგზავნეთ სტრიმი მედიასერვერზე.</string>
-    <string name="rtsp_method_conditions">თავსებადი RTSP პროგრამა · არჩევითი აუდიო</string>
+    <string name="rtsp_method_conditions">ინტერნეტი არასავალდებულოა · აუდიო სურვილისამებრ · რეგულირებადი ხარისხი</string>
     <string name="rtsp_method_intro">RTSP სტრიმინგის გავრცელებული სტანდარტია, რომელსაც ვიდეოპლეერები და მედიასერვერები იყენებენ. ნაგულისხმევად სტრიმს ეს მოწყობილობა მასპინძლობს. ასევე შეგიძლიათ მისი მედიასერვერზე გაგზავნა.</string>
     <string-array name="rtsp_method_benefits">
         <item>უყურეთ ისეთ პლეერებში, როგორიცაა VLC, აპში ნაჩვენები RTSP მისამართის გახსნით.</item>

@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: Bezpośrednie oglądanie</string>
-    <string name="vnc_method_summary">Udostępnij ekran w aplikacjach VNC, które mają dostęp do tego urządzenia przez sieć.</string>
-    <string name="vnc_method_conditions">Tylko podgląd · Wymagany klient VNC · Bez dźwięku</string>
-    <string name="vnc_method_intro">Otwórz klienta VNC na innym urządzeniu, wpisz widoczne tu dane hosta i portu, a następnie się zaloguj. Rozpocznij transmisję, aby udostępnić ekran.</string>
+    <string name="vnc_method_title">Udostępnianie przez aplikację do podglądu (VNC)</string>
+    <string name="vnc_method_summary">Udostępnij adres, aby inni mogli oglądać transmisję w kliencie VNC.</string>
+    <string name="vnc_method_conditions">Internet opcjonalny · Tylko podgląd · Ochrona hasłem · Opcjonalne szyfrowanie</string>
+    <string name="vnc_method_intro">Aby oglądać na żywo, wpisz adres i hasło w kliencie VNC.</string>
     <string-array name="vnc_method_benefits">
-        <item>Odbiorcy mogą się połączyć przed rozpoczęciem transmisji i pozostać połączeni po jej zakończeniu.</item>
-        <item>Dostosuj obraz i liczbę klatek na sekundę podczas transmisji.</item>
-        <item>Wybierz VncAuth lub użyj X509Plain z TLS w zgodnych klientach.</item>
+        <item>Obsługuje RFB 3.3 i 3.8, Raw i ZRLE. Aplikacje: TigerVNC, AVNC, minimalVNC, Udostępnianie ekranu na Macu itd.</item>
+        <item>Działa przez Wi-Fi nawet bez internetu.</item>
+        <item>Dostosowuj kadr i rozmiar obrazu podczas transmisji.</item>
+        <item>Domyślnie liczba klatek na sekundę dostosowuje się automatycznie.</item>
+        <item>Zachowaj to samo hasło lub otrzymuj nowe przy każdym otwarciu trybu VNC.</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>Odbiorcy muszą mieć bezpośrednie połączenie z tym urządzeniem. Sieci dla gości mogą je blokować.</item>
-        <item>Odbiorcy mogą oglądać Twój ekran. Zdalne sterowanie, przesyłanie plików i udostępnianie schowka są niedostępne.</item>
-        <item>Po zmianie rozmiaru obrazu w niektórych aplikacjach VNC trzeba ponownie nawiązać połączenie.</item>
+        <item>Tylko podgląd. Bez zdalnego sterowania i dźwięku.</item>
+        <item>Odbiorcy potrzebują bezpośredniego połączenia z tym urządzeniem. Gościnna sieć Wi-Fi może je blokować.</item>
+        <item>Korzystaj z zaufanej sieci lub włącz szyfrowanie.</item>
+        <item>Przekaż hasło osobno. Link go nie zawiera.</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC nie odpowiada. Poczekaj chwilę lub uruchom tryb ponownie.</string>
     <string name="vnc_mode_unavailable">Tryb VNC jest niedostępny. Spróbuj ponownie za chwilę.</string>

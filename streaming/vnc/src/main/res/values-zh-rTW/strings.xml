@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC：直接觀看</string>
-    <string name="vnc_method_summary">與可透過網路連上此裝置的 VNC 用戶端分享螢幕。</string>
-    <string name="vnc_method_conditions">僅供觀看 · 需要 VNC 用戶端 · 無音訊</string>
-    <string name="vnc_method_intro">在另一部裝置上開啟 VNC 用戶端，輸入這裡顯示的主機和連接埠，然後登入。開始串流即可分享螢幕。</string>
+    <string name="vnc_method_title">透過檢視器應用程式分享 (VNC)</string>
+    <string name="vnc_method_summary">分享位址，讓其他人透過 VNC 用戶端觀看。</string>
+    <string name="vnc_method_conditions">網際網路非必要 · 僅供觀看 · 密碼保護 · 可選用加密</string>
+    <string name="vnc_method_intro">在 VNC 用戶端輸入位址和密碼，就能即時觀看。</string>
     <string-array name="vnc_method_benefits">
-        <item>觀看者可以在串流開始前連線，並在串流停止後保持連線。</item>
-        <item>串流期間可調整圖片和影格速率。</item>
-        <item>選擇 VncAuth，或在相容的用戶端搭配 TLS 使用 X509Plain。</item>
+        <item>支援 RFB 3.3 和 3.8、Raw 和 ZRLE。用戶端：TigerVNC、AVNC、minimalVNC、Mac 上的「螢幕共享」等。</item>
+        <item>透過 Wi-Fi 即可使用，不必連上網際網路。</item>
+        <item>串流期間可調整畫面範圍和大小。</item>
+        <item>預設會自動調整影格速率。</item>
+        <item>可以沿用同一組密碼，也可以每次開啟 VNC 模式時都產生新密碼。</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>觀看者必須直接連上此裝置。訪客網路可能會封鎖這類連線。</item>
-        <item>觀看者可以看到您的螢幕，但無法遠端控制裝置、傳輸檔案或共用剪貼簿。</item>
-        <item>圖片大小變更時，部分用戶端需要重新連線。</item>
+        <item>僅供觀看。不支援遠端控制和音訊。</item>
+        <item>觀看者必須直接連上這部裝置。訪客 Wi-Fi 可能會封鎖這類連線。</item>
+        <item>請使用可信任的網路或開啟加密功能。</item>
+        <item>請另外分享密碼。連結不含密碼。</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC 沒有回應。請稍候或重新啟動模式。</string>
     <string name="vnc_mode_unavailable">VNC 模式無法使用。請稍後再試。</string>

@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG: Direk in die blaaier kyk</string>
-    <string name="mjpeg_method_summary">Kykers maak in hul blaaier direk verbinding met hierdie toestel. Geen internet nodig nie.</string>
-    <string name="mjpeg_method_conditions">Geen klank · Bereikbare, betroubare netwerk · Ongeënkripteerde HTTP</string>
-    <string name="mjpeg_method_intro">MJPEG wys jou skerm as ’n vinnige reeks prente. Kykers maak ’n skakel in ’n blaaier oop en koppel direk aan hierdie toestel.</string>
+    <string name="mjpeg_method_title">Deel direk via die blaaier (MJPEG)</string>
+    <string name="mjpeg_method_summary">Maak ’n skakel oop of skandeer ’n QR-kode om op ’n ander toestel te kyk.</string>
+    <string name="mjpeg_method_conditions">Internet opsioneel · Geen klank · Opsionele PIN-beskerming</string>
+    <string name="mjpeg_method_intro">Maak die skakel oop of skandeer die QR-kode om regstreeks in ’n blaaier te kyk.</string>
     <string-array name="mjpeg_method_benefits">
-        <item>Kykers maak net ’n skakel oop. Geen app of rekening nodig nie.</item>
-        <item>Werk sonder internet wanneer kykers hierdie toestel kan bereik.</item>
-        <item>Sny die prent, verander die grootte, draai of spieël dit.</item>
-        <item>Beskerm toegang met ’n opsionele PIN. Kykers met ’n toegangskakel hoef nie die PIN in te voer nie.</item>
-        <item>Versoenbare apps kan die MJPEG-stroom of ’n enkele JPEG-beeld oopmaak.</item>
+        <item>Geen ekstra app of rekening nodig nie.</item>
+        <item>Werk oor Wi-Fi, selfs sonder internet.</item>
+        <item>Pas die beelduitsnit, -grootte en -gehalte aan terwyl jy stroom.</item>
+        <item>Die raamtempo word by verstek outomaties aangepas.</item>
+        <item>Jy kan toegang met ’n PIN beperk.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Slegs prente. Geen klank nie.</item>
-        <item>Kykers moet direk aan hierdie toestel koppel, byvoorbeeld op dieselfde Wi-Fi of deur ’n VPN. Gaste- en openbare netwerke blokkeer dit dikwels.</item>
-        <item>Die verbinding is nie geënkripteer nie. Gebruik ’n netwerk wat jy vertrou.</item>
-        <item>Elke kyker ontvang afsonderlike beelde, so meer kykers gebruik meer data.</item>
+        <item>Kykers moet direk aan hierdie toestel koppel. Wi-Fi vir gaste kan dit blokkeer.</item>
+        <item>Geen enkripsie nie. Gebruik ’n vertroude netwerk of deel jou skerm via ’n VPN.</item>
+        <item>As jy van netwerk verander, het kykers dalk ’n nuwe skakel nodig.</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG reageer nie. Wag ’n oomblik of herbegin die modus.</string>

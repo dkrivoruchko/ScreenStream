@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">允許麥克風</string>
     <string name="rtsp_error_local_network_permission_required">需要區域網路存取權，讓裝置可以連線到您的串流。</string>
 
-    <string name="rtsp_method_title">RTSP：播放器和媒體伺服器</string>
+    <string name="rtsp_method_title">播放器和媒體伺服器 (RTSP)</string>
     <string name="rtsp_method_summary">在影片播放器中觀看，或將串流傳送到媒體伺服器。</string>
-    <string name="rtsp_method_conditions">相容的 RTSP 軟體 · 選用音訊</string>
+    <string name="rtsp_method_conditions">網際網路非必要 · 可選用音訊 · 品質可調整</string>
     <string name="rtsp_method_intro">RTSP 是影片播放器和媒體伺服器常用的串流標準。根據預設，此裝置會代管串流。您也可以將串流傳送到媒體伺服器。</string>
     <string-array name="rtsp_method_benefits">
         <item>在 VLC 等播放器中開啟應用程式顯示的 RTSP 位址即可觀看。</item>

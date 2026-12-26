@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG: Direkt im Browser ansehen</string>
-    <string name="mjpeg_method_summary">Zuschauer verbinden sich im Browser direkt mit diesem Gerät. Kein Internet nötig.</string>
-    <string name="mjpeg_method_conditions">Kein Audio · Erreichbares, vertrauenswürdiges Netzwerk · Unverschlüsseltes HTTP</string>
-    <string name="mjpeg_method_intro">MJPEG zeigt deinen Bildschirm als schnelle Bildfolge. Zuschauer öffnen einen Link im Browser und verbinden sich direkt mit diesem Gerät.</string>
+    <string name="mjpeg_method_title">Direkt per Browser teilen (MJPEG)</string>
+    <string name="mjpeg_method_summary">Link öffnen oder QR-Code scannen, um auf einem anderen Gerät zuzusehen.</string>
+    <string name="mjpeg_method_conditions">Internet optional · Kein Audio · PIN-Schutz optional</string>
+    <string name="mjpeg_method_intro">Öffne den Link oder scanne den QR-Code, um live im Browser zuzusehen.</string>
     <string-array name="mjpeg_method_benefits">
-        <item>Zuschauer öffnen einfach einen Link. Keine App und kein Konto nötig.</item>
-        <item>Funktioniert ohne Internet, wenn Zuschauer dieses Gerät erreichen können.</item>
-        <item>Bild zuschneiden, skalieren, drehen oder spiegeln.</item>
-        <item>Du kannst den Stream mit einer PIN schützen. Wer einen Zugangslink hat, kann ohne PIN zuschauen.</item>
-        <item>Kompatible Apps können den MJPEG-Stream oder ein einzelnes JPEG-Bild öffnen.</item>
+        <item>Keine zusätzliche App und kein Konto nötig.</item>
+        <item>Funktioniert im WLAN auch ohne Internet.</item>
+        <item>Passe Bildausschnitt, -größe und -qualität während des Streamings an.</item>
+        <item>Die Bildrate passt sich standardmäßig automatisch an.</item>
+        <item>Beschränke den Zugriff bei Bedarf mit einer PIN.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Nur Bilder. Kein Audio.</item>
-        <item>Zuschauer müssen sich direkt mit diesem Gerät verbinden, zum Beispiel im selben WLAN oder über ein VPN. Gast- und öffentliche Netzwerke blockieren das oft.</item>
-        <item>Die Verbindung ist nicht verschlüsselt. Verwende ein Netzwerk, dem du vertraust.</item>
-        <item>Jeder Zuschauer erhält separate Bilder. Mehr Zuschauer verbrauchen daher mehr Daten.</item>
+        <item>Zuschauer benötigen eine direkte Verbindung zu diesem Gerät. Gast-WLANs können sie blockieren.</item>
+        <item>Keine Verschlüsselung. Nutze ein vertrauenswürdiges Netzwerk oder teile deinen Bildschirm über ein VPN.</item>
+        <item>Wenn du das Netzwerk wechselst, brauchen Zuschauer möglicherweise einen neuen Link.</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG reagiert nicht. Warte einen Moment oder starte den Modus neu.</string>

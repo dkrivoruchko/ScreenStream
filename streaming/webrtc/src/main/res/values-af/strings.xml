@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">Laat mikrofoon toe</string>
     <string name="webrtc_error_signaling_server_unavailable">Kan nie die bediener bereik nie. Kykers kan dalk nie aansluit nie.</string>
 
-    <string name="webrtc_method_title">WebRTC: Wêreldwye deling</string>
-    <string name="webrtc_method_summary">Deel jou skerm met kykers oral met \'n skakel.</string>
-    <string name="webrtc_method_conditions">Kyk in blaaier · Opsionele klank · Internet vereis</string>
+    <string name="webrtc_method_title">Deel wêreldwyd via die blaaier (WebRTC)</string>
+    <string name="webrtc_method_summary">Stuur ’n skakel sodat ander sonder ’n app kan kyk.</string>
+    <string name="webrtc_method_conditions">Internet vereis · Opsionele klank · Met ’n wagwoord beskerm · Altyd geënkripteer</string>
     <string name="webrtc_method_intro">WebRTC stuur regstreekse video, en klank as jy dit kies, oor die internet na kykers se blaaiers. Kykers sluit aan met jou deelskakel, of met jou stroom-ID en wagwoord.</string>
     <string-array name="webrtc_method_benefits">
         <item>Nooi kykers op ander netwerke na screenstream.io met jou stroom-ID en wagwoord.</item>

@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG: Direct browser viewing</string>
-    <string name="mjpeg_method_summary">Viewers connect directly to this device in a browser. No internet needed.</string>
-    <string name="mjpeg_method_conditions">No audio · Reachable, trusted network · Unencrypted HTTP</string>
-    <string name="mjpeg_method_intro">MJPEG sends your screen as a series of images. Viewers open a link in their browser to connect directly to this device.</string>
+    <string name="mjpeg_method_title">Direct browser sharing (MJPEG)</string>
+    <string name="mjpeg_method_summary">Open a link or scan a QR code to watch on another device.</string>
+    <string name="mjpeg_method_conditions">Optional internet · No audio · Optional PIN protection</string>
+    <string name="mjpeg_method_intro">Open the link or scan the QR code to watch live in a browser.</string>
     <string-array name="mjpeg_method_benefits">
-        <item>Viewers just open a link. No app or account needed.</item>
-        <item>Works without internet when viewers can reach this device.</item>
-        <item>Crop, resize, rotate, or mirror the picture.</item>
-        <item>You can require a PIN. Anyone with an access link can watch without entering it.</item>
-        <item>Compatible apps can open the MJPEG stream or a single JPEG image.</item>
+        <item>No extra app or account needed.</item>
+        <item>Works over Wi-Fi, even without internet.</item>
+        <item>Adjust framing, size and picture quality while sharing.</item>
+        <item>The frame rate adjusts automatically by default.</item>
+        <item>Use a PIN to limit access.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Pictures only. No audio.</item>
-        <item>Viewers must connect to this device directly, for example on the same Wi-Fi or through a VPN. Guest and public networks often block this.</item>
-        <item>The connection isn’t encrypted. Use a network you trust.</item>
-        <item>Each viewer receives separate images, so more viewers use more data.</item>
+        <item>Viewers need a direct connection to this device. Guest Wi-Fi may block it.</item>
+        <item>No encryption. Use a trusted network or share through a VPN.</item>
+        <item>If you switch networks, viewers may need a new link.</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG isn’t responding. Wait a moment or restart the mode.</string>

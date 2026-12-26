@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG: مشاهدة مباشرة في المتصفح</string>
-    <string name="mjpeg_method_summary">يتصل المشاهدون بهذا الجهاز مباشرةً من المتصفح. لا حاجة إلى الإنترنت.</string>
-    <string name="mjpeg_method_conditions">بلا صوت · شبكة موثوقة يمكن الوصول إليها · HTTP غير مشفّر</string>
-    <string name="mjpeg_method_intro">يعرض MJPEG شاشتك كسلسلة سريعة من الصور. يفتح المشاهدون رابطًا في متصفح ويتصلون مباشرةً بهذا الجهاز.</string>
+    <string name="mjpeg_method_title">مشاركة باتصال مباشر عبر المتصفح (MJPEG)</string>
+    <string name="mjpeg_method_summary">افتح رابطًا أو امسح رمز QR ضوئيًا للمشاهدة على جهاز آخر.</string>
+    <string name="mjpeg_method_conditions">الإنترنت اختياري · بلا صوت · حماية اختيارية برمز PIN</string>
+    <string name="mjpeg_method_intro">للمشاهدة المباشرة في المتصفح، افتح الرابط أو امسح رمز QR ضوئيًا.</string>
     <string-array name="mjpeg_method_benefits">
-        <item>يكفي أن يفتح المشاهدون رابطًا. لا حاجة إلى تطبيق أو حساب.</item>
-        <item>يعمل دون إنترنت عندما يتمكن المشاهدون من الوصول إلى هذا الجهاز.</item>
-        <item>اقتص الصورة أو غيّر حجمها أو دوّرها أو اعكسها.</item>
-        <item>احمِ المشاهدة برمز PIN اختياري. تتيح روابط الوصول للمشاهدين الدخول دون كتابته.</item>
-        <item>يمكن للتطبيقات المتوافقة فتح بث MJPEG أو صورة JPEG واحدة.</item>
+        <item>لا حاجة إلى تطبيق إضافي أو حساب.</item>
+        <item>يعمل عبر Wi-Fi حتى دون إنترنت.</item>
+        <item>اضبط الجزء المعروض وحجم الصورة وجودتها أثناء البث.</item>
+        <item>يُضبط معدّل الإطارات تلقائيًا بشكل افتراضي.</item>
+        <item>يمكنك تقييد الوصول برمز PIN.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>صور فقط. بلا صوت.</item>
-        <item>يجب أن يتصل المشاهدون بهذا الجهاز مباشرةً، مثلًا على شبكة Wi-Fi نفسها أو عبر VPN. غالبًا ما تحظر شبكات الضيوف والشبكات العامة ذلك.</item>
-        <item>الاتصال غير مشفّر. استخدم شبكة تثق بها.</item>
-        <item>يتلقى كل مشاهد صورًا منفصلة، لذا يستهلك المزيد من المشاهدين بيانات أكثر.</item>
+        <item>يحتاج المشاهدون إلى اتصال مباشر بهذا الجهاز. قد تحظره شبكة Wi-Fi للضيوف.</item>
+        <item>الاتصال غير مشفّر. استخدِم شبكة موثوقة أو شارك شاشتك عبر VPN.</item>
+        <item>إذا غيّرت الشبكة، فقد يحتاج المشاهدون إلى رابط جديد.</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">لا يستجيب وضع MJPEG. انتظر قليلًا أو أعِد تشغيل الوضع.</string>

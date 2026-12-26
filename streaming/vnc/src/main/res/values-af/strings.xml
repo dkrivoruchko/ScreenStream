@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: Direk kyk</string>
-    <string name="vnc_method_summary">Deel jou skerm met VNC-kykprogramme wat hierdie toestel oor die netwerk kan bereik.</string>
-    <string name="vnc_method_conditions">Slegs kyk · VNC-kykprogram vereis · Geen klank</string>
-    <string name="vnc_method_intro">Maak ’n VNC-kykprogram op ’n ander toestel oop, voer die gasheer en poort wat hier gewys word in en meld aan. Begin die stroom om jou skerm te deel.</string>
+    <string name="vnc_method_title">Deel via ’n kykprogram (VNC)</string>
+    <string name="vnc_method_summary">Deel die adres sodat ander in ’n VNC-kykprogram kan kyk.</string>
+    <string name="vnc_method_conditions">Internet opsioneel · Slegs kyk · Met ’n wagwoord beskerm · Opsionele enkripsie</string>
+    <string name="vnc_method_intro">Voer die adres en wagwoord in ’n VNC-kykprogram in om regstreeks te kyk.</string>
     <string-array name="vnc_method_benefits">
-        <item>Kykers kan koppel voordat jy begin en gekoppel bly wanneer jy die stroom stop.</item>
-        <item>Pas die beeld en raamtempo aan terwyl jy stroom.</item>
-        <item>Kies VncAuth of gebruik X509Plain met TLS in versoenbare kykprogramme.</item>
+        <item>Ondersteun RFB 3.3 en 3.8, Raw en ZRLE. Kykprogramme: TigerVNC, AVNC, minimalVNC, Screen Sharing op Mac, ens.</item>
+        <item>Werk oor Wi-Fi, selfs sonder internet.</item>
+        <item>Pas die beelduitsnit en -grootte aan terwyl jy stroom.</item>
+        <item>Die raamtempo word by verstek outomaties aangepas.</item>
+        <item>Hou dieselfde wagwoord of kry ’n nuwe een elke keer as jy VNC-modus oopmaak.</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>Kykers moet direk aan hierdie toestel kan koppel. Gasnetwerke kan dit blokkeer.</item>
-        <item>Kykers kan jou skerm sien. Afstandbeheer, lêeroordrag en die deel van die knipbord is nie beskikbaar nie.</item>
-        <item>Party kykprogramme moet weer koppel wanneer die beeldgrootte verander.</item>
+        <item>Slegs kyk. Geen afstandbeheer of klank nie.</item>
+        <item>Kykers moet direk aan hierdie toestel koppel. Wi-Fi vir gaste kan dit blokkeer.</item>
+        <item>Gebruik ’n vertroude netwerk of skakel enkripsie aan.</item>
+        <item>Deel die wagwoord apart. Dit is nie in die skakel nie.</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC reageer nie. Wag ’n oomblik of herbegin die modus.</string>
     <string name="vnc_mode_unavailable">VNC-modus is nie beskikbaar nie. Probeer oor ’n oomblik weer.</string>

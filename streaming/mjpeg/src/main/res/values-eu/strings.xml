@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG: Ikusi zuzenean arakatzailean</string>
-    <string name="mjpeg_method_summary">Ikusleak gailu honetara zuzenean konektatzen dira arakatzailetik. Ez da Internetik behar.</string>
-    <string name="mjpeg_method_conditions">Audiorik ez · Sare irisgarri eta fidagarria · Zifratu gabeko HTTP</string>
-    <string name="mjpeg_method_intro">MJPEGek zure pantaila irudi-segida azkar gisa erakusten du. Ikusleek esteka bat irekitzen dute arakatzaile batean eta gailu honetara zuzenean konektatzen dira.</string>
+    <string name="mjpeg_method_title">Partekatze zuzena arakatzaile bidez (MJPEG)</string>
+    <string name="mjpeg_method_summary">Beste gailu batean ikusteko, ireki esteka bat edo eskaneatu QR kode bat.</string>
+    <string name="mjpeg_method_conditions">Internet aukerakoa da · Audiorik ez · Aukerako babesa PIN bidez</string>
+    <string name="mjpeg_method_intro">Arakatzailean zuzenean ikusteko, ireki esteka edo eskaneatu QR kodea.</string>
     <string-array name="mjpeg_method_benefits">
-        <item>Ikusleek esteka bat ireki besterik ez dute egin behar. Ez da aplikaziorik edo konturik behar.</item>
-        <item>Internetik gabe funtzionatzen du, ikusleak gailu honetara irits badaitezke.</item>
-        <item>Moztu, tamainaz aldatu, biratu edo ispilatu irudia.</item>
-        <item>Babestu ikustea aukerako PIN batekin. Sarbide-estekei esker, ikusleak PINa idatzi gabe sar daitezke.</item>
-        <item>Aplikazio bateragarriek MJPEG transmisioa edo JPEG irudi bakarra ireki dezakete.</item>
+        <item>Ez da aplikazio gehigarririk edo konturik behar.</item>
+        <item>Wi-Fi bidez funtzionatzen du, baita Internetik gabe ere.</item>
+        <item>Doitu irudiaren enkoadraketa, tamaina eta kalitatea transmisioan zehar.</item>
+        <item>Lehenespenez, fotograma-tasa automatikoki doitzen da.</item>
+        <item>PIN batekin muga dezakezu sarbidea.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Irudiak soilik. Audiorik ez.</item>
-        <item>Ikusleek gailu honetara zuzenean konektatu behar dute, adibidez Wi-Fi sare beretik edo VPN baten bidez. Gonbidatuen sareek eta sare publikoek askotan blokeatzen dute hori.</item>
-        <item>Konexioa ez dago zifratuta. Erabili sare fidagarri bat.</item>
-        <item>Ikusle bakoitzak irudiak bereiz jasotzen ditu; beraz, zenbat eta ikusle gehiago, orduan eta datu gehiago erabiltzen dira.</item>
+        <item>Ikusleek konexio zuzena behar dute gailu honekin. Gonbidatuen Wi-Fi sareek blokeatu egin dezakete.</item>
+        <item>Konexioa ez dago zifratuta. Erabili sare fidagarri bat edo partekatu pantaila VPN baten bidez.</item>
+        <item>Sarez aldatzen bazara, baliteke ikusleek esteka berri bat behar izatea.</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG moduak ez du erantzuten. Itxaron pixka bat edo berrabiarazi modua.</string>

@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">マイクを許可</string>
     <string name="rtsp_error_local_network_permission_required">デバイスがストリームに接続できるように、ローカルネットワークへのアクセスが必要です。</string>
 
-    <string name="rtsp_method_title">RTSP: プレーヤーとメディアサーバー</string>
+    <string name="rtsp_method_title">プレーヤーとメディアサーバー（RTSP）</string>
     <string name="rtsp_method_summary">動画プレーヤーで視聴するか、メディアサーバーに配信を送信します。</string>
-    <string name="rtsp_method_conditions">対応する RTSP ソフトウェア · 音声は任意</string>
+    <string name="rtsp_method_conditions">インターネット接続は任意 · 音声は任意 · 品質を調整可能</string>
     <string name="rtsp_method_intro">RTSP は、動画プレーヤーやメディアサーバーで使われる一般的な配信規格です。デフォルトでは、このデバイスが配信をホストします。メディアサーバーに送信することもできます。</string>
     <string-array name="rtsp_method_benefits">
         <item>アプリに表示される RTSP アドレスを開くと、VLC などのプレーヤーで視聴できます。</item>

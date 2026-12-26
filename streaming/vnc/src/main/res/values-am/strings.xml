@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC፦ ቀጥታ እይታ</string>
-    <string name="vnc_method_summary">በአውታረ መረብ ይህን መሣሪያ ማግኘት ለሚችሉ የVNC መመልከቻ መተግበሪያዎች ማያ ገጽዎን ያጋሩ።</string>
-    <string name="vnc_method_conditions">ማየት ብቻ · የVNC መመልከቻ ያስፈልጋል · ድምፅ የለም</string>
-    <string name="vnc_method_intro">በሌላ መሣሪያ ላይ የVNC መመልከቻ ይክፈቱ። እዚህ የሚታዩትን አስተናጋጅና ወደብ ያስገቡና ይግቡ። ማያ ገጽዎን ለማጋራት ስርጭቱን ይጀምሩ።</string>
+    <string name="vnc_method_title">በመመልከቻ መተግበሪያ ማጋራት (VNC)</string>
+    <string name="vnc_method_summary">ሌሎች በVNC መመልከቻ እንዲመለከቱ አድራሻውን ያጋሩ።</string>
+    <string name="vnc_method_conditions">በይነመረብ ግዴታ አይደለም · ለመመልከት ብቻ · በይለፍ ቃል የተጠበቀ · ማመስጠር ይቻላል</string>
+    <string name="vnc_method_intro">የቀጥታ ስርጭቱን ለመመልከት አድራሻውንና የይለፍ ቃሉን በVNC መመልከቻ ውስጥ ያስገቡ።</string>
     <string-array name="vnc_method_benefits">
-        <item>ተመልካቾች ስርጭቱ ከመጀመሩ በፊት መገናኘትና ሲቆምም እንደተገናኙ መቆየት ይችላሉ።</item>
-        <item>በስርጭት ላይ እያሉ ምስሉንና የፍሬም ፍጥነቱን ያስተካክሉ።</item>
-        <item>VncAuth ይምረጡ ወይም በተኳኋኝ መመልከቻዎች ላይ X509Plain ከTLS ጋር ይጠቀሙ።</item>
+        <item>RFB 3.3 እና 3.8፣ Raw እና ZRLE ይደገፋሉ። መመልከቻዎች፦ TigerVNC፣ AVNC፣ minimalVNC፣ በMac ላይ Screen Sharing እና ሌሎችም።</item>
+        <item>ያለ በይነመረብም በWi-Fi ይሰራል።</item>
+        <item>በስርጭት ላይ እያሉ የሚታየውን የምስል ክፍልና መጠን ያስተካክሉ።</item>
+        <item>የፍሬም ፍጥነቱ በነባሪ በራስ-ሰር ይስተካከላል።</item>
+        <item>ተመሳሳይ የይለፍ ቃል ይጠቀሙ ወይም የVNC ሁነታን በከፈቱ ቁጥር አዲስ ያግኙ።</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>ተመልካቾች ከዚህ መሣሪያ ጋር በቀጥታ መገናኘት አለባቸው። የእንግዳ አውታረ መረቦች ግንኙነቱን ሊያግዱ ይችላሉ።</item>
-        <item>ተመልካቾች ማያ ገጽዎን ማየት ይችላሉ። ከርቀት መቆጣጠር፣ ፋይል ማስተላለፍና ቅንጥብ ሰሌዳ ማጋራት አይቻልም።</item>
-        <item>የምስሉ መጠን ሲቀየር አንዳንድ መመልከቻዎች እንደገና መገናኘት አለባቸው።</item>
+        <item>ለመመልከት ብቻ። ከርቀት መቆጣጠር አይቻልም፣ ድምፅም የለም።</item>
+        <item>ተመልካቾች ከዚህ መሣሪያ ጋር በቀጥታ መገናኘት አለባቸው። የእንግዳ Wi-Fi ግንኙነቱን ሊያግድ ይችላል።</item>
+        <item>የሚያምኑትን አውታረ መረብ ይጠቀሙ ወይም ምስጠራን ያብሩ።</item>
+        <item>የይለፍ ቃሉን ለብቻው ያጋሩ። በአገናኙ ውስጥ አልተካተተም።</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC ምላሽ እየሰጠ አይደለም። ትንሽ ይጠብቁ ወይም ሁነታውን ዳግም ያስጀምሩ።</string>
     <string name="vnc_mode_unavailable">የVNC ሁነታ አይገኝም። ትንሽ ቆይተው እንደገና ይሞክሩ።</string>

@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG: doğrudan tarayıcıda izleme</string>
-    <string name="mjpeg_method_summary">İzleyiciler tarayıcıdan doğrudan bu cihaza bağlanır. İnternet gerekmez.</string>
-    <string name="mjpeg_method_conditions">Ses yok · Erişilebilir, güvenilir ağ · Şifrelenmemiş HTTP</string>
-    <string name="mjpeg_method_intro">MJPEG, ekranınızı hızlı bir resim dizisi olarak gösterir. İzleyiciler tarayıcıda bir bağlantı açar ve doğrudan bu cihaza bağlanır.</string>
+    <string name="mjpeg_method_title">Tarayıcıda doğrudan paylaşım (MJPEG)</string>
+    <string name="mjpeg_method_summary">Başka bir cihazda izlemek için bağlantıyı açın veya QR kodunu tarayın.</string>
+    <string name="mjpeg_method_conditions">İnternet isteğe bağlı · Ses yok · İsteğe bağlı PIN koruması</string>
+    <string name="mjpeg_method_intro">Tarayıcıda canlı izlemek için bağlantıyı açın veya QR kodunu tarayın.</string>
     <string-array name="mjpeg_method_benefits">
-        <item>İzleyiciler yalnızca bir bağlantı açar. Uygulama veya hesap gerekmez.</item>
-        <item>İzleyiciler bu cihaza erişebildiğinde internet olmadan çalışır.</item>
-        <item>Görüntüyü kırpın, yeniden boyutlandırın, döndürün veya yansıtın.</item>
-        <item>İzlemeyi isteğe bağlı bir PIN ile koruyun. Erişim bağlantıları, izleyicilerin PIN yazmadan girmesini sağlar.</item>
-        <item>Uyumlu uygulamalar MJPEG yayınını veya tek bir JPEG görüntüsünü açabilir.</item>
+        <item>Ek uygulama veya hesap gerekmez.</item>
+        <item>İnternet olmasa bile Wi-Fi üzerinden çalışır.</item>
+        <item>Yayın sırasında kadrajı, boyutu ve görüntü kalitesini ayarlayın.</item>
+        <item>Varsayılan olarak kare hızı otomatik ayarlanır.</item>
+        <item>Erişimi PIN ile sınırlayabilirsiniz.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Yalnızca görüntü. Ses yok.</item>
-        <item>İzleyiciler bu cihaza doğrudan bağlanmalıdır, örneğin aynı Wi-Fi ağında veya bir VPN üzerinden. Misafir ve herkese açık ağlar bunu çoğu zaman engeller.</item>
-        <item>Bağlantı şifrelenmez. Güvendiğiniz bir ağ kullanın.</item>
-        <item>Her izleyici ayrı görüntüler alır, bu yüzden izleyici sayısı arttıkça veri kullanımı da artar.</item>
+        <item>İzleyiciler doğrudan bu cihaza bağlanmalıdır. Misafir Wi-Fi ağı bu bağlantıyı engelleyebilir.</item>
+        <item>Bağlantı şifrelenmez. Güvendiğiniz bir ağ kullanın veya ekranınızı VPN üzerinden paylaşın.</item>
+        <item>Ağ değiştirirseniz izleyicilerin yeni bir bağlantıya ihtiyacı olabilir.</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG yanıt vermiyor. Biraz bekleyin veya modu yeniden başlatın.</string>

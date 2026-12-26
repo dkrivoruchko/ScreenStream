@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: براہ راست دیکھنا</string>
-    <string name="vnc_method_summary">اپنی اسکرین ان VNC ویوئرز کے ساتھ شیئر کریں جو نیٹ ورک کے ذریعے اس آلے تک رسائی حاصل کر سکتے ہیں۔</string>
-    <string name="vnc_method_conditions">صرف دیکھنے کے لیے · VNC ویوئر درکار ہے · آڈیو نہیں</string>
-    <string name="vnc_method_intro">دوسرے آلے پر VNC ویوئر کھولیں، یہاں دکھایا گیا ہوسٹ اور پورٹ درج کریں، پھر سائن ان کریں۔ اسکرین شیئر کرنے کے لیے اسٹریم شروع کریں۔</string>
+    <string name="vnc_method_title">ویوئر ایپ کے ذریعے شیئرنگ (VNC)</string>
+    <string name="vnc_method_summary">پتہ شیئر کریں تاکہ لوگ VNC ویوئر میں دیکھ سکیں۔</string>
+    <string name="vnc_method_conditions">انٹرنیٹ اختیاری · صرف دیکھنے کے لیے · پاس ورڈ سے محفوظ · خفیہ کاری اختیاری</string>
+    <string name="vnc_method_intro">لائیو دیکھنے کے لیے VNC ویوئر میں پتہ اور پاس ورڈ درج کریں۔</string>
     <string-array name="vnc_method_benefits">
-        <item>ناظرین اسٹریم شروع ہونے سے پہلے کنیکٹ ہو سکتے ہیں اور اس کے رکنے کے بعد بھی کنیکٹ رہ سکتے ہیں۔</item>
-        <item>اسٹریمنگ کے دوران تصویر اور فریم ریٹ ایڈجسٹ کریں۔</item>
-        <item>VncAuth منتخب کریں یا مطابقت رکھنے والے ویوئرز میں TLS کے ساتھ X509Plain استعمال کریں۔</item>
+        <item>یہ RFB 3.3 اور 3.8، Raw اور ZRLE کو سپورٹ کرتا ہے۔ ویوئرز: TigerVNC، AVNC، minimalVNC، Mac پر Screen Sharing وغیرہ۔</item>
+        <item>انٹرنیٹ کے بغیر بھی Wi-Fi پر کام کرتا ہے۔</item>
+        <item>اسٹریمنگ کے دوران تصویر کا دکھائی دینے والا حصہ اور سائز ایڈجسٹ کریں۔</item>
+        <item>بطور ڈیفالٹ فریم ریٹ خود بخود ایڈجسٹ ہوتا ہے۔</item>
+        <item>وہی پاس ورڈ رکھیں یا ہر بار VNC موڈ کھولنے پر نیا پاس ورڈ حاصل کریں۔</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>ناظرین کو اس آلے سے براہ راست کنکشن درکار ہے۔ مہمانوں کے نیٹ ورک اس کنکشن کو بلاک کر سکتے ہیں۔</item>
-        <item>ناظرین آپ کی اسکرین دیکھ سکتے ہیں۔ ریموٹ کنٹرول، فائل ٹرانسفر اور کلپ بورڈ شیئر کرنے کی سہولت دستیاب نہیں ہے۔</item>
-        <item>تصویر کا سائز بدلنے پر کچھ ویوئرز کو دوبارہ کنیکٹ کرنا پڑتا ہے۔</item>
+        <item>صرف دیکھنے کے لیے۔ ریموٹ کنٹرول یا آڈیو نہیں۔</item>
+        <item>ناظرین کو اس آلے سے براہ راست کنکشن درکار ہے۔ مہمانوں کا Wi-Fi اسے بلاک کر سکتا ہے۔</item>
+        <item>قابل اعتماد نیٹ ورک استعمال کریں یا خفیہ کاری آن کریں۔</item>
+        <item>پاس ورڈ الگ سے شیئر کریں۔ یہ لنک میں شامل نہیں ہوتا۔</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC جواب نہیں دے رہا ہے۔ تھوڑی دیر انتظار کریں یا موڈ دوبارہ شروع کریں۔</string>
     <string name="vnc_mode_unavailable">VNC موڈ دستیاب نہیں ہے۔ کچھ دیر بعد دوبارہ کوشش کریں۔</string>

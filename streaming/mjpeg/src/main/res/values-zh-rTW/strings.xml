@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG：瀏覽器直接觀看</string>
-    <string name="mjpeg_method_summary">觀看者透過瀏覽器直接連線到此裝置，不需要網際網路。</string>
-    <string name="mjpeg_method_conditions">無音訊 · 可連上的可信任網路 · 未加密的 HTTP</string>
-    <string name="mjpeg_method_intro">MJPEG 以快速連續的圖片顯示您的螢幕。觀看者在瀏覽器中開啟連結，直接連線到此裝置。</string>
+    <string name="mjpeg_method_title">瀏覽器直接連線分享 (MJPEG)</string>
+    <string name="mjpeg_method_summary">在另一部裝置上開啟連結或掃描 QR 碼即可觀看。</string>
+    <string name="mjpeg_method_conditions">網際網路非必要 · 無音訊 · 可選用 PIN 碼保護</string>
+    <string name="mjpeg_method_intro">開啟連結或掃描 QR 碼，即可在瀏覽器中即時觀看。</string>
     <string-array name="mjpeg_method_benefits">
-        <item>觀看者只要開啟連結，不需要應用程式或帳戶。</item>
-        <item>只要觀看者能連上此裝置，不需網際網路即可使用。</item>
-        <item>可裁剪、調整大小、旋轉或鏡像圖片。</item>
-        <item>可設定 PIN 碼來限制觀看權限。使用存取連結的觀看者不必輸入 PIN 碼。</item>
-        <item>相容的應用程式可開啟 MJPEG 串流或單張 JPEG 圖片。</item>
+        <item>不需要額外的應用程式或帳戶。</item>
+        <item>透過 Wi-Fi 即可使用，不必連上網際網路。</item>
+        <item>串流期間可調整畫面範圍、大小和畫質。</item>
+        <item>預設會自動調整影格速率。</item>
+        <item>可設定 PIN 碼來限制觀看權限。</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>只有圖片，沒有音訊。</item>
-        <item>觀看者必須直接連線到此裝置，例如在同一個 Wi-Fi 上或透過 VPN。訪客網路和公用網路通常會封鎖這類連線。</item>
-        <item>連線未加密，請使用可信任的網路。</item>
-        <item>每位觀看者會分別接收圖片，因此觀看者越多，數據用量越大。</item>
+        <item>觀看者必須直接連上這部裝置。訪客 Wi-Fi 可能會封鎖這類連線。</item>
+        <item>連線未加密。請使用可信任的網路或透過 VPN 分享螢幕。</item>
+        <item>切換網路後，觀看者可能需要新連結。</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG 沒有回應。請稍候或重新啟動模式。</string>

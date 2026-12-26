@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">Mikrofona izin ver</string>
     <string name="webrtc_error_signaling_server_unavailable">Sunucuya ulaşılamıyor. İzleyiciler katılamayabilir.</string>
 
-    <string name="webrtc_method_title">WebRTC: dünya çapında paylaşım</string>
-    <string name="webrtc_method_summary">Ekranınızı bir bağlantıyla her yerdeki izleyicilerle paylaşın.</string>
-    <string name="webrtc_method_conditions">Tarayıcıda izleme · İsteğe bağlı ses · İnternet gerekli</string>
+    <string name="webrtc_method_title">Tarayıcıda dünya çapında paylaşım (WebRTC)</string>
+    <string name="webrtc_method_summary">Başkalarının uygulama olmadan izleyebilmesi için bağlantı gönderin.</string>
+    <string name="webrtc_method_conditions">İnternet gerekli · İsteğe bağlı ses · Parola korumalı · Her zaman şifrelenir</string>
     <string name="webrtc_method_intro">WebRTC, canlı videoyu ve isterseniz sesi internet üzerinden izleyicilerin tarayıcılarına gönderir. İzleyiciler paylaşım bağlantınızla veya yayın kimliğiniz ve şifrenizle katılır.</string>
     <string-array name="webrtc_method_benefits">
         <item>Farklı ağlardaki izleyicileri yayın kimliğiniz ve şifrenizle screenstream.io’ya davet edin.</item>

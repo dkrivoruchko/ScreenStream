@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">Microfoon toestaan</string>
     <string name="rtsp_error_local_network_permission_required">Toegang tot het lokale netwerk is vereist zodat apparaten verbinding kunnen maken met uw stream.</string>
 
-    <string name="rtsp_method_title">RTSP: Spelers en mediaservers</string>
+    <string name="rtsp_method_title">Spelers en mediaservers (RTSP)</string>
     <string name="rtsp_method_summary">Kijk in een videospeler of stuur de stream naar een mediaserver.</string>
-    <string name="rtsp_method_conditions">Compatibele RTSP-software · Optionele audio</string>
+    <string name="rtsp_method_conditions">Internet optioneel · Audio optioneel · Kwaliteit aanpasbaar</string>
     <string name="rtsp_method_intro">RTSP is een veelgebruikte streamingstandaard voor videospelers en mediaservers. Standaard host dit apparaat de stream. Je kunt de stream ook naar een mediaserver sturen.</string>
     <string-array name="rtsp_method_benefits">
         <item>Kijk in spelers zoals VLC door het RTSP-adres te openen dat in de app wordt getoond.</item>

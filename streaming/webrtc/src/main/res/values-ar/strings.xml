@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">السماح بالميكروفون</string>
     <string name="webrtc_error_signaling_server_unavailable">تعذّر الوصول إلى الخادم. قد لا يتمكن المشاهدون من الانضمام.</string>
 
-    <string name="webrtc_method_title">WebRTC: مشاركة حول العالم</string>
-    <string name="webrtc_method_summary">شارك شاشتك مع مشاهدين في أي مكان باستخدام رابط.</string>
-    <string name="webrtc_method_conditions">مشاهدة في المتصفح · صوت اختياري · يلزم الإنترنت</string>
+    <string name="webrtc_method_title">مشاركة حول العالم عبر المتصفح (WebRTC)</string>
+    <string name="webrtc_method_summary">أرسل رابطًا ليتمكن الآخرون من المشاهدة دون تطبيق.</string>
+    <string name="webrtc_method_conditions">يلزم الإنترنت · صوت اختياري · محمي بكلمة مرور · مشفّر دائمًا</string>
     <string name="webrtc_method_intro">يرسل WebRTC فيديو مباشرًا، وصوتًا إذا اخترت ذلك، إلى متصفحات المشاهدين عبر الإنترنت. ينضم المشاهدون باستخدام رابط المشاركة، أو باستخدام معرّف البث وكلمة المرور.</string>
     <string-array name="webrtc_method_benefits">
         <item>ادعُ مشاهدين على شبكات أخرى إلى screenstream.io باستخدام معرّف البث وكلمة المرور.</item>

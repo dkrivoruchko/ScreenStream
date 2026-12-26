@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">Laat mikrofoon toe</string>
     <string name="rtsp_error_local_network_permission_required">Toegang tot die plaaslike netwerk is nodig sodat toestelle met jou stroom kan verbind.</string>
 
-    <string name="rtsp_method_title">RTSP: Spelers en mediabedieners</string>
-    <string name="rtsp_method_summary">Kyk in \'n videospeler, of stuur die stroom na \'n mediabediener.</string>
-    <string name="rtsp_method_conditions">Versoenbare RTSP-sagteware · Opsionele klank</string>
+    <string name="rtsp_method_title">Spelers en mediabedieners (RTSP)</string>
+    <string name="rtsp_method_summary">Kyk in ’n videospeler of stuur die stroom na ’n mediabediener.</string>
+    <string name="rtsp_method_conditions">Internet opsioneel · Opsionele klank · Verstelbare gehalte</string>
     <string name="rtsp_method_intro">RTSP is \'n algemene stroomstandaard wat deur videospelers en mediabedieners gebruik word. By verstek huisves hierdie toestel die stroom. Jy kan dit ook na \'n mediabediener stuur.</string>
     <string-array name="rtsp_method_benefits">
         <item>Kyk in spelers soos VLC deur die RTSP-adres oop te maak wat in die app gewys word.</item>

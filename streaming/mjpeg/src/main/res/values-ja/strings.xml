@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG: ブラウザで直接視聴</string>
-    <string name="mjpeg_method_summary">視聴者はこのデバイスに直接接続し、ブラウザで視聴します。インターネットは不要です。</string>
-    <string name="mjpeg_method_conditions">音声なし · 接続可能で信頼できるネットワーク · 暗号化されていない HTTP</string>
-    <string name="mjpeg_method_intro">MJPEG は画面を連続した画像として配信します。視聴者はブラウザでリンクを開き、このデバイスに直接接続します。</string>
+    <string name="mjpeg_method_title">ブラウザから直接接続して共有（MJPEG）</string>
+    <string name="mjpeg_method_summary">別のデバイスで視聴するには、リンクを開くか QR コードをスキャンします。</string>
+    <string name="mjpeg_method_conditions">インターネット接続は任意 · 音声なし · PIN による保護は任意</string>
+    <string name="mjpeg_method_intro">リンクを開くか QR コードをスキャンすると、ブラウザでライブ視聴できます。</string>
     <string-array name="mjpeg_method_benefits">
-        <item>視聴者はリンクを開くだけです。アプリやアカウントは不要です。</item>
-        <item>視聴者がこのデバイスに接続できれば、インターネットなしで使えます。</item>
-        <item>画像の切り抜き、サイズ変更、回転、反転ができます。</item>
-        <item>視聴に PIN を設定できます。アクセスリンクを使うと、PIN を入力せずに視聴できます。</item>
-        <item>対応アプリでは、MJPEG のストリームまたは 1 枚の JPEG 画像を開けます。</item>
+        <item>追加のアプリやアカウントは不要です。</item>
+        <item>インターネット接続がなくても Wi-Fi で使えます。</item>
+        <item>配信中に表示範囲、サイズ、画質を調整できます。</item>
+        <item>フレームレートはデフォルトで自動調整されます。</item>
+        <item>必要に応じて PIN でアクセスを制限できます。</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>画像のみで、音声はありません。</item>
-        <item>視聴者はこのデバイスに直接接続する必要があります。たとえば、同じ Wi-Fi や VPN 経由で接続します。ゲストネットワークや公共ネットワークでは、これがブロックされることがよくあります。</item>
-        <item>接続は暗号化されていません。信頼できるネットワークを使ってください。</item>
-        <item>視聴者ごとに画像を送信するため、視聴者が増えるほどデータ使用量が増えます。</item>
+        <item>視聴者はこのデバイスに直接接続する必要があります。ゲスト用 Wi-Fi では接続がブロックされることがあります。</item>
+        <item>接続は暗号化されません。信頼できるネットワークを使うか、VPN 経由で共有してください。</item>
+        <item>ネットワークを切り替えると、視聴者に新しいリンクが必要になる場合があります。</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG が応答していません。しばらく待つか、モードを再起動してください。</string>

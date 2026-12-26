@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: Direkt ansehen</string>
-    <string name="vnc_method_summary">Teile deinen Bildschirm mit VNC-Clients, die dieses Gerät über das Netzwerk erreichen können.</string>
-    <string name="vnc_method_conditions">Nur Anzeige · VNC-Client erforderlich · Kein Audio</string>
-    <string name="vnc_method_intro">Öffne auf einem anderen Gerät einen VNC-Client. Gib den hier angezeigten Host und Port ein und melde dich an. Starte den Stream, um deinen Bildschirm zu teilen.</string>
+    <string name="vnc_method_title">Per Viewer-App teilen (VNC)</string>
+    <string name="vnc_method_summary">Adresse teilen, damit andere in einem VNC-Client zusehen können.</string>
+    <string name="vnc_method_conditions">Internet optional · Nur Ansicht · Passwortgeschützt · Verschlüsselung optional</string>
+    <string name="vnc_method_intro">Gib Adresse und Passwort im VNC-Client ein, um live zuzusehen.</string>
     <string-array name="vnc_method_benefits">
-        <item>Zuschauer können sich vor dem Start verbinden und nach dem Ende des Streams verbunden bleiben.</item>
-        <item>Passe Bild und Bildrate während des Streamings an.</item>
-        <item>Wähle VncAuth oder nutze X509Plain mit TLS in kompatiblen Clients.</item>
+        <item>Unterstützt RFB 3.3 und 3.8, Raw und ZRLE. Clients: TigerVNC, AVNC, minimalVNC, „Bildschirmfreigabe“ auf dem Mac u. a.</item>
+        <item>Funktioniert im WLAN auch ohne Internet.</item>
+        <item>Passe Bildausschnitt und -größe während des Streamings an.</item>
+        <item>Die Bildrate passt sich standardmäßig automatisch an.</item>
+        <item>Behalte dein Passwort oder erhalte bei jedem Öffnen des VNC-Modus ein neues.</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>Zuschauer benötigen eine direkte Verbindung zu diesem Gerät. Gastnetzwerke können sie blockieren.</item>
-        <item>Zuschauer können deinen Bildschirm sehen. Fernsteuerung, Dateiübertragung und gemeinsame Zwischenablage sind nicht verfügbar.</item>
-        <item>Einige Clients müssen die Verbindung neu herstellen, wenn sich die Bildgröße ändert.</item>
+        <item>Nur Ansicht. Keine Fernsteuerung, kein Audio.</item>
+        <item>Zuschauer benötigen eine direkte Verbindung zu diesem Gerät. Gast-WLANs können sie blockieren.</item>
+        <item>Nutze ein vertrauenswürdiges Netzwerk oder aktiviere die Verschlüsselung.</item>
+        <item>Teile das Passwort separat. Der Link enthält es nicht.</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC reagiert nicht. Warte einen Moment oder starte den Modus neu.</string>
     <string name="vnc_mode_unavailable">Der VNC-Modus ist nicht verfügbar. Versuche es gleich noch einmal.</string>

@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">Idini mikropon</string>
     <string name="rtsp_error_local_network_permission_required">Akses jaringan lokal dibutuhake supaya piranti bisa nyambung menyang stream sampeyan.</string>
 
-    <string name="rtsp_method_title">RTSP: Pamuter lan server media</string>
-    <string name="rtsp_method_summary">Nonton ing pamuter video, utawa kirim streaming menyang server media.</string>
-    <string name="rtsp_method_conditions">Piranti lunak RTSP sing kompatibel · Audio opsional</string>
+    <string name="rtsp_method_title">Pamuter lan server media (RTSP)</string>
+    <string name="rtsp_method_summary">Nonton ing pamuter video utawa kirim streaming menyang server media.</string>
+    <string name="rtsp_method_conditions">Internet opsional · Audio opsional · Kualitas bisa diatur</string>
     <string name="rtsp_method_intro">RTSP iku standar streaming umum sing digunakake pamuter video lan server media. Sacara gawan, piranti iki sing dadi host streaming. Sampeyan uga bisa ngirim menyang server media.</string>
     <string-array name="rtsp_method_benefits">
         <item>Nonton ing pamuter kayata VLC kanthi mbukak alamat RTSP sing ditampilake ing aplikasi.</item>

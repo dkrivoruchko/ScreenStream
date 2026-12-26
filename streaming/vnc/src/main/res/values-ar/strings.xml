@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: مشاهدة مباشرة</string>
-    <string name="vnc_method_summary">شارِك شاشتك مع تطبيقات عرض VNC التي يمكنها الوصول إلى هذا الجهاز عبر الشبكة.</string>
-    <string name="vnc_method_conditions">للمشاهدة فقط · يلزم تطبيق عرض VNC · بلا صوت</string>
-    <string name="vnc_method_intro">افتح تطبيق عرض VNC على جهاز آخر وأدخِل المضيف والمنفذ المعروضَين هنا، ثم سجّل الدخول. ابدأ البث لمشاركة شاشتك.</string>
+    <string name="vnc_method_title">مشاركة عبر تطبيق عرض (VNC)</string>
+    <string name="vnc_method_summary">شارك العنوان ليتمكن الآخرون من المشاهدة في تطبيق عرض VNC.</string>
+    <string name="vnc_method_conditions">الإنترنت اختياري · للمشاهدة فقط · محمي بكلمة مرور · تشفير اختياري</string>
+    <string name="vnc_method_intro">للمشاهدة المباشرة، أدخِل العنوان وكلمة المرور في تطبيق عرض VNC.</string>
     <string-array name="vnc_method_benefits">
-        <item>يمكن للمشاهدين الاتصال قبل بدء البث والبقاء متصلين بعد إيقافه.</item>
-        <item>اضبط الصورة ومعدّل الإطارات أثناء البث.</item>
-        <item>اختر VncAuth أو استخدِم X509Plain مع TLS في تطبيقات العرض المتوافقة.</item>
+        <item>يدعم RFB 3.3 و3.8 وترميزَي Raw وZRLE. من تطبيقات العرض TigerVNC وAVNC وminimalVNC و«مشاركة الشاشة» على Mac.</item>
+        <item>يعمل عبر Wi-Fi حتى دون إنترنت.</item>
+        <item>اضبط الجزء المعروض وحجم الصورة أثناء البث.</item>
+        <item>يُضبط معدّل الإطارات تلقائيًا بشكل افتراضي.</item>
+        <item>احتفظ بكلمة المرور نفسها أو احصل على أخرى جديدة كلما فتحت وضع VNC.</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>يحتاج المشاهدون إلى اتصال مباشر بهذا الجهاز. قد تحظر شبكات الضيوف هذا الاتصال.</item>
-        <item>يمكن للمشاهدين رؤية شاشتك. لا تتوفر ميزات التحكم عن بُعد ونقل الملفات ومشاركة الحافظة.</item>
-        <item>قد تحتاج بعض تطبيقات العرض إلى إعادة الاتصال عند تغيّر حجم الصورة.</item>
+        <item>للمشاهدة فقط. لا تحكّم عن بُعد ولا صوت.</item>
+        <item>يحتاج المشاهدون إلى اتصال مباشر بهذا الجهاز. قد تحظره شبكة Wi-Fi للضيوف.</item>
+        <item>استخدِم شبكة موثوقة أو فعِّل التشفير.</item>
+        <item>شارك كلمة المرور بشكل منفصل، فالرابط لا يتضمّنها.</item>
     </string-array>
     <string name="vnc_mode_unresponsive">لا يستجيب وضع VNC. انتظر قليلًا أو أعِد تشغيل الوضع.</string>
     <string name="vnc_mode_unavailable">وضع VNC غير متاح. حاوِل مرة أخرى بعد قليل.</string>

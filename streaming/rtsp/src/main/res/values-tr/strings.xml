@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">Mikrofona izin ver</string>
     <string name="rtsp_error_local_network_permission_required">Cihazların yayınınıza bağlanabilmesi için yerel ağ erişimi gereklidir.</string>
 
-    <string name="rtsp_method_title">RTSP: oynatıcılar ve medya sunucuları</string>
+    <string name="rtsp_method_title">Oynatıcılar ve medya sunucuları (RTSP)</string>
     <string name="rtsp_method_summary">Bir video oynatıcıda izleyin veya yayını bir medya sunucusuna gönderin.</string>
-    <string name="rtsp_method_conditions">Uyumlu RTSP yazılımı · İsteğe bağlı ses</string>
+    <string name="rtsp_method_conditions">İnternet isteğe bağlı · İsteğe bağlı ses · Ayarlanabilir kalite</string>
     <string name="rtsp_method_intro">RTSP, video oynatıcılar ve medya sunucuları tarafından kullanılan yaygın bir yayın standardıdır. Varsayılan olarak yayını bu cihaz barındırır. Yayını bir medya sunucusuna da gönderebilirsiniz.</string>
     <string-array name="rtsp_method_benefits">
         <item>Uygulamada gösterilen RTSP adresini açarak VLC gibi oynatıcılarda izleyin.</item>

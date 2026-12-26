@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: Direct viewing</string>
-    <string name="vnc_method_summary">Share your screen with VNC viewers that can reach this device over the network.</string>
-    <string name="vnc_method_conditions">View only · VNC viewer required · No audio</string>
-    <string name="vnc_method_intro">On another device, open a VNC viewer. Enter the host and port shown here and sign in. Start the stream on this device to share your screen.</string>
+    <string name="vnc_method_title">Sharing via a viewer app (VNC)</string>
+    <string name="vnc_method_summary">Share an address so people can watch in a VNC viewer.</string>
+    <string name="vnc_method_conditions">Optional internet · View only · Password protected · Optionally encrypted</string>
+    <string name="vnc_method_intro">Enter the address and password in a VNC viewer to watch live.</string>
     <string-array name="vnc_method_benefits">
-        <item>Viewers can connect before you start and stay connected when you stop.</item>
-        <item>Adjust the image and frame rate while streaming.</item>
-        <item>Choose VncAuth or, in compatible viewers, X509Plain with TLS.</item>
+        <item>Supports RFB 3.3 and 3.8, Raw and ZRLE. Viewers: TigerVNC, AVNC, minimalVNC, Screen Sharing on Mac, etc.</item>
+        <item>Works over Wi-Fi, even without internet.</item>
+        <item>Adjust framing and size while sharing.</item>
+        <item>The frame rate adjusts automatically by default.</item>
+        <item>Keep the same password or get a new one each time you open VNC mode.</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>Viewers need a direct connection to this device. Guest networks may block it.</item>
-        <item>Viewers can see your screen. They can’t control your device, transfer files, or share the clipboard.</item>
-        <item>Some viewers need to reconnect when the image size changes.</item>
+        <item>View only. No remote control or audio.</item>
+        <item>Viewers need a direct connection to this device. Guest Wi-Fi may block it.</item>
+        <item>Use a trusted network or turn on encryption.</item>
+        <item>Share the password separately. The link doesn’t include it.</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC isn’t responding. Wait a moment or restart the mode.</string>
     <string name="vnc_mode_unavailable">VNC mode is unavailable. Try again in a moment.</string>

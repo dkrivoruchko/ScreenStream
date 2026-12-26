@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: সরাসরি দেখা</string>
-    <string name="vnc_method_summary">নেটওয়ার্কে এই ডিভাইসের সাথে কানেক্ট করতে পারে এমন VNC ক্লায়েন্টের সাথে স্ক্রিন শেয়ার করুন।</string>
-    <string name="vnc_method_conditions">শুধু দেখা যাবে · VNC ক্লায়েন্ট প্রয়োজন · অডিও নেই</string>
-    <string name="vnc_method_intro">অন্য ডিভাইসে VNC ক্লায়েন্ট খুলুন, এখানে দেখানো হোস্ট ও পোর্ট লিখে সাইন-ইন করুন। স্ক্রিন শেয়ার করতে স্ট্রিম শুরু করুন।</string>
+    <string name="vnc_method_title">ভিউয়ার অ্যাপে শেয়ার (VNC)</string>
+    <string name="vnc_method_summary">একটি ঠিকানা শেয়ার করুন, যাতে অন্যরা VNC ক্লায়েন্টে দেখতে পারেন।</string>
+    <string name="vnc_method_conditions">ইন্টারনেট ঐচ্ছিক · শুধু দেখার জন্য · পাসওয়ার্ড দিয়ে সুরক্ষিত · এনক্রিপশন ঐচ্ছিক</string>
+    <string name="vnc_method_intro">লাইভ দেখতে VNC ক্লায়েন্টে ঠিকানা ও পাসওয়ার্ড লিখুন।</string>
     <string-array name="vnc_method_benefits">
-        <item>স্ট্রিম শুরু করার আগেই দর্শকরা কানেক্ট করতে পারবেন এবং বন্ধ করার পরেও কানেক্ট থাকতে পারবেন।</item>
-        <item>স্ট্রিম চলাকালীন ছবি ও ফ্রেম রেট পরিবর্তন করুন।</item>
-        <item>VncAuth বেছে নিন অথবা উপযুক্ত ক্লায়েন্টে TLS সহ X509Plain ব্যবহার করুন।</item>
+        <item>RFB 3.3 ও 3.8, Raw ও ZRLE সমর্থন করে। ক্লায়েন্ট: TigerVNC, AVNC, minimalVNC, Mac-এ Screen Sharing ইত্যাদি।</item>
+        <item>ইন্টারনেট ছাড়াও Wi-Fi-তে কাজ করে।</item>
+        <item>স্ট্রিম চলাকালীন ছবির দৃশ্যমান অংশ ও আকার বদলান।</item>
+        <item>ডিফল্টভাবে ফ্রেম রেট নিজে থেকেই অ্যাডজাস্ট হয়।</item>
+        <item>একই পাসওয়ার্ড রাখুন বা প্রতিবার VNC মোড খুললে নতুন পাসওয়ার্ড নিন।</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>দর্শকদের এই ডিভাইসের সাথে সরাসরি কানেক্ট করতে হবে। গেস্ট নেটওয়ার্কে এই কানেকশন ব্লক করা হতে পারে।</item>
-        <item>দর্শকরা আপনার স্ক্রিন দেখতে পারবেন। রিমোট কন্ট্রোল, ফাইল ট্রান্সফার ও ক্লিপবোর্ড শেয়ার করার সুবিধা নেই।</item>
-        <item>ছবির আকার বদলালে কিছু ক্লায়েন্টে আবার কানেক্ট করতে হয়।</item>
+        <item>শুধু দেখার জন্য। রিমোট কন্ট্রোল বা অডিও নেই।</item>
+        <item>দর্শকদের এই ডিভাইসের সাথে সরাসরি কানেক্ট করতে হবে। গেস্ট Wi-Fi এই কানেকশন ব্লক করতে পারে।</item>
+        <item>বিশ্বস্ত নেটওয়ার্ক ব্যবহার করুন বা এনক্রিপশন চালু করুন।</item>
+        <item>পাসওয়ার্ড আলাদাভাবে শেয়ার করুন। লিঙ্কে এটি থাকে না।</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC সাড়া দিচ্ছে না। একটু অপেক্ষা করুন বা মোডটি আবার চালু করুন।</string>
     <string name="vnc_mode_unavailable">VNC মোড উপলভ্য নয়। কিছুক্ষণ পর আবার চেষ্টা করুন।</string>

@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">Дозволити мікрофон</string>
     <string name="rtsp_error_local_network_permission_required">Потрібен доступ до локальної мережі, щоб пристрої могли підключатися до вашої трансляції.</string>
 
-    <string name="rtsp_method_title">RTSP: плеєри й медіасервери</string>
+    <string name="rtsp_method_title">Плеєри й медіасервери (RTSP)</string>
     <string name="rtsp_method_summary">Дивіться у відеоплеєрі або надсилайте трансляцію на медіасервер.</string>
-    <string name="rtsp_method_conditions">Сумісне ПЗ з підтримкою RTSP · Звук за бажанням</string>
+    <string name="rtsp_method_conditions">Інтернет необов’язковий · Звук за бажанням · Якість можна налаштувати</string>
     <string name="rtsp_method_intro">RTSP є поширеним стандартом трансляції, який використовують відеоплеєри й медіасервери. Типово сервером трансляції є цей пристрій. Також її можна надсилати на медіасервер.</string>
     <string-array name="rtsp_method_benefits">
         <item>Дивіться в плеєрах, як-от VLC, відкривши RTSP-адресу, показану в застосунку.</item>

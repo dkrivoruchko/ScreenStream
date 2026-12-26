@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: 直接視聴</string>
-    <string name="vnc_method_summary">ネットワーク経由でこのデバイスに接続できる VNC ビューアに画面を共有します。</string>
-    <string name="vnc_method_conditions">閲覧のみ · VNC ビューアが必要 · 音声なし</string>
-    <string name="vnc_method_intro">別のデバイスで VNC ビューアを開き、ここに表示されているホストとポートを入力してログインします。配信を開始すると画面が共有されます。</string>
+    <string name="vnc_method_title">ビューアアプリで共有（VNC）</string>
+    <string name="vnc_method_summary">アドレスを共有すると、相手は VNC ビューアで視聴できます。</string>
+    <string name="vnc_method_conditions">インターネット接続は任意 · 視聴専用 · パスワードで保護 · 暗号化は任意</string>
+    <string name="vnc_method_intro">ライブで視聴するには、VNC ビューアでアドレスとパスワードを入力してください。</string>
     <string-array name="vnc_method_benefits">
-        <item>視聴者は配信開始前に接続でき、配信を停止しても接続を維持できます。</item>
-        <item>配信中に画像とフレームレートを調整できます。</item>
-        <item>VncAuth を選択するか、対応するビューアで X509Plain と TLS を組み合わせて使用します。</item>
+        <item>RFB 3.3 と 3.8、Raw と ZRLE に対応。ビューア: TigerVNC、AVNC、minimalVNC、Mac の「画面共有」など。</item>
+        <item>インターネット接続がなくても Wi-Fi で使えます。</item>
+        <item>配信中に表示範囲とサイズを調整できます。</item>
+        <item>フレームレートはデフォルトで自動調整されます。</item>
+        <item>同じパスワードを使い続けるか、VNC モードを開くたびに新しく生成するかを選べます。</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>視聴者はこのデバイスに直接接続する必要があります。ゲストネットワークでは接続がブロックされることがあります。</item>
-        <item>視聴者は画面を閲覧できます。リモート操作、ファイル転送、クリップボードの共有はできません。</item>
-        <item>画像サイズが変わると、ビューアによっては再接続が必要になります。</item>
+        <item>視聴専用です。リモート操作や音声には対応していません。</item>
+        <item>視聴者はこのデバイスに直接接続する必要があります。ゲスト用 Wi-Fi では接続がブロックされることがあります。</item>
+        <item>信頼できるネットワークを使うか、暗号化をオンにしてください。</item>
+        <item>パスワードは別途共有してください。リンクには含まれません。</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC が応答していません。しばらく待つか、モードを再起動してください。</string>
     <string name="vnc_mode_unavailable">VNC モードを利用できません。しばらくしてからもう一度お試しください。</string>

@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="vnc_method_title">VNC: Direct kijken</string>
-    <string name="vnc_method_summary">Deel je scherm met VNC-clients die dit apparaat via het netwerk kunnen bereiken.</string>
-    <string name="vnc_method_conditions">Alleen kijken · VNC-client vereist · Geen audio</string>
-    <string name="vnc_method_intro">Open een VNC-client op een ander apparaat, voer de host en poort in die je hier ziet en log in. Start de stream om je scherm te delen.</string>
+    <string name="vnc_method_title">Delen via een viewer-app (VNC)</string>
+    <string name="vnc_method_summary">Deel een adres zodat anderen kunnen kijken in een VNC-client.</string>
+    <string name="vnc_method_conditions">Internet optioneel · Alleen kijken · Beveiligd met wachtwoord · Versleuteling optioneel</string>
+    <string name="vnc_method_intro">Voer in een VNC-client het adres en wachtwoord in om live mee te kijken.</string>
     <string-array name="vnc_method_benefits">
-        <item>Kijkers kunnen al vóór de start verbinding maken en verbonden blijven als je de stream stopt.</item>
-        <item>Pas het beeld en de framesnelheid aan tijdens het streamen.</item>
-        <item>Kies VncAuth of gebruik X509Plain met TLS in clients die dit ondersteunen.</item>
+        <item>Ondersteunt RFB 3.3 en 3.8, Raw en ZRLE. Clients: TigerVNC, AVNC, minimalVNC, Schermdeling op Mac, enz.</item>
+        <item>Werkt via Wi-Fi, ook zonder internet.</item>
+        <item>Pas de uitsnede en grootte aan tijdens het streamen.</item>
+        <item>Standaard wordt de framesnelheid automatisch aangepast.</item>
+        <item>Houd hetzelfde wachtwoord of krijg een nieuw wachtwoord telkens als je de VNC-modus opent.</item>
     </string-array>
     <string-array name="vnc_method_things_to_know">
-        <item>Kijkers moeten rechtstreeks verbinding kunnen maken met dit apparaat. Gastnetwerken kunnen dit blokkeren.</item>
-        <item>Kijkers kunnen je scherm zien. Bediening op afstand, bestandsoverdracht en het delen van het klembord zijn niet beschikbaar.</item>
-        <item>Sommige clients moeten opnieuw verbinding maken als de afbeeldingsgrootte verandert.</item>
+        <item>Alleen kijken. Geen bediening op afstand of audio.</item>
+        <item>Kijkers hebben een directe verbinding met dit apparaat nodig. Gast-Wi-Fi kan die blokkeren.</item>
+        <item>Gebruik een vertrouwd netwerk of zet versleuteling aan.</item>
+        <item>Deel het wachtwoord apart. Het staat niet in de link.</item>
     </string-array>
     <string name="vnc_mode_unresponsive">VNC reageert niet. Wacht even of start de modus opnieuw.</string>
     <string name="vnc_mode_unavailable">De VNC-modus is niet beschikbaar. Probeer het zo nog eens.</string>

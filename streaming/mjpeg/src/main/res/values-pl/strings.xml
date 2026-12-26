@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mode -->
-    <string name="mjpeg_method_title">MJPEG: Bezpośrednie oglądanie w przeglądarce</string>
-    <string name="mjpeg_method_summary">Odbiorcy łączą się bezpośrednio z tym urządzeniem przez przeglądarkę. Internet nie jest potrzebny.</string>
-    <string name="mjpeg_method_conditions">Bez dźwięku · Osiągalna, zaufana sieć · Nieszyfrowany HTTP</string>
-    <string name="mjpeg_method_intro">MJPEG pokazuje ekran jako szybką serię obrazów. Odbiorcy otwierają link w przeglądarce i łączą się bezpośrednio z tym urządzeniem.</string>
+    <string name="mjpeg_method_title">Bezpośrednie udostępnianie w przeglądarce (MJPEG)</string>
+    <string name="mjpeg_method_summary">Otwórz link lub zeskanuj kod QR, aby oglądać na innym urządzeniu.</string>
+    <string name="mjpeg_method_conditions">Internet opcjonalny · Bez dźwięku · Opcjonalna ochrona kodem PIN</string>
+    <string name="mjpeg_method_intro">Otwórz link lub zeskanuj kod QR, aby oglądać na żywo w przeglądarce.</string>
     <string-array name="mjpeg_method_benefits">
-        <item>Odbiorcy po prostu otwierają link. Nie potrzeba aplikacji ani konta.</item>
-        <item>Działa bez internetu, gdy odbiorcy mogą połączyć się z tym urządzeniem.</item>
-        <item>Przycinaj, zmieniaj rozmiar, obracaj lub odbijaj obraz.</item>
-        <item>Możesz zabezpieczyć transmisję kodem PIN. Odbiorcy z linkiem dostępu nie muszą go wpisywać.</item>
-        <item>Zgodne aplikacje mogą otworzyć strumień MJPEG lub pojedynczy obraz JPEG.</item>
+        <item>Nie potrzeba dodatkowej aplikacji ani konta.</item>
+        <item>Działa przez Wi-Fi nawet bez internetu.</item>
+        <item>Dostosowuj kadr, rozmiar i jakość obrazu podczas transmisji.</item>
+        <item>Domyślnie liczba klatek na sekundę dostosowuje się automatycznie.</item>
+        <item>Możesz ograniczyć dostęp kodem PIN.</item>
     </string-array>
     <string-array name="mjpeg_method_things_to_know">
         <item>Tylko obraz. Bez dźwięku.</item>
-        <item>Odbiorcy muszą łączyć się bezpośrednio z tym urządzeniem, na przykład w tej samej sieci Wi-Fi lub przez VPN. Sieci gościnne i publiczne często to blokują.</item>
-        <item>Połączenie nie jest szyfrowane. Korzystaj z zaufanej sieci.</item>
-        <item>Każdy odbiorca otrzymuje osobne obrazy, więc więcej odbiorców oznacza większe zużycie danych.</item>
+        <item>Odbiorcy potrzebują bezpośredniego połączenia z tym urządzeniem. Gościnna sieć Wi-Fi może je blokować.</item>
+        <item>Połączenie nie jest szyfrowane. Korzystaj z zaufanej sieci lub udostępniaj ekran przez VPN.</item>
+        <item>Jeśli zmienisz sieć, odbiorcy mogą potrzebować nowego linku.</item>
     </string-array>
 
     <string name="mjpeg_mode_unresponsive">MJPEG nie odpowiada. Poczekaj chwilę lub uruchom tryb ponownie.</string>
