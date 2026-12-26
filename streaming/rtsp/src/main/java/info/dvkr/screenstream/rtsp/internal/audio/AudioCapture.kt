@@ -6,6 +6,7 @@ import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AudioEffect
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
@@ -19,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
@@ -31,18 +33,9 @@ internal class AudioCapture(
     private val onAudioFrame: (AudioSource.Frame) -> Unit,
     private val onCaptureError: (Throwable) -> Unit,
 ) {
-    private var audioRecord: AudioRecord? = null
+    private var recording: Recording? = null
     private var scope: CoroutineScope? = null
-
-    private var acousticEchoCanceler: AcousticEchoCanceler? = null
-    private var noiseSuppressor: NoiseSuppressor? = null
-    private var automaticGainControl: AutomaticGainControl? = null
-
-    private var _isRunning: Boolean = false
     private var _isMuted: Boolean = false
-
-    @Volatile
-    private var _stopping: Boolean = false
 
     @get:Synchronized
     @set:Synchronized
@@ -52,7 +45,7 @@ internal class AudioCapture(
         }
 
     @Synchronized
-    fun isRunning(): Boolean = _isRunning
+    fun isRunning(): Boolean = scope != null
 
     @Synchronized
     fun isMuted(): Boolean = _isMuted
@@ -112,64 +105,23 @@ internal class AudioCapture(
         }
     }
 
-    @Synchronized
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    fun start(audioSource: Int) {
-        var record: AudioRecord? = null
-        try {
-            check(!_isRunning) { "Audio capture is already running." }
-            _stopping = false
+    fun start(audioSource: Int) = startCapture { owner -> createAndStart(audioSource, owner) }
 
-            val (preparedRecord, bufferSizeInBytes) = createAndStart(audioSource)
-            record = preparedRecord
-            audioRecord = preparedRecord
-            _isRunning = true
-
-            scope = CoroutineScope(Job() + dispatcher).apply {
-                launch { readAudioLoop(record, bufferSizeInBytes) { createAndStart(audioSource) } }
-            }
-        } catch (cause: Exception) {
-            scope?.cancel()
-            scope = null
-            _isRunning = false
-
-            runCatching { record?.stop() }
-            record?.release()
-            audioRecord = null
-            releaseAudioEffects()
-
-            log.w("AudioCapture.start", "Audio capture start failed", cause)
-            onCaptureError(cause)
-        }
-    }
-
-    @Synchronized
     @RequiresApi(Build.VERSION_CODES.Q)
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    fun start(config: AudioPlaybackCaptureConfiguration) {
-        var record: AudioRecord? = null
+    fun start(config: AudioPlaybackCaptureConfiguration) = startCapture { owner -> createAndStart(config, owner) }
+
+    @Synchronized
+    private fun startCapture(create: (CoroutineScope) -> Recording) {
         try {
-            check(!_isRunning) { "Audio capture is already running." }
-            _stopping = false
-
-            val (preparedRecord, bufferSizeInBytes) = createAndStart(config)
-            record = preparedRecord
-            audioRecord = preparedRecord
-            _isRunning = true
-
-            scope = CoroutineScope(Job() + dispatcher).apply {
-                launch { readAudioLoop(record, bufferSizeInBytes) { createAndStart(config) } }
-            }
+            check(scope == null) { "Audio capture is already running." }
+            val owner = CoroutineScope(Job() + dispatcher)
+            scope = owner
+            val initial = create(owner)
+            owner.launch { readAudioLoop(initial) { create(owner) } }
         } catch (cause: Exception) {
-            scope?.cancel()
-            scope = null
-            _isRunning = false
-
-            runCatching { record?.stop() }
-            record?.release()
-            audioRecord = null
-            releaseAudioEffects()
-
+            stop()
             log.w("AudioCapture.start", "Audio capture start failed", cause)
             onCaptureError(cause)
         }
@@ -177,35 +129,26 @@ internal class AudioCapture(
 
     @Synchronized
     fun stop() {
-        if (!_isRunning) return
-        _stopping = true
-        _isRunning = false
-
         scope?.cancel()
         scope = null
-
-        runCatching { audioRecord?.stop() }
-        audioRecord?.release()
-        audioRecord = null
-
-        releaseAudioEffects()
+        val current = recording
+        recording = null
+        current?.release()
     }
 
     private suspend fun readAudioLoop(
-        record: AudioRecord,
-        bufferSizeInBytes: Int,
-        recreateRecord: () -> Pair<AudioRecord, Int>
+        initial: Recording,
+        recreateRecord: () -> Recording
     ) = runCatching {
-        var currentRecord = record
-        var currentBufferSize = bufferSizeInBytes
-        var pcmByteBuffer = ByteBuffer.allocateDirect(currentBufferSize).order(ByteOrder.nativeOrder())
+        var current = initial
+        var pcmByteBuffer = ByteBuffer.allocateDirect(current.bufferSizeInBytes).order(ByteOrder.nativeOrder())
         var shortBuffer = pcmByteBuffer.asShortBuffer()
         var retryAttempted = false
 
         while (currentCoroutineContext().isActive) {
             if (!isRunning()) break
             pcmByteBuffer.clear()
-            val size = currentRecord.read(pcmByteBuffer, currentBufferSize, AudioRecord.READ_BLOCKING)
+            val size = current.record.read(pcmByteBuffer, current.bufferSizeInBytes, AudioRecord.READ_BLOCKING)
             when {
                 size > 0 -> {
                     if (size % 2 != 0) {
@@ -243,7 +186,10 @@ internal class AudioCapture(
                 }
 
                 size < 0 -> {
-                    if (!isRunning() || _stopping || currentRecord.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    val active = synchronized(this) {
+                        recording === current && current.record.recordingState == AudioRecord.RECORDSTATE_RECORDING
+                    }
+                    if (!active) {
                         log.i("AudioCapture.readAudioLoop", "Ignoring read error during teardown (code=$size).")
                         break
                     }
@@ -251,16 +197,15 @@ internal class AudioCapture(
                         retryAttempted = true
                         log.w("AudioCapture.readAudioLoop", "ERROR_BAD_VALUE. Recreating AudioRecord and retrying once.")
 
-                        runCatching { currentRecord.stop() }
-                        currentRecord.release()
-                        releaseAudioEffects()
-
-                        val (newRecord, newBufferSize) = recreateRecord()
-                        currentRecord = newRecord
-                        currentBufferSize = newBufferSize
-                        pcmByteBuffer = ByteBuffer.allocateDirect(currentBufferSize).order(ByteOrder.nativeOrder())
+                        synchronized(this) {
+                            if (recording !== current) return@runCatching
+                            recording = null
+                        }
+                        current.release()
+                        currentCoroutineContext().ensureActive()
+                        current = recreateRecord()
+                        pcmByteBuffer = ByteBuffer.allocateDirect(current.bufferSizeInBytes).order(ByteOrder.nativeOrder())
                         shortBuffer = pcmByteBuffer.asShortBuffer()
-                        audioRecord = newRecord
 
                         log.i("AudioCapture.readAudioLoop", "AudioRecord recreated. Continuing.")
                         continue
@@ -280,12 +225,13 @@ internal class AudioCapture(
         }
     }.onFailure { cause ->
         if (cause is CancellationException) throw cause
+        currentCoroutineContext().ensureActive()
         log.w("AudioCapture.readAudioLoop", "Audio read failed", cause)
         onCaptureError(cause)
     }
 
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    private fun createAndStart(audioSource: Int): Pair<AudioRecord, Int> {
+    private fun createAndStart(audioSource: Int, owner: CoroutineScope): Recording {
         val bufferSizeInBytes = audioParams.calculateBufferSizeInBytes()
         val record = AudioRecord(
             audioSource,
@@ -294,22 +240,12 @@ internal class AudioCapture(
             AudioFormat.ENCODING_PCM_16BIT,
             bufferSizeInBytes
         )
-        if (record.state != AudioRecord.STATE_INITIALIZED) {
-            record.release()
-            throw IllegalArgumentException("Failed to initialize AudioRecord with given parameters.")
-        }
-        initializeAudioEffects(record.audioSessionId, audioParams)
-        record.startRecording()
-        if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-            record.release()
-            throw IllegalArgumentException("Failed to start recording AudioRecord with given parameters.")
-        }
-        return record to bufferSizeInBytes
+        return startRecording(owner, record, bufferSizeInBytes, "Failed to initialize AudioRecord with given parameters.")
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    private fun createAndStart(config: AudioPlaybackCaptureConfiguration): Pair<AudioRecord, Int> {
+    private fun createAndStart(config: AudioPlaybackCaptureConfiguration, owner: CoroutineScope): Recording {
         val bufferSizeInBytes = audioParams.calculateBufferSizeInBytes()
         val record = AudioRecord.Builder()
             .setAudioPlaybackCaptureConfig(config)
@@ -323,75 +259,73 @@ internal class AudioCapture(
             .setBufferSizeInBytes(bufferSizeInBytes)
             .build()
 
-        if (record.state != AudioRecord.STATE_INITIALIZED) {
-            record.release()
-            throw IllegalArgumentException("Failed to initialize AudioRecord for internal capture.")
-        }
-        initializeAudioEffects(record.audioSessionId, audioParams)
-        record.startRecording()
-        if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-            record.release()
-            throw IllegalArgumentException("Failed to start recording AudioRecord with given parameters.")
-        }
-        return record to bufferSizeInBytes
+        return startRecording(owner, record, bufferSizeInBytes, "Failed to initialize AudioRecord for internal capture.")
     }
 
-    @Throws(Exception::class)
-    private fun initializeAudioEffects(audioSessionId: Int, audioParams: AudioSource.Params) {
+    private fun startRecording(owner: CoroutineScope, record: AudioRecord, bufferSizeInBytes: Int, initializationError: String): Recording {
+        val candidate = Recording(record, bufferSizeInBytes)
+        var transferred = false
+        var startFailure: Throwable? = null
         try {
-            enableEchoCanceler(audioSessionId, audioParams.echoCanceler)
-            enableNoiseSuppressor(audioSessionId, audioParams.noiseSuppressor)
-            enableAutoGainControl(audioSessionId, audioParams.autoGainControl)
-        } catch (e: Throwable) {
-            throw IllegalArgumentException("Failed to initialize audio effects.", e)
+            owner.ensureActive()
+            require(record.state == AudioRecord.STATE_INITIALIZED) { initializationError }
+            candidate.initializeAudioEffects(audioParams)
+
+            // Stop can finish and another capture can start while the replacement is being built.
+            synchronized(this) {
+                if (scope !== owner || !owner.isActive) throw CancellationException("Audio capture stopped")
+                record.startRecording()
+                require(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                    "Failed to start recording AudioRecord with given parameters."
+                }
+                recording = candidate
+                transferred = true
+            }
+            return candidate
+        } catch (cause: Throwable) {
+            startFailure = cause
+            throw cause
+        } finally {
+            if (!transferred) candidate.release(startFailure)
         }
     }
 
-    private fun enableAutoGainControl(audioSession: Int, enable: Boolean) {
-        releaseAutoGainControl()
-        if (enable && AutomaticGainControl.isAvailable()) {
-            automaticGainControl = AutomaticGainControl.create(audioSession)
-            automaticGainControl?.enabled = true
+    private class Recording(val record: AudioRecord, val bufferSizeInBytes: Int) {
+        private val effects = mutableListOf<AudioEffect>()
+
+        fun initializeAudioEffects(params: AudioSource.Params) {
+            val sessionId = record.audioSessionId
+            fun enable(effect: AudioEffect?) {
+                if (effect == null) return
+                effects += effect
+                effect.enabled = true
+            }
+            try {
+                if (params.echoCanceler && AcousticEchoCanceler.isAvailable()) enable(AcousticEchoCanceler.create(sessionId))
+                if (params.noiseSuppressor && NoiseSuppressor.isAvailable()) enable(NoiseSuppressor.create(sessionId))
+                if (params.autoGainControl && AutomaticGainControl.isAvailable()) enable(AutomaticGainControl.create(sessionId))
+            } catch (cause: Throwable) {
+                throw IllegalArgumentException("Failed to initialize audio effects.", cause)
+            }
         }
-    }
 
-    private fun enableEchoCanceler(audioSession: Int, enable: Boolean) {
-        releaseEchoCanceler()
-        if (enable && AcousticEchoCanceler.isAvailable()) {
-            acousticEchoCanceler = AcousticEchoCanceler.create(audioSession)
-            acousticEchoCanceler?.enabled = true
+        fun release(primaryFailure: Throwable? = null) {
+            var failure = primaryFailure
+            fun cleanup(action: () -> Unit) {
+                runCatching(action).onFailure { cause ->
+                    val previous = failure
+                    if (previous == null) failure = cause
+                    else if (previous !== cause) previous.addSuppressed(cause)
+                }
+            }
+
+            runCatching { if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop() }
+            cleanup { record.release() }
+            effects.forEach { effect ->
+                cleanup { effect.enabled = false }
+                cleanup { effect.release() }
+            }
+            if (primaryFailure == null) failure?.let { throw it }
         }
-    }
-
-    private fun enableNoiseSuppressor(audioSession: Int, enable: Boolean) {
-        releaseNoiseSuppressor()
-        if (enable && NoiseSuppressor.isAvailable()) {
-            noiseSuppressor = NoiseSuppressor.create(audioSession)
-            noiseSuppressor?.enabled = true
-        }
-    }
-
-    private fun releaseAutoGainControl() {
-        automaticGainControl?.enabled = false
-        automaticGainControl?.release()
-        automaticGainControl = null
-    }
-
-    private fun releaseEchoCanceler() {
-        acousticEchoCanceler?.enabled = false
-        acousticEchoCanceler?.release()
-        acousticEchoCanceler = null
-    }
-
-    private fun releaseNoiseSuppressor() {
-        noiseSuppressor?.enabled = false
-        noiseSuppressor?.release()
-        noiseSuppressor = null
-    }
-
-    private fun releaseAudioEffects() {
-        releaseAutoGainControl()
-        releaseEchoCanceler()
-        releaseNoiseSuppressor()
     }
 }
