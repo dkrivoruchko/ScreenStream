@@ -111,16 +111,44 @@ Other compatible VNC viewers can also connect.
 ## Screenshots
 
 <p>
-  <img src="docs/images/streaming-modes.png" alt="Streaming method chooser" width="270" />&nbsp;
-  <img src="docs/images/mjpeg-1.png" alt="MJPEG stream addresses and statistics" width="270" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/stream-mode-picker-dark.png">
+    <img src="docs/images/stream-mode-picker-light.png" alt="Choose MJPEG, WebRTC, RTSP or VNC in the Google Play version" width="324">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/mjpeg-image-settings-dark.png">
+    <img src="docs/images/mjpeg-image-settings-light.png" alt="MJPEG settings for cropping, image size, JPEG quality and frame rate" width="324">
+  </picture>
 </p>
 <p>
-  <img src="docs/images/mjpeg-4.png" alt="MJPEG image settings" width="270" />&nbsp;
-  <img src="docs/images/mjpeg-5.png" alt="MJPEG access settings" width="270" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/mjpeg-live-stats-dark.png">
+    <img src="docs/images/mjpeg-live-stats-light.png" alt="MJPEG stream address and live statistics for one connected viewer" width="324">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/webrtc-audio-settings-dark.png">
+    <img src="docs/images/webrtc-audio-settings-light.png" alt="WebRTC audio settings for the microphone and internal audio" width="324">
+  </picture>
 </p>
 <p>
-  <img src="docs/images/webrtc-1.png" alt="WebRTC streaming and audio controls" width="270" />&nbsp;
-  <img src="docs/images/rtsp-1.png" alt="RTSP server mode" width="270" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/rtsp-server-address-dark.png">
+    <img src="docs/images/rtsp-server-address-light.png" alt="RTSP Server address and video encoder settings" width="324">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/vnc-viewer-access-dark.png">
+    <img src="docs/images/vnc-viewer-access-light.png" alt="VNC viewer address and VncAuth access with the password hidden" width="324">
+  </picture>
+</p>
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/streaming-notification-dark.png">
+    <img src="docs/images/streaming-notification-light.png" alt="Android notification with a Stop button for the active stream" width="324">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/app-about-dark.png">
+    <img src="docs/images/app-about-light.png" alt="About ScreenStream with the app version and links to the source code and license" width="324">
+  </picture>
 </p>
 
 ## Developer
