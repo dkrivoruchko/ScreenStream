@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">মাইক্রোফোনের অনুমতি দিন</string>
     <string name="rtsp_error_local_network_permission_required">ডিভাইসগুলো যাতে আপনার স্ট্রিমে যুক্ত হতে পারে, সে জন্য স্থানীয় নেটওয়ার্ক অ্যাক্সেস প্রয়োজন।</string>
 
-    <string name="rtsp_method_title">RTSP: প্লেয়ার ও মিডিয়া সার্ভার</string>
-    <string name="rtsp_method_summary">ভিডিও প্লেয়ারে দেখুন, বা স্ট্রিম মিডিয়া সার্ভারে পাঠান।</string>
-    <string name="rtsp_method_conditions">RTSP-সমর্থিত সফটওয়্যার · ঐচ্ছিক অডিও</string>
+    <string name="rtsp_method_title">প্লেয়ার ও মিডিয়া সার্ভার (RTSP)</string>
+    <string name="rtsp_method_summary">ভিডিও প্লেয়ারে দেখুন বা স্ট্রিমটি মিডিয়া সার্ভারে পাঠান।</string>
+    <string name="rtsp_method_conditions">ইন্টারনেট ঐচ্ছিক · অডিও ঐচ্ছিক · কোয়ালিটি অ্যাডজাস্ট করা যায়</string>
     <string name="rtsp_method_intro">RTSP একটি প্রচলিত স্ট্রিমিং স্ট্যান্ডার্ড, যা ভিডিও প্লেয়ার ও মিডিয়া সার্ভার ব্যবহার করে। ডিফল্টভাবে এই ডিভাইস স্ট্রিম হোস্ট করে। আপনি এটি মিডিয়া সার্ভারেও পাঠাতে পারেন।</string>
     <string-array name="rtsp_method_benefits">
         <item>অ্যাপে দেখানো RTSP ঠিকানা খুলে VLC-এর মতো প্লেয়ারে দেখুন।</item>

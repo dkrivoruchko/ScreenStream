@@ -90,7 +90,7 @@ internal class AdMob(private val context: Context) : KoinComponent {
     private var consentInfoUpdatePending = true
     private var consentPhase = ConsentPhase.IDLE
     private var pendingForm: ConsentForm? = null
-    private var formToken: Any? = null
+    private var formToken: Any? by mutableStateOf(null)
     private var startupFormHost: ComponentActivity? = null
     private val resumedHosts = mutableListOf<ComponentActivity>()
     private var sdkState = SdkState.IDLE
@@ -109,6 +109,8 @@ internal class AdMob(private val context: Context) : KoinComponent {
 
     var isPrivacyOptionsRequired: Boolean by mutableStateOf(consent.privacyOptionsRequirementStatus == REQUIRED)
         private set
+
+    val isConsentFormShowing: Boolean get() = formToken != null
 
     val isPrivacyOptionsEnabled: Boolean
         get() = isPrivacyOptionsRequired && availability != Availability.PENDING

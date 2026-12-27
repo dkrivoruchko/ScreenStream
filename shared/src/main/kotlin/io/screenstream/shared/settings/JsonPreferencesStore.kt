@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
@@ -24,6 +26,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Stores an immutable [T] as JSON in a Preferences DataStore file. Create one instance per file
@@ -49,7 +52,7 @@ import java.io.IOException
  * calls may be concurrent. Callback exceptions are not isolated and follow the enclosing operation's
  * normal failure handling.
  * @param produceFile returns the same `.preferences_pb` file for this store.
- * @param key name of the JSON string preference, defaulting to `DATA`.
+ * @param payloadKeyName name of the JSON string preference, defaulting to `DATA`.
  * @param migrations preferences migrations run before the first read or update.
  */
 public class JsonPreferencesStore<T : Any>(
@@ -57,20 +60,20 @@ public class JsonPreferencesStore<T : Any>(
     private val defaultValue: T,
     private val failureReporter: (stage: String, message: String, cause: Throwable) -> Unit,
     produceFile: () -> File,
-    key: String = "DATA",
+    payloadKeyName: String = "DATA",
     migrations: List<DataMigration<Preferences>> = emptyList(),
 ) {
-    private val payloadKey: Preferences.Key<String> = stringPreferencesKey(key)
+    private val payloadKey: Preferences.Key<String> = stringPreferencesKey(payloadKeyName)
     private val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create(
         corruptionHandler = ReplaceFileCorruptionHandler { cause ->
-            logFailure("read", cause, "Attempting to restore defaults")
+            reportFailure("read", cause, "Attempting to restore defaults")
             emptyPreferences()
         },
         produceFile = produceFile,
         migrations = migrations,
     )
-    private val successfulUpdates: MutableStateFlow<Long> = MutableStateFlow(0L)
-    private val decodeLock: Any = Any()
+    private val successfulUpdateCount: MutableStateFlow<Long> = MutableStateFlow(0L)
+    private val decodeCacheLock: Any = Any()
     private var cachedPayload: String? = null
     private var cachedValue: T? = null
 
@@ -82,8 +85,9 @@ public class JsonPreferencesStore<T : Any>(
      * unrelated failures propagate.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    public val data: Flow<T> = successfulUpdates
-        .flatMapLatest { observeStore() }
+    public val data: Flow<T> = successfulUpdateCount
+        .flatMapLatest { observeDataWithRepair() }
+        .map { it.getOrThrow() }
         .distinctUntilChanged()
 
     /**
@@ -96,58 +100,67 @@ public class JsonPreferencesStore<T : Any>(
      */
     public suspend fun updateData(transform: T.() -> T) {
         dataStore.edit { preferences ->
-            val stored: T? = try {
-                decodeStored(preferences)
+            val currentValue: T? = try {
+                decodePayload(preferences)
             } catch (cause: SerializationException) {
-                logFailure("update/decode", cause, "Attempting to restore defaults")
+                reportFailure("update/decode", cause, "Attempting to restore defaults")
                 null
             }
-            val updated = (stored ?: defaultValue).transform()
-            if (updated != stored) {
-                preferences[payloadKey] = JSON.encodeToString(serializer, updated)
+            val updatedValue = (currentValue ?: defaultValue).transform()
+            if (updatedValue != currentValue) {
+                preferences[payloadKey] = JSON.encodeToString(serializer, updatedValue)
             }
         }
-        successfulUpdates.update { it + 1 }
+        successfulUpdateCount.update { it + 1 }
     }
 
-    private fun observeStore(): Flow<T> {
+    private fun observeDataWithRepair(): Flow<Result<T>> {
         var canAttemptRepair = true
         return dataStore.data
             .map { preferences ->
-                val decoded = decodeStored(preferences)
+                val decoded = decodePayload(preferences)
                 canAttemptRepair = true
-                decoded
+                Result.success(decoded)
             }
             .retryWhen { cause, _ ->
                 val stage = if (cause is SerializationException) "decode" else "read"
                 when {
-                    !isRecoverable(cause) -> false
+                    !isRecoverableFailure(cause) -> false
                     cause is CorruptionException || !canAttemptRepair -> {
-                        logFailure(stage, cause, "Failed to restore defaults")
+                        reportFailure(stage, cause, "Failed to restore defaults")
                         false
                     }
 
                     else -> {
                         canAttemptRepair = false
-                        logFailure(stage, cause, "Attempting to restore defaults")
-                        attemptRestoreDefaults()
+                        reportFailure(stage, cause, "Attempting to restore defaults")
+                        tryRepairPayload()
                     }
                 }
             }
             .catch { cause ->
-                if (!isRecoverable(cause)) throw cause
-                emit(defaultValue)
+                when {
+                    cause is CancellationException -> {
+                        // A migration can throw cancellation while the observer is still active.
+                        // Rethrow it outside flatMapLatest or only its child would stop.
+                        currentCoroutineContext().ensureActive()
+                        emit(Result.failure(cause))
+                    }
+
+                    isRecoverableFailure(cause) -> emit(Result.success(defaultValue))
+                    else -> throw cause
+                }
             }
     }
 
-    private fun decodeStored(preferences: Preferences): T {
+    private fun decodePayload(preferences: Preferences): T {
         val payload = try {
             preferences[payloadKey]
         } catch (cause: ClassCastException) {
             throw SerializationException("Stored payload has unexpected type", cause)
         }
         if (payload == null) return defaultValue
-        return synchronized(decodeLock) {
+        return synchronized(decodeCacheLock) {
             val cached = cachedValue
             if (payload == cachedPayload && cached != null) {
                 cached
@@ -166,24 +179,24 @@ public class JsonPreferencesStore<T : Any>(
         }
     }
 
-    private suspend fun attemptRestoreDefaults(): Boolean = try {
+    private suspend fun tryRepairPayload(): Boolean = try {
         dataStore.edit { preferences ->
             try {
-                decodeStored(preferences)
+                decodePayload(preferences)
             } catch (_: SerializationException) {
                 preferences -= payloadKey
             }
         }
         true
     } catch (cause: IOException) {
-        logFailure("repair", cause, "Failed to restore defaults")
+        reportFailure("repair", cause, "Failed to restore defaults")
         false
     }
 
-    private fun isRecoverable(cause: Throwable): Boolean = cause is IOException || cause is SerializationException
+    private fun isRecoverableFailure(cause: Throwable): Boolean = cause is IOException || cause is SerializationException
 
-    private fun logFailure(stage: String, cause: Throwable, action: String) {
-        val message = "type=${cause.javaClass.simpleName}. $action"
+    private fun reportFailure(stage: String, cause: Throwable, recoveryStatus: String) {
+        val message = "type=${cause.javaClass.simpleName}. $recoveryStatus"
         failureReporter(stage, message, cause)
     }
 

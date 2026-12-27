@@ -1,0 +1,7 @@
+<journey name="VNC-101-denied">
+    <description>Check the restricted Wi-Fi route.</description>
+    <actions>
+        <action>Verify that the Wi-Fi address link is disabled.</action>
+        <action>Verify that "Start stream" is disabled.</action>
+    </actions>
+</journey>

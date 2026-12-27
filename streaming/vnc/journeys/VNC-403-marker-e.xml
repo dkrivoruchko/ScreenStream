@@ -1,0 +1,8 @@
+<journey name="VNC-403-marker-e">
+    <description>Set marker E.</description>
+    <actions>
+        <action>Press Backspace in the focused search field.</action>
+        <action>Type "E" into the focused search field.</action>
+        <action>Verify that the search text ends in "E".</action>
+    </actions>
+</journey>

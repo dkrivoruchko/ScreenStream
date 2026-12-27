@@ -1,0 +1,9 @@
+<journey name="MJPEG-312-limit">
+  <description>Check the attempt limit during capture.</description>
+  <actions>
+    <action>Verify that the switch beside "Limit PIN attempts" is disabled.</action>
+    <action>Tap the "Limit PIN attempts" row.</action>
+    <action>Verify that the block duration field is disabled.</action>
+    <action>Tap the "Close" icon.</action>
+  </actions>
+</journey>

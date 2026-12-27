@@ -1,0 +1,8 @@
+<journey name="APP-01-open-settings">
+  <description>Open application preferences.</description>
+  <actions>
+    <action>Verify that the app header has an "App settings" icon.</action>
+    <action>Tap the "App settings" icon.</action>
+    <action>Verify that "App language" is visible.</action>
+  </actions>
+</journey>

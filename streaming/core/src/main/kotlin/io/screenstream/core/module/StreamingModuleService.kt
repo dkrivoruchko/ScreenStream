@@ -300,14 +300,12 @@ public abstract class StreamingModuleService : Service() {
         initial: Boolean = false,
         captureAttempt: StreamingModule.CaptureAttemptId? = null,
     ): Boolean {
-        var startForegroundReturned = false
         val failure = synchronized(gate) {
             val handle = managerHandle ?: return false
             if (captureAttempt != null && captureForegroundOwner != captureAttempt) return false
             if (foregroundAdmissionClosed || !handle.isAdmitted()) return false
             try {
                 ServiceCompat.startForeground(this, handle.foregroundSlot.id, notification, serviceTypes)
-                startForegroundReturned = true
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                     (!initial || Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
                 ) {
@@ -324,7 +322,7 @@ public abstract class StreamingModuleService : Service() {
         }
         val attempt = captureForegroundOwner
         reportServiceFailure()
-        if (!startForegroundReturned && attempt != null && (serviceTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) != 0) {
+        if (attempt != null && (serviceTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) != 0) {
             log.e(
                 "StreamingModuleService",
                 "Android capture foreground promotion failed: module=${attempt.instanceId.moduleId.value}, requestedServiceTypes=$serviceTypes",

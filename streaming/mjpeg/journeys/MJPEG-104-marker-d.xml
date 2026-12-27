@@ -1,0 +1,8 @@
+<journey name="MJPEG-104-marker-d">
+  <description>Display the D64 marker in settings search.</description>
+  <actions>
+    <action>Tap the "Search settings" field.</action>
+    <action>Type "D64" in the focused field.</action>
+    <action>Verify that the search field shows "D64".</action>
+  </actions>
+</journey>

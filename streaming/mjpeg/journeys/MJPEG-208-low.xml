@@ -1,0 +1,9 @@
+<journey name="MJPEG-208-low">
+  <description>Set JPEG quality to 20.</description>
+  <actions>
+    <action>Tap the "JPEG quality" row.</action>
+    <action>Adjust the "JPEG quality" slider to 20.</action>
+    <action>Press Android Back.</action>
+    <action>Verify that the "JPEG quality" row shows 20.</action>
+  </actions>
+</journey>

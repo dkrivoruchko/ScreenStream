@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">მიკროფონის დაშვება</string>
     <string name="webrtc_error_signaling_server_unavailable">სერვერთან დაკავშირება ვერ ხერხდება. მაყურებლებმა შეიძლება ვერ შემოუერთდნენ.</string>
 
-    <string name="webrtc_method_title">WebRTC: გაზიარება მთელ მსოფლიოში</string>
-    <string name="webrtc_method_summary">გაუზიარეთ ეკრანი მაყურებლებს ნებისმიერ ადგილას ბმულის საშუალებით.</string>
-    <string name="webrtc_method_conditions">ყურება ბრაუზერში · არჩევითი აუდიო · საჭიროა ინტერნეტი</string>
+    <string name="webrtc_method_title">გაზიარება მთელ მსოფლიოში ბრაუზერით (WebRTC)</string>
+    <string name="webrtc_method_summary">გაგზავნეთ ბმული, რათა სხვებმა აპის გარეშე უყურონ.</string>
+    <string name="webrtc_method_conditions">საჭიროა ინტერნეტი · აუდიო სურვილისამებრ · დაცულია პაროლით · ყოველთვის დაშიფრულია</string>
     <string name="webrtc_method_intro">WebRTC პირდაპირ ვიდეოს, და სურვილისამებრ აუდიოსაც, ინტერნეტით მაყურებლების ბრაუზერებში აგზავნის. მაყურებლები უერთდებიან თქვენი გაზიარების ბმულით ან თქვენი სტრიმის ID-ით და პაროლით.</string>
     <string-array name="webrtc_method_benefits">
         <item>მოიწვიეთ სხვა ქსელებში მყოფი მაყურებლები screenstream.io-ზე თქვენი სტრიმის ID-ით და პაროლით.</item>

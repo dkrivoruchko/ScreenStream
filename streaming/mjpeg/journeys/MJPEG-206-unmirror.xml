@@ -1,0 +1,8 @@
+<journey name="MJPEG-206-unmirror">
+  <description>Select None (default) for Mirror.</description>
+  <actions>
+    <action>Tap the "Mirror" row.</action>
+    <action>Tap "None (default)".</action>
+    <action>Verify that the "Mirror" row shows "None".</action>
+  </actions>
+</journey>

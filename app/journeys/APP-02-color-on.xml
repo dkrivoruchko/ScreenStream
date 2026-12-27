@@ -1,0 +1,8 @@
+<journey name="APP-02-color-on">
+  <description>Switch the system palette on.</description>
+  <actions>
+    <action>Verify that the "Dynamic color" switch is off.</action>
+    <action>Tap the "Dynamic color" row.</action>
+    <action>Verify that "Dynamic color" is switched on.</action>
+  </actions>
+</journey>

@@ -16,7 +16,7 @@
     "pinBlocked": "Spróbuj ponownie po zakończeniu odliczania.",
     "pinBlockedAnnouncementSecond": "Wpisywanie PIN-u jest tymczasowo zablokowane. Spróbuj ponownie za 1 sekundę.",
     "pinBlockedAnnouncementSeconds": "Wpisywanie PIN-u jest tymczasowo zablokowane. Sekund do ponownej próby: {seconds}.",
-    "countdownSeconds": "{seconds} s",
+    "countdownSeconds": "{seconds}\u00A0s",
     "pinWrong": "Nieprawidłowy PIN. Spróbuj ponownie.",
     "pinInvalid": "Wpisz sześć cyfr (0–9).",
     "pinSending": "Sprawdzanie PIN-u…",

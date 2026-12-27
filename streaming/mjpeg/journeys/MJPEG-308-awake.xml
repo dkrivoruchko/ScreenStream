@@ -1,0 +1,8 @@
+<journey name="MJPEG-308-awake">
+  <description>Turn Keep screen awake on.</description>
+  <actions>
+    <action>Verify that the "Keep screen awake" switch is off.</action>
+    <action>Tap the "Keep screen awake" row.</action>
+    <action>Verify that "Keep screen awake" is switched on.</action>
+  </actions>
+</journey>

@@ -1,0 +1,8 @@
+<journey name="MJPEG-206-rotate">
+  <description>Select 90° for Rotation.</description>
+  <actions>
+    <action>Tap the "Rotation" row.</action>
+    <action>Tap "90°".</action>
+    <action>Verify that the "Rotation" row shows "90°".</action>
+  </actions>
+</journey>

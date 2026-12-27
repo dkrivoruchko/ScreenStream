@@ -1,0 +1,6 @@
+<journey name="VNC-101-settings">
+    <description>Open the permission settings.</description>
+    <actions>
+        <action>Tap "Open settings".</action>
+    </actions>
+</journey>

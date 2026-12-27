@@ -689,6 +689,12 @@ internal class WebRtcStreamingService(
             requestModuleShutdown()
             return@runBlocking true
         }
+        // Network changes and delayed commands can arrive without a signaling epoch.
+        if (currentError.get() is WebRtcError.IncompleteInstallation &&
+            event !is InternalEvent.Destroy && event !is WebRtcEvent.StopStream &&
+            event !is WebRtcEvent.UpdateState && event !is WebRtcEvent.RecoverError
+        ) return@runBlocking true
+
         try {
             log.d("handleMessage", "Event [${event.javaClass.simpleName}] Current state: [${getStateString()}]")
             processEvent(event)
@@ -697,6 +703,8 @@ internal class WebRtcStreamingService(
             // Signaling/native exception text can contain ICE credentials or remote payloads.
             log.e("handleMessage.catch", "Event ${event.javaClass.simpleName} failed: type=${cause.javaClass.simpleName}")
 
+            // Destroy already attempted every release. Running stopStream again could touch a live retained source.
+            if (event is InternalEvent.Destroy) return@runBlocking true
             captureAnalytics?.unhandledFailure()
             clearPendingStart()
             stopStream("HandleMessageException")
@@ -968,12 +976,21 @@ internal class WebRtcStreamingService(
                         WebRtcProjection(service, handler, log = log)
                     } catch (cause: UnsatisfiedLinkError) {
                         if (cause.message?.contains("libjingle_peerconnection_so.so") != true) throw cause
-                        log.w(
-                            "StreamCreated",
-                            "Missing WebRTC native library. abi=${Build.SUPPORTED_ABIS.joinToString()} nativeLibraryDir=${service.applicationInfo.nativeLibraryDir}",
-                            cause,
-                        )
-                        throw WebRtcError.IncompleteInstallation(cause)
+                        val error = WebRtcError.IncompleteInstallation(cause)
+                        currentError.set(error)
+                        signalingTerminalError = true
+                        networkRecovery.value = false
+                        signalingEpoch++
+                        val socket = signaling
+                        signaling = null
+                        signalingSocket = null
+                        runCatching { socket?.destroy() }.onFailure { failure ->
+                            if (failure !== cause) runCatching { error.addSuppressed(failure) }
+                        }
+                        val message = "WebRTC native library unavailable"
+                        val sanitized = UnsatisfiedLinkError(message).also { it.stackTrace = cause.stackTrace }
+                        log.w("StreamCreated", message, sanitized)
+                        return
                     }
                     val installed = synchronized(ownerGate) {
                         if (destroyPending || !managerHandle.isAdmitted() || projection != null) false else {
@@ -1164,6 +1181,9 @@ internal class WebRtcStreamingService(
                             sendEvent(InternalEvent.CaptureFatal(attempt.generation, cause))
                         },
                         onRollbackFailed = { attempt.rollbackFailed = true },
+                        isDeviceAudioAllowed = {
+                            !destroyPending && captureAttempt === attempt && !attempt.stopRequested && !attempt.failed && !attempt.revoked
+                        },
                         isStartupStillValid = {
                             val valid = isCurrent(attempt) && !attempt.revoked
                             if (!valid) startupInvalidated = true
@@ -1623,15 +1643,19 @@ internal class WebRtcStreamingService(
             }
 
             is InternalEvent.Destroy -> {
-                captureAnalytics?.startAborted()
-                stopStream("Destroy", reuseConsent = true)
+                val cleanup = WebRtcCleanup()
+                cleanup.attempt { captureAnalytics?.startAborted() }
+                cleanup.attempt { stopStream("Destroy", reuseConsent = true) }
 
-                signaling?.destroy()
+                val socket = signaling
                 signaling = null
                 signalingSocket = null
-                projection?.destroy()
+                cleanup.attempt { socket?.destroy() }
+                val media = projection
                 projection = null
+                cleanup.attempt { media?.destroy() }
                 currentError.set(null)
+                cleanup.throwIfFailed()
             }
 
             is WebRtcEvent.GetNewStreamId -> {
@@ -1650,8 +1674,9 @@ internal class WebRtcStreamingService(
                     return
                 }
 
+                val socket = signaling?.takeIf { it.socketId() != null } ?: return
                 streamRecreateInFlight = true
-                requireNotNull(signaling).sendStreamRemove()
+                socket.sendStreamRemove()
                 clients = HashMap()
                 currentStreamId = StreamId.EMPTY
                 currentStreamPassword = StreamPassword.EMPTY
@@ -1674,7 +1699,8 @@ internal class WebRtcStreamingService(
                     return
                 }
 
-                requireNotNull(signaling).sendRemoveClients(clients.map { it.value.client.clientId }, "CreateNewStreamPassword")
+                val socket = signaling?.takeIf { it.socketId() != null } ?: return
+                socket.sendRemoveClients(clients.map { it.value.client.clientId }, "CreateNewStreamPassword")
                 clients = HashMap()
                 currentStreamPassword = StreamPassword.generateNew()
             }
@@ -1717,7 +1743,10 @@ internal class WebRtcStreamingService(
             }
         }
         if (attempt != null) {
-            runCatching { service.updateCaptureNotification(attempt.id, false) }.onFailure { succeeded = false }
+            runCatching { service.updateCaptureNotification(attempt.id, false) }.onFailure {
+                succeeded = false
+                if (destroyPending) shutdownSucceeded = false
+            }
         }
         audioIssueToastShown = false
         waitingForPermission = false
@@ -1814,6 +1843,7 @@ internal class WebRtcStreamingService(
             ) {
                 log.i("publishError", "type=${error.javaClass.simpleName}")
             } else when (error) {
+                is WebRtcError.IncompleteInstallation -> Unit // Already reported without the loader path in StreamCreated.
                 is WebRtcError.NetworkError -> log.e("publishError", "Network request failed: code=${error.code}")
                 is WebRtcError.PlayIntegrityError -> log.e("publishError", "Play Integrity failed: code=${error.code}")
                 is WebRtcError.SocketError, is WebRtcError.SignalingServerUnavailable, is WebRtcError.UnknownError ->

@@ -73,7 +73,7 @@ internal class SizeTest {
         height().performTextReplacement("8192")
         assertSummaryFits(8192, 8192)
         width().performTextReplacement("")
-        assertSummaryFits(text(R.string.mjpeg_pref_image_size_estimate_unavailable))
+        assertSummaryFits(text(R.string.mjpeg_value_unavailable))
     }
 
     @Test

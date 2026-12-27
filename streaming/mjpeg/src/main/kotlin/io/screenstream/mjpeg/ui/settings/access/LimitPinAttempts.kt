@@ -13,7 +13,6 @@ import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.error
@@ -31,17 +30,17 @@ import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
 import io.screenstream.mjpeg.ui.settings.SettingTrailingSwitch
 import io.screenstream.mjpeg.ui.settings.SettingsItem
 import io.screenstream.mjpeg.ui.settings.parseSettingInteger
-import io.screenstream.mjpeg.ui.settings.rememberSettingNumberFormat
+import io.screenstream.mjpeg.ui.settings.rememberEditorNumberFormat
 import io.screenstream.mjpeg.ui.settings.rememberSettingOpenerFocus
 
 internal object LimitPinAttemptsSearch {
-    val durationLabelRes: Int = R.string.mjpeg_pref_access_wrong_pins_label
-    val helpRes: Int = R.string.mjpeg_pref_access_wrong_pins_help
+    val durationLabelRes: Int = R.string.mjpeg_pref_access_pin_attempt_limit_label
+    val helpRes: Int = R.string.mjpeg_pref_access_pin_attempt_limit_help
 
     val info: SettingSearchInfo = SettingSearchInfo(
         group = SettingSearchGroup.Access,
-        titleRes = R.string.mjpeg_pref_access_wrong_pins,
-        summaryRes = R.string.mjpeg_pref_access_wrong_pins_summary,
+        titleRes = R.string.mjpeg_pref_access_pin_attempt_limit,
+        summaryRes = R.string.mjpeg_pref_access_pin_attempt_limit_summary,
         extraTermResIds = listOf(durationLabelRes, helpRes),
     )
 }
@@ -65,7 +64,7 @@ internal fun LimitPinAttemptsSettingItem(
         modifier = Modifier.focusRequester(openerFocus.requester),
         valueContent = {
             Text(
-                stringResource(R.string.mjpeg_pref_access_wrong_pins_value, blockMinutes),
+                stringResource(R.string.mjpeg_pref_access_pin_attempt_limit_value, blockMinutes),
                 color = if (canEditStreamSetup) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -79,35 +78,45 @@ internal fun LimitPinAttemptsSettingItem(
             )
         },
     )
-    if (!showEditor) return
+    if (showEditor) {
+        LimitPinAttemptsEditor(blockMinutes, canEditStreamSetup, onAccessChange) {
+            showEditor = false
+            openerFocus.markDismissed()
+        }
+    }
+}
 
-    val currentLocale = LocalConfiguration.current.locales[0]
-    val inputLocale = retain { currentLocale }
-    val numberFormat = rememberSettingNumberFormat(inputLocale)
+@Composable
+internal fun LimitPinAttemptsEditor(
+    blockMinutes: Int,
+    canEditStreamSetup: Boolean,
+    onAccessChange: (AccessSettings.() -> AccessSettings) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val numberFormat = rememberEditorNumberFormat()
     val initialBlockMinutes = retain { blockMinutes }
     var durationInput by retain { mutableStateOf(TextFieldValue(numberFormat.format(initialBlockMinutes))) }
 
     fun validBlockMinutes(): Int? = parseSettingInteger(durationInput.text, numberFormat)?.takeIf { it in 1..60 }
 
     val errorText = if (validBlockMinutes() == null) {
-        stringResource(R.string.mjpeg_pref_access_wrong_pins_error)
+        stringResource(R.string.mjpeg_pref_access_pin_attempt_limit_error)
     } else null
 
     SettingEditor(
-        title = title,
-        description = summary,
+        title = stringResource(LimitPinAttemptsSearch.info.titleRes),
+        description = stringResource(LimitPinAttemptsSearch.info.summaryRes),
         onDismiss = {
             val minutes = validBlockMinutes()
             if (canEditStreamSetup && minutes != null && minutes != initialBlockMinutes && minutes != blockMinutes) {
                 onAccessChange { copy(blockMinutes = minutes) }
             }
-            showEditor = false
-            openerFocus.markDismissed()
+            onDismiss()
         },
     ) {
         SettingNote(
             stringResource(
-                R.string.mjpeg_pref_access_wrong_pins_default,
+                R.string.mjpeg_pref_access_pin_attempt_limit_default,
                 stringResource(if (AccessSettings.DEFAULT_LIMIT_WRONG_PINS) R.string.mjpeg_pref_value_on else R.string.mjpeg_pref_value_off),
                 numberFormat.format(AccessSettings.DEFAULT_BLOCK_MINUTES),
             ),
@@ -135,8 +144,5 @@ internal fun LimitPinAttemptsSettingItem(
             keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         )
         SettingInfo(stringResource(LimitPinAttemptsSearch.helpRes))
-        if (!canEditStreamSetup) {
-            SettingNote(stringResource(R.string.mjpeg_pref_setup_locked))
-        }
     }
 }

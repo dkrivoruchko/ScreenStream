@@ -1,0 +1,10 @@
+<journey name="APP-02-battery">
+  <description>Request "Set by Battery Saver" for Dark theme.</description>
+  <actions>
+    <action>Verify that the "Dark theme" row shows "Never".</action>
+    <action>Tap the "Dark theme" row.</action>
+    <action>Scroll the open menu until "Set by Battery Saver" is visible.</action>
+    <action>Verify that the open menu offers "Set by Battery Saver".</action>
+    <action>Tap "Set by Battery Saver" in the open menu.</action>
+  </actions>
+</journey>

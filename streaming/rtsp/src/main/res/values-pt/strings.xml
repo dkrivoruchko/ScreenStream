@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">Permitir microfone</string>
     <string name="rtsp_error_local_network_permission_required">O acesso à rede local é necessário para que dispositivos possam se conectar à sua transmissão.</string>
 
-    <string name="rtsp_method_title">RTSP: players e servidores de mídia</string>
+    <string name="rtsp_method_title">Players e servidores de mídia (RTSP)</string>
     <string name="rtsp_method_summary">Assista em um player de vídeo ou envie a transmissão para um servidor de mídia.</string>
-    <string name="rtsp_method_conditions">Software RTSP compatível · Áudio opcional</string>
+    <string name="rtsp_method_conditions">Internet opcional · Áudio opcional · Qualidade ajustável</string>
     <string name="rtsp_method_intro">O RTSP é um padrão de transmissão comum usado por players de vídeo e servidores de mídia. Por padrão, este dispositivo hospeda a transmissão. Você também pode enviá-la para um servidor de mídia.</string>
     <string-array name="rtsp_method_benefits">
         <item>Assista em players como o VLC abrindo o endereço RTSP mostrado no app.</item>

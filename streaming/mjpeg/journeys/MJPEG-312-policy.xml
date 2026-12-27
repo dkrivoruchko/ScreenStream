@@ -1,0 +1,8 @@
+<journey name="MJPEG-312-policy">
+  <description>Check the PIN policy during capture.</description>
+  <actions>
+    <action>Tap the "PIN" row.</action>
+    <action>Verify that the "Permanent" policy is disabled.</action>
+    <action>Tap the "Close" icon.</action>
+  </actions>
+</journey>

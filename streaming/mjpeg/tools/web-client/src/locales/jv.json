@@ -16,7 +16,7 @@
     "pinBlocked": "Coba maneh sawise wektu mundur rampung.",
     "pinBlockedAnnouncementSecond": "Pangetikan PIN diblokir sauntara. Coba maneh sawise 1 detik.",
     "pinBlockedAnnouncementSeconds": "Pangetikan PIN diblokir sauntara. Coba maneh sawise {seconds} detik.",
-    "countdownSeconds": "{seconds} dtk",
+    "countdownSeconds": "{seconds}\u00A0dtk",
     "pinWrong": "PIN salah. Coba maneh.",
     "pinInvalid": "Ketik enem digit (0–9).",
     "pinSending": "Mriksa PIN…",

@@ -1,0 +1,6 @@
+<journey name="VNC-102-one">
+    <description>Check the standby connection.</description>
+    <actions>
+        <action>Verify that the "Active connections" count in "Statistics" is 1.</action>
+    </actions>
+</journey>

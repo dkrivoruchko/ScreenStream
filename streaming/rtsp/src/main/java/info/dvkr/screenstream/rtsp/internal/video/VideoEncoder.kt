@@ -344,6 +344,7 @@ internal class VideoEncoder(
             log.w("VideoEncoder.setBitrate", "Ignoring setBitrate($newBitrate); not in RUNNING state.")
             return
         }
+        if (codecIsTerminal) return
         if (newBitrate <= 0) {
             log.w("VideoEncoder.setBitrate", "Ignoring non-positive bitrate: $newBitrate")
             return
@@ -368,6 +369,7 @@ internal class VideoEncoder(
             log.w("VideoEncoder.requestKeyFrame", "Ignoring; encoder not RUNNING (state=$currentState)")
             return
         }
+        if (codecIsTerminal) return
         runCatching {
             val bundle = Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }
             videoEncoder?.setParameters(bundle)
@@ -377,8 +379,13 @@ internal class VideoEncoder(
         }
     }
 
+    // The service must still accept the first error after the codec becomes terminal.
+    internal fun isCurrentCodec(codec: MediaCodec): Boolean = synchronized(encoderLock) {
+        codec === videoEncoder
+    }
+
     internal fun isCodecActive(codec: MediaCodec): Boolean = synchronized(encoderLock) {
-        codec === videoEncoder && acceptingCallbacks
+        codec === videoEncoder && acceptingCallbacks && !codecIsTerminal
     }
 
     private fun reportFailure(

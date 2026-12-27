@@ -16,7 +16,7 @@
     "pinBlocked": "Probeer het opnieuw als het aftellen voorbij is.",
     "pinBlockedAnnouncementSecond": "Invoeren van pincode is tijdelijk geblokkeerd. Probeer het over 1 seconde opnieuw.",
     "pinBlockedAnnouncementSeconds": "Invoeren van pincode is tijdelijk geblokkeerd. Probeer het over {seconds} seconden opnieuw.",
-    "countdownSeconds": "{seconds} s",
+    "countdownSeconds": "{seconds}\u00A0s",
     "pinWrong": "Onjuiste pincode. Probeer het opnieuw.",
     "pinInvalid": "Voer zes cijfers (0–9) in.",
     "pinSending": "Pincode controleren…",

@@ -1,0 +1,8 @@
+<journey name="MJPEG-308-sleep">
+  <description>Turn Stop when the device sleeps on.</description>
+  <actions>
+    <action>Verify that the "Stop when the device sleeps" switch is off.</action>
+    <action>Tap the "Stop when the device sleeps" row.</action>
+    <action>Verify that "Stop when the device sleeps" is switched on.</action>
+  </actions>
+</journey>

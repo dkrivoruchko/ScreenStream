@@ -1,9 +1,7 @@
 package io.screenstream.mjpeg.ui.settings.automation
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.MjpegSettings
@@ -41,25 +39,19 @@ internal fun AutomationSettingsGroup(
     SettingsGroupCard(
         expanded = expanded,
         onExpandedChange = onExpandedChange,
-        searching = visibleSettings != null,
+        entries = automationSettingSearchEntries,
+        visibleSettings = visibleSettings,
         group = SettingSearchGroup.Automation,
         iconRes = R.drawable.mjpeg_icon_automation,
         modifier = Modifier.fillMaxWidth(),
-    ) {
-        automationSettingSearchEntries
-            .filter { visibleSettings == null || it in visibleSettings }
-            .forEachIndexed { index, searchInfo ->
-                key(searchInfo) {
-                    if (index > 0) HorizontalDivider()
-                    when (searchInfo) {
-                        StopAfterAddressLossSearch.info -> StopAfterAddressLossSettingItem(behaviorSettings.addressLossTimeoutSeconds, ::updateBehavior)
-                        ImageAfterStopSearch.info -> ImageAfterStopSettingItem(behaviorSettings.postStopImage, ::updateBehavior)
-                        KeepScreenAwakeSearch.info -> KeepScreenAwakeSettingItem(behaviorSettings.keepScreenAwake, ::updateBehavior)
-                        StopWhenScreenTurnsOffSearch.info -> StopWhenScreenTurnsOffSettingItem(behaviorSettings.stopOnScreenOff, ::updateBehavior)
-                        NotifySlowViewersSearch.info -> NotifySlowViewersSettingItem(behaviorSettings.notifySlowViewers, ::updateBehavior)
-                        else -> Unit
-                    }
-                }
-            }
+    ) { searchInfo ->
+        when (searchInfo) {
+            StopAfterAddressLossSearch.info -> StopAfterAddressLossSettingItem(behaviorSettings.addressLossTimeoutSeconds, ::updateBehavior)
+            ImageAfterStopSearch.info -> ImageAfterStopSettingItem(behaviorSettings.postStopImage, ::updateBehavior)
+            KeepScreenAwakeSearch.info -> KeepScreenAwakeSettingItem(behaviorSettings.keepScreenAwake, ::updateBehavior)
+            StopWhenScreenTurnsOffSearch.info -> StopWhenScreenTurnsOffSettingItem(behaviorSettings.stopOnScreenOff, ::updateBehavior)
+            NotifySlowViewersSearch.info -> NotifySlowViewersSettingItem(behaviorSettings.notifySlowViewers, ::updateBehavior)
+            else -> Unit
+        }
     }
 }

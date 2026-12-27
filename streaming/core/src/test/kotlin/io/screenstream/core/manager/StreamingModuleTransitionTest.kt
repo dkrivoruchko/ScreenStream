@@ -114,7 +114,7 @@ internal class StreamingModuleTransitionTest : ManagerTestHost() {
         assertTrue(old.handle.isAdmitted())
         notifications.errorUpdates.clear()
         old.handle.reportStatus(
-            IDLE.copy(isStreaming = true, captureAttempt = CaptureAttemptId(old.instanceId), error = Status.Error("old")),
+            IDLE.copy(isStreaming = true, captureAttempt = CaptureAttemptId(old.instanceId), error = Status.Error.Visible(messageRes = android.R.string.cancel, offersRestart = false)),
             SystemClock.uptimeMillis(),
         )
         assertEquals(State.Running(old.instanceId, IDLE), manager.state.value)
@@ -199,7 +199,7 @@ internal class StreamingModuleTransitionTest : ManagerTestHost() {
         assertEquals(listOf(Command.Stop(replacementAttempt, true), Command.Recover(token)), replacement.commands)
         assertTrue(old.commands.isEmpty())
 
-        old.handle.reportStatus(IDLE.copy(error = Status.Error("stale")), SystemClock.uptimeMillis())
+        old.handle.reportStatus(IDLE.copy(error = Status.Error.Visible(messageRes = android.R.string.cancel, offersRestart = false)), SystemClock.uptimeMillis())
         old.handle.reportTerminalFailure(123)
         destroyHost(originalHost)
         assertEquals(1, old.destructionCalls)
@@ -626,7 +626,7 @@ internal class StreamingModuleTransitionTest : ManagerTestHost() {
         assertTrue(controller.handle.isAdmitted())
         notifications.errorUpdates.clear()
         controller.handle.reportStatus(
-            IDLE.copy(isStreaming = true, captureAttempt = CaptureAttemptId(controller.instanceId), error = Status.Error("old")),
+            IDLE.copy(isStreaming = true, captureAttempt = CaptureAttemptId(controller.instanceId), error = Status.Error.Visible(messageRes = android.R.string.cancel, offersRestart = false)),
             SystemClock.uptimeMillis(),
         )
         assertEquals(State.Opening, manager.state.value)
@@ -714,7 +714,7 @@ internal class StreamingModuleTransitionTest : ManagerTestHost() {
             manager.state.collect { if (it is State.Running && it.status.error != null) accepted = manager.exit() }
         }
         try {
-            controller.handle.reportStatus(IDLE.copy(error = Status.Error()), SystemClock.uptimeMillis())
+            controller.handle.reportStatus(IDLE.copy(error = Status.Error.Visible(messageRes = null, offersRestart = false)), SystemClock.uptimeMillis())
             scheduler.runCurrent()
             assertTrue(accepted)
             assertEquals(State.Closing, manager.state.value)
@@ -749,7 +749,7 @@ internal class StreamingModuleTransitionTest : ManagerTestHost() {
             }
         }
         controller.handle.reportStatus(
-            IDLE.copy(error = Status.Error("operation")),
+            IDLE.copy(error = Status.Error.Visible(messageRes = android.R.string.ok, offersRestart = false)),
             SystemClock.uptimeMillis(),
         )
         scheduler.runCurrent()
@@ -772,7 +772,7 @@ internal class StreamingModuleTransitionTest : ManagerTestHost() {
         val originalExit = assertIs<ForegroundAction.Exit>(notifications.foregroundActions.single()).pendingIntent
         val cancellation: Pair<Int, ErrorContent?> = 1000 to null
         val warning = 1000 to ErrorContent.ModuleProblem()
-        original.handle.reportStatus(IDLE.copy(error = Status.Error("old")), SystemClock.uptimeMillis())
+        original.handle.reportStatus(IDLE.copy(error = Status.Error.Visible(messageRes = android.R.string.cancel, offersRestart = false)), SystemClock.uptimeMillis())
         scheduler.runCurrent()
         assertEquals(listOf(cancellation, warning), notifications.errorUpdates)
         notifications.errorUpdates.clear()
@@ -781,7 +781,7 @@ internal class StreamingModuleTransitionTest : ManagerTestHost() {
         destroyServiceAndReleaseCleanup(original)
         val replacement = deliver(awaitStartIntent())
         assertEquals(second.id, replacement.instanceId.moduleId)
-        replacement.handle.reportStatus(IDLE.copy(error = Status.Error("new")), SystemClock.uptimeMillis())
+        replacement.handle.reportStatus(IDLE.copy(error = Status.Error.Visible(messageRes = android.R.string.ok, offersRestart = false)), SystemClock.uptimeMillis())
         scheduler.runCurrent()
         assertEquals(listOf(cancellation, warning), notifications.errorUpdates)
         notifications.errorUpdates.clear()

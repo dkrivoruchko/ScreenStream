@@ -15,31 +15,39 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import info.dvkr.screenstream.R
 import info.dvkr.screenstream.ScreenStreamTestApplication
 import io.screenstream.core.StreamingModuleManager
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.core.module.StreamingModule.InstanceId
+import io.screenstream.core.module.StreamingModule.Status.Error
 import io.screenstream.core.module.StreamingModule.Ui.Section
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.uuid.Uuid
+import io.screenstream.core.StreamingModuleManager.State as ModuleState
 
 private const val OVERVIEW_TAG = "overview"
 private const val SEARCH_TAG = "search"
@@ -49,6 +57,9 @@ private const val CAPTURE_ACTION_TAG = "capture"
 @Config(application = ScreenStreamTestApplication::class, sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 internal class ModulePanesTest {
+    private val instanceId = InstanceId(StreamingModule.Id("test"))
+    private val idleStatus = StreamingModule.Status(isStreaming = false, hasConsumer = false, captureAttempt = null, error = null)
+
     @get:Rule
     val compose = createComposeRule(ComposeUiTestConfig(inputMode = InputMode.Keyboard))
 
@@ -68,15 +79,60 @@ internal class ModulePanesTest {
         assertTrue(captureAction.fetchSemanticsNode().boundsInRoot.top < initialCaptureActionBounds.top)
     }
 
-    private fun showPrimaryModulePane(viewportHeight: State<Dp>) {
-        val instanceId = InstanceId(StreamingModule.Id("mjpeg"))
-        val idleStatus = StreamingModule.Status(isStreaming = false, hasConsumer = false, captureAttempt = null, error = null)
+    @Test
+    fun runningErrorPresentationControlsTheCardAndRestartIndependentlyOfCapture() {
+        val attempt = StreamingModule.CaptureAttemptId(instanceId)
+        val status = idleStatus.copy(captureAttempt = attempt, error = Error.Hidden)
+        val state = mutableStateOf<ModuleState>(ModuleState.Running(instanceId, status))
+        showPrimaryModulePane(mutableStateOf(480.dp), state)
+        val context = RuntimeEnvironment.getApplication()
+        val title = compose.onNodeWithText(context.getString(R.string.app_module_error_title))
+        val restart = compose.onNodeWithText(context.getString(R.string.app_module_error_restart))
+
+        title.assertDoesNotExist()
+        compose.runOnIdle {
+            state.value = ModuleState.Running(
+                instanceId,
+                status.copy(error = Error.Visible(messageRes = null, offersRestart = false)),
+            )
+        }
+        title.assertIsDisplayed()
+        restart.assertDoesNotExist()
+
+        compose.runOnIdle {
+            state.value = ModuleState.Running(
+                instanceId,
+                status.copy(error = Error.Visible(messageRes = null, offersRestart = true)),
+            )
+        }
+        restart.assertIsDisplayed()
+    }
+
+    @Test
+    fun unresponsiveBlocksStartAndFailedOmitsModuleContent() {
+        val state = mutableStateOf<ModuleState>(ModuleState.Unresponsive(instanceId, idleStatus))
+        showPrimaryModulePane(mutableStateOf(480.dp), state)
+        val capture = compose.onNodeWithTag(CAPTURE_ACTION_TAG)
+        capture.assertIsNotEnabled()
+        compose.onNodeWithTag(OVERVIEW_TAG).assertIsDisplayed()
+
+        compose.runOnIdle { state.value = ModuleState.Failed(instanceId) }
+        capture.assertDoesNotExist()
+        compose.onNodeWithTag(OVERVIEW_TAG).assertDoesNotExist()
+        val context = RuntimeEnvironment.getApplication()
+        compose.onNodeWithText(context.getString(R.string.app_module_error_restart)).assertIsDisplayed()
+    }
+
+    private fun showPrimaryModulePane(
+        viewportHeight: State<Dp>,
+        state: State<ModuleState> = mutableStateOf(ModuleState.Running(instanceId, idleStatus)),
+    ) {
         compose.setContent {
             MaterialTheme {
                 Box {
                     PrimaryModulePane(
                         streamingModuleManager = UnusedPaneManager,
-                        streamingModuleManagerState = StreamingModuleManager.State.Running(instanceId, idleStatus),
+                        streamingModuleManagerState = state.value,
                         streamingModuleUi = TestModuleUi,
                         streamingModuleUiSections = TestModuleUi.sections,
                         scrollState = rememberScrollState(),
@@ -119,18 +175,19 @@ internal class ModulePanesTest {
         )
 
         @Composable
-        override fun CaptureActionButton(modifier: Modifier) {
+        override fun CaptureActionButton(allowStart: Boolean, modifier: Modifier) {
             Box(
                 modifier
                     .size(width = 140.dp, height = 48.dp)
-                    .testTag(CAPTURE_ACTION_TAG),
+                    .testTag(CAPTURE_ACTION_TAG)
+                    .semantics { if (!allowStart) disabled() },
             )
         }
     }
 
     private object UnusedPaneManager : StreamingModuleManager {
         override val modules = emptyList<StreamingModule>()
-        override val state = MutableStateFlow<StreamingModuleManager.State>(StreamingModuleManager.State.NoModule)
+        override val state = MutableStateFlow<ModuleState>(ModuleState.NoModule)
 
         @Composable
         override fun InstanceContent(

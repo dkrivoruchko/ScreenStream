@@ -83,8 +83,8 @@ public interface StreamingModuleManager {
      * If `startService` returns null or throws, startup fails without waiting for a status. Startup also
      * fails if the same Service component still hosts the previous controller at delivery or the manager
      * misses the [first status deadline][StreamingModule.Controller.ManagerHandle.reportStatus].
-     * The manager uses generic [State.Failed] text if no status has been applied when Main processes the
-     * failure or if the message resource is null. Call [restartModule] from foreground UI to retry.
+     * If no status has been applied when Main processes the failure, [State.Failed.messageResource] is null.
+     * Call [restartModule] from foreground UI to retry.
      */
     @MainThread
     public suspend fun openInitialModule(): Boolean
@@ -217,7 +217,8 @@ public interface StreamingModuleManager {
 
         /**
          * A terminal failure has closed admission. This state persists through cleanup until a module switch,
-         * restart or Exit. A null [messageResource] selects generic error text.
+         * restart or Exit. A null [messageResource] selects generic notification text. On screen,
+         * [StreamingModule.Description.unavailableMessageRes] takes precedence.
          */
         @Immutable
         public data class Failed(

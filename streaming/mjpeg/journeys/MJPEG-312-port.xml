@@ -1,0 +1,8 @@
+<journey name="MJPEG-312-port">
+  <description>Inspect the port during capture.</description>
+  <actions>
+    <action>Tap the "HTTP port" row.</action>
+    <action>Verify that the port field is disabled.</action>
+    <action>Tap the "Close" icon.</action>
+  </actions>
+</journey>

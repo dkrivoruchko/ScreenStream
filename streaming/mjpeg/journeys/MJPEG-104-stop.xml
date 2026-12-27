@@ -1,0 +1,6 @@
+<journey name="MJPEG-104-stop">
+  <description>End capture while keeping the server open.</description>
+  <actions>
+    <action>Tap "Stop stream".</action>
+  </actions>
+</journey>

@@ -12,10 +12,13 @@ import android.view.Display
 import android.view.WindowManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -24,10 +27,11 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
 import io.screenstream.capture.CropInsetsPx
 import io.screenstream.capture.OutputSize
+import io.screenstream.capture.jpeg.JpegBackendMode
 import io.screenstream.mjpeg.DeviceCaptureDriver.Companion.matchesTarget
 import io.screenstream.mjpeg.http.media.MjpegMultipartConnection
 import io.screenstream.mjpeg.settings.ImageSettings
-import io.screenstream.mjpeg.ui.settings.webpage.awaitSavedMjpegSettings
+import io.screenstream.mjpeg.settings.StreamBehaviorSettings.PostStopImage
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -81,7 +85,7 @@ internal class MjpegCaptureSessionDeviceTest {
     @SdkSuppress(minSdkVersion = 35)
     fun systemProjectionChipStopRestoresIdleHttpAndRestartRequiresFreshConsent() = with(DeviceCaptureDriver(compose)) {
         qualifySystemChipSelector()
-        // Isolate OS termination from the independently retained default-50% scaling baseline.
+        // This system Stop test uses 100% scale. The viewer restart test keeps the 50% default.
         openHost(imageSettings = ImageSettings(scalePercent = 100.0)).use { fixture ->
             val host = fixture.host
             val logo = placeholder
@@ -152,6 +156,64 @@ internal class MjpegCaptureSessionDeviceTest {
         checkNotNull(support.device.wait(Until.findObject(By.res("android:id/button1").pkg("com.android.systemui")), 5_000)) {
             "SystemUI projection-stop confirmation did not appear"
         }.click()
+    }
+
+    @Test
+    fun stoppedViewerSwitchesBetweenLogoAndLastFrameWithoutResumingCapture() = with(DeviceCaptureDriver(compose)) {
+        openHost(imageSettings = ImageSettings(jpegBackendMode = JpegBackendMode.FrameworkOnly)).use { fixture ->
+            val host = fixture.host
+            val logo = placeholder
+            val attempt = startCapture(host)
+            val submissions = host.systemConsentAttempts.toList()
+            val reuses = host.reusedConsentAttempts.toList()
+            val launches = host.consentLaunchReceipts.toList()
+            val results = host.consentResultReceipts.toList()
+
+            fun isIdle() = runningModule(host)?.status?.let { !it.isStreaming && it.captureAttempt == null } == true
+
+            fun assertStillStopped() {
+                assertTrue(isIdle())
+                assertEquals(submissions, host.systemConsentAttempts.toList())
+                assertEquals(reuses, host.reusedConsentAttempts.toList())
+                assertEquals(launches, host.consentLaunchReceipts.toList())
+                assertEquals(results, host.consentResultReceipts.toList())
+            }
+
+            MjpegMultipartConnection(host.port).use { stream ->
+                fun awaitLogo() {
+                    awaitHostCondition(host, "stopped JPEG logo") { requestJpeg(host.port).contentEquals(logo) }
+                    stream.awaitFrame("stopped multipart logo") { it.contentEquals(logo) }
+                    assertStillStopped()
+                }
+
+                awaitJpegTarget(host.port, green = false)
+                stream.awaitTarget(green = false)
+                compose.runOnUiThread { host.showGreenTarget.value = true }
+                awaitJpegTarget(host.port, green = true)
+                stream.awaitTarget(green = true)
+
+                compose.onNodeWithContentDescription(context.getString(R.string.mjpeg_stream_stop_capture)).assertIsEnabled().performClick()
+                awaitHostCondition(host, "capture stop") { isIdle() }
+                awaitLogo()
+                compose.runOnUiThread { host.showGreenTarget.value = false }
+                compose.waitForIdle()
+                awaitSavedMjpegSettings(host.settings) {
+                    copy(behavior = behavior.copy(postStopImage = PostStopImage.LastAvailableFrame))
+                }
+                // A later green frame may have arrived between the last live read and Stop.
+                val retained = awaitJpegTarget(host.port, green = true)
+                stream.awaitFrame("same retained green JPEG") { it.contentEquals(retained) }
+                assertContentEquals(retained, stream.nextFrame())
+                assertContentEquals(retained, requestJpeg(host.port))
+                assertStillStopped()
+
+                awaitSavedMjpegSettings(host.settings) {
+                    copy(behavior = behavior.copy(postStopImage = PostStopImage.Placeholder))
+                }
+                awaitLogo()
+                exitAndAssertResourcesReleased(host, stream, attempt.instanceId)
+            }
+        }
     }
 
     @Test

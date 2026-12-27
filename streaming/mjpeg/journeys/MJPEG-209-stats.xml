@@ -1,0 +1,6 @@
+<journey name="MJPEG-209-stats">
+  <description>Check the live statistics summary while the viewer receives updates.</description>
+  <actions>
+    <action>Verify that the collapsed "Statistics" card shows at least one active connection and a numeric outgoing traffic reading in Mbps.</action>
+  </actions>
+</journey>

@@ -33,11 +33,23 @@ import org.webrtc.audio.AudioRecordDataCallback
 import org.webrtc.audio.JavaAudioDeviceModule
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
 import kotlin.math.min
 
 internal class WebRtcProjection(private val serviceContext: Context, private val ownerHandler: Handler, private val log: Logger) : AudioRecordDataCallback {
 
     private companion object {
+        private var webRtcInitialized = false
+
+        // WebRTC forbids reinitialization while a factory from an earlier controller is still alive.
+        @Synchronized
+        private fun initializeWebRtc(applicationContext: Context) {
+            if (webRtcInitialized) return
+            val options = PeerConnectionFactory.InitializationOptions.builder(applicationContext).createInitializationOptions()
+            PeerConnectionFactory.initialize(options)
+            webRtcInitialized = true
+        }
+
         @JvmStatic
         private val audioMediaConstraints = MediaConstraints().apply {
             optional.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
@@ -54,10 +66,8 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private val rootEglBase: EglBase = EglBase.create()
-    private val audioDeviceModule = JavaAudioDeviceModule.builder(serviceContext.applicationContext)
-        .setAudioRecordDataCallback(this)
-        .createAudioDeviceModule()
+    private val rootEglBase: EglBase
+    private val audioDeviceModule: JavaAudioDeviceModule
     internal val peerConnectionFactory: PeerConnectionFactory
     internal val videoCodecs: List<RtpCapabilities.CodecCapability>
     internal val audioCodecs: List<RtpCapabilities.CodecCapability>
@@ -69,11 +79,19 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
     @Volatile
     private var deviceAudioMute: Boolean = true
 
+    // One callback at a time owns both the recorder and its PCM buffer, including during creation and recovery.
+    private class DeviceAudioCapture(val projection: MediaProjection, val isAllowed: () -> Boolean) {
+        var record: AudioRecord? = null
+        var buffer: ByteBuffer? = null
+        var recoveryUsed = false
+        var busy = false
+        var stopWaiter: CountDownLatch? = null
+        var releaseFailure: Throwable? = null
+    }
+
     @Volatile
-    private var deviceAudioRecord: AudioRecord? = null
-    private var deviceAudioRecoveryUsed: Boolean = false
+    private var deviceAudioCapture: DeviceAudioCapture? = null
     private var unsupportedDeviceAudioMixLogged: Boolean = false
-    private var reusableDeviceAudioBuffer: ByteBuffer? = null
     private var screenCapturer: ScreenCapturerAndroid? = null
     private var videoSource: VideoSource? = null
     private var audioSource: AudioSource? = null
@@ -83,28 +101,50 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
     internal var isRunning: Boolean = false
 
     init {
+        checkOwnerThread()
         log.d("WebRtcProjection.init")
 
-        val initializationOptions = PeerConnectionFactory.InitializationOptions.builder(serviceContext.applicationContext)
-            .createInitializationOptions()
+        val applicationContext = serviceContext.applicationContext
+        initializeWebRtc(applicationContext)
 
-        PeerConnectionFactory.initialize(initializationOptions)
+        val egl = EglBase.create()
+        var audioModule: JavaAudioDeviceModule? = null
+        var factory: PeerConnectionFactory? = null
+        try {
+            audioModule = JavaAudioDeviceModule.builder(applicationContext)
+                .setAudioRecordDataCallback(this)
+                .createAudioDeviceModule()
+            factory = PeerConnectionFactory.builder()
+                .setOptions(PeerConnectionFactory.Options())
+                .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
+                .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, false))
+                .setAudioDeviceModule(audioModule)
+                .createPeerConnectionFactory()
 
-        peerConnectionFactory = PeerConnectionFactory.builder()
-            .setOptions(PeerConnectionFactory.Options())
-            .setVideoDecoderFactory(DefaultVideoDecoderFactory(rootEglBase.eglBaseContext))
-            .setVideoEncoderFactory(DefaultVideoEncoderFactory(rootEglBase.eglBaseContext, true, false))
-            .setAudioDeviceModule(audioDeviceModule)
-            .createPeerConnectionFactory()
+            val hardwareSupportedCodecs = HardwareVideoEncoderFactory(egl.eglBaseContext, true, true)
+                .supportedCodecs.map { it.name }
+            videoCodecs = factory.getRtpSenderCapabilities(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO)
+                .codecs.filter { it.isSupportedVideo() }.sortedByDescending { it.priority(it.name in hardwareSupportedCodecs) }
+            audioCodecs = factory.getRtpSenderCapabilities(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO)
+                .codecs.filter { it.isSupportedAudio() }
 
-        val hardwareSupportedCodecs = HardwareVideoEncoderFactory(rootEglBase.eglBaseContext, true, true)
-            .supportedCodecs.map { it.name }
+            rootEglBase = egl
+            audioDeviceModule = audioModule
+            peerConnectionFactory = factory
+        } catch (cause: Throwable) {
+            fun rollback(action: () -> Unit) {
+                try {
+                    action()
+                } catch (failure: Throwable) {
+                    if (failure !== cause) runCatching { cause.addSuppressed(failure) }
+                }
+            }
 
-        videoCodecs = peerConnectionFactory.getRtpSenderCapabilities(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO)
-            .codecs.filter { it.isSupportedVideo() }.sortedByDescending { it.priority(it.name in hardwareSupportedCodecs) }
-
-        audioCodecs = peerConnectionFactory.getRtpSenderCapabilities(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO)
-            .codecs.filter { it.isSupportedAudio() }
+            rollback { factory?.dispose() }
+            rollback { audioModule?.release() }
+            rollback { egl.release() }
+            throw cause
+        }
     }
 
     private fun RtpCapabilities.CodecCapability.isSupportedVideo(): Boolean = VideoCodec.entries.any { it.name == name.uppercase() }
@@ -121,7 +161,7 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
     internal fun setDeviceAudioMute(mute: Boolean) = synchronized(lock) {
         log.d("WebRtcProjection.setDeviceAudioMute", "$mute")
         deviceAudioMute = mute
-        if (!mute) deviceAudioRecoveryUsed = false
+        if (!mute) deviceAudioCapture?.recoveryUsed = false
     }
 
     /**
@@ -132,54 +172,74 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
      * @param audioFormat format in android.media.AudioFormat
      */
     override fun onAudioDataRecorded(audioFormat: Int, channelCount: Int, sampleRate: Int, audioBuffer: ByteBuffer) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && deviceAudioMute.not()) {
-            if (isDeviceAudioMixFormatSupported(audioFormat, channelCount, audioBuffer).not()) return
+        val capture = deviceAudioCapture ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || deviceAudioMute) return
+        if (!isDeviceAudioMixFormatSupported(audioFormat, channelCount, audioBuffer)) return
 
-            val projection = synchronized(lock) {
-                if (isStopped || isRunning.not()) return
-                mediaProjection
-            } ?: run {
+        synchronized(lock) {
+            if (isRunning && !isStopped && mediaProjection == null) {
                 log.i("WebRtcProjection.onAudioDataRecorded", "MediaProjection is null. Ignoring device-audio mix.")
                 return
             }
-
-            var record: AudioRecord? = synchronized(lock) { deviceAudioRecord }
-            if (record == null) {
-                val createdRecord = createAudioRecord(audioFormat, sampleRate, projection) ?: run {
-                    recoverOrDisableDeviceAudio(null, "Cannot create AudioRecord for projection.")
-                    return
-                }
-                runCatching { createdRecord.startRecording() }.onFailure { cause ->
-                    recoverOrDisableDeviceAudio(createdRecord, "AudioRecord start failed.", cause)
-                    return
-                }
-                synchronized(lock) {
-                    if (isStopped || isRunning.not() || mediaProjection == null) {
-                        runCatching { createdRecord.release() }
-                    } else if (deviceAudioRecord == null) {
-                        deviceAudioRecord = createdRecord
-                    } else {
-                        runCatching { createdRecord.release() }
-                    }
-                    record = deviceAudioRecord
-                }
-            }
-
-            val activeRecord = record ?: return
-            val deviceAudioBuffer = obtainDeviceAudioBuffer(audioBuffer.capacity())
-            val readBytes = runCatching {
-                activeRecord.read(deviceAudioBuffer, deviceAudioBuffer.capacity(), AudioRecord.READ_NON_BLOCKING)
-            }.onFailure { cause ->
-                recoverOrDisableDeviceAudio(activeRecord, "AudioRecord.read failed.", cause)
-            }.getOrNull() ?: return
-            if (readBytes <= 0) {
-                if (readBytes < 0) recoverOrDisableDeviceAudio(activeRecord, "AudioRecord.read failed: $readBytes.")
+            if (capture.busy || !capture.canMix()) return
+            capture.busy = true
+        }
+        try {
+            val record = capture.record ?: capture.startRecord(audioFormat, sampleRate) ?: return
+            val buffer = capture.obtainDeviceAudioBuffer(audioBuffer.capacity())
+            if (!synchronized(lock) { capture.canMix() }) return
+            val readBytes = try {
+                record.read(buffer, buffer.capacity(), AudioRecord.READ_NON_BLOCKING)
+            } catch (cause: Throwable) {
+                capture.recoverOrDisableDeviceAudio(record, "AudioRecord.read failed.", cause)
                 return
             }
-            mixPcm16InPlace(audioBuffer, deviceAudioBuffer, readBytes)
-            audioBuffer.position(audioBuffer.limit())
-            synchronized(lock) { deviceAudioRecoveryUsed = false }
+            if (readBytes <= 0) {
+                if (readBytes < 0) capture.recoverOrDisableDeviceAudio(record, "AudioRecord.read failed: $readBytes.")
+                return
+            }
+            synchronized(lock) {
+                if (!capture.canMix()) return
+                mixPcm16InPlace(audioBuffer, buffer, readBytes)
+                audioBuffer.position(audioBuffer.limit())
+                capture.recoveryUsed = false
+            }
+        } finally {
+            synchronized(lock) {
+                capture.busy = false
+                capture.stopWaiter?.countDown()
+            }
         }
+    }
+
+    private fun DeviceAudioCapture.isCurrent(): Boolean =
+        deviceAudioCapture === this && mediaProjection === projection && isRunning && !isStopped && isAllowed()
+
+    private fun DeviceAudioCapture.canMix(): Boolean = !deviceAudioMute && isCurrent()
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun DeviceAudioCapture.startRecord(audioFormat: Int, sampleRate: Int): AudioRecord? {
+        if (!synchronized(lock) { canMix() }) return null
+        val created = createAudioRecord(audioFormat, sampleRate) ?: run {
+            recoverOrDisableDeviceAudio(null, "Cannot create AudioRecord for projection.")
+            return null
+        }
+        if (synchronized(lock) { canMix() }) {
+            try {
+                created.startRecording()
+            } catch (cause: Throwable) {
+                recoverOrDisableDeviceAudio(created, "AudioRecord start failed.", cause)
+                return null
+            }
+            synchronized(lock) {
+                if (canMix()) {
+                    record = created
+                    return created
+                }
+            }
+        }
+        releaseRecord(created)
+        return null
     }
 
     internal fun start(
@@ -187,6 +247,7 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
         mediaProjection: MediaProjection,
         onCaptureFatal: (Throwable) -> Unit,
         onRollbackFailed: () -> Unit,
+        isDeviceAudioAllowed: () -> Boolean,
         isStartupStillValid: () -> Boolean
     ): Boolean {
         checkOwnerThread()
@@ -262,14 +323,15 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
                     return false
                 }
 
+                val capture = DeviceAudioCapture(mediaProjection, isDeviceAudioAllowed)
                 this.mediaProjection = mediaProjection
                 this.videoSource = videoSource
                 this.audioSource = audioSource
                 screenCapturer = capturer
                 localMediaSteam = mediaStream
-                deviceAudioRecoveryUsed = false
                 isStopped = false
                 isRunning = true
+                deviceAudioCapture = capture
                 ownershipTransferred = true
                 return true
             } catch (cause: Throwable) {
@@ -341,51 +403,46 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
 
     internal fun stop() {
         checkOwnerThread()
-        synchronized(lock) {
-            log.d("WebRtcProjection.stop")
+        log.d("WebRtcProjection.stop")
 
-            val capturer = screenCapturer
-            val mediaStream = localMediaSteam
-            val videoSource = videoSource
-            val audioSource = audioSource
-            val audioRecord = deviceAudioRecord
-            screenCapturer = null
-            mediaProjection = null
-            localMediaSteam = null
-            this.videoSource = null
-            this.audioSource = null
-            deviceAudioRecord = null
-            deviceAudioRecoveryUsed = false
-            reusableDeviceAudioBuffer = null
-
+        val capture = synchronized(lock) {
             isStopped = true
             isRunning = false
-
-            var failure: Throwable? = null
-            try {
-                releaseMediaResources(
-                    capturer = capturer,
-                    helper = null,
-                    videoTrack = mediaStream?.videoTrack,
-                    audioTrack = mediaStream?.audioTrack,
-                    videoSource = videoSource,
-                    audioSource = audioSource
-                )
-            } catch (cause: Throwable) {
-                failure = cause
+            mediaProjection = null
+            deviceAudioCapture.also {
+                deviceAudioCapture = null
+                if (it?.busy == true) it.stopWaiter = CountDownLatch(1)
             }
-            try {
-                audioRecord?.release()
-            } catch (cause: Throwable) {
-                val firstFailure = failure
-                if (firstFailure == null) failure = cause
-                else if (firstFailure !== cause) runCatching { firstFailure.addSuppressed(cause) }
-            }
-            failure?.let { throw it }
         }
+        // The callback may still be building, reading or releasing. Never wait or dispose under its lock.
+        capture?.stopWaiter?.let { ThreadUtils.awaitUninterruptibly(it) }
+        val audioRecord = capture?.record
+        capture?.record = null
+        val capturer = screenCapturer
+        val mediaStream = localMediaSteam
+        val videoSource = videoSource
+        val audioSource = audioSource
+        screenCapturer = null
+        localMediaSteam = null
+        this.videoSource = null
+        this.audioSource = null
+
+        val cleanup = WebRtcCleanup(capture?.releaseFailure)
+        cleanup.attempt {
+            releaseMediaResources(
+                capturer = capturer,
+                helper = null,
+                videoTrack = mediaStream?.videoTrack,
+                audioTrack = mediaStream?.audioTrack,
+                videoSource = videoSource,
+                audioSource = audioSource
+            )
+        }
+        cleanup.attempt { audioRecord?.release() }
+        cleanup.throwIfFailed()
     }
 
-    // Releases one live or staged pipeline under lock.
+    // Releases one live or staged pipeline on the owner thread.
     private fun releaseMediaResources(
         capturer: ScreenCapturerAndroid?,
         helper: SurfaceTextureHelper?,
@@ -394,20 +451,10 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
         videoSource: VideoSource?,
         audioSource: AudioSource?
     ) {
-        var failure: Throwable? = null
-        fun cleanup(action: () -> Unit) {
-            try {
-                action()
-            } catch (cause: Throwable) {
-                val firstFailure = failure
-                if (firstFailure == null) failure = cause
-                else if (firstFailure !== cause) runCatching { firstFailure.addSuppressed(cause) }
-            }
-        }
-
-        cleanup { capturer?.dispose() }
+        val cleanup = WebRtcCleanup()
+        cleanup.attempt { capturer?.dispose() }
         if (helper != null) {
-            cleanup {
+            cleanup.attempt {
                 var helperFailure: Throwable? = null
                 ThreadUtils.invokeAtFrontUninterruptibly(helper.handler) {
                     try {
@@ -419,29 +466,32 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
                 helperFailure?.let { throw it }
             }
         }
-        cleanup { videoTrack?.dispose() }
-        cleanup { audioTrack?.dispose() }
-        cleanup { audioSource?.dispose() }
+        cleanup.attempt { videoTrack?.dispose() }
+        cleanup.attempt { audioTrack?.dispose() }
+        cleanup.attempt { audioSource?.dispose() }
         if (capturer == null || capturer.isFrameDeliveryStopped) {
-            cleanup { videoSource?.dispose() }
+            cleanup.attempt { videoSource?.dispose() }
         } else {
             // Keep the native source alive while a helper callback might still reach its observer.
             screenCapturer = capturer
             this.videoSource = videoSource
             isStopped = true
             isRunning = false
-            cleanup { error("Capture frame delivery did not stop; native video source retained") }
+            cleanup.attempt { error("Capture frame delivery did not stop; native video source retained") }
         }
-        failure?.let { throw it }
+        cleanup.throwIfFailed()
     }
 
     internal fun destroy() {
         checkOwnerThread()
         log.d("WebRtcProjection.destroy")
-        stop()
-        peerConnectionFactory.dispose()
-        rootEglBase.release()
-        audioDeviceModule.release()
+        val cleanup = WebRtcCleanup()
+        // stopStream normally stopped the pipeline already. Never retry a retained live video source.
+        if (isRunning) cleanup.attempt { stop() }
+        cleanup.attempt { peerConnectionFactory.dispose() }
+        cleanup.attempt { rootEglBase.release() }
+        cleanup.attempt { audioDeviceModule.release() }
+        cleanup.throwIfFailed()
     }
 
     private fun checkOwnerThread() {
@@ -450,14 +500,14 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
 
     @SuppressLint("MissingPermission")
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun createAudioRecord(audioFormat: Int, sampleRate: Int, mediaProjection: MediaProjection): AudioRecord? {
+    private fun DeviceAudioCapture.createAudioRecord(audioFormat: Int, sampleRate: Int): AudioRecord? {
         val format = AudioFormat.Builder()
             .setEncoding(audioFormat)
             .setSampleRate(sampleRate)
             .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
             .build()
 
-        val playbackConfig = AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
+        val playbackConfig = AudioPlaybackCaptureConfiguration.Builder(projection)
             .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
             .addMatchingUsage(AudioAttributes.USAGE_GAME)
             .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
@@ -472,7 +522,7 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
 
         if (record.state != AudioRecord.STATE_INITIALIZED) {
             log.w("WebRtcProjection.createAudioRecord", "AudioRecord not initialized.")
-            record.release()
+            releaseRecord(record)
             return null
         }
 
@@ -495,22 +545,30 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
         return false
     }
 
-    private fun notifyDeviceAudioUnavailable() = mainHandler.post {
-        Toast.makeText(serviceContext, R.string.webrtc_stream_audio_capture_unavailable, Toast.LENGTH_LONG).show()
-    }
+    private fun DeviceAudioCapture.releaseRecord(record: AudioRecord): Result<Unit> =
+        runCatching { record.release() }.onFailure { if (releaseFailure == null) releaseFailure = it }
 
-    private fun recoverOrDisableDeviceAudio(record: AudioRecord?, message: String, cause: Throwable? = null) {
-        val shouldRetry = synchronized(lock) {
-            if (record != null) {
-                runCatching { record.release() }.onFailure {
-                    log.w("WebRtcProjection.onAudioDataRecorded", "AudioRecord.release failed", it)
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun DeviceAudioCapture.recoverOrDisableDeviceAudio(failed: AudioRecord?, message: String, cause: Throwable? = null) {
+        if (failed != null) {
+            synchronized(lock) {
+                if (record === failed) {
+                    // Stop owns the installed recorder once this capture is detached.
+                    if (!isCurrent()) return
+                    record = null
                 }
-                if (deviceAudioRecord === record) deviceAudioRecord = null
             }
-
-            if (deviceAudioRecoveryUsed) false
-            else {
-                deviceAudioRecoveryUsed = true
+            releaseRecord(failed).onFailure {
+                log.w("WebRtcProjection.onAudioDataRecorded", "AudioRecord.release failed", it)
+            }
+        }
+        val shouldRetry = synchronized(lock) {
+            if (!canMix()) return
+            if (recoveryUsed) {
+                setDeviceAudioMute(true)
+                false
+            } else {
+                recoveryUsed = true
                 true
             }
         }
@@ -522,20 +580,22 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
 
         if (cause == null) log.w("WebRtcProjection.onAudioDataRecorded", "$message Disabling device audio.", IllegalStateException(message))
         else log.w("WebRtcProjection.onAudioDataRecorded", "$message Disabling device audio.", cause)
-        setDeviceAudioMute(true)
-        notifyDeviceAudioUnavailable()
+        mainHandler.post {
+            if (!synchronized(lock) { isCurrent() && deviceAudioMute && recoveryUsed }) return@post
+            Toast.makeText(serviceContext, R.string.webrtc_stream_audio_capture_unavailable, Toast.LENGTH_LONG).show()
+        }
     }
 
-    private fun obtainDeviceAudioBuffer(capacity: Int): ByteBuffer = synchronized(lock) {
-        val buffer = reusableDeviceAudioBuffer
-        val reusable = if (buffer != null && buffer.capacity() >= capacity) {
-            buffer
+    private fun DeviceAudioCapture.obtainDeviceAudioBuffer(capacity: Int): ByteBuffer {
+        val previous = buffer
+        val reusable = if (previous != null && previous.capacity() >= capacity) {
+            previous
         } else {
-            ByteBuffer.allocateDirect(capacity).order(ByteOrder.nativeOrder()).also { reusableDeviceAudioBuffer = it }
+            ByteBuffer.allocateDirect(capacity).order(ByteOrder.nativeOrder()).also { buffer = it }
         }
         reusable.clear()
         reusable.limit(capacity)
-        reusable
+        return reusable
     }
 
     private fun mixPcm16InPlace(micBuffer: ByteBuffer, deviceBuffer: ByteBuffer, bytesToMix: Int) {
@@ -549,5 +609,22 @@ internal class WebRtcProjection(private val serviceContext: Context, private val
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             micBuffer.putShort(index, mixed.toShort())
         }
+    }
+}
+
+/** Run independent release steps even after a failure. Only throw once all steps have been attempted. */
+internal class WebRtcCleanup(private var failure: Throwable? = null) {
+    internal inline fun attempt(action: () -> Unit) {
+        try {
+            action()
+        } catch (cause: Throwable) {
+            val firstFailure = failure
+            if (firstFailure == null) failure = cause
+            else if (firstFailure !== cause) runCatching { firstFailure.addSuppressed(cause) }
+        }
+    }
+
+    internal fun throwIfFailed() {
+        failure?.let { throw it }
     }
 }

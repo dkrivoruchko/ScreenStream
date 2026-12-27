@@ -1,0 +1,8 @@
+<journey name="MJPEG-307-logo">
+  <description>Select App logo (default) for Inactive stream image.</description>
+  <actions>
+    <action>Tap the "Inactive stream image" row.</action>
+    <action>Tap "App logo (default)".</action>
+    <action>Verify that the "Inactive stream image" row shows "App logo".</action>
+  </actions>
+</journey>

@@ -1,0 +1,6 @@
+<journey name="VNC-304-invalid">
+    <description>Check the VncAuth length error.</description>
+    <actions>
+        <action>Verify that the password field shows the error "Use exactly 8 letters or digits (A–Z, a–z, 0–9)."</action>
+    </actions>
+</journey>

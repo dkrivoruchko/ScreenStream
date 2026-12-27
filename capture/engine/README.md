@@ -1,49 +1,53 @@
 # ScreenStream Capture Engine
 
-Capture Engine is a Kotlin SDK for Android API 24 and later. It gives your app raw pixels from a display or, where Android supports it, a single app window. Use those pixels to feed an encoder, analyze screen content or save selected images.
+Capture Engine is a Kotlin SDK for reading pixels from an Android display or, where supported, a single app window. It reads the latest available image and can skip frames when capture is rate-limited or your app is busy.
 
-Your app supplies an authorized `MediaProjection` and an `RgbaSink`. The sink is the component that lends the engine a buffer and receives the finished frame. The engine transforms the image on the GPU and reads the result directly into that buffer. Your sink decides how to process, store or send the pixels.
+Your app supplies an authorized `MediaProjection` and an `RgbaSink`. The sink lends the engine a buffer and receives the transformed pixels. Use a sink from the [JPEG encoder](../encoder-jpeg/README.md) or [VNC encoder](../encoder-vnc/README.md), or implement your own.
 
-The engine favors the latest available image. It can skip intermediate images when the sink is busy or capture is rate-limited. Choose this model if you need direct access to RGBA pixels and can tolerate gaps between frames.
+<a name="control-the-image-and-capture-rate"></a>By default, the engine captures the full source in color and halves each dimension, rounding up to whole pixels. Change [capture settings](docs/settings.md) during a run to select a region, crop, rotate, mirror, resize, convert to grayscale or adjust capture timing.
+
+## Requirements
+
+- Android API 24 or later with a compatible OpenGL ES 2.0 graphics path.
+- A [foreground service](docs/usage.md#prepare-the-android-host) and fresh user consent for each run.
+- A compile SDK that matches or exceeds the [engine’s compile SDK](build.gradle.kts), including the minor API level in the [root build](../../build.gradle.kts). Your app chooses its target SDK.
 
 ## What a frame contains
 
-By default, the engine captures the entire source in color and scales each dimension by 0.5, rounding to whole pixels. It reads new images as the source and sink allow.
+Frames contain tightly packed, top-down rows of opaque RGBA8888 pixels. Keep each frame with its own settings, geometry and [read grant time](docs/settings.md#set-frame-timing). The session may already be applying different settings.
 
-Each frame consists of tightly packed, top-down rows of opaque RGBA8888 pixels. The sink lends a writable direct `ByteBuffer` at position zero, with its limit and capacity both equal to the layout’s `byteCount`. The engine has exclusive access until it calls the sink’s `submit` or `discard` hook.
+Output assumes SDR and sRGB. The engine offers no general HDR or wide-gamut conversion. On API 33 and later, an image identified as Display P3 can end the run.
 
-Each submission carries the settings and geometry that produced those pixels, including the selected and cropped source rectangle and final dimensions. It also carries an elapsed-realtime timestamp sampled before the engine borrowed the buffer. Keep this information with the frame. The session may already be applying different settings.
-
-## Control the image and capture rate
-
-You can change [capture settings](docs/settings.md) during a run.
-
-| Choice | Effect |
-| --- | --- |
-| Source and crop | Select the full source, left half or right half. Crop within that selection before rotation. |
-| Orientation | Rotate clockwise in quarter turns, then mirror horizontally or vertically in the rotated image. |
-| Output size | Scale by a factor, fit within bounds without padding or stretch to exact dimensions. Stretch can change the aspect ratio. |
-| Color | Keep color or convert to grayscale. Both use the same RGBA layout. |
-| Timing | Follow source availability, cap the rate of read grants or set a minimum interval between grants. |
-
-Each grant authorizes a fresh read. Frame delivery also depends on processing capacity.
-
-Capture requires a compatible OpenGL ES 2.0 graphics path. Output assumes SDR and sRGB. On API 33 and later, an image explicitly identified as Display P3 can end the run. The engine offers no general HDR or wide-gamut conversion.
-
-Android can exclude protected content. Scaling can mix pixels across crop edges, so cropping cannot guarantee redaction. Protect captured data wherever your app retains or transmits it.
-
-## Run a capture session
-
-1. [Prepare the Android host](docs/usage.md#prepare-the-android-host) and an [RGBA sink](docs/encoder-plugin.md). Obtain fresh user consent for each run, start the required foreground service and obtain a live projection.
-2. [Create and run a session](docs/usage.md#run-a-capture-session). Pass a context or metrics source, the projection and the sink to `ScreenCaptureSession.create`. If creation throws, your app must stop the projection. On success, only the session may use or stop it.
-3. Call `start()` once. The first frame can arrive before or after `start()` returns. Observe `state` for the applied output, changes in availability and the final outcome. Use `stats` to assess capture work and `diagnosticEvents` for troubleshooting. Measure delivery at the sink.
-4. [Change settings](docs/settings.md#change-settings-and-recover) with `tryUpdate`. A suspended session can recover when conditions improve or you correct the request. Use `tryRetrySuspended` to request another attempt with the same settings. A terminal session cannot restart.
-5. Call `requestStop()` on every exit, even if the session never started. Android can also end projection. Use `awaitStopped()` to [check shutdown](docs/usage.md#check-shutdown), which can fail independently of capture. Outstanding reads, sink work and graphics cleanup can continue after a successful wait.
-
-The [architecture guide](docs/architecture.md) explains how the engine coordinates the projection, settings and buffers, and when each resource can be released.
+Android can exclude protected content. Scaling can mix pixels across crop edges, so **cropping cannot guarantee redaction**. Protect captured data in storage and in transit.
 
 ## Add the SDK
 
-In this checkout, add `implementation(project(":capture:engine"))` to the consuming Android module’s `dependencies` block. That module needs at least the [engine’s compile SDK](build.gradle.kts), including the minor API level set in the [root build](../../build.gradle.kts). Your app chooses its target SDK.
+In this checkout, add the following to your Android module’s `dependencies` block.
 
-Follow the [Kotlin integration guide](docs/usage.md) to create and run a session, handle cancellation and set up the Android host. For work on the SDK itself, see the [maintainer guide](internal/README.md).
+```kotlin
+implementation(project(":capture:engine"))
+```
+
+The SDK also exposes `kotlinx-coroutines-core`.
+
+## Getting started
+
+1. <a name="run-a-capture-session"></a>Obtain fresh consent, then promote your service to the foreground. Keep a stop action available throughout the run.
+2. In a cancellable service coroutine, create the [sample sink](docs/encoder-plugin.md#consume-a-frame-synchronously) before obtaining the projection. Set `maxFrameBytes` to cover the largest expected output frame at four bytes per pixel. The sink rejects larger layouts.
+3. [Create the session](docs/usage.md#obtain-the-projection-and-create-the-session) with `ScreenCaptureSession.create`. If creation throws, stop the projection. On success, only the session may use or stop it.
+4. Immediately enter the `try` block in the [capture example](docs/usage.md#run-a-capture-session). Call `start()` once. In `finally`, call `requestStop()` on every exit, even if startup never ran.
+
+With `redSampleSink`, an `onSample` call confirms that the sink received pixels. The image may repeat, and the call can arrive before `start()` returns. `ScreenCaptureStart.Ready` alone does not guarantee a frame.
+
+Use `awaitStopped()` to [check shutdown](docs/usage.md#check-shutdown). Shutdown can fail independently of capture. Outstanding reads, sink work and graphics cleanup can continue after a successful wait.
+
+## Documentation
+
+- [Run a capture session and handle cancellation](docs/usage.md)
+- [Configure capture, monitor progress and recover from suspension](docs/settings.md)
+- [Implement an RGBA sink](docs/encoder-plugin.md)
+- [Understand how capture works](docs/architecture.md)
+
+## Development
+
+See the [maintainer guide](internal/README.md) for code, ownership rules and tests.

@@ -1,0 +1,12 @@
+<journey name="VNC-204-fps">
+    <description>Set the frame rate to Up to 2 FPS.</description>
+    <actions>
+        <action>Tap "Frame rate".</action>
+        <action>Tap "FPS limit".</action>
+        <action>Tap the "Frames per second (1–120)" field.</action>
+        <action>Select all text in the focused field.</action>
+        <action>Type "2" into the focused field.</action>
+        <action>Tap "Close" in the editor header.</action>
+        <action>Verify that "Frame rate" shows "Up to 2 FPS".</action>
+    </actions>
+</journey>

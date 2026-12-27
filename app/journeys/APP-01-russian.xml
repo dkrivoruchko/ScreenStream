@@ -1,0 +1,7 @@
+<journey name="APP-01-russian">
+  <description>Change the app language in the built-in picker.</description>
+  <actions>
+    <action>Verify that "Русский" is visible and unselected in the language picker.</action>
+    <action>Tap "Русский".</action>
+  </actions>
+</journey>

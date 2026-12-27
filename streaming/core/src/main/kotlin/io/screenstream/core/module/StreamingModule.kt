@@ -34,11 +34,11 @@ public interface StreamingModule {
     /** Unique among registered modules. Higher values appear first. */
     public val priority: Int
 
-    /** Localized resources owned by this module for mode selection and details. */
+    /** Localized resources owned by this module for mode selection, details and status. */
     public val description: Description
 
     /**
-     * Immutable resource IDs for a streaming mode's selection and details UI.
+     * Immutable resource IDs for a streaming mode's selection, details and status UI.
      *
      * @property iconRes Monochrome icon identifying the streaming mode.
      * @property titleRes Localized streaming mode title.
@@ -47,6 +47,9 @@ public interface StreamingModule {
      * @property conditionsRes Concise requirements and limitations shown in the chooser.
      * @property benefitsRes List of benefits for the mode details.
      * @property thingsToKnowRes List of requirements and limitations for the mode details.
+     * @property unresponsiveMessageRes Optional detail for the unresponsive mode warning.
+     * @property unavailableMessageRes Optional text for the terminal failure screen. Takes precedence over the
+     *     failure message resource in the screen only.
      */
     @Immutable
     public data class Description(
@@ -57,6 +60,8 @@ public interface StreamingModule {
         @get:StringRes @param:StringRes public val conditionsRes: Int,
         @get:ArrayRes @param:ArrayRes public val benefitsRes: Int,
         @get:ArrayRes @param:ArrayRes public val thingsToKnowRes: Int,
+        @get:StringRes @param:StringRes public val unresponsiveMessageRes: Int? = null,
+        @get:StringRes @param:StringRes public val unavailableMessageRes: Int? = null,
     )
 
     /** Concrete [StreamingModuleService] subclass the manager starts to open this module. */
@@ -107,11 +112,21 @@ public interface StreamingModule {
         public val error: Error?,
     ) {
         /**
-         * An operation error with an optional localized [message]. A null message still represents an error.
-         * Keep technical diagnostics in logs. The module owns the error episode and any recovery token.
+         * An operation error. Both presentations count as an error for problem notifications. Keep technical
+         * diagnostics in logs. The module owns the error episode and any recovery token.
          */
         @Immutable
-        public data class Error(public val message: String? = null)
+        public sealed interface Error {
+            /** The error persists while its card is hidden, for example during a capture retry. */
+            public data object Hidden : Error
+
+            /** Show the error card with optional localized detail and an optional mode restart. */
+            @Immutable
+            public data class Visible(
+                @get:StringRes @param:StringRes public val messageRes: Int?,
+                public val offersRestart: Boolean,
+            ) : Error
+        }
     }
 
     /** Sections and capture button that the app places within the streaming screen. */
@@ -119,9 +134,12 @@ public interface StreamingModule {
         /** Current sections in display order. The module owns their content and state. */
         public val sections: List<Section>
 
-        /** Renders the module's capture button with the placement supplied by the app. */
+        /**
+         * Renders the capture button with the placement supplied by the app. When [allowStart] is false,
+         * disable Start and prevent it from being dispatched. Preserve Stop and busy feedback.
+         */
         @Composable
-        public fun CaptureActionButton(modifier: Modifier = Modifier)
+        public fun CaptureActionButton(allowStart: Boolean, modifier: Modifier = Modifier)
 
         /**
          * Presents section-owned content using the app's current modal placement.
@@ -299,8 +317,8 @@ public interface StreamingModule {
              * reenter [Controller.requestModuleShutdown] on the reporting thread. Release any locks needed by
              * shutdown before calling.
              *
-             * The manager can use [messageResource] if it has applied a status by the time it processes the
-             * failure. A null resource or failure before the first applied status selects generic text.
+             * The manager keeps [messageResource] only if it has applied a status by the time it processes
+             * the failure.
              */
             @AnyThread
             public fun reportTerminalFailure(@StringRes messageResource: Int? = null)

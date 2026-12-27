@@ -1,0 +1,6 @@
+<journey name="APP-02-light-surface">
+  <description>Check the light appearance of the app itself.</description>
+  <actions>
+    <action>Verify in a screenshot that the ScreenStream "App settings" panel has a light background and dark text.</action>
+  </actions>
+</journey>

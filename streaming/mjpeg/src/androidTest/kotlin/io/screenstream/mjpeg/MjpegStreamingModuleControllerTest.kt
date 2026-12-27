@@ -8,26 +8,29 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.screenstream.core.StreamingModuleManager
 import io.screenstream.core.module.StreamingModule
+import io.screenstream.core.networkaddress.AddressCategory
+import io.screenstream.core.networkaddress.AddressFamily
+import io.screenstream.core.networkaddress.InterfaceType
+import io.screenstream.core.networkaddress.NetworkAddress
+import io.screenstream.core.networkaddress.NetworkAddressFilter
 import io.screenstream.core.permission.RuntimePermission
 import io.screenstream.mjpeg.DeviceCaptureDriver.Companion.matchesTarget
 import io.screenstream.mjpeg.http.HttpDelivery
 import io.screenstream.mjpeg.http.media.MjpegMultipartConnection
-import io.screenstream.mjpeg.networkaddress.AddressCategory
-import io.screenstream.mjpeg.networkaddress.AddressFamily
-import io.screenstream.mjpeg.networkaddress.InterfaceType
-import io.screenstream.mjpeg.networkaddress.NetworkAddressFilter
 import io.screenstream.mjpeg.ui.main.MjpegStatisticsUi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -39,6 +42,7 @@ import org.junit.runner.RunWith
 import java.io.Closeable
 import java.io.File
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
@@ -86,7 +90,7 @@ internal class MjpegStreamingModuleControllerDeviceTest {
                 val laterTotals = awaitLiveStatistics(host, firstAttempt, statistics, previous = firstTotals)
                 saveTextEvidence("live-statistics", "first=$firstTotals; later=$laterTotals\n")
 
-                compose.onNodeWithText(context.getString(R.string.mjpeg_stream_stop_capture)).assertIsEnabled().performClick()
+                compose.onNodeWithContentDescription(context.getString(R.string.mjpeg_stream_stop_capture)).assertIsEnabled().performClick()
                 awaitHostCondition(host, "capture stop") { runningModule(host)?.status?.let { !it.isStreaming && it.captureAttempt == null } == true }
                 awaitHostCondition(host, "post-stop placeholder") { requestJpeg(port).contentEquals(logo) }
                 stream.awaitFrame("post-stop placeholder") { it.contentEquals(logo) }
@@ -225,6 +229,9 @@ internal class MjpegStreamingModuleControllerLanPermissionTest {
         val address = nativeInterface.inetAddresses.asSequence().filterIsInstance<Inet4Address>()
             .single { it.isSiteLocalAddress && !it.isLoopbackAddress && !it.isLinkLocalAddress }
         val deviceAddress = checkNotNull(address.hostAddress)
+        // The address comes from the named interface above. HTTP identifies a bind by scoped IP and port.
+        val nativeIp = NetworkAddress(address, interfaceName, InterfaceType.Other).ipKey
+        val loopbackIp = NetworkAddress(InetAddress.getByName("127.0.0.1"), "lo", InterfaceType.Other).ipKey
         val addressFilter = NetworkAddressFilter(
             families = setOf(AddressFamily.Ipv4),
             interfaceTypes = setOf(InterfaceType.Wifi, InterfaceType.Ethernet, InterfaceType.Other),
@@ -238,12 +245,13 @@ internal class MjpegStreamingModuleControllerLanPermissionTest {
                 val instance = assertNotNull(support.runningModule(host)).instanceId
                 val nativeEndpointUrl = "http://$deviceAddress:${host.port}/"
                 val permissionRequestText = context.getString(R.string.mjpeg_local_network_permission_request)
-                val retryDescription = context.getString(R.string.mjpeg_server_retry_description, nativeEndpointUrl)
+                val retryLabel = context.getString(R.string.mjpeg_server_retry_description, nativeEndpointUrl)
+                val retry = SemanticsMatcher("Retry action: $retryLabel") { it.config.getOrNull(SemanticsActions.OnClick)?.label == retryLabel }
                 MjpegMultipartConnection(host.port).use { loopback ->
                     assertFalse(RuntimePermission.LocalNetwork.isGranted(context))
                     val delivery = host.httpDeliveries.single()
                     fun nativeServer() = delivery.info.value.servers.firstOrNull {
-                        it.address.ip == address && it.port == host.port
+                        it.ip == nativeIp && it.port == host.port
                     }
 
                     support.awaitHostCondition(host, "selected address and permission action") {
@@ -253,7 +261,7 @@ internal class MjpegStreamingModuleControllerLanPermissionTest {
                             .fetchSemanticsNodes(atLeastOneRootRequired = false)
                         val addressIndex = rows.indexOfFirst { hasText(nativeEndpointUrl).matches(it) }
                         addressIndex >= 0 && rows.getOrNull(addressIndex + 1)?.let { hasText(permissionRequestText).matches(it) } == true &&
-                                compose.onAllNodesWithContentDescription(retryDescription).fetchSemanticsNodes().isEmpty()
+                                compose.onAllNodes(retry).fetchSemanticsNodes().isEmpty()
                     }
                     assertContentEquals(logo, loopback.nextFrame())
                     var originalLoopbackServer: HttpDelivery.ServerInfo? = null
@@ -261,7 +269,7 @@ internal class MjpegStreamingModuleControllerLanPermissionTest {
                     support.awaitHostCondition(host, "original loopback listener and multipart client") {
                         val info = delivery.info.value
                         val server = info.servers.singleOrNull {
-                            it.address.ip.isLoopbackAddress && it.port == host.port && it.state == HttpDelivery.ServerState.Listening
+                            it.ip == loopbackIp && it.port == host.port && it.state == HttpDelivery.ServerState.Listening
                         }
                         val client = info.clients.singleOrNull {
                             it.serverId == server?.id && it.format == HttpDelivery.MediaFormat.Mjpeg &&
@@ -285,7 +293,6 @@ internal class MjpegStreamingModuleControllerLanPermissionTest {
                     support.awaitHostCondition(host, "fresh grant and native listener admission") {
                         val server = nativeServer()
                         RuntimePermission.LocalNetwork.isGranted(context) && server?.state == HttpDelivery.ServerState.Listening &&
-                                server.address.interfaceName == interfaceName &&
                                 compose.onAllNodesWithText(nativeEndpointUrl).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() &&
                                 compose.onAllNodesWithText(permissionRequestText).fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty() &&
                                 canConnectToDeviceAddress(deviceAddress, host.port)
@@ -338,7 +345,7 @@ internal class MjpegStreamingModuleControllerLanPermissionTest {
                 }
             }
         }
-        // The external runner restores the original denied grant after instrumentation exits.
+        // The external runner attempts to revoke the grant during cleanup after observing the denied phase.
     }
 
     private fun canConnectToDeviceAddress(address: String, port: Int): Boolean = try {

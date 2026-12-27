@@ -20,6 +20,10 @@ import info.dvkr.screenstream.SingleActivity
 import io.screenstream.core.module.StreamingModuleNotifications
 import io.screenstream.core.permission.RuntimePermission
 import io.screenstream.shared.logging.Logger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.core.annotation.Singleton
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -46,6 +50,20 @@ internal class StreamingModuleNotificationsImpl(context: Context) : StreamingMod
         updateError(NOTIFICATION_ID_WEBRTC_ERROR, null)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val initialLocales = appContext.resources.configuration.locales
+            syncNotificationChannels(localizedContext)
+            CoroutineScope(Dispatchers.Main.immediate).launch {
+                withContext(Dispatchers.IO) { registerLocaleReceiver() }
+                // A locale change during registration can precede the first broadcast we receive.
+                if (appContext.resources.configuration.locales != initialLocales) {
+                    syncNotificationChannels(localizedContext)
+                }
+            }
+        }
+    }
+
+    private fun registerLocaleReceiver() {
+        try {
             ContextCompat.registerReceiver(
                 appContext,
                 object : BroadcastReceiver() {
@@ -56,7 +74,8 @@ internal class StreamingModuleNotificationsImpl(context: Context) : StreamingMod
                 IntentFilter(Intent.ACTION_LOCALE_CHANGED),
                 ContextCompat.RECEIVER_EXPORTED,
             )
-            syncNotificationChannels(localizedContext)
+        } catch (_: RuntimeException) {
+            // Registration is best effort. The channels are already usable without live name updates.
         }
     }
 

@@ -1,0 +1,8 @@
+<journey name="MJPEG-210-standard">
+  <description>Select Standard for JPEG encoder.</description>
+  <actions>
+    <action>Tap the "JPEG encoder" row.</action>
+    <action>Tap "Standard".</action>
+    <action>Verify that the "JPEG encoder" row shows "Standard".</action>
+  </actions>
+</journey>

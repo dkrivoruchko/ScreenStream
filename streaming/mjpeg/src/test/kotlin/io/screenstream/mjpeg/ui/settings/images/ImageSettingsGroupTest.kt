@@ -17,15 +17,11 @@ import io.screenstream.capture.SourceRegion
 import io.screenstream.capture.jpeg.JpegBackendMode
 import io.screenstream.mjpeg.MjpegKoinTestRule
 import io.screenstream.mjpeg.R
-import io.screenstream.mjpeg.settings.IsolatedSettingsContext
 import io.screenstream.mjpeg.settings.MjpegSettings
 import io.screenstream.mjpeg.ui.MjpegTestTheme
-import io.screenstream.mjpeg.ui.settings.withPausedSettingsWrites
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.withTimeout
+import io.screenstream.mjpeg.ui.QueuedSettingsFixture
+import io.screenstream.mjpeg.ui.readSettings
+import io.screenstream.mjpeg.ui.withPausedSettingsWrites
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -34,7 +30,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
-import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "en")
@@ -49,16 +44,14 @@ internal class ImageSettingsGroupTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private val scheduler = TestCoroutineScheduler()
-    private val settings by lazy {
-        MjpegSettings(IsolatedSettingsContext(compose.activity, temporaryFolder.newFolder()), StandardTestDispatcher(scheduler))
-    }
+    private val fixture by lazy { QueuedSettingsFixture(compose.activity, temporaryFolder) }
+    private val settings get() = fixture.settings
 
     @Test
     fun imageMenusPreserveUnrelatedChanges() {
         val initial = showMenus()
         val latest = initial.image.copy(jpegQuality = 43, cropEnabled = true)
-        compose.withPausedSettingsWrites(settings, scheduler, priorWrite = { copy(image = latest) }) {
+        compose.withPausedSettingsWrites(fixture, priorWrite = { copy(image = latest) }) {
             chooseOptions()
         }
         val expected = latest.copy(
@@ -67,18 +60,18 @@ internal class ImageSettingsGroupTest {
             mirror = Mirror.Horizontal,
             jpegBackendMode = JpegBackendMode.FrameworkOnly,
         )
-        assertEquals(initial.copy(image = expected), readSettings())
+        assertEquals(initial.copy(image = expected), settings.readSettings())
     }
 
     @Test
     fun explicitReselectionsOverridePendingChanges() {
         val initial = showMenus()
         val latest = initial.image.copy(jpegQuality = 43)
-        compose.withPausedSettingsWrites(settings, scheduler, priorWrite = { copy(image = latest) }) {
+        compose.withPausedSettingsWrites(fixture, priorWrite = { copy(image = latest) }) {
             chooseOptions()
             chooseOptions(revert = true)
         }
-        assertEquals(initial.copy(image = latest), readSettings())
+        assertEquals(initial.copy(image = latest), settings.readSettings())
     }
 
     private fun chooseOptions(revert: Boolean = false) {
@@ -98,7 +91,7 @@ internal class ImageSettingsGroupTest {
     }
 
     private fun showMenus(): MjpegSettings.Data {
-        val initial = readSettings()
+        val initial = settings.readSettings()
         val visible = setOf(CaptureAreaSearch.info, RotationSearch.info, MirrorSearch.info, JpegBackendSearch.info)
         compose.setContent {
             MjpegTestTheme {
@@ -117,6 +110,5 @@ internal class ImageSettingsGroupTest {
         return initial
     }
 
-    private fun readSettings(): MjpegSettings.Data = runBlocking { withTimeout(5.seconds) { settings.data.first() } }
     private fun text(resource: Int, vararg arguments: Any): String = compose.activity.getString(resource, *arguments)
 }

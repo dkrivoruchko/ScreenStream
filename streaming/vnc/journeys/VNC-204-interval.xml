@@ -1,0 +1,12 @@
+<journey name="VNC-204-interval">
+    <description>Set the frame rate to 2 s.</description>
+    <actions>
+        <action>Tap "Frame rate".</action>
+        <action>Tap "Interval".</action>
+        <action>Tap the "Interval (1–3600 seconds)" field.</action>
+        <action>Select all text in the focused field.</action>
+        <action>Type "2" into the focused field.</action>
+        <action>Tap "Close" in the editor header.</action>
+        <action>Verify that "Frame rate" shows "2 s".</action>
+    </actions>
+</journey>

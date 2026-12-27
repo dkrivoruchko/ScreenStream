@@ -1,0 +1,7 @@
+<journey name="MJPEG-309-stats">
+  <description>Expand live viewer statistics.</description>
+  <actions>
+    <action>Tap the "Statistics" card.</action>
+    <action>Verify that the "Statistics" card is expanded.</action>
+  </actions>
+</journey>

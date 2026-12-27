@@ -1,34 +1,37 @@
-ScreenStream partage l’écran de votre appareil avec d’autres personnes. Montrez des diapositives, présentez une app ou guidez quelqu’un dans une configuration pendant que d’autres regardent dans un navigateur web ou un lecteur vidéo. La version F-Droid est sans publicité.
+Partagez tout l’écran ou une seule appli si Android vous propose ce choix. Plusieurs personnes peuvent suivre la diffusion en même temps sur ordinateur, téléphone ou tablette.
 
-Choisissez MJPEG pour regarder dans un navigateur, ou RTSP pour les lecteurs vidéo et les serveurs multimédias, avec son en option.
+Partage direct via navigateur (MJPEG)
 
-Mode MJPEG pour regarder dans le navigateur
+Pour regarder la diffusion dans un navigateur, les spectateurs ouvrent un lien ou scannent un code QR.
 
-Votre appareil fonctionne comme un petit serveur web. Les spectateurs scannent un code QR ou ouvrent le lien affiché dans l’application dans un navigateur sur ordinateur ou mobile, sans application ni compte. Il convient à l’écran d’une salle de réunion, à la télévision familiale ou à un partage rapide avec des personnes à proximité.
+• Pas besoin d’appli supplémentaire ni de compte.
+• Pendant la diffusion, vous pouvez recadrer l’image, la faire pivoter, la retourner ou la redimensionner.
+• Suivez les connexions des spectateurs, la fréquence d’images et le trafic sortant.
+• Limitez l’accès avec un code PIN. Ne partagez les liens et les codes QR qu’avec vos spectateurs.
+• Pas de son ni de chiffrement. Utilisez un réseau de confiance ou un VPN.
 
-• Fonctionne sans Internet lorsque les spectateurs peuvent joindre votre appareil, par exemple sur le même Wi-Fi, via son point d’accès ou par partage de connexion USB
-• Partagez tout l’écran, ou une seule application lorsque votre version d’Android le permet
-• Recadrez, redimensionnez, faites pivoter ou mettez l’image en miroir, et réglez la qualité JPEG et la fréquence d’images
-• Ajoutez un code PIN facultatif à six chiffres et invitez des spectateurs avec des liens ou codes QR protégés qui leur donnent accès sans le saisir
-• Des statistiques en direct dans l’application indiquent la fréquence d’images, les spectateurs connectés et les données sortantes
+Lecteurs et serveurs multimédias (RTSP)
 
-MJPEG envoie uniquement des images, sans son. La connexion utilise HTTP non chiffré, utilisez donc un réseau de confiance. Chaque spectateur reçoit sa propre copie du flux, donc plus de spectateurs consomment plus de données.
+• En mode serveur, les lecteurs comme VLC se connectent directement à votre appareil. Utilisez un réseau de confiance, car il n’y a ni mot de passe ni chiffrement.
+• En mode client, envoyez un seul flux à un serveur multimédia comme MediaMTX. Vous pouvez vous identifier et chiffrer la connexion.
+• Ajoutez le son du micro, l’audio interne ou les deux. Chaque option nécessite l’autorisation d’accéder au micro.
+• L’audio interne nécessite Android 10 ou une version ultérieure. Sa capture n’est possible que si Android et l’appli qui lit le son l’autorisent.
 
-Mode RTSP pour lecteurs et serveurs multimédias
+Partage via une appli de visualisation (VNC)
 
-RTSP convient pour regarder dans un lecteur vidéo, diffuser avec le son ou intégrer votre écran à une installation de streaming existante.
+Pour regarder en direct, les spectateurs saisissent l’adresse et le mot de passe dans un client VNC.
 
-• Le mode serveur permet à des lecteurs comme VLC d’ouvrir l’adresse affichée dans l’application et de se connecter directement à votre appareil, sans Internet
-• Le mode client publie le flux vers un serveur multimédia RTSP comme MediaMTX, y compris les serveurs qui exigent un nom d’utilisateur et un mot de passe
-• Ajoutez l’audio du micro, l’audio interne ou les deux
-• Adaptez les formats vidéo et audio, la taille et la qualité à votre lecteur ou serveur
-
-Votre lecteur ou serveur doit prendre en charge RTSP et les formats choisis. En mode client, votre appareil doit pouvoir joindre le serveur. L’audio interne nécessite Android 10 ou une version ultérieure et n’est capturé que lorsque Android et l’application source l’autorisent.
-
-RTSP utilise la vidéo H.264 ou H.265 et l’audio OPUS, AAC ou G.711, selon la prise en charge de l’appareil. Le mode client prend en charge RTSPS chiffré sur TCP. Le mode serveur propose la détection ONVIF facultative pour les flux H.264.
+• Fonctionne avec des clients comme TigerVNC, AVNC, minimalVNC et « Partage d’écran » sur Mac.
+• Prend en charge RFB 3.3 et 3.8 avec les encodages Raw et ZRLE.
+• Les spectateurs peuvent se connecter avant le début de la diffusion et rester connectés entre deux diffusions.
+• Réglez l’image et consultez les statistiques en temps réel pendant la diffusion.
+• Visualisation uniquement. Pas de son ni de contrôle à distance.
+• Utilisez un réseau de confiance ou activez le chiffrement si votre client VNC prend en charge X509Plain (TLS).
 
 Configuration requise
 
-• Android 7.0 ou version ultérieure
-• Un réseau rapide et stable donne les meilleurs résultats, et le délai dépend du mode, de l’appareil et du réseau
-• Les réseaux Wi-Fi publics ou invités et certains opérateurs mobiles peuvent empêcher les spectateurs de se connecter directement à votre appareil
+• Autorisez l’accès au réseau local si vous y êtes invité.
+• MJPEG, VNC et RTSP en mode serveur fonctionnent sans Internet si les spectateurs peuvent se connecter directement à votre appareil, par exemple sur le même réseau Wi-Fi.
+• Vous devrez peut-être autoriser les connexions par VPN, point d’accès Wi-Fi ou partage de connexion USB dans les paramètres du mode choisi.
+• Les réseaux Wi-Fi invités et certains réseaux mobiles peuvent bloquer les connexions directes.
+• Chaque spectateur supplémentaire en connexion directe consomme davantage de bande passante.

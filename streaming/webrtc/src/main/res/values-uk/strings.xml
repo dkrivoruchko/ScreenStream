@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">Дозволити мікрофон</string>
     <string name="webrtc_error_signaling_server_unavailable">Не вдається підключитися до сервера. Можливо, глядачі не зможуть приєднатися.</string>
 
-    <string name="webrtc_method_title">WebRTC: трансляція на весь світ</string>
-    <string name="webrtc_method_summary">Діліться екраном із глядачами будь-де за посиланням.</string>
-    <string name="webrtc_method_conditions">Перегляд у браузері · Звук за бажанням · Потрібен інтернет</string>
+    <string name="webrtc_method_title">Трансляція на весь світ через браузер (WebRTC)</string>
+    <string name="webrtc_method_summary">Надішліть посилання, щоб глядачі могли дивитися трансляцію без застосунку.</string>
+    <string name="webrtc_method_conditions">Потрібен інтернет · Звук за бажанням · Захист паролем · Шифрування завжди ввімкнено</string>
     <string name="webrtc_method_intro">WebRTC передає відео в реальному часі, а за бажанням і звук, у браузери глядачів через інтернет. Глядачі приєднуються за вашим посиланням або за ID трансляції та паролем.</string>
     <string-array name="webrtc_method_benefits">
         <item>Запрошуйте глядачів з інших мереж на screenstream.io за ID трансляції та паролем.</item>

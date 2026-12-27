@@ -16,7 +16,7 @@
     "pinBlocked": "Geri sayım bitince tekrar deneyin.",
     "pinBlockedAnnouncementSecond": "PIN girişi geçici olarak engellendi. 1 saniye sonra tekrar deneyin.",
     "pinBlockedAnnouncementSeconds": "PIN girişi geçici olarak engellendi. {seconds} saniye sonra tekrar deneyin.",
-    "countdownSeconds": "{seconds} sn",
+    "countdownSeconds": "{seconds}\u00A0sn",
     "pinWrong": "Yanlış PIN. Tekrar deneyin.",
     "pinInvalid": "Altı rakam (0–9) girin.",
     "pinSending": "PIN kontrol ediliyor…",

@@ -1,11 +1,7 @@
 package io.screenstream.mjpeg.ui.settings.images
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.ImageSettings
@@ -36,46 +32,36 @@ internal fun ImageSettingsGroup(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
 ) {
-    val currentEditPolicy by rememberUpdatedState(editPolicy)
     val save = rememberMjpegSettingsSave(
         settings = mjpegSettings,
         logTag = "Image.save",
         logMessage = "Could not save image settings",
         errorMessageRes = R.string.mjpeg_pref_image_save_error,
+        editPolicy = editPolicy,
     )
 
-    fun updateImage(transform: ImageSettings.() -> ImageSettings) = save {
-        val proposed = copy(image = image.transform())
-        // The UI policy is advisory; the controller independently freezes running setup.
-        currentEditPolicy.resolveUiEdit(this, proposed)
-    }
+    fun updateImage(transform: ImageSettings.() -> ImageSettings) = save { copy(image = image.transform()) }
 
     SettingsGroupCard(
         expanded = expanded,
         onExpandedChange = onExpandedChange,
-        searching = visibleSettings != null,
+        entries = imageSettingSearchEntries,
+        visibleSettings = visibleSettings,
         group = SettingSearchGroup.Image,
         iconRes = R.drawable.mjpeg_icon_image,
         modifier = Modifier.fillMaxWidth(),
-    ) {
-        imageSettingSearchEntries
-            .filter { visibleSettings == null || it in visibleSettings }
-            .forEachIndexed { index, searchInfo ->
-                key(searchInfo) {
-                    if (index > 0) HorizontalDivider()
-                    when (searchInfo) {
-                        CaptureAreaSearch.info -> CaptureAreaSettingItem(imageSettings.sourceRegion, ::updateImage)
-                        CropSearch.info -> CropSettingItem(imageSettings.cropEnabled, imageSettings.cropInsets, ::updateImage)
-                        SizeSearch.info -> SizeSettingItem(imageSettings, ::updateImage)
-                        RotationSearch.info -> RotationSettingItem(imageSettings.rotation, ::updateImage)
-                        MirrorSearch.info -> MirrorSettingItem(imageSettings.mirror, ::updateImage)
-                        GrayscaleSearch.info -> GrayscaleSettingItem(imageSettings.colorMode, ::updateImage)
-                        JpegQualitySearch.info -> JpegQualitySettingItem(imageSettings.jpegQuality, ::updateImage)
-                        FrameRateSearch.info -> FrameRateSettingItem(imageSettings.frameRate, ::updateImage)
-                        JpegBackendSearch.info -> JpegBackendSettingItem(imageSettings.jpegBackendMode, editPolicy.canEditStreamSetup, ::updateImage)
-                        else -> Unit
-                    }
-                }
-            }
+    ) { searchInfo ->
+        when (searchInfo) {
+            CaptureAreaSearch.info -> CaptureAreaSettingItem(imageSettings.sourceRegion, ::updateImage)
+            CropSearch.info -> CropSettingItem(imageSettings.cropEnabled, imageSettings.cropInsets, ::updateImage)
+            SizeSearch.info -> SizeSettingItem(imageSettings, ::updateImage)
+            RotationSearch.info -> RotationSettingItem(imageSettings.rotation, ::updateImage)
+            MirrorSearch.info -> MirrorSettingItem(imageSettings.mirror, ::updateImage)
+            GrayscaleSearch.info -> GrayscaleSettingItem(imageSettings.colorMode, ::updateImage)
+            JpegQualitySearch.info -> JpegQualitySettingItem(imageSettings.jpegQuality, ::updateImage)
+            FrameRateSearch.info -> FrameRateSettingItem(imageSettings.frameRate, ::updateImage)
+            JpegBackendSearch.info -> JpegBackendSettingItem(imageSettings.jpegBackendMode, editPolicy.canEditStreamSetup, ::updateImage)
+            else -> Unit
+        }
     }
 }

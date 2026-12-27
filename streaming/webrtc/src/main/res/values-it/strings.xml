@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">Consenti microfono</string>
     <string name="webrtc_error_signaling_server_unavailable">Impossibile raggiungere il server. Gli spettatori potrebbero non riuscire a unirsi.</string>
 
-    <string name="webrtc_method_title">WebRTC: condivisione in tutto il mondo</string>
-    <string name="webrtc_method_summary">Condividi lo schermo con spettatori ovunque tramite un link.</string>
-    <string name="webrtc_method_conditions">Visione nel browser · Audio facoltativo · Internet necessario</string>
+    <string name="webrtc_method_title">Condivisione globale via browser (WebRTC)</string>
+    <string name="webrtc_method_summary">Invia un link per consentire ad altri di guardare senza app.</string>
+    <string name="webrtc_method_conditions">Internet necessario · Audio facoltativo · Protezione con password · Crittografia sempre attiva</string>
     <string name="webrtc_method_intro">WebRTC invia video in diretta, e audio se lo scegli, ai browser degli spettatori tramite Internet. Gli spettatori si uniscono con il tuo link di condivisione o con l’ID dello streaming e la password.</string>
     <string-array name="webrtc_method_benefits">
         <item>Invita su screenstream.io spettatori su altre reti con l’ID dello streaming e la password.</item>

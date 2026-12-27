@@ -1,0 +1,6 @@
+<journey name="VNC-302-normal">
+    <description>Check normal capture while a route is available.</description>
+    <actions>
+        <action>Verify in a screenshot that the stream button reads "Stop stream" without a countdown.</action>
+    </actions>
+</journey>

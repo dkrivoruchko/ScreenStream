@@ -1,34 +1,37 @@
-ScreenStream teilt den Bildschirm Ihres Geräts mit anderen. Zeigen Sie Folien, führen Sie eine App vor oder begleiten Sie jemanden durch eine Einrichtung, während andere im Webbrowser oder in einem Videoplayer zusehen. Die F-Droid-Version ist werbefrei.
+Teile den ganzen Bildschirm oder eine einzelne App, wenn Android diese Option anbietet. Mehrere Personen können gleichzeitig am Computer, Smartphone oder Tablet zusehen.
 
-Wählen Sie MJPEG zum Ansehen im Browser oder RTSP für Videoplayer und Medienserver mit optionalem Ton.
+Direkt per Browser teilen (MJPEG)
 
-MJPEG-Modus für die Wiedergabe im Browser
+Wer im Browser zusehen möchte, öffnet einen Link oder scannt einen QR-Code.
 
-Ihr Gerät arbeitet als kleiner Webserver. Zuschauer scannen einen QR-Code oder öffnen den in der App angezeigten Link in einem Browser auf dem Computer oder Mobilgerät, ohne App oder Konto. Das eignet sich für den Bildschirm im Besprechungsraum, den Fernseher der Familie oder schnelles Teilen mit Personen in der Nähe.
+• Keine zusätzliche App und kein Konto nötig.
+• Während der Übertragung kannst du das Bild zuschneiden, drehen, spiegeln oder seine Größe ändern.
+• Behalte die Verbindungen der Zuschauer, die Bildrate und den ausgehenden Datenverkehr im Blick.
+• Beschränke den Zugriff mit einer PIN. Gib Links und QR-Codes nur an deine Zuschauer weiter.
+• Kein Ton und keine Verschlüsselung. Nutze ein vertrauenswürdiges Netzwerk oder ein VPN.
 
-• Funktioniert ohne Internet, wenn Zuschauer Ihr Gerät erreichen können, zum Beispiel im selben WLAN, über seinen Hotspot oder per USB-Tethering
-• Ganzen Bildschirm oder eine einzelne App teilen, wenn Ihre Android-Version diese Wahl bietet
-• Bild zuschneiden, skalieren, drehen oder spiegeln sowie JPEG-Qualität und Bildrate einstellen
-• Optionale sechsstellige PIN hinzufügen und Zuschauer mit geschützten Links oder QR-Codes einladen, die ohne Eingabe der PIN Zugang geben
-• Live-Statistiken in der App zeigen Bildrate, verbundene Zuschauer und ausgehende Daten
+Player und Medienserver (RTSP)
 
-MJPEG überträgt nur Bilder, ohne Ton. Die Verbindung nutzt unverschlüsseltes HTTP, verwenden Sie daher ein vertrauenswürdiges Netzwerk. Jeder Zuschauer erhält eine eigene Kopie des Streams, daher verbrauchen mehr Zuschauer mehr Daten.
+• Im Servermodus verbinden sich Player wie VLC direkt mit deinem Gerät. Nutze ein vertrauenswürdiges Netzwerk, da es weder Passwortschutz noch Verschlüsselung gibt.
+• Im Clientmodus sendest du einen einzigen Stream an einen Medienserver wie MediaMTX. Du kannst dich anmelden und die Verbindung verschlüsseln.
+• Übertrage Mikrofonton, internes Audio oder beides. Beide Optionen erfordern die Mikrofonberechtigung.
+• Internes Audio setzt Android 10 oder höher voraus und lässt sich nur übertragen, wenn Android und die App, die den Ton wiedergibt, die Aufnahme erlauben.
 
-RTSP-Modus für Player und Medienserver
+Per Viewer-App teilen (VNC)
 
-RTSP eignet sich zum Ansehen in einem Videoplayer, zum Streamen mit Ton oder zum Einbinden Ihres Bildschirms in eine bestehende Streaming-Umgebung.
+Um live zuzusehen, geben die Zuschauer Adresse und Passwort in einem VNC-Client ein.
 
-• Im Servermodus öffnen Player wie VLC die in der App angezeigte Adresse und verbinden sich direkt mit Ihrem Gerät, ganz ohne Internet
-• Im Clientmodus wird der Stream an einen RTSP-Medienserver wie MediaMTX gesendet, auch an Server, die Benutzername und Passwort verlangen
-• Mikrofonton, internes Audio oder beides hinzufügen
-• Video- und Audioformate, Größe und Qualität an Ihren Player oder Server anpassen
-
-Ihr Player oder Server muss RTSP und die gewählten Formate unterstützen. Im Clientmodus muss Ihr Gerät den Server erreichen können. Internes Audio erfordert Android 10 oder höher und wird nur aufgenommen, wenn Android und die Quell-App dies erlauben.
-
-RTSP nutzt H.264- oder H.265-Video und OPUS-, AAC- oder G.711-Audio, je nach Unterstützung durch das Gerät. Der Clientmodus unterstützt verschlüsseltes RTSPS über TCP. Der Servermodus bietet optional ONVIF-Erkennung für H.264-Streams.
+• Kompatibel mit VNC-Clients wie TigerVNC, AVNC, minimalVNC und „Bildschirmfreigabe“ auf dem Mac.
+• Unterstützt RFB 3.3 und 3.8 mit den Kodierungen Raw und ZRLE.
+• Zuschauer können sich schon vor dem Start verbinden und zwischen den Übertragungen verbunden bleiben.
+• Passe während der Übertragung das Bild an und sieh dir die Live-Statistiken an.
+• Nur zum Zuschauen. Kein Ton und keine Fernsteuerung.
+• Nutze ein vertrauenswürdiges Netzwerk oder aktiviere die Verschlüsselung, wenn dein VNC-Client X509Plain (TLS) unterstützt.
 
 Voraussetzungen
 
-• Android 7.0 oder höher
-• Ein schnelles, stabiles Netzwerk liefert die besten Ergebnisse, und die Verzögerung hängt vom Modus, vom Gerät und vom Netzwerk ab
-• Gast- und öffentliche WLANs sowie manche Mobilfunkanbieter können verhindern, dass sich Zuschauer direkt mit Ihrem Gerät verbinden
+• Erlaube den Zugriff auf das lokale Netzwerk, wenn du dazu aufgefordert wirst.
+• MJPEG, VNC und RTSP im Servermodus funktionieren ohne Internet, wenn die Zuschauer dein Gerät direkt erreichen können, etwa im selben WLAN.
+• Eventuell musst du VPN, Hotspot oder USB-Tethering in den Einstellungen des jeweiligen Modus zulassen.
+• Gast-WLANs und manche Mobilfunknetze können direkte Verbindungen blockieren.
+• Jeder weitere direkt verbundene Zuschauer benötigt zusätzliche Bandbreite.

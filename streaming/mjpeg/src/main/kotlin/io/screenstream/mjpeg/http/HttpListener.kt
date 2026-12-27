@@ -12,13 +12,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 
+/**
+ * One physical bind attempt. The socket owner must call [stopAndAwaitCleanup] even if startup fails
+ * or the plan changes before startup. [requestStop] only requests cancellation.
+ */
 internal interface HttpListener {
     val host: String
     val port: Int
 
     suspend fun startListening()
+
+    /** Waits for the started listener to end without requesting a stop. */
     suspend fun awaitTermination()
+
+    /** Requests cancellation without waiting, including while the listener is still binding. */
     fun requestStop()
+
+    /** Requests a stop and waits for listener work. Call from a non-cancellable context. A throw leaves cleanup unconfirmed. */
     suspend fun stopAndAwaitCleanup()
 }
 

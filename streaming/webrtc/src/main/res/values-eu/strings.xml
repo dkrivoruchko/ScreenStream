@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">Baimendu mikrofonoa</string>
     <string name="webrtc_error_signaling_server_unavailable">Ezin da zerbitzarira iritsi. Baliteke ikusleek bat egin ezin izatea.</string>
 
-    <string name="webrtc_method_title">WebRTC: Partekatu mundu osoan</string>
-    <string name="webrtc_method_summary">Partekatu zure pantaila edonon dauden ikusleekin esteka baten bidez.</string>
-    <string name="webrtc_method_conditions">Arakatzailean ikustea · Aukerako audioa · Internet behar da</string>
+    <string name="webrtc_method_title">Mundu osoan partekatzea arakatzaile bidez (WebRTC)</string>
+    <string name="webrtc_method_summary">Bidali esteka bat besteek aplikaziorik gabe ikusi ahal izan dezaten.</string>
+    <string name="webrtc_method_conditions">Internet behar da · Aukerako audioa · Pasahitz bidez babestuta · Beti zifratuta</string>
     <string name="webrtc_method_intro">WebRTCk zuzeneko bideoa, eta nahi baduzu audioa, bidaltzen du Internet bidez ikusleen arakatzaileetara. Ikusleak zure partekatze-estekarekin edo zure transmisio-IDarekin eta pasahitzarekin sartzen dira.</string>
     <string-array name="webrtc_method_benefits">
         <item>Gonbidatu beste sare batzuetako ikusleak screenstream.io-ra zure transmisio-IDarekin eta pasahitzarekin.</item>

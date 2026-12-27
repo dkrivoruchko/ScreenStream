@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">Izinkan mikrofon</string>
     <string name="rtsp_error_local_network_permission_required">Akses jaringan lokal diperlukan agar perangkat dapat terhubung ke streaming Anda.</string>
 
-    <string name="rtsp_method_title">RTSP: Pemutar dan server media</string>
-    <string name="rtsp_method_summary">Tonton di pemutar video, atau kirim streaming ke server media.</string>
-    <string name="rtsp_method_conditions">Software RTSP yang kompatibel · Audio opsional</string>
+    <string name="rtsp_method_title">Pemutar dan server media (RTSP)</string>
+    <string name="rtsp_method_summary">Tonton di pemutar video atau kirim streaming ke server media.</string>
+    <string name="rtsp_method_conditions">Internet opsional · Audio opsional · Kualitas dapat disesuaikan</string>
     <string name="rtsp_method_intro">RTSP adalah standar streaming umum yang digunakan oleh pemutar video dan server media. Secara default, perangkat ini menjadi host streaming. Anda juga dapat mengirimnya ke server media.</string>
     <string-array name="rtsp_method_benefits">
         <item>Tonton di pemutar seperti VLC dengan membuka alamat RTSP yang ditampilkan di aplikasi.</item>

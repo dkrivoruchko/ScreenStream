@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">Idini mikropon</string>
     <string name="webrtc_error_signaling_server_unavailable">Server ora bisa digayuh. Pamirsa bisa uga ora bisa melu.</string>
 
-    <string name="webrtc_method_title">WebRTC: Enggo bareng ing saindenging donya</string>
-    <string name="webrtc_method_summary">Enggo bareng layar sampeyan karo pamirsa ing ngendi wae nganggo pranala.</string>
-    <string name="webrtc_method_conditions">Nonton ing browser · Audio opsional · Butuh internet</string>
+    <string name="webrtc_method_title">Enggo bareng saindenging donya liwat browser (WebRTC)</string>
+    <string name="webrtc_method_summary">Kirim pranala supaya wong liya bisa nonton tanpa aplikasi.</string>
+    <string name="webrtc_method_conditions">Butuh internet · Audio opsional · Dilindhungi tembung sandhi · Tansah dienkripsi</string>
     <string name="webrtc_method_intro">WebRTC ngirim video langsung, uga audio yen sampeyan milih, menyang browser pamirsa liwat internet. Pamirsa gabung nganggo pranala enggo bareng sampeyan, utawa nganggo ID streaming lan sandhi sampeyan.</string>
     <string-array name="webrtc_method_benefits">
         <item>Undang pamirsa ing jaringan liya menyang screenstream.io nganggo ID streaming lan sandhi sampeyan.</item>

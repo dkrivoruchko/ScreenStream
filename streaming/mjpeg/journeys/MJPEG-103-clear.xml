@@ -1,0 +1,7 @@
+<journey name="MJPEG-103-clear">
+  <description>Clear the current marker.</description>
+  <actions>
+    <action>Tap the "Clear search" icon.</action>
+    <action>Verify that the settings search field is empty.</action>
+  </actions>
+</journey>

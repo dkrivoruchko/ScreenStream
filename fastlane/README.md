@@ -1,13 +1,16 @@
 # F-Droid listing
 
-ScreenStream keeps the short and full descriptions for its F-Droid listing in [`metadata/android/`](metadata/android/). F-Droid reads these files from the source checkout for the release it builds. Include listing updates in the release tag so they appear in the F-Droid client and on the website. [F-Droid metadata guide](https://f-droid.org/docs/All_About_Descriptions_Graphics_and_Screenshots/#in-the-applications-source-repository)
+Edit the descriptions in [`metadata/android/`](metadata/android/), one directory per locale. Include changes in the release tag. F-Droid reads the [latest release it knows about](https://f-droid.org/docs/All_About_Descriptions_Graphics_and_Screenshots/#in-the-applications-source-repository).
 
 ## Updating descriptions
 
-1. Start with [`en-US`](metadata/android/en-US/), the fallback locale. Use the [project README](../README.md) for the product overview and the relevant streaming module documentation for mode-specific details. Describe the `FDroid` build and its MJPEG and RTSP modes.
-2. Keep `short_description.txt` on one line and within 80 characters. Keep `full_description.txt` within 4,000 characters. Use UTF-8 plain text with headings, blank lines and `•` bullets. Keep each mode's features and limitations together, with shared requirements at the end.
-3. Update the affected translations in the same change. Each supported listing locale has both description files. Match the English meaning and structure while using natural wording in each language.
+1. Start with [`en-US`](metadata/android/en-US/), F-Droid's fallback locale. Describe only the `FDroid` build (MJPEG, RTSP and VNC).
+2. Use UTF-8 plain text. Keep `short_description.txt` to one line of up to 80 characters without a final period.
+3. Keep `full_description.txt` within 4,000 characters. Use headings, blank lines and `•` bullets. Group each mode's features and limitations together. Put shared requirements last.
+4. Maintain both files in each supported locale. Update affected translations in the same change. Match the English meaning and structure, but use natural wording.
 
-## Catalog overrides
+F-Droid cuts off text that exceeds these limits.
 
-Entries in `fdroiddata` take precedence over the source files here. If the catalog still shows older text after it has indexed the release, check the package YAML and locale overrides. [F-Droid metadata precedence](https://f-droid.org/docs/All_About_Descriptions_Graphics_and_Screenshots/#precedence)
+## If the listing still shows old text
+
+Check which release F-Droid indexed. In [`fdroiddata`](https://f-droid.org/docs/All_About_Descriptions_Graphics_and_Screenshots/#precedence), the package YAML fields `Summary` and `Description` take priority over localized `summary.txt` and `description.txt`. Both sources take priority over the corresponding text here.

@@ -1,0 +1,8 @@
+<journey name="MJPEG-307-last">
+  <description>Select Last frame for Inactive stream image.</description>
+  <actions>
+    <action>Tap the "Inactive stream image" row.</action>
+    <action>Tap "Last frame".</action>
+    <action>Verify that the "Inactive stream image" row shows "Last frame".</action>
+  </actions>
+</journey>

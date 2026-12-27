@@ -1,0 +1,11 @@
+<journey name="MJPEG-205-stretch">
+  <description>Fill the target dimensions.</description>
+  <actions>
+    <action>Tap the "Image size" row.</action>
+    <action>Scroll the editor until "Stretch image" is visible.</action>
+    <action>Verify that the "Stretch image" switch is off.</action>
+    <action>Tap the "Stretch image" row.</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Image size" row shows "640 × 360" with the "Stretch" label.</action>
+  </actions>
+</journey>

@@ -1089,7 +1089,7 @@ internal class RtspStreamingService(
         }
         if (observationAttempt != null && (captureAttempt?.id != observationAttempt || captureAttempt?.stopRequested == true)) return
         if (event is InternalEvent.Error && event.sourceVideoCodec != null &&
-            projectionState.active?.videoEncoder?.isCodecActive(event.sourceVideoCodec) != true
+            projectionState.active?.videoEncoder?.isCurrentCodec(event.sourceVideoCodec) != true
         ) return
         when (event) {
             InternalEvent.Heartbeat -> {

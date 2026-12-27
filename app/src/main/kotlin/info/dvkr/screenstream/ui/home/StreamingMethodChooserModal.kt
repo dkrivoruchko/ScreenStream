@@ -3,17 +3,18 @@ package info.dvkr.screenstream.ui.home
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.minus
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -113,6 +114,7 @@ private fun StreamingMethodChoiceRow(
     ListItem(
         selected = selected,
         onClick = onSelect,
+        contentPadding = ListItemDefaults.ContentPadding - PaddingValues(end = 8.dp),
         shapes = ListItemShapes(
             shape = RectangleShape,
             selectedShape = RectangleShape,
@@ -135,14 +137,11 @@ private fun StreamingMethodChoiceRow(
         trailingContent = {
             TextButton(
                 onClick = onShowDetails,
-                modifier = Modifier.semantics { contentDescription = detailsContentDescription },
+                modifier = Modifier
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = detailsContentDescription },
+                contentPadding = PaddingValues(8.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.app_icon_info),
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.IconSize),
-                )
-                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                 Text(text = stringResource(R.string.app_method_details))
             }
         },

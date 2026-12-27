@@ -1,0 +1,8 @@
+<journey name="MJPEG-305-hide">
+  <description>Hide the name on the page.</description>
+  <actions>
+    <action>Verify that the "Show stream name" switch is on.</action>
+    <action>Tap the "Show stream name" switch.</action>
+    <action>Verify that "Show stream name" is off.</action>
+  </actions>
+</journey>

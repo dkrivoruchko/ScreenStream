@@ -1,0 +1,11 @@
+<journey name="MJPEG-210-half">
+  <description>Set Image size to 50.</description>
+  <actions>
+    <action>Tap the "Image size" row.</action>
+    <action>Tap the "Scale (up to 200%)" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "50" in the focused field.</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Image size" row shows "50%".</action>
+  </actions>
+</journey>

@@ -12,18 +12,17 @@ import io.ktor.server.testing.runTestApplication
 import io.ktor.server.testing.testApplication
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.asByteWriteChannel
-import io.screenstream.core.module.StreamingModule
 import io.screenstream.mjpeg.MjpegCaptureSession.State.Status
 import io.screenstream.mjpeg.http.CioHttpListener
 import io.screenstream.mjpeg.http.HttpDelivery.ClientInfo
 import io.screenstream.mjpeg.http.HttpDelivery.MediaFormat
+import io.screenstream.mjpeg.http.HttpJpegResponse
 import io.screenstream.mjpeg.http.HttpListener
 import io.screenstream.mjpeg.http.HttpRequests
-import io.screenstream.mjpeg.http.HttpResponseHeaders
+import io.screenstream.mjpeg.http.RawHttpConnection
 import io.screenstream.mjpeg.http.UnstartedHttpListenerFixture
 import io.screenstream.mjpeg.http.assertHttpFailure
-import io.screenstream.mjpeg.http.readCrlfLine
-import io.screenstream.mjpeg.http.readHttpResponseHeaders
+import io.screenstream.mjpeg.http.newCaptureAttemptId
 import io.screenstream.mjpeg.http.unusedLoopbackPort
 import io.screenstream.mjpeg.settings.StreamBehaviorSettings.PostStopImage
 import kotlinx.coroutines.CancellationException
@@ -52,12 +51,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.io.InputStream
-import java.net.Socket
-import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -67,11 +62,8 @@ import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TestTimeSource
-import kotlin.time.TimeSource
 import kotlin.uuid.Uuid
 
 /** Deterministic writer output, storage ownership, timing and request accounting. */
@@ -161,7 +153,7 @@ internal class JpegResponseTest {
                     for ((writer, job) in if (reverse) calls.asReversed() else calls) {
                         job.complete()
                         repeat(2) {
-                            requests.retireMedia(writer, 0, listeners)
+                            requests.retireMedia(writer, 0, isListenerCurrent = true)
                             assertTotals(2, 5)
                         }
                     }
@@ -226,7 +218,7 @@ internal class JpegResponseTest {
             assertDetached()
             oldJob.complete()
             repeat(2) {
-                requests.retireMedia(writer, 2, listeners)
+                requests.retireMedia(writer, 2, isListenerCurrent = true)
                 assertDetached()
             }
         } finally {
@@ -398,7 +390,7 @@ internal class JpegResponseTest {
                         generation = Any()
                         store.updateCaptureStatus(attempt, Status.Suspended, null)
                         store.updateCaptureStatus(attempt, Status.Active, generation)
-                        assertTrue(writer.progress.isSlow) // The observation still belongs to the previous source.
+                        assertTrue(writer.progress.isSlow) // The observation still belongs to the previous generation.
                         assertFalse(sampledSlow())
                         writer.close()
                     }
@@ -411,8 +403,8 @@ internal class JpegResponseTest {
             writeJpegResponse(writer, channel)
             assertContentEquals(multipartBytes(listOf(1, 7, 8, 14).map { byteArrayOf(it.toByte()) }), sink.bytes())
             job.complete()
-            requests.retireMedia(writer, 0, setOf(owner.listener))
-            // With even its former source supplied, a retired response cannot contribute slow state.
+            requests.retireMedia(writer, 0, isListenerCurrent = true)
+            // Even with its former generation supplied, a retired response cannot contribute slow state.
             assertFalse(sampledSlow(captureGeneration = checkNotNull(generationBeforeReplacement)))
         } finally {
             channel.cancel(null)
@@ -529,7 +521,7 @@ internal class JpegResponseTest {
                 it.fill(9)
             }
             job.complete()
-            requests.retireMedia(writer, 10, listeners)
+            requests.retireMedia(writer, 10, isListenerCurrent = true)
             val sample = requests.sample(11, generation, listeners)
             assertEquals(0L, sample.clients.single().completedJpegBytes)
             assertEquals(0L, sample.completedJpegBytes)
@@ -929,7 +921,7 @@ internal class JpegResponseTest {
                                 requests.registerMedia(writer, owner.listener, Uuid.random(), "192.0.2.1", 8000, job, 0)
                             }
                             job.invokeOnCompletion {
-                                synchronized(gate) { requests.retireMedia(writer, 10_000, setOf(owner.listener)) }
+                                synchronized(gate) { requests.retireMedia(writer, 10_000, isListenerCurrent = true) }
                                 completed.complete(Unit)
                             }
                             try {
@@ -1085,8 +1077,6 @@ private fun RawSink.flushingChannel(): ByteWriteChannel = object : ByteWriteChan
     override val autoFlush = true
 }
 
-private fun newCaptureAttemptId() = StreamingModule.CaptureAttemptId(StreamingModule.InstanceId(StreamingModule.Id("MJPEG")))
-
 /** Physical CIO handoff and wire termination, independent of deterministic writer interception. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37])
@@ -1115,7 +1105,7 @@ internal class JpegResponseCioTest {
             assertEquals(200, response.status)
             assertEquals("image/jpeg", response.headers["content-type"])
             assertEquals(expected.size.toString(), response.headers["content-length"])
-            assertContentEquals(expected, response.body)
+            assertContentEquals(expected, response.bytes)
             assertEquals(1L, writer.progress.completedJpegs)
             assertEquals(expected.size.toLong(), writer.progress.completedJpegBytes)
             assertFalse(writer.progress.isSlow)
@@ -1140,7 +1130,7 @@ internal class JpegResponseCioTest {
             )
             assertEquals(200, response.status)
             assertEquals("4", response.headers["content-length"])
-            assertContentEquals(byteArrayOf(), response.body)
+            assertContentEquals(byteArrayOf(), response.bytes)
             assertEquals(0L, writer.progress.completedJpegs)
             assertEquals(0L, writer.progress.completedJpegBytes)
         } finally {
@@ -1154,7 +1144,7 @@ internal class JpegResponseCioTest {
         maximumBodyBytes: Int,
         closeConnection: Boolean = true,
         revokeAfterHeaders: Boolean = false,
-    ): WireResponse = withContext(Dispatchers.IO) {
+    ): HttpJpegResponse = withContext(Dispatchers.IO) {
         val port = unusedLoopbackPort()
         val parent = Job()
         val writerEntered = CompletableDeferred<Unit>()
@@ -1183,26 +1173,13 @@ internal class JpegResponseCioTest {
         }
         try {
             withTimeout(15.seconds) { listener.startListening() }
-            Socket().use { socket ->
-                socket.soTimeout = 15_000
-                socket.connect(java.net.InetSocketAddress("127.0.0.1", port), 15_000)
-                socket.getOutputStream().apply {
-                    val connectionHeader = if (closeConnection) "Connection: close\r\n" else ""
-                    write("GET /jpeg HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n$connectionHeader\r\n".toByteArray(Charsets.US_ASCII))
-                    flush()
+            RawHttpConnection(port, "/jpeg", closeConnection = closeConnection).use { response ->
+                if (revokeAfterHeaders) {
+                    withTimeout(5.seconds) { writerEntered.await() }
+                    writer.close()
+                    allowWrite.complete(Unit)
                 }
-                // Read actual bytes to EOF, including connection termination after a revoked response.
-                readResponse(
-                    input = socket.getInputStream().buffered(),
-                    maximumBodyBytes = maximumBodyBytes,
-                    setReadTimeout = { socket.soTimeout = it },
-                ) {
-                    if (revokeAfterHeaders) {
-                        withTimeout(5.seconds) { writerEntered.await() }
-                        writer.close()
-                        allowWrite.complete(Unit)
-                    }
-                }
+                HttpJpegResponse(response.status, response.headers, response.readThroughEof(maximumBodyBytes))
             }
         } finally {
             allowWrite.complete(Unit)
@@ -1214,119 +1191,6 @@ internal class JpegResponseCioTest {
                     withTimeout(15.seconds) { parent.join() }
                 }
             }
-        }
-    }
-}
-
-/** One host-time budget includes status, headers and the EOF needed by the cutoff history. */
-private suspend fun readResponse(
-    input: InputStream,
-    setReadTimeout: (Int) -> Unit,
-    clock: TimeSource = TimeSource.Monotonic,
-    maximumBodyBytes: Int,
-    timeout: Duration = 15.seconds,
-    onHeadersRead: suspend () -> Unit = {},
-): WireResponse {
-    require(maximumBodyBytes in 0 until Int.MAX_VALUE)
-    val deadline = clock.markNow() + timeout
-    fun beforeRead() {
-        val remaining = -deadline.elapsedNow()
-        if (remaining <= Duration.ZERO) throw SocketTimeoutException("Overall CIO response read deadline expired")
-        setReadTimeout(minOf(15.seconds, remaining).inWholeMilliseconds.coerceAtLeast(1).toInt())
-    }
-
-    fun afterRead() {
-        if (deadline.hasPassedNow()) throw SocketTimeoutException("Overall CIO response read deadline expired")
-    }
-
-    val bounded = object : InputStream() {
-        override fun read(): Int {
-            beforeRead()
-            val value = input.read()
-            afterRead()
-            return value
-        }
-
-        override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
-            beforeRead()
-            val count = input.read(bytes, offset, length)
-            afterRead()
-            return count
-        }
-    }
-    val status = readCrlfLine(bounded).split(' ')[1].toInt()
-    val headers = readHttpResponseHeaders { readCrlfLine(bounded) }
-    onHeadersRead()
-    val body = bounded.readNBytes(maximumBodyBytes + 1)
-    check(body.size <= maximumBodyBytes) { "CIO response exceeded $maximumBodyBytes body bytes" }
-    return WireResponse(status, headers, body)
-}
-
-private class WireResponse(val status: Int, val headers: HttpResponseHeaders, val body: ByteArray)
-
-internal class JpegResponseReaderTest {
-    @Test
-    fun excessByteIsRejectedBeforeWaitingForEof(): Unit = runBlocking {
-        val input = object : ByteArrayInputStream("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nXY".toByteArray()) {
-            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
-                if (length > 0 && available() == 0) throw AssertionError("Waited for EOF after exceeding the cap")
-                return super.read(bytes, offset, length)
-            }
-        }
-        assertFailsWith<IllegalStateException> {
-            readResponse(input, setReadTimeout = {}, maximumBodyBytes = 1)
-        }
-        assertEquals(0, input.available())
-    }
-
-    @Test
-    fun socketTimeoutWhileWaitingForEofIsPropagated(): Unit = runBlocking {
-        val failure = SocketTimeoutException("Waiting for response EOF")
-        val input = object : ByteArrayInputStream("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".toByteArray()) {
-            override fun read(bytes: ByteArray, offset: Int, length: Int): Int = throw failure
-        }
-        val thrown = assertFailsWith<SocketTimeoutException> {
-            readResponse(input, setReadTimeout = {}, maximumBodyBytes = 0)
-        }
-        assertSame(failure, thrown)
-    }
-
-    @Test
-    fun progressingHeadersAndBodyShareOneReadDeadline(): Unit = runBlocking {
-        for (duringHeaders in listOf(true, false)) {
-            val clock = TestTimeSource()
-            val budgets = mutableListOf<Int>()
-            var headersRead = false
-            var bodyReads = 0
-            // The third body read returns EOF exactly at the deadline. No later read can catch an overrun.
-            val input = object : ByteArrayInputStream("HTTP/1.1 200 OK\r\nX: y\r\n\r\nab".toByteArray()) {
-                override fun read(): Int {
-                    if (duringHeaders) clock += 1.milliseconds
-                    return super.read()
-                }
-
-                override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
-                    bodyReads++
-                    clock += 2.milliseconds
-                    return super.read(bytes, offset, minOf(length, 1))
-                }
-            }
-            assertFailsWith<SocketTimeoutException> {
-                readResponse(
-                    input,
-                    setReadTimeout = { budgets += it },
-                    clock = clock,
-                    maximumBodyBytes = 2,
-                    timeout = if (duringHeaders) 20.milliseconds else 8.milliseconds,
-                ) {
-                    headersRead = true
-                    clock += 2.milliseconds
-                }
-            }
-            assertEquals(!duringHeaders, headersRead)
-            assertEquals(if (duringHeaders) 0 else 3, bodyReads)
-            assertTrue(budgets.all { it > 0 })
-            assertTrue(budgets.last() < budgets.first())
         }
     }
 }

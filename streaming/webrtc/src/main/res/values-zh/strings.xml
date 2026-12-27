@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">允许麦克风</string>
     <string name="webrtc_error_signaling_server_unavailable">无法连接服务器。观看者可能无法加入。</string>
 
-    <string name="webrtc_method_title">WebRTC：全球共享</string>
-    <string name="webrtc_method_summary">通过链接与任何地方的观看者共享屏幕。</string>
-    <string name="webrtc_method_conditions">浏览器观看 · 可选音频 · 需要互联网</string>
+    <string name="webrtc_method_title">浏览器全球共享（WebRTC）</string>
+    <string name="webrtc_method_summary">发送链接，他人无需应用即可观看。</string>
+    <string name="webrtc_method_conditions">需要互联网 · 可选音频 · 密码保护 · 始终加密</string>
     <string name="webrtc_method_intro">WebRTC 通过互联网将实时视频发送到观看者的浏览器，也可按您的选择发送音频。观看者可通过您的分享链接加入，或使用您的串流 ID 和密码加入。</string>
     <string-array name="webrtc_method_benefits">
         <item>使用您的串流 ID 和密码，邀请其他网络上的观看者访问 screenstream.io。</item>

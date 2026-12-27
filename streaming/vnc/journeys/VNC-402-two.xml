@@ -1,0 +1,6 @@
+<journey name="VNC-402-two">
+    <description>Check concurrent viewers.</description>
+    <actions>
+        <action>Verify that the "Active connections" count in "Statistics" is 2.</action>
+    </actions>
+</journey>

@@ -1,0 +1,9 @@
+<journey name="MJPEG-310-fresh">
+  <description>Renew the PIN each time MJPEG opens.</description>
+  <actions>
+    <action>Tap the "PIN" row.</action>
+    <action>Tap "New on open".</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "PIN" row shows "New PIN on open".</action>
+  </actions>
+</journey>

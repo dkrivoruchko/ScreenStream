@@ -1,0 +1,10 @@
+<journey name="APP-02-light">
+  <description>Request "Never" for Dark theme.</description>
+  <actions>
+    <action>Verify that the "Dark theme" row shows "Always".</action>
+    <action>Tap the "Dark theme" row.</action>
+    <action>Scroll the open menu until "Never" is visible.</action>
+    <action>Verify that the open menu offers "Never".</action>
+    <action>Tap "Never" in the open menu.</action>
+  </actions>
+</journey>

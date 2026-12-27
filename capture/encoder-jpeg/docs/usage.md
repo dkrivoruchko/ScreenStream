@@ -1,21 +1,44 @@
 # Capture and consume JPEGs
 
-[Add the encoder](../README.md#add-the-encoder) and follow the
-[Android host guide](../../engine/docs/usage.md#prepare-the-android-host).
-Call the function below from a cancellable job in the foreground service after
-promotion. Pass the non-null result data from a fresh successful consent request.
-Keep the job so the user can stop capture even during startup.
+[Add the encoder](../README.md#add-the-encoder) to your Android module.
 
-Start with [capture](#run-capture-and-subscribe) and
-[shutdown](#stop-and-check-shutdown). To see progress,
-[read JPEG statistics](#read-jpeg-statistics).
+Before capture, [prepare the Android host](../../engine/docs/usage.md#prepare-the-android-host).
+Obtain fresh consent for each run and promote the service to the foreground before acquiring the projection.
 
-## Run capture and subscribe
+## Run capture
 
-Supply a fast, nonblocking `offer` function. It receives an app-owned JPEG array,
-the capture settings and geometry used for those pixels, the JPEG quality and the
-original read grant time in nanoseconds. Bound any queue behind it and choose what
-to drop when the queue fills.
+<a name="run-capture-and-subscribe"></a>
+Copy the Kotlin file below into your Android module. If you use several capture examples,
+put each in a separate package.
+
+1. Create a `CaptureOwner` named `owner` with the service’s coroutine scope and context.
+   Supply fast, nonblocking callbacks that never throw.
+2. In `offer`, accept a JPEG byte array, the capture settings and geometry used for those
+   pixels, the JPEG quality and the original read grant time in nanoseconds.
+   Initialize everything `offer` uses before starting capture. It runs on a delivery
+   thread. Bound any queue behind it and decide what to drop when full.
+3. In `onFinished`, inspect `Stopped.reason` or `Failed.problem`. In `onFailure`, handle exceptions
+   from projection acquisition, session creation, startup, delivery or [shutdown](#stop-capture).
+4. After foreground promotion, use the non-null consent result as `resultData`.
+
+Start capture with `val job = owner.start(resultData)`. To stop capture, call
+`owner.stop()`. To wait for cleanup, call `job.join()` from a separate, active coroutine.
+Do not block the main thread. Job completion alone does not confirm that the projection stopped.
+
+Call `start` and `stop` on the main thread. Wait for the previous job to finish before starting
+another run. Never join the capture job or restart capture from a callback.
+
+The example fits images within 1280 × 720 and limits
+[read grants](../../engine/docs/settings.md#set-frame-timing) to 30 per second.
+Use `ScreenCaptureParameters()` for the default [image size and timing](../../engine/docs/settings.md).
+Each run creates a fresh `JpegEncoder` with the default
+[compression backend](architecture.md#how-compression-is-selected), `JpegBackendMode.Auto`.
+Choose `JpegBackendMode.FrameworkOnly` at construction to skip native loading.
+
+The example creates the encoder before acquiring the projection.
+`ScreenCaptureSession.create` attaches the encoder synchronously, once per run.
+If session creation throws, stop the projection. On success, only the session may use or stop it.
+Enter `try` immediately after creation so every exit requests stop, even if startup never runs.
 
 ```kotlin
 import android.app.Activity
@@ -23,21 +46,70 @@ import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import io.screenstream.capture.CaptureOutputInfo
+import io.screenstream.capture.FrameRate
+import io.screenstream.capture.OutputSize
 import io.screenstream.capture.ScreenCaptureParameters
 import io.screenstream.capture.ScreenCaptureSession
 import io.screenstream.capture.ScreenCaptureState
+import io.screenstream.capture.jpeg.JpegBackendMode
 import io.screenstream.capture.jpeg.JpegEncoder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-suspend fun captureJpegs(
+class CaptureOwner(
+    private val scope: CoroutineScope,
+    private val context: Context,
+    private val offer: (ByteArray, CaptureOutputInfo, Int, Long) -> Unit,
+    private val onFinished: (ScreenCaptureState.Terminal) -> Unit,
+    private val onFailure: (Exception) -> Unit,
+) {
+    private var captureJob: Job? = null
+
+    fun start(resultData: Intent): Job {
+        check(captureJob?.isCompleted != false) { "Capture is still running" }
+        return startCapture(scope, context, resultData, offer, onFinished, onFailure)
+            .also { captureJob = it }
+    }
+
+    fun stop() {
+        captureJob?.cancel()
+    }
+}
+
+private fun startCapture(
+    scope: CoroutineScope,
+    context: Context,
+    resultData: Intent,
+    offer: (ByteArray, CaptureOutputInfo, Int, Long) -> Unit,
+    onFinished: (ScreenCaptureState.Terminal) -> Unit,
+    onFailure: (Exception) -> Unit,
+): Job = scope.launch {
+    val initial = ScreenCaptureParameters(
+        outputSize = OutputSize.TargetSize(1280, 720),
+        frameRate = FrameRate.MaxFps(30),
+    )
+    val outcome = try {
+        captureJpegs(context, resultData, initial, offer)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        onFailure(failure)
+        return@launch
+    }
+    onFinished(outcome)
+}
+
+private suspend fun captureJpegs(
     context: Context,
     resultData: Intent,
     initial: ScreenCaptureParameters,
     offer: (ByteArray, CaptureOutputInfo, Int, Long) -> Unit,
 ): ScreenCaptureState.Terminal = coroutineScope {
-    val jpeg = JpegEncoder(quality = 80)
+    val jpeg = JpegEncoder(quality = 80, backendMode = JpegBackendMode.Auto)
     val manager = checkNotNull(
         context.getSystemService(MediaProjectionManager::class.java),
     )
@@ -76,54 +148,70 @@ suspend fun captureJpegs(
 }
 ```
 
+The example calls `start()` and `awaitStopped()` concurrently so a failure
+in either can interrupt the other. The child starts capture once while its parent waits for
+shutdown. If creation fails and stopping the projection also throws an ordinary exception,
+the example preserves the original failure.
+
+`startCapture` reports the result through `onFinished` or `onFailure`.
+If capture exits with `CancellationException`, neither callback runs.
+Cancelling the job cannot retract a callback already in progress.
+Use job completion for cleanup. It does not confirm that the projection stopped.
+
 ### Startup
 
-The factory attaches the encoder once. If creation fails, the app must stop the
-projection. After success only the session can use or stop it. Always create a
-fresh encoder for a new run.
+The example ignores the startup result. Only `ScreenCaptureStart.Ready`
+confirms readiness. `ScreenCaptureStart.Stopped` means capture stopped before
+readiness. Neither result guarantees an image or fresh pixels.
 
-The example subscribes before starting capture. Initialize everything the callback
-uses first. A JPEG can arrive before `start` returns.
+The example subscribes before starting capture. A JPEG can arrive before
+`start` returns. Check that `offer` receives a nonempty JPEG. Your app owns
+the byte array.
 
-The example ignores the startup result. Only `ScreenCaptureStart.Ready` confirms
-readiness. `ScreenCaptureStart.Stopped` means capture stopped before readiness.
-Neither result guarantees a JPEG. Keep the main Looper responsive and follow the
-[startup and cancellation rules](../../engine/docs/usage.md#startup-and-cancellation).
-Startup and the passive shutdown wait run concurrently so a failure in either can
-interrupt the other.
+Keep the main Looper responsive. See
+[Startup and cancellation](../../engine/docs/usage.md#startup-and-cancellation).
 
-### Subscriber failures
+## Stop capture
 
-If starting the delivery thread or calling `offer` fails, the subscription ends.
-`consumeFrames` propagates the failure unless cancellation wins. If `offer` throws
-`CancellationException`, capture can continue without a subscriber. Other uncaught
-failures in the [subscriber coroutine](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/launch.html)
-cancel the capture scope. Handle those around `captureJpegs`. To keep capturing
-after a recoverable consumer failure, handle it inside the child and let
-cancellation propagate.
-
-## Stop and check shutdown
-
-Cancel the owning job to stop. The example requests stop in `finally` inside
+<a name="stop-and-check-shutdown"></a>
+`owner.stop()` cancels the capture job, even during startup.
+If a session exists, the `finally` block calls `requestStop()` inside
 [`coroutineScope`](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/coroutine-scope.html),
-before scope exit waits for children. This also covers a run that never started.
-Let caller cancellation propagate.
+before scope exit waits for children.
 
-1. Handle acquisition and factory failures and any startup `ScreenCaptureException`
-   around the call. Use its `problem` for decisions.
-2. On normal return, inspect `Stopped.reason` or `Failed.problem`. A failed capture
-   can shut down successfully. The example waits for the subscriber too.
-3. Handle `ScreenCaptureShutdownException` separately. Its `outcome` can be null.
-   Neither a cancelled wait nor a shutdown failure returns projection ownership.
+Cancellation alone leaves shutdown unconfirmed.
+[Limit the remaining wait](../../engine/docs/usage.md#limit-the-remaining-wait)
+if service teardown requires confirmation. Call `confirmShutdown` in `finally`
+immediately after `session.requestStop()`. Report shutdown only through the
+helper’s callbacks. Do not report it again from `onFinished` or `onFailure`.
+Handle startup errors separately. If shutdown remains unconfirmed, apply
+your service’s failure policy.
 
-If your [foreground service](../../engine/docs/usage.md#prepare-the-android-host)
-needs shutdown confirmation before teardown, add the engine’s
-[bounded shutdown check](../../engine/docs/usage.md#limit-the-remaining-wait)
-immediately after `requestStop()` in `finally`. Record that result once and apply
-the service’s failure policy if shutdown remains unconfirmed. The budget covers
-only the remaining engine wait. Callback completion has no deadline.
-`awaitStopped()` alone can return while encoding, delivery and graphics cleanup
-continue. Keep callback resources alive until the subscriber job actually finishes.
+The budget covers only the remaining engine wait. Callback completion has no
+deadline. `awaitStopped()` waits without requesting stop. It can return while
+encoding, delivery and graphics cleanup continue. The example also waits for
+the subscriber. Keep callback resources alive until its job finishes.
+
+## Handle failures
+
+A failed capture can shut down successfully. In that case, `onFinished` can
+receive `Failed`.
+
+| Where it failed | What to check |
+| --- | --- |
+| Setup or startup | Handle projection acquisition and session creation errors. For a startup `ScreenCaptureException`, use its `problem`. |
+| Capture | `consumeFrames` can return normally when capture fails. During the run, check `session.state.value`. |
+| Encoding | Check [`encodingFailureCount`](monitoring.md#understand-encoder-metrics). Capture can continue with the previous compatible JPEG still available. Some encoding failures can end the run. |
+| <a name="subscriber-failures"></a>Delivery | If the delivery thread fails to start or the callback throws, the subscription ends. `consumeFrames` propagates the failure unless cancellation wins. |
+| Shutdown | Handle `ScreenCaptureShutdownException` separately. Its `outcome` can be null. Neither a cancelled wait nor a shutdown failure returns projection ownership. |
+
+If images stop arriving, [check capture, encoding and delivery](monitoring.md#if-jpegs-stop-arriving).
+
+If `offer` throws `CancellationException`, capture can continue without a
+subscriber. Other uncaught failures in the
+[subscriber coroutine](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/launch.html)
+cancel the capture scope. To keep capturing after a recoverable consumer
+failure, handle it inside the child and let cancellation propagate.
 
 ## Keep a frame
 
@@ -141,119 +229,14 @@ selected can arrive after a setting changes, cancellation or stop. The elapsed
 realtime sample `readGrantTimeNs` precedes the engine’s buffer borrow. Both
 [replay and re-encoding](architecture.md#when-pixels-can-return) can repeat it.
 
-## Read JPEG statistics
-
-`val stats = jpeg.snapshotStats()` reads one immutable snapshot inside
-`captureJpegs`. Counts accumulate for this encoder and can change after
-capture stops.
-
-| Field | What it measures |
-| --- | --- |
-| `encodedFrameCount` | Successful encodes, including re-encodes and discarded JPEGs. |
-| `publishedFrameCount` | JPEGs added to the cache, even without a subscriber. |
-| `deliveredFrameCount` | Normal callback returns, including replays. |
-| `encodedFps` | Successful encodes in the last full one-second window. |
-| `encodingFailureCount` | Failed encodes. A native attempt and its retry count as one encode. |
-| `callbackFailureCount` | Failed deliveries after JPEG selection, including replays. |
-
-FPS windows start when the encoder attaches. The example below shows a dash
-for `null` until the first window ends. Zero means an empty window. A later
-snapshot can include an encode that finished in that window but was counted late.
-
-A snapshot taken before `offer` returns excludes the current callback.
-A normal return counts even if your queue drops the copy. Slow subscribers
-can skip publications. Subtracting counts cannot measure dropped frames. See
-[how to read the counters](architecture.md#read-the-counters) and
-[`JpegStats`](../src/main/kotlin/io/screenstream/capture/jpeg/JpegStats.kt)
-for details. Inside `captureJpegs`, `session.stats.value` reads the engine’s
-separate `StateFlow` of RGBA capture statistics.
-
-### Show live statistics
-
-For live updates, add a fast, thread-safe, nonthrowing
-`showStats: (String) -> Unit` parameter before `offer` and import
-`kotlinx.coroutines.delay`. Supply `showStats` in your app.
-Replace only `session.awaitStopped()` in the
-[capture example](#run-capture-and-subscribe). Keep the outer `finally`.
-
-```kotlin
-val refresh = launch {
-    while (true) {
-        val s = jpeg.snapshotStats()
-        showStats(
-            "Encoded ${s.encodedFrameCount}, " +
-                "published ${s.publishedFrameCount}, " +
-                "delivered ${s.deliveredFrameCount}, " +
-                "encode FPS ${s.encodedFps ?: "—"}"
-        )
-        delay(1_000)
-    }
-}
-try {
-    session.awaitStopped()
-} finally {
-    refresh.cancel()
-}
-```
-
-The child coroutine samples even when no frames arrive. Cancel it on exit so
-the scope can finish. A refresh can still be running when cancelled. Keep
-its resources alive until the capture job finishes.
-
-### If JPEGs stop arriving
-
-1. Check `session.state`. Failure to allocate the current RGBA buffers can end
-   capture. For a suspension, correct the image request or
-   [retry a settled suspension](../../engine/docs/settings.md#resume-a-suspended-session).
-   Changing quality cannot resume capture.
-2. Check that the subscriber is still running. Compare `encodingFailureCount`
-   with `callbackFailureCount`. A failed encode can leave the previous
-   compatible JPEG available.
-3. Follow the engine’s [observation rules](../../engine/docs/settings.md#observe-capture).
-   Diagnostic events can be lost. Engine flows stay open after shutdown.
-   Collect them in a separate scope or cancel the collectors on exit so
-   `captureJpegs` can finish.
-
-## Change settings and check progress
-
-For controls during capture, expose `session` and `jpeg` inside the protected
-`try` block before startup and detach the controls on exit. Choose the backend at
-construction. Use `JpegEncoder(backendMode = JpegBackendMode.FrameworkOnly)` to
-skip native loading. The default is [`Auto`](architecture.md#how-compression-is-selected).
-
-This excerpt runs in a serialized app control with `var desired = initial` kept
-across edits. Add the import `io.screenstream.capture.FrameRate`. Supply
-`showQualityUnavailable()` for your UI.
-
-```kotlin
-val next = desired.copy(frameRate = FrameRate.MaxFps(15))
-if (session.tryUpdate(next)) {
-    desired = next
-}
-if (!jpeg.tryUpdateQuality(70)) {
-    showQualityUnavailable()
-}
-```
-
-The two requests are independent. Each returns true on acceptance, and a later
-edit can supersede it. A capture update can be too early or too late. Check
-[`session.state`](../../engine/docs/settings.md#check-which-settings-took-effect)
-for the applied output. Handle `ScreenCaptureException` at the update site.
-
-Quality is a hint from 0 to 100. Invalid values throw `IllegalArgumentException`
-even after stop. You can set quality before attachment. While admission is open,
-repeating the same value succeeds without requesting work. A change clears the
-cache and can re-encode existing pixels. After admission closes a valid update
-returns false. Inspect each delivered frame for the quality actually used.
-
 ## Replace a subscriber
 
 Only one `consumeFrames` call can hold the subscription, even before attachment.
 A competing call throws `IllegalStateException`. With no active subscriber and
 admission closed, the call returns immediately. Encoding can run without a subscriber.
 
-1. Keep the `Job` returned by the first `launch` in the
-   [capture example](#run-capture-and-subscribe).
+1. In [`captureJpegs`](#run-capture), keep the subscriber’s
+   `Job` returned by `launch(start = CoroutineStart.UNDISPATCHED)`.
 2. From another live coroutine, call [`cancelAndJoin()`](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/cancel-and-join.html)
    on that job. If the wait is cancelled, wait for completion from a live owner
    before releasing resources or replacing the subscriber.
@@ -266,4 +249,46 @@ Each subscription has a dedicated delivery thread. `cancel()` requests cancellat
 A selected callback can still begin. Even on cancellation, `consumeFrames` waits
 for that callback to finish. Never wait inside the callback for its own subscription
 to finish. A blocked callback can delay replacement and
-[completion of the enclosing scope](#stop-and-check-shutdown) indefinitely.
+[completion of the enclosing scope](#stop-capture) indefinitely.
+
+## Change settings
+
+<a name="change-settings-and-check-progress"></a>
+For controls during capture, expose `session` and `jpeg` inside the protected
+`try` block after creation and before startup. Detach the controls on exit.
+
+Serialize edits and keep `var desired = initial` across changes.
+See how [`CaptureControls`](../../engine/docs/settings.md#change-settings-and-recover)
+serializes updates and retries.
+
+1. To lower the read limit, create `val next = desired.copy(frameRate = FrameRate.MaxFps(15))`.
+2. Set `desired = next` only if `session.tryUpdate(next)` returns `true`.
+   Handle `ScreenCaptureException` at the update site.
+3. Check [`session.state`](../../engine/docs/settings.md#check-which-settings-took-effect)
+   for the applied output. If capture is suspended, follow the
+   [recovery steps](../../engine/docs/settings.md#resume-a-suspended-session).
+
+A capture update can be too early or too late. A later edit can supersede an
+accepted request.
+
+To change JPEG quality independently, call `jpeg.tryUpdateQuality(70)`.
+A `true` result confirms acceptance. Rapid changes can coalesce. If the call
+returns `false`, the encoder has stopped accepting work. Tell the user that
+quality changes are unavailable for this run.
+
+Quality is a hint from 0 to 100. Invalid values throw `IllegalArgumentException`
+even after stop. You can set quality before attachment. While admission is open,
+repeating the same value succeeds without requesting work. A change clears the
+cache and can re-encode existing pixels. Inspect each delivered frame for the
+quality actually used.
+
+## Monitor encoding and delivery
+
+<a name="read-encoder-statistics"></a>
+Call `jpeg.snapshotStats()` from any thread. The snapshot covers one encoder.
+It counts encodes, cache publications and callback results separately. Encoding
+and delivery can finish after capture stops, so later snapshots can change.
+
+- <a name="read-jpeg-statistics"></a>[Understand encoder metrics](monitoring.md#understand-encoder-metrics).
+- <a name="show-live-statistics"></a>[Show live metrics](monitoring.md#show-live-metrics).
+- <a name="if-jpegs-stop-arriving"></a>[Check why JPEGs stopped arriving](monitoring.md#if-jpegs-stop-arriving).

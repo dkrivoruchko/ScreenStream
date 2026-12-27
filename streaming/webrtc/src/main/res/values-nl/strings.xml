@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">Microfoon toestaan</string>
     <string name="webrtc_error_signaling_server_unavailable">Kan de server niet bereiken. Kijkers kunnen mogelijk niet deelnemen.</string>
 
-    <string name="webrtc_method_title">WebRTC: Wereldwijd delen</string>
-    <string name="webrtc_method_summary">Deel je scherm via een link met kijkers waar ook ter wereld.</string>
-    <string name="webrtc_method_conditions">Kijken in browser · Optionele audio · Internet vereist</string>
+    <string name="webrtc_method_title">Wereldwijd delen via de browser (WebRTC)</string>
+    <string name="webrtc_method_summary">Stuur een link zodat anderen zonder app kunnen kijken.</string>
+    <string name="webrtc_method_conditions">Internet vereist · Audio optioneel · Beveiligd met wachtwoord · Altijd versleuteld</string>
     <string name="webrtc_method_intro">WebRTC stuurt live video, en desgewenst audio, via internet naar de browsers van kijkers. Kijkers doen mee via je deellink of met je stream-ID en wachtwoord.</string>
     <string-array name="webrtc_method_benefits">
         <item>Nodig kijkers op andere netwerken uit op screenstream.io met je stream-ID en wachtwoord.</item>

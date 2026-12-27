@@ -8,6 +8,8 @@ import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
 import io.screenstream.core.module.StreamingModule.CaptureAttemptId
+import io.screenstream.core.networkaddress.IpKey
+import io.screenstream.core.networkaddress.NetworkAddress
 import io.screenstream.mjpeg.MjpegCaptureSession.State.Status
 import io.screenstream.mjpeg.http.HttpDelivery.Info
 import io.screenstream.mjpeg.http.HttpDelivery.MediaFormat
@@ -19,12 +21,13 @@ import io.screenstream.mjpeg.http.media.JpegStore
 import io.screenstream.mjpeg.http.web.WebRoutes
 import io.screenstream.mjpeg.http.web.WebRoutes.WebSocketAdmission
 import io.screenstream.mjpeg.http.web.WebState
-import io.screenstream.mjpeg.networkaddress.IpAddressKey
-import io.screenstream.mjpeg.networkaddress.NetworkAddress
+import io.screenstream.mjpeg.network.AddressGroup
+import io.screenstream.mjpeg.reportMjpegFailure
 import io.screenstream.mjpeg.settings.AccessSettings
 import io.screenstream.mjpeg.settings.SecretValue
 import io.screenstream.mjpeg.settings.StreamBehaviorSettings.PostStopImage
 import io.screenstream.mjpeg.settings.WebPageSettings
+import io.screenstream.mjpeg.sharesCauseWith
 import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -82,7 +85,7 @@ internal class KtorHttpDelivery(
     private val access = HttpAccess()
     private val jpegStore = JpegStore()
     private val webRoutes = WebRoutes(context, this)
-    private val plannedServers = LinkedHashMap<Long, PlannedServer>()
+    private val plannedServers = LinkedHashMap<SocketKey, PlannedServer>()
     private val socketOwners = HashMap<SocketKey, SocketOwner>()
     private val requests = HttpRequests()
     private var started = false
@@ -96,7 +99,7 @@ internal class KtorHttpDelivery(
             delay(STATISTICS_INTERVAL)
             synchronized(controlMonitor) {
                 if (closing) return@launch
-                sampleAndPublishStatistics()
+                sampleAndPublishStatisticsLocked()
             }
         }
     }
@@ -108,10 +111,12 @@ internal class KtorHttpDelivery(
             runtimeJob.join()
             synchronized(controlMonitor) {
                 socketOwners.clear()
-                sampleAndPublishStatistics()
+                sampleAndPublishStatisticsLocked()
             }
         } catch (cause: Throwable) {
-            log.e("Http.cleanup", "HTTP cleanup failed", cause)
+            if (synchronized(controlMonitor) { cleanupCause == null && !cause.sharesCauseWith(fatalCause) }) {
+                log.reportMjpegFailure("Http.cleanup", "HTTP cleanup failed", cause)
+            }
             throw cause
         }
         synchronized(controlMonitor) { cleanupCause }?.let { throw it }
@@ -132,50 +137,44 @@ internal class KtorHttpDelivery(
             jpegStore.installLogo(logoBytes)
             updateConfigurationLocked(accessSettings, postStopImage, webSettings)
             started = true
-            publishWebState()
-            addSocketOwners()
+            publishWebStateLocked()
+            addSocketOwnersLocked()
         }
         launchSocketOwners(owners)
         sampler.start()
         return synchronized(controlMonitor) { !closing }
     }
 
-    override suspend fun configureServers(addresses: List<NetworkAddress>, port: Int) {
+    override suspend fun configureServers(addresses: List<AddressGroup>, port: Int) {
         currentCoroutineContext().ensureActive()
-        val (owners, listeners, jobsToCancel) = synchronized(controlMonitor) {
+        val listeners = mutableListOf<HttpListener>()
+        val jobsToCancel = mutableListOf<Job>()
+        val owners = synchronized(controlMonitor) {
             if (closing) return
             require(port in 1..65535)
-            require(addresses.mapTo(HashSet()) { it.id }.size == addresses.size) { "Duplicate address identities" }
-            require(addresses.mapTo(HashSet()) { it.ipKey }.size == addresses.size) { "Duplicate scoped sockets" }
-            val retiringEntries = plannedServers.toMutableMap()
-            val plannedEntries = addresses.map { address ->
-                val previous = retiringEntries[address.id]
-                if (previous != null && previous.port == port) {
-                    retiringEntries.remove(address.id)
-                    check(previous.key == SocketKey(address.ipKey, port)) { "Address identity changed its scoped IP" }
-                    previous
-                } else {
-                    PlannedServer(address, port)
-                }
-            }
-            // A later invalid socket must not leak earlier metadata into a future publication.
+            require(addresses.mapTo(HashSet()) { it.ip }.size == addresses.size) { "Duplicate scoped sockets" }
+            val retiringServers = plannedServers.toMutableMap()
             plannedServers.clear()
-            addresses.forEachIndexed { index, address ->
-                val entry = plannedEntries[index]
-                entry.address = address
-                plannedServers[address.id] = entry
-            }
-            val listeners = retiringEntries.values.mapNotNull { it.listener }
-            val jobsToCancel = buildList {
-                for (entry in retiringEntries.values) {
-                    val listener = entry.listener
-                    if (listener != null) addAll(requests.cutoff(listener, entry.id, SystemClock.elapsedRealtime()))
+            for (address in addresses) {
+                val key = SocketKey(address.ip, port)
+                val previous = retiringServers[key]
+                if (previous != null && address.retainsInterfacesOf(previous.address)) {
+                    retiringServers.remove(key)
+                    previous.address = address
+                    plannedServers[key] = previous
+                } else {
+                    plannedServers[key] = PlannedServer(address, key)
                 }
+            }
+            for (server in retiringServers.values) {
+                val listener = server.listener ?: continue
+                listeners.add(listener)
+                jobsToCancel.addAll(requests.cutoff(listener, server.id, SystemClock.elapsedRealtime()))
             }
             socketOwners.values.forEach { it.changes.trySend(Unit) }
-            val owners = addSocketOwners()
-            publishControlInfo()
-            Triple(owners, listeners, jobsToCancel)
+            val newOwners = addSocketOwnersLocked()
+            publishControlInfoLocked()
+            newOwners
         }
         // Accepted owners start independently of caller cancellation, before fallible cutoff actions.
         launchSocketOwners(owners)
@@ -192,11 +191,11 @@ internal class KtorHttpDelivery(
     override fun retryServer(id: Uuid) {
         val ownerChanges = synchronized(controlMonitor) {
             if (!started || closing) return
-            val entry = plannedServers.values.firstOrNull { it.id == id && it.state is ServerState.Failed } ?: return
-            entry.bindAttempts = 0
-            entry.state = ServerState.Pending
-            publishControlInfo()
-            checkNotNull(socketOwners[entry.key]).changes
+            val server = plannedServers.values.firstOrNull { it.id == id && it.state is ServerState.Failed } ?: return
+            server.bindAttempts = 0
+            server.state = ServerState.Pending
+            publishControlInfoLocked()
+            checkNotNull(socketOwners[server.key]).changes
         }
         ownerChanges.trySend(Unit)
     }
@@ -212,15 +211,15 @@ internal class KtorHttpDelivery(
 
     override fun registerCapture(id: CaptureAttemptId, initialCaptureGeneration: Any): Boolean = synchronized(controlMonitor) {
         if (!started || closing || !jpegStore.registerCapture(id, initialCaptureGeneration)) return false
-        publishWebState()
+        publishWebStateLocked()
         true
     }
 
-    override fun updateCaptureStatus(id: CaptureAttemptId, state: Status, captureGeneration: Any?) {
+    override fun updateCaptureStatus(id: CaptureAttemptId, status: Status, captureGeneration: Any?) {
         try {
             synchronized(controlMonitor) {
-                jpegStore.updateCaptureStatus(id, state, captureGeneration)
-                publishWebState()
+                jpegStore.updateCaptureStatus(id, status, captureGeneration)
+                publishWebStateLocked()
             }
         } catch (cause: Throwable) {
             fail("Http.captureState", "HTTP capture state update failed", cause)
@@ -230,16 +229,18 @@ internal class KtorHttpDelivery(
     override fun offerJpeg(expectedCaptureGeneration: Any, byteCount: Int, copyTo: (ByteArray) -> Unit) {
         val imageKindChanged = jpegStore.offerJpeg(expectedCaptureGeneration, byteCount, copyTo)
         if (!imageKindChanged) return
-        synchronized(controlMonitor) { publishWebState() }
+        synchronized(controlMonitor) { publishWebStateLocked() }
     }
 
     private fun fail(tag: String, message: String, cause: Throwable) {
         try {
-            log.e(tag, message, cause)
-            synchronized(controlMonitor) {
+            val first = synchronized(controlMonitor) {
+                val report = fatalCause == null
                 fatalCause = fatalCause ?: cause
-                publishControlInfo()
+                publishControlInfoLocked()
+                report
             }
+            if (first) log.reportMjpegFailure(tag, message, cause)
         } finally {
             requestStop()
         }
@@ -248,21 +249,25 @@ internal class KtorHttpDelivery(
     override fun requestStop() = requestStop(null)
 
     private fun requestStop(failure: Throwable?) {
-        val (listeners, jobs) = synchronized(controlMonitor) {
+        var report = false
+        val work = synchronized(controlMonitor) {
             if (failure != null && fatalCause == null) {
+                report = true
                 fatalCause = failure
-                if (closing) publishControlInfo()
+                if (closing) publishControlInfoLocked()
             }
-            if (closing) return
+            if (closing) return@synchronized null
             closing = true
             val jobs = requests.closeAll()
             jpegStore.dispose()
             val listeners = plannedServers.values.mapNotNull { it.listener }
             plannedServers.clear()
-            publishWebState()
-            publishControlInfo()
+            publishWebStateLocked()
+            publishControlInfoLocked()
             listeners to jobs
         }
+        if (report) log.reportMjpegFailure("Http.listener", "HTTP listener worker failed", failure)
+        val (listeners, jobs) = work ?: return
         fun requestCancellation(action: () -> Unit) {
             try {
                 action()
@@ -285,12 +290,14 @@ internal class KtorHttpDelivery(
     }
 
     private fun recordCleanupFailure(tag: String, message: String, cause: Throwable) {
-        log.e(tag, message, cause)
-        synchronized(controlMonitor) {
+        val first = synchronized(controlMonitor) {
+            val report = cleanupCause == null && !cause.sharesCauseWith(fatalCause)
             cleanupCause = cleanupCause ?: cause
             fatalCause = fatalCause ?: cause
-            publishControlInfo()
+            publishControlInfoLocked()
+            report
         }
+        if (first) log.reportMjpegFailure(tag, message, cause)
     }
 
     override fun isListenerActive(listener: HttpListener): Boolean = synchronized(controlMonitor) { isListenerActiveLocked(listener) }
@@ -326,7 +333,7 @@ internal class KtorHttpDelivery(
                 val writer = admission.writer
                 job.invokeOnCompletion {
                     synchronized(controlMonitor) {
-                        requests.retireMedia(writer, SystemClock.elapsedRealtime(), currentListeners())
+                        requests.retireMedia(writer, SystemClock.elapsedRealtime(), isListenerActiveLocked(listener))
                     }
                 }
                 writer.respond(call)
@@ -342,7 +349,7 @@ internal class KtorHttpDelivery(
         token: String?,
         accessCookie: String?,
     ): MediaAdmission {
-        val now = SystemClock.elapsedRealtime()
+        val nowMillis = SystemClock.elapsedRealtime()
         if (!access.allowsViewing(token, accessCookie)) return MediaAdmission.Rejected(HttpStatusCode.Forbidden)
         val server = currentServerForLocked(listener)
         if (server == null || !job.isActive) {
@@ -354,10 +361,10 @@ internal class KtorHttpDelivery(
             writer = writer,
             listener = listener,
             serverId = server.id,
-            ip = call.request.local.remoteAddress,
-            port = call.request.local.remotePort,
+            remoteIp = call.request.local.remoteAddress,
+            remotePort = call.request.local.remotePort,
             job = job,
-            now = now,
+            nowMillis = nowMillis,
         )
         return MediaAdmission.Accepted(writer)
     }
@@ -387,7 +394,7 @@ internal class KtorHttpDelivery(
     }
 
     /** Requires [controlMonitor]. Publishes fresh image and page state, or null before activation and during shutdown. */
-    private fun publishWebState() {
+    private fun publishWebStateLocked() {
         if (!started || closing) {
             webState.value = null
             return
@@ -407,17 +414,17 @@ internal class KtorHttpDelivery(
         if (access.requiresCredentialRotation(accessSettings)) requests.closeMediaReaders()
         val webSocketJobsToCancel = if (access.updateSettings(accessSettings)) {
             val jobs = requests.clearEndpointsAndGetWebSocketJobs()
-            if (started) info.value = info.value.copy(clients = emptyList()) else sampleAndPublishStatistics()
+            if (started) info.value = info.value.copy(clients = emptyList()) else sampleAndPublishStatisticsLocked()
             jobs
         } else emptyList()
         jpegStore.updateFallbackPolicy(postStopImage)
         pageSettings = webSettings
-        publishWebState()
+        publishWebStateLocked()
         return webSocketJobsToCancel
     }
 
-    private fun isServerCurrent(server: PlannedServer): Boolean =
-        !closing && plannedServers[server.address.id] === server
+    private fun isServerCurrentLocked(server: PlannedServer): Boolean =
+        !closing && plannedServers[server.key] === server
 
     /** Admission requires the exact current transport, including while binding. */
     private fun currentServerForLocked(listener: HttpListener): PlannedServer? =
@@ -426,11 +433,11 @@ internal class KtorHttpDelivery(
     private fun isListenerActiveLocked(listener: HttpListener): Boolean =
         currentServerForLocked(listener) != null
 
-    private fun currentListeners(): Set<HttpListener> =
+    private fun currentListenersLocked(): Set<HttpListener> =
         if (closing) emptySet() else plannedServers.values.mapNotNullTo(HashSet()) { it.listener }
 
-    /** Insert under the gate; launch afterwards so dispatch cannot run transport work inside it. */
-    private fun addSocketOwners(): List<SocketOwner> {
+    /** Insert under the control monitor. Launch afterwards so transport work runs outside it. */
+    private fun addSocketOwnersLocked(): List<SocketOwner> {
         if (!started || closing || !runtimeJob.isActive) return emptyList()
         return plannedServers.values.mapNotNull { server ->
             if (server.key in socketOwners) return@mapNotNull null
@@ -451,7 +458,7 @@ internal class KtorHttpDelivery(
             val retryDelayMillis: Long
             val attemptAddress = synchronized(controlMonitor) {
                 if (closing) return
-                val current = plannedServers.values.firstOrNull { it.key == owner.key }
+                val current = plannedServers[owner.key]
                 if (current == null) {
                     if (socketOwners[owner.key] === owner) socketOwners.remove(owner.key)
                     return
@@ -461,8 +468,8 @@ internal class KtorHttpDelivery(
                 if (server.bindAttempts >= MAX_BIND_ATTEMPTS || retryDelayMillis > 0L) null else {
                     server.bindAttempts++
                     server.state = ServerState.Pending
-                    publishControlInfo()
-                    server.address
+                    publishControlInfoLocked()
+                    server.address.representative
                 }
             }
             if (attemptAddress == null) {
@@ -475,7 +482,7 @@ internal class KtorHttpDelivery(
             }
             runBindAttempt(server, attemptAddress)
             synchronized(controlMonitor) {
-                server.retryAtElapsedRealtimeMillis = if (isServerCurrent(server) && server.bindAttempts < MAX_BIND_ATTEMPTS) {
+                server.retryAtElapsedRealtimeMillis = if (isServerCurrentLocked(server) && server.bindAttempts < MAX_BIND_ATTEMPTS) {
                     SystemClock.elapsedRealtime() + RETRY_DELAY_MILLIS
                 } else 0L
             }
@@ -485,33 +492,28 @@ internal class KtorHttpDelivery(
     private suspend fun runBindAttempt(entry: PlannedServer, address: NetworkAddress) {
         var listener: HttpListener? = null
         var failure: ServerFailure? = null
+        var cancelled = false
         try {
             failure = try {
-                listener = listenerFactory(runtimeJob, checkNotNull(address.ip.hostAddress), entry.port) { physicalListener ->
+                listener = listenerFactory(runtimeJob, checkNotNull(address.ip.hostAddress), entry.key.port) { physicalListener ->
                     webRoutes.installRoutes(this, physicalListener)
                 }
                 synchronized(controlMonitor) {
-                    if (!isServerCurrent(entry)) return
+                    if (!isServerCurrentLocked(entry)) return
                     entry.listener = listener
                 }
                 listener.startListening()
                 synchronized(controlMonitor) {
-                    if (!isServerCurrent(entry) || entry.listener !== listener) return
+                    if (!isServerCurrentLocked(entry) || entry.listener !== listener) return
                     entry.state = ServerState.Listening
-                    publishControlInfo()
+                    publishControlInfoLocked()
                 }
                 listener.awaitTermination()
                 ServerFailure.IoFailure
             } catch (cause: Exception) {
                 // A canceled physical engine can fail its await while this persistent owner is active.
                 currentCoroutineContext().ensureActive()
-                if (cause !is CancellationException) {
-                    log.w(
-                        "Http.listener",
-                        "HTTP listener attempt failed: interfaceType=${address.interfaceType.name}, " +
-                                "attempt=${entry.bindAttempts}, exceptionType=${cause.javaClass.simpleName}",
-                    )
-                }
+                cancelled = cause is CancellationException
                 when (cause) {
                     is SecurityException -> ServerFailure.PermissionDenied
                     is BindException -> ServerFailure.AddressUnavailable
@@ -524,18 +526,23 @@ internal class KtorHttpDelivery(
             if (cause !is CancellationException) requestStop(cause)
             throw cause
         } finally {
+            var finalFailure: ServerFailure? = null
             val jobsToCancel = synchronized(controlMonitor) {
                 val jobs = if (entry.listener === listener) {
                     entry.listener = null
                     listener?.let { requests.cutoff(it, entry.id, SystemClock.elapsedRealtime()) }.orEmpty()
                 } else emptyList()
-                if (isServerCurrent(entry)) {
+                if (isServerCurrentLocked(entry)) {
                     failure?.let {
                         entry.state = ServerState.Failed(it, entry.bindAttempts)
-                        publishControlInfo()
+                        if (!cancelled && entry.bindAttempts == MAX_BIND_ATTEMPTS) finalFailure = it
+                        publishControlInfoLocked()
                     }
                 }
                 jobs
+            }
+            finalFailure?.let {
+                log.w("Http.listener", "HTTP listener failed: interfaceType=${address.interfaceType.name}, reason=$it")
             }
             withContext(NonCancellable) {
                 try {
@@ -554,7 +561,7 @@ internal class KtorHttpDelivery(
     }
 
     /** Preserve the last statistics sample when listener state or failure changes. */
-    private fun publishControlInfo() {
+    private fun publishControlInfoLocked() {
         info.value = info.value.copy(
             servers = if (closing) emptyList() else plannedServers.values.map { it.toServerInfo() },
             clients = if (closing) emptyList() else info.value.clients,
@@ -562,38 +569,37 @@ internal class KtorHttpDelivery(
         )
     }
 
-    private fun sampleAndPublishStatistics() {
-        val now = SystemClock.elapsedRealtime()
-        val sample = requests.sample(now, jpegStore.snapshot().captureGeneration, currentListeners())
+    private fun sampleAndPublishStatisticsLocked() {
+        val nowMillis = SystemClock.elapsedRealtime()
+        val sample = requests.sample(nowMillis, jpegStore.snapshot().captureGeneration, currentListenersLocked())
         info.value = info.value.copy(
             clients = if (closing) emptyList() else sample.clients,
             completedJpegs = sample.completedJpegs,
             completedJpegBytes = sample.completedJpegBytes,
-            sampledAtElapsedRealtimeMillis = now,
+            sampledAtElapsedRealtimeMillis = nowMillis,
         )
     }
 
     /** One planned incarnation; metadata edits and physical bind retries preserve its UUID. */
-    private class PlannedServer(var address: NetworkAddress, val port: Int) {
+    private class PlannedServer(var address: AddressGroup, val key: SocketKey) {
         val id = Uuid.random()
-        val key = SocketKey(address.ipKey, port)
         var bindAttempts = 0
         var retryAtElapsedRealtimeMillis = 0L
         var state: ServerState = ServerState.Pending
         var listener: HttpListener? = null
 
-        fun toServerInfo(): ServerInfo = ServerInfo(id, address, port, state)
+        fun toServerInfo(): ServerInfo = ServerInfo(id, key.ip, key.port, state)
     }
 
     /**
-     * One runtime child serializes attempts for a scoped socket. It awaits listener cleanup
+     * One child of `runtimeJob` serializes attempts for a scoped socket. It awaits listener cleanup
      * before reading the latest plan; replacement plans do not create waiter jobs.
      */
     private class SocketOwner(val key: SocketKey) {
         val changes = Channel<Unit>(capacity = Channel.CONFLATED)
     }
 
-    private data class SocketKey(val ip: IpAddressKey, val port: Int)
+    private data class SocketKey(val ip: IpKey, val port: Int)
 
     private sealed interface MediaAdmission {
         class Accepted(val writer: JpegResponse) : MediaAdmission

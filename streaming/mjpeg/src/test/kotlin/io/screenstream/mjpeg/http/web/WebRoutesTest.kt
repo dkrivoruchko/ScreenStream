@@ -137,6 +137,7 @@ internal class WebRoutesTest {
         val rejectedHosts = mapOf(
             "127.0.0.2:8080" to 403,
             "example.com:8080" to 403,
+            "[v1.fe80]:8080" to 403,
             "127.0.0.1:8081" to 403,
             "127.0.0.1" to 403,
             "user@$LOCAL_HOST" to 400,

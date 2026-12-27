@@ -49,12 +49,19 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.retain.retain
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -80,6 +87,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -87,13 +95,10 @@ import io.screenstream.core.module.StreamingModule.Ui.ModalHost
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.MjpegSettings
 import io.screenstream.mjpeg.ui.ExpandableCard
-import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import org.koin.compose.koinInject
-import org.koin.core.parameter.parametersOf
 import java.text.DecimalFormat
 import java.text.NumberFormat
 import java.text.ParsePosition
@@ -105,21 +110,31 @@ internal fun rememberMjpegSettingsSave(
     logTag: String,
     logMessage: String,
     @StringRes errorMessageRes: Int,
+    editPolicy: MjpegSettings.EditPolicy = MjpegSettings.EditPolicy.All,
+    onSavingChange: (Boolean) -> Unit = {},
 ): (MjpegSettings.Data.() -> MjpegSettings.Data) -> Unit {
-    val log: Logger = koinInject(parametersHolder = remember(settings) { parametersOf(settings) })
+    val currentEditPolicy by rememberUpdatedState(editPolicy)
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
-    return remember(settings, log, coroutineScope, context, logTag, logMessage, errorMessageRes) {
+    return remember(settings, coroutineScope, context, logTag, logMessage, errorMessageRes, onSavingChange) {
         { transform: MjpegSettings.Data.() -> MjpegSettings.Data ->
             // Enter the save transaction before the settings group can leave composition.
             coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                onSavingChange(true)
                 try {
-                    settings.updateData(transform)
+                    settings.updateData {
+                        val proposed = transform()
+                        // The UI policy is advisory; the controller independently freezes running setup.
+                        currentEditPolicy.resolveUiEdit(this, proposed)
+                    }
+                    settings.onUiSaveResult(logTag, logMessage)
                 } catch (failure: CancellationException) {
                     throw failure
                 } catch (failure: Exception) {
-                    log.e(logTag, logMessage, failure)
+                    settings.onUiSaveResult(logTag, logMessage, failure)
                     if (isActive) Toast.makeText(context, errorMessageRes, Toast.LENGTH_SHORT).show()
+                } finally {
+                    onSavingChange(false)
                 }
             }
         }
@@ -155,12 +170,24 @@ internal fun rememberSettingOpenerFocus(editorVisible: Boolean): SettingOpenerFo
 internal fun SettingsGroupCard(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
-    searching: Boolean,
+    entries: List<SettingSearchInfo>,
+    visibleSettings: Set<SettingSearchInfo>?,
     group: SettingSearchGroup,
     @DrawableRes iconRes: Int,
     modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
+    itemContent: @Composable (SettingSearchInfo) -> Unit,
 ) {
+    val searching = visibleSettings != null
+    val content: @Composable ColumnScope.() -> Unit = {
+        entries
+            .filter { visibleSettings == null || it in visibleSettings }
+            .forEachIndexed { index, searchInfo ->
+                key(searchInfo) {
+                    if (index > 0) HorizontalDivider()
+                    itemContent(searchInfo)
+                }
+            }
+    }
     val headerContent: @Composable BoxScope.() -> Unit = {
         Row(
             modifier = Modifier
@@ -202,10 +229,12 @@ internal fun SettingsItem(
     @DrawableRes iconRes: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     valueContent: @Composable (() -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null,
 ) {
     ListItem(
+        enabled = enabled,
         onClick = onClick,
         modifier = modifier,
         shapes = ListItemShapes(
@@ -267,18 +296,20 @@ internal fun SettingSwitchItem(
     info: SettingSearchInfo,
     @DrawableRes iconRes: Int,
     checked: Boolean,
+    enabled: Boolean = true,
     onToggle: () -> Unit,
 ) {
     SettingsItem(
         title = stringResource(info.titleRes),
         summary = stringResource(info.summaryRes),
         iconRes = iconRes,
-        onClick = onToggle,
+        enabled = enabled,
+        onClick = { if (enabled) onToggle() },
         modifier = Modifier.semantics {
             role = Role.Switch
-            toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+            toggleableState = ToggleableState(checked)
         },
-        trailingContent = { SettingSwitch(checked = checked, compact = true) },
+        trailingContent = { SettingSwitch(checked = checked, enabled = enabled, compact = true) },
     )
 }
 
@@ -327,16 +358,14 @@ internal fun SettingEditor(
     title: String,
     onDismiss: () -> Unit,
     description: String = "",
-    scrollableContent: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val scroll = if (scrollableContent) rememberScrollState() else null
+    val scroll = rememberScrollState()
     ModalHost.current.Modal(title = title, onDismissRequest = onDismiss) {
-        val scrollModifier = if (scroll == null) Modifier else Modifier.verticalScroll(scroll)
         Column(
             Modifier
                 .fillMaxWidth()
-                .then(scrollModifier)
+                .verticalScroll(scroll)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -345,6 +374,44 @@ internal fun SettingEditor(
             }
             content()
         }
+    }
+}
+
+@Composable
+internal fun <T> ChoiceSettingItem(
+    info: SettingSearchInfo,
+    @DrawableRes iconRes: Int,
+    selected: T,
+    default: T,
+    options: List<T>,
+    label: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    var menuExpanded by retain { mutableStateOf(false) }
+    val openerFocus = rememberSettingOpenerFocus(editorVisible = menuExpanded)
+    SettingsValueItem(
+        title = stringResource(info.titleRes),
+        summary = stringResource(info.summaryRes),
+        iconRes = iconRes,
+        onClick = { menuExpanded = true },
+        modifier = Modifier.focusRequester(openerFocus.requester),
+    ) {
+        Text(label(selected), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+        SettingDropdownMenu(
+            expanded = menuExpanded,
+            selectedValue = selected,
+            options = options,
+            optionLabel = { option ->
+                val text = label(option)
+                if (option == default) stringResource(R.string.mjpeg_pref_default_option, text) else text
+            },
+            // The displayed choice can lag a queued save that this selection should override.
+            onSelectOption = onSelect,
+            onDismissRequest = {
+                menuExpanded = false
+                openerFocus.markDismissed()
+            },
+        )
     }
 }
 
@@ -398,7 +465,7 @@ internal fun SettingNumberField(
     onValueChange: (TextFieldValue) -> Unit,
     label: String,
     errorText: String?,
-    inputLocale: Locale,
+    numberFormat: NumberFormat,
     modifier: Modifier = Modifier,
     maxDigitsBeforeSeparator: Int? = null,
     imeAction: ImeAction = ImeAction.Done,
@@ -406,7 +473,6 @@ internal fun SettingNumberField(
     enabled: Boolean = true,
     labelAbove: Boolean = false,
 ) {
-    val numberFormat = rememberSettingNumberFormat(inputLocale)
     val focusManager = LocalFocusManager.current
     val field: @Composable (Modifier) -> Unit = { fieldModifier ->
         OutlinedTextField(
@@ -554,11 +620,10 @@ internal fun SettingNote(text: String) {
 internal fun SettingInfo(
     text: String,
     @DrawableRes iconRes: Int = R.drawable.mjpeg_icon_info,
-    centered: Boolean = false,
 ) {
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, if (centered) Alignment.CenterHorizontally else Alignment.Start),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -569,10 +634,12 @@ internal fun SettingInfo(
         )
         Text(
             text,
-            modifier = Modifier.weight(1f, fill = !centered),
+            modifier = Modifier.weight(1f),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+            style = MaterialTheme.typography.bodySmall.copy(
+                lineBreak = LineBreak.Simple.copy(strategy = LineBreak.Strategy.Balanced),
+            ),
+            textAlign = TextAlign.Start,
         )
     }
 }
@@ -583,6 +650,13 @@ internal fun rememberSettingNumberFormat(locale: Locale = LocalConfiguration.cur
         isGroupingUsed = false
         maximumFractionDigits = 2
     }
+}
+
+@Composable
+internal fun rememberEditorNumberFormat(): NumberFormat {
+    // Parse an in-progress draft with the locale it was formatted in.
+    val currentLocale = LocalConfiguration.current.locales[0]
+    return rememberSettingNumberFormat(retain { currentLocale })
 }
 
 private fun parseSettingNumber(text: String, numberFormat: NumberFormat): Number? {
@@ -606,4 +680,4 @@ internal fun parseSettingDecimal(text: String, numberFormat: NumberFormat, maxDi
 
 /** Allows an empty integer draft while editing. */
 private fun acceptsIntegerDraft(text: String, numberFormat: NumberFormat): Boolean =
-    text.isEmpty() || (parseSettingInteger(text, numberFormat) ?: -1) >= 0
+    text.isEmpty() || parseSettingInteger(text, numberFormat) != null

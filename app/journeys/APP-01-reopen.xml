@@ -1,0 +1,8 @@
+<journey name="APP-01-reopen">
+  <description>Check the persisted language after relaunch.</description>
+  <actions>
+    <action>Tap the "Настройки приложения" icon.</action>
+    <action>Verify that "Язык приложения" is visible.</action>
+    <action>Tap the "Язык приложения" row.</action>
+  </actions>
+</journey>

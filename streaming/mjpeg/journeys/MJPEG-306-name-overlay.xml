@@ -1,0 +1,9 @@
+<journey name="MJPEG-306-name-overlay">
+  <description>Overlay the name on the picture.</description>
+  <actions>
+    <action>Tap the "Stream name placement" row.</action>
+    <action>Tap "Over image".</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Stream name placement" row shows "Bottom, Over image, Auto-hide".</action>
+  </actions>
+</journey>

@@ -16,7 +16,7 @@
     "pinBlocked": "Tente novamente quando a contagem regressiva terminar.",
     "pinBlockedAnnouncementSecond": "A entrada do PIN está temporariamente bloqueada. Tente novamente em 1 segundo.",
     "pinBlockedAnnouncementSeconds": "A entrada do PIN está temporariamente bloqueada. Tente novamente em {seconds} segundos.",
-    "countdownSeconds": "{seconds} s",
+    "countdownSeconds": "{seconds}\u00A0s",
     "pinWrong": "PIN incorreto. Tente novamente.",
     "pinInvalid": "Digite seis dígitos (0–9).",
     "pinSending": "Verificando PIN…",

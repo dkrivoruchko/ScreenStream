@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">মাইক্রোফোনের অনুমতি দিন</string>
     <string name="webrtc_error_signaling_server_unavailable">সার্ভারে পৌঁছানো যাচ্ছে না। দর্শকরা যোগ দিতে নাও পারতে পারেন।</string>
 
-    <string name="webrtc_method_title">WebRTC: বিশ্বজুড়ে শেয়ার</string>
-    <string name="webrtc_method_summary">একটি লিঙ্ক দিয়ে যেকোনো জায়গার দর্শকদের সাথে আপনার স্ক্রিন শেয়ার করুন।</string>
-    <string name="webrtc_method_conditions">ব্রাউজারে দেখা · ঐচ্ছিক অডিও · ইন্টারনেট প্রয়োজন</string>
+    <string name="webrtc_method_title">ব্রাউজারের মাধ্যমে বিশ্বজুড়ে শেয়ার (WebRTC)</string>
+    <string name="webrtc_method_summary">লিঙ্ক পাঠান যাতে অন্যরা অ্যাপ ছাড়াই দেখতে পারেন।</string>
+    <string name="webrtc_method_conditions">ইন্টারনেট প্রয়োজন · অডিও ঐচ্ছিক · পাসওয়ার্ড দিয়ে সুরক্ষিত · সব সময় এনক্রিপ্ট করা থাকে</string>
     <string name="webrtc_method_intro">WebRTC ইন্টারনেটের মাধ্যমে দর্শকদের ব্রাউজারে লাইভ ভিডিও পাঠায়, আর আপনি চাইলে অডিওও। দর্শকরা আপনার শেয়ার লিঙ্ক দিয়ে, বা আপনার স্ট্রিম আইডি ও পাসওয়ার্ড দিয়ে যোগ দেন।</string>
     <string-array name="webrtc_method_benefits">
         <item>অন্য নেটওয়ার্কের দর্শকদের আপনার স্ট্রিম আইডি ও পাসওয়ার্ড দিয়ে screenstream.io-তে আমন্ত্রণ জানান।</item>

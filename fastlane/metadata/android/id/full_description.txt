@@ -1,34 +1,37 @@
-ScreenStream membagikan layar perangkat Anda kepada orang lain. Tampilkan slide, demokan aplikasi, atau pandu seseorang melalui penyiapan sementara mereka menonton di browser web atau pemutar video. Versi F-Droid bebas iklan.
+Bagikan seluruh layar atau satu aplikasi jika Android menawarkan pilihan tersebut. Beberapa orang dapat menonton secara bersamaan di komputer, ponsel, dan tablet.
 
-Pilih MJPEG untuk menonton di browser, atau RTSP untuk pemutar video dan server media dengan suara opsional.
+Berbagi lewat koneksi langsung di browser (MJPEG)
 
-Mode MJPEG untuk menonton di browser
+Penonton membuka link atau memindai kode QR untuk menonton di browser.
 
-Perangkat Anda berfungsi sebagai server web kecil. Penonton memindai kode QR atau membuka link yang ditampilkan di aplikasi pada browser desktop atau seluler, tanpa aplikasi atau akun. Cocok untuk layar ruang rapat, TV keluarga, atau berbagi cepat dengan orang di sekitar.
+• Tidak perlu aplikasi tambahan atau akun.
+• Pangkas, putar, cerminkan, atau ubah ukuran gambar saat streaming.
+• Pantau koneksi penonton, frekuensi frame, dan trafik keluar.
+• Batasi akses dengan PIN. Bagikan link dan kode QR hanya kepada penonton Anda.
+• Tanpa audio atau enkripsi. Gunakan jaringan tepercaya atau VPN.
 
-• Berfungsi tanpa internet jika penonton dapat menjangkau perangkat Anda, misalnya di Wi-Fi yang sama, melalui hotspot perangkat, atau lewat tethering USB
-• Bagikan seluruh layar, atau satu aplikasi saja jika versi Android Anda menyediakan pilihan itu
-• Pangkas, ubah ukuran, putar, atau cerminkan gambar, serta atur kualitas JPEG dan kecepatan frame
-• Tambahkan PIN enam digit opsional, dan undang penonton dengan link atau kode QR yang dilindungi agar mereka bisa masuk tanpa mengetiknya
-• Statistik langsung di aplikasi menampilkan kecepatan frame, penonton yang terhubung, dan data keluar
+Pemutar dan server media (RTSP)
 
-MJPEG hanya mengirim gambar, tanpa suara. Koneksinya menggunakan HTTP tanpa enkripsi, jadi gunakan jaringan yang Anda percayai. Setiap penonton menerima salinan stream tersendiri, sehingga makin banyak penonton, makin banyak data yang digunakan.
+• Dalam mode server, pemutar seperti VLC terhubung langsung ke perangkat Anda. Gunakan jaringan tepercaya karena tidak ada sandi atau enkripsi.
+• Dalam mode klien, kirim satu stream ke server media seperti MediaMTX. Anda dapat login dan mengenkripsi koneksi.
+• Tambahkan audio mikrofon, audio internal, atau keduanya. Kedua opsi memerlukan izin akses mikrofon.
+• Audio internal memerlukan Android 10 atau yang lebih baru dan hanya dapat direkam jika Android dan aplikasi yang memutar audio mengizinkannya.
 
-Mode RTSP untuk pemutar dan server media
+Berbagi lewat aplikasi penampil (VNC)
 
-RTSP cocok untuk menonton di pemutar video, streaming dengan suara, atau menambahkan layar Anda ke penyiapan streaming yang sudah ada.
+Penonton memasukkan alamat dan sandi di klien VNC untuk menyaksikan siaran langsung.
 
-• Mode server memungkinkan pemutar seperti VLC membuka alamat yang ditampilkan di aplikasi dan terhubung langsung ke perangkat Anda, tanpa perlu internet
-• Mode klien memublikasikan stream ke server media RTSP seperti MediaMTX, termasuk server yang memerlukan nama pengguna dan sandi
-• Tambahkan audio mikrofon, audio internal, atau keduanya
-• Sesuaikan format video dan audio, ukuran, serta kualitas untuk pemutar atau server Anda
-
-Pemutar atau server Anda harus mendukung RTSP dan format yang Anda pilih. Dalam mode klien, perangkat Anda harus dapat menjangkau server. Audio internal memerlukan Android 10 atau yang lebih baru dan hanya direkam jika Android dan aplikasi sumber mengizinkannya.
-
-RTSP menggunakan video H.264 atau H.265 dan audio OPUS, AAC, atau G.711, tergantung dukungan perangkat. Mode klien mendukung RTSPS terenkripsi melalui TCP. Mode server menawarkan penemuan ONVIF opsional untuk stream H.264.
+• Kompatibel dengan klien seperti TigerVNC, AVNC, minimalVNC, dan Berbagi Layar di Mac.
+• Mendukung RFB 3.3 dan 3.8 dengan pengodean Raw dan ZRLE.
+• Penonton dapat terhubung sebelum Anda mulai dan tetap terhubung di antara sesi streaming.
+• Sesuaikan gambar dan pantau statistik secara real time saat streaming.
+• Hanya untuk menonton. Tanpa audio atau kontrol jarak jauh.
+• Gunakan jaringan tepercaya atau aktifkan enkripsi jika klien VNC Anda mendukung X509Plain (TLS).
 
 Persyaratan
 
-• Android 7.0 atau yang lebih baru
-• Jaringan yang cepat dan stabil memberikan hasil terbaik, dan jeda bergantung pada mode, perangkat, dan jaringan
-• Wi-Fi tamu dan publik serta beberapa operator seluler dapat menghalangi penonton terhubung langsung ke perangkat Anda
+• Izinkan akses ke jaringan lokal jika diminta.
+• MJPEG, VNC, dan RTSP dalam mode server berfungsi tanpa internet jika penonton dapat terhubung langsung ke perangkat Anda, misalnya melalui jaringan Wi-Fi yang sama.
+• Anda mungkin perlu mengizinkan koneksi VPN, hotspot, dan tethering USB di setelan mode yang dipilih.
+• Wi-Fi tamu dan beberapa jaringan seluler dapat memblokir koneksi langsung.
+• Setiap penonton tambahan yang terhubung langsung menggunakan lebih banyak bandwidth.

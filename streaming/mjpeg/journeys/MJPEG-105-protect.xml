@@ -1,0 +1,8 @@
+<journey name="MJPEG-105-protect">
+  <description>Require PIN access.</description>
+  <actions>
+    <action>Verify that the "PIN protection" switch is off.</action>
+    <action>Tap the "PIN protection" row.</action>
+    <action>Verify that "PIN protection" is switched on.</action>
+  </actions>
+</journey>

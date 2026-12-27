@@ -12,7 +12,6 @@ import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -28,7 +27,7 @@ import io.screenstream.mjpeg.ui.settings.SettingSearchInfo
 import io.screenstream.mjpeg.ui.settings.SettingTrailingSwitch
 import io.screenstream.mjpeg.ui.settings.SettingsItem
 import io.screenstream.mjpeg.ui.settings.parseSettingInteger
-import io.screenstream.mjpeg.ui.settings.rememberSettingNumberFormat
+import io.screenstream.mjpeg.ui.settings.rememberEditorNumberFormat
 import io.screenstream.mjpeg.ui.settings.rememberSettingOpenerFocus
 
 internal object CropSearch {
@@ -78,14 +77,12 @@ internal fun CropSettingItem(
 }
 
 @Composable
-private fun CropEditor(
+internal fun CropEditor(
     cropInsets: CropInsetsPx,
     onImageChange: (ImageSettings.() -> ImageSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val currentLocale = LocalConfiguration.current.locales[0]
-    val inputLocale = retain { currentLocale }
-    val numberFormat = rememberSettingNumberFormat(inputLocale)
+    val numberFormat = rememberEditorNumberFormat()
     val initialCropInsets = retain { cropInsets }
     // Preserve in-progress edits across sheet/dialog changes and settings updates.
     var leftInput by retain { mutableStateOf(TextFieldValue(numberFormat.format(initialCropInsets.left))) }
@@ -93,7 +90,7 @@ private fun CropEditor(
     var rightInput by retain { mutableStateOf(TextFieldValue(numberFormat.format(initialCropInsets.right))) }
     var bottomInput by retain { mutableStateOf(TextFieldValue(numberFormat.format(initialCropInsets.bottom))) }
 
-    fun parseInsetPixels(text: String): Int? = parseSettingInteger(text, numberFormat)?.takeIf { it >= 0 }
+    fun parseInsetPixels(text: String): Int? = parseSettingInteger(text, numberFormat)
 
     fun cropErrorRes(text: String): Int? = when {
         parseInsetPixels(text) != null -> null
@@ -120,10 +117,10 @@ private fun CropEditor(
     ) {
         Text(stringResource(CropSearch.purposeRes), style = MaterialTheme.typography.bodyMedium)
         SettingInfo(stringResource(R.string.mjpeg_pref_image_crop_empty_warning))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Absolute.spacedBy(12.dp)) {
             SettingNumberField(
                 value = leftInput,
-                inputLocale = inputLocale,
+                numberFormat = numberFormat,
                 label = stringResource(CropSearch.leftLabelRes),
                 imeAction = ImeAction.Next,
                 modifier = Modifier.weight(1f),
@@ -132,7 +129,7 @@ private fun CropEditor(
             )
             SettingNumberField(
                 value = rightInput,
-                inputLocale = inputLocale,
+                numberFormat = numberFormat,
                 label = stringResource(CropSearch.rightLabelRes),
                 imeAction = ImeAction.Next,
                 modifier = Modifier.weight(1f),
@@ -143,7 +140,7 @@ private fun CropEditor(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingNumberField(
                 value = topInput,
-                inputLocale = inputLocale,
+                numberFormat = numberFormat,
                 label = stringResource(CropSearch.topLabelRes),
                 imeAction = ImeAction.Next,
                 modifier = Modifier.weight(1f),
@@ -152,7 +149,7 @@ private fun CropEditor(
             )
             SettingNumberField(
                 value = bottomInput,
-                inputLocale = inputLocale,
+                numberFormat = numberFormat,
                 label = stringResource(CropSearch.bottomLabelRes),
                 modifier = Modifier.weight(1f),
                 errorText = cropErrorRes(bottomInput.text)?.let { stringResource(it) },

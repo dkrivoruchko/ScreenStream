@@ -12,6 +12,7 @@ import io.screenstream.analytics.StreamingAnalyticsEvent
 import io.screenstream.analytics.StreamingSessionAnalytics
 import io.screenstream.analytics.StreamingSessionAnalyticsFactory
 import io.screenstream.analytics.StreamingSessionAnalyticsTracker
+import io.screenstream.core.capture.ConsentLaunchException
 import io.screenstream.core.capture.ScreenCaptureAccess
 import io.screenstream.core.capture.ScreenCaptureAccess.NoGrantReason
 import io.screenstream.core.module.StreamingModule
@@ -152,6 +153,7 @@ internal class MjpegSessionAnalyticsTest {
             MjpegCaptureSession.State.Failure("Startup.projection", failure) to StartFailGroup.FATAL,
             MjpegCaptureSession.State.Failure("Engine.start", SecurityException()) to StartFailGroup.FATAL,
             MjpegCaptureSession.State.Failure("Startup.projectionHandoff", failure) to StartFailGroup.UNKNOWN,
+            MjpegCaptureSession.State.Failure("Startup.projection", ConsentLaunchException(failure)) to StartFailGroup.UNKNOWN,
         )
         for ((cause, expected) in cases) {
             val recording = RecordingSessionAnalytics()
@@ -161,6 +163,16 @@ internal class MjpegSessionAnalyticsTest {
             analytics.finishStartupIfPending(cause)
             assertEquals(listOf("finished", expected.name), recording.consentEvents, cause.stage)
         }
+    }
+
+    @Test
+    fun startupEndingWithoutFailureRecordsAnAbortAfterConsent() = runTest {
+        val recording = RecordingSessionAnalytics()
+        val analytics = MjpegSessionAnalytics(recording, attempt)
+        val result = ScreenCaptureAccess.ConsentResult.Granted(object : ScreenCaptureAccess.Grant {})
+        assertSame(result, analytics.requestConsent(consentAccess { result }, coroutineContext.job) { true })
+        analytics.finishStartupIfPending(null)
+        assertEquals(listOf("finished", "aborted"), recording.consentEvents)
     }
 
     @Test
@@ -228,6 +240,22 @@ internal class MjpegForegroundAnalyticsTest {
     val koin = MjpegKoinTestRule()
 
     @Test
+    fun pendingForegroundFailureUsesThePlatformClassification() = runTest {
+        val attempt = StreamingModule.CaptureAttemptId(StreamingModule.InstanceId(MjpegStreamingModule().id))
+        for ((cause, group) in listOf(
+            ForegroundServiceStartNotAllowedException("Blocked") to StartFailGroup.BLOCKED,
+            MissingForegroundServiceTypeException("Missing type") to StartFailGroup.FATAL,
+        )) {
+            val recording = RecordingSessionAnalytics()
+            val analytics = MjpegSessionAnalytics(recording, attempt)
+            val result = ScreenCaptureAccess.ConsentResult.Granted(object : ScreenCaptureAccess.Grant {})
+            assertSame(result, analytics.requestConsent(consentAccess { result }, coroutineContext.job) { true })
+            analytics.finishStartupIfPending(MjpegCaptureSession.State.Failure("Startup.foreground", cause))
+            assertEquals(listOf("finished", group.name), recording.consentEvents, cause.javaClass.simpleName)
+        }
+    }
+
+    @Test
     fun foregroundFailureIsClassifiedBeforeConsentUnwindsAndPreservesTheCause() = runTest {
         val access = consentAccess { ScreenCaptureAccess.ConsentResult.Granted(object : ScreenCaptureAccess.Grant {}) }
         val cases = listOf(
@@ -257,6 +285,26 @@ internal class MjpegConsumerAnalyticsTest {
     @get:Rule
     val koin = MjpegKoinTestRule()
 
+    @Test
+    fun mediaEndMapsTheFirstStopReasonOrReportsNoStopSnapshot() = runTest {
+        for ((reason, expected) in listOf(
+            StopReason.System to "system",
+            StopReason.Shutdown to "system",
+            StopReason.Error to "error",
+            null to null,
+        )) {
+            val attempt = StreamingModule.CaptureAttemptId(StreamingModule.InstanceId(MjpegStreamingModule().id))
+            val recording = RecordingSessionAnalytics()
+            val analytics = MjpegSessionAnalytics(recording, attempt)
+            val grant = object : ScreenCaptureAccess.Grant {}
+            analytics.requestConsent(consentAccess { ScreenCaptureAccess.ConsentResult.Granted(grant) }, coroutineContext.job) { true }
+            analytics.started({ 3 }, 100L)
+            if (reason != null) analytics.stopAccepted(reason, 110L) { 2 }
+            analytics.mediaStopAttemptFinished(120L)
+            assertEquals(RecordingSessionAnalytics.End(expected, if (reason == null) 0 else 2, 120L), recording.ends.single(), reason.toString())
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun firstStopFreezesActiveConsumersUntilMediaEnds() = runTest {
@@ -275,17 +323,20 @@ internal class MjpegConsumerAnalyticsTest {
         analytics.observeConsumers({ info }, backgroundScope)
         runCurrent()
         assertEquals(1 to startedAt, recording.starts.single())
-        assertEquals(1, recording.consumerCounts.last())
+        assertEquals(listOf(1), recording.consumerCounts)
+        info.value = HttpDelivery.Info(clients = listOf(second, disconnected))
+        runCurrent()
+        assertEquals(listOf(1), recording.consumerCounts, "Changing clients without changing the active count")
 
         info.value = HttpDelivery.Info(clients = listOf(first, second, disconnected))
         runCurrent()
-        assertEquals(2, recording.consumerCounts.last())
+        assertEquals(listOf(1, 2), recording.consumerCounts)
         info.value = HttpDelivery.Info(clients = listOf(disconnected))
         runCurrent()
-        assertEquals(0, recording.consumerCounts.last())
+        assertEquals(listOf(1, 2, 0), recording.consumerCounts)
 
         analytics.stopAccepted(StopReason.User, startedAt + 10) { 2 }
-        assertEquals(2, recording.consumerCounts.last())
+        assertEquals(listOf(1, 2, 0, 2), recording.consumerCounts)
         val countsAtStop = recording.consumerCounts.toList()
         info.value = HttpDelivery.Info(clients = listOf(first))
         runCurrent()

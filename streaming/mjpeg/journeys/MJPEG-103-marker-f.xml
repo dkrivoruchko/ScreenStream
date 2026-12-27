@@ -1,0 +1,8 @@
+<journey name="MJPEG-103-marker-f">
+  <description>Display the F86 marker in settings search.</description>
+  <actions>
+    <action>Tap the "Search settings" field.</action>
+    <action>Type "F86" in the focused field.</action>
+    <action>Verify that the search field shows "F86".</action>
+  </actions>
+</journey>

@@ -1,5 +1,6 @@
 package io.screenstream.mjpeg.ui.main
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -7,8 +8,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
@@ -32,6 +36,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.retain.retain
@@ -48,7 +53,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -63,7 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
-import androidx.core.os.ConfigurationCompat
+import io.screenstream.core.module.StreamingModule.Ui.ModalHost
 import io.screenstream.mjpeg.MjpegCaptureSession.SessionStatistics
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.http.HttpDelivery
@@ -76,6 +83,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.time.Duration
 import kotlin.time.DurationUnit
 
 @Composable
@@ -83,12 +91,13 @@ internal fun StreamStatisticsContent(
     uiState: State<UiController.State>,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
-    onShowClientConnections: () -> Unit,
+    hasCurrentClients: () -> Boolean,
 ) {
     var showEngineStatistics by retain { mutableStateOf(false) }
-    val integerFormat = statisticsNumberFormat(0)
-    val decimalFormat = statisticsNumberFormat(1)
-    val mbpsFormat = statisticsNumberFormat(2)
+    var showClientConnections by retain { mutableStateOf(false) }
+    val integerFormat = rememberStatisticsNumberFormat(0)
+    val decimalFormat = rememberStatisticsNumberFormat(1)
+    val mbpsFormat = rememberStatisticsNumberFormat(2)
     val colors = MaterialTheme.colorScheme
     val summaryValues by remember(uiState) {
         computedStateOf {
@@ -117,16 +126,14 @@ internal fun StreamStatisticsContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StatisticsIcon(colors.onSurface)
-                FlowRow(
+                Column(
                     Modifier
                         .weight(1F)
                         .padding(start = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         stringResource(R.string.mjpeg_stats_title),
-                        Modifier.padding(end = 8.dp),
+                        modifier = Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleMedium,
                     )
                     if (!expanded) {
@@ -137,7 +144,7 @@ internal fun StreamStatisticsContent(
                         val trafficNumber = bytesPerSecond?.let { mbpsFormat.format(megabitsPerSecond(it)) } ?: unavailable
                         val frameRate = stringResource(R.string.mjpeg_stats_fps_value, frameRateNumber)
                         val traffic = stringResource(R.string.mjpeg_stats_mbps_value, trafficNumber)
-                        val activeConnections = stringResource(R.string.mjpeg_stats_connected_clients_count, connectedClients)
+                        val activeConnections = stringResource(R.string.mjpeg_stats_active_connections_full, connectedClients)
                         val spokenFrameRate = spokenMetric(
                             stringResource(R.string.mjpeg_stats_frame_rate),
                             frameRate.takeIf { fps != null },
@@ -146,21 +153,18 @@ internal fun StreamStatisticsContent(
                             stringResource(R.string.mjpeg_stats_outgoing_traffic),
                             traffic.takeIf { bytesPerSecond != null },
                         )
-                        Text(
-                            "$frameRate · $connectedClients · $traffic".highlightValues(
-                                SpanStyle(fontWeight = FontWeight.Bold),
-                                frameRateNumber,
-                                connectedClients,
-                                trafficNumber,
-                            ),
+                        FlowRow(
                             modifier = Modifier.clearAndSetSemantics {
                                 text = AnnotatedString("$spokenFrameRate · $activeConnections · $spokenTraffic")
                             },
-                            color = colors.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Normal,
-                            textAlign = TextAlign.End,
-                        )
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SummaryMetric(frameRate, frameRateNumber, R.drawable.mjpeg_icon_burst_mode)
+                            SummaryMetric(connectedClients, connectedClients, R.drawable.mjpeg_icon_group, showSeparator = true)
+                            SummaryMetric(traffic, trafficNumber, R.drawable.mjpeg_icon_upload, showSeparator = true)
+                        }
                     }
                 }
             }
@@ -173,7 +177,7 @@ internal fun StreamStatisticsContent(
             label = stringResource(R.string.mjpeg_stats_frame_rate),
             currentValue = statistics.currentFps,
             valueNumberFormat = integerFormat,
-            valueFormatResId = R.string.mjpeg_stats_fps_value,
+            valueFormatRes = R.string.mjpeg_stats_fps_value,
             history = statistics.history,
             color = colors.primary,
             value = { it.fps },
@@ -184,7 +188,7 @@ internal fun StreamStatisticsContent(
             currentValue = statistics.outgoingBytesPerSecond?.let(::megabitsPerSecond),
             valueNumberFormat = mbpsFormat,
             rangeNumberFormat = mbpsFormat,
-            valueFormatResId = R.string.mjpeg_stats_mbps_value,
+            valueFormatRes = R.string.mjpeg_stats_mbps_value,
             history = statistics.history,
             color = colors.tertiary,
             value = { it.outgoingBytesPerSecond?.let(::megabitsPerSecond) },
@@ -193,7 +197,7 @@ internal fun StreamStatisticsContent(
         Column(Modifier.padding(horizontal = 16.dp)) {
             val (connected, disconnected) = statistics.clients.partition { it.state == HttpDelivery.ClientInfo.State.Active }
             Text(
-                stringResource(R.string.mjpeg_stats_connected_clients_count, integerFormat.format(connected.size)),
+                stringResource(R.string.mjpeg_stats_active_connections_full, integerFormat.format(connected.size)),
                 style = MaterialTheme.typography.titleSmall,
             )
             val previewConnected = connected.take(3)
@@ -217,7 +221,13 @@ internal fun StreamStatisticsContent(
             if (hiddenClientCount > 0) {
                 val viewAllConnectionsLabel = stringResource(R.string.mjpeg_stats_view_all_connections)
                 TextButton(
-                    onClick = onShowClientConnections,
+                    onClick = { if (hasCurrentClients()) showClientConnections = true },
+                    shape = ButtonDefaults.squareShape,
+                    contentPadding = PaddingValues(
+                        top = ButtonDefaults.TextButtonContentPadding.calculateTopPadding(),
+                        end = ButtonDefaults.TextButtonContentPadding.calculateEndPadding(LocalLayoutDirection.current),
+                        bottom = ButtonDefaults.TextButtonContentPadding.calculateBottomPadding(),
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -265,32 +275,46 @@ internal fun StreamStatisticsContent(
         if (stats == null) {
             SideEffect(Unit) { showEngineStatistics = false }
         } else {
-            EngineStatisticsEditor(stats, integerFormat, decimalFormat) { showEngineStatistics = false }
+            EngineStatisticsModal(stats, integerFormat, decimalFormat) { showEngineStatistics = false }
+        }
+    }
+    if (showClientConnections) {
+        val (clients, clientBytesPerSecond) = remember(uiState) {
+            computedStateOf {
+                val statistics = uiState.value.statistics
+                Pair(statistics.clients, statistics.clientBytesPerSecond)
+            }
+        }.value
+        if (clients.isEmpty()) {
+            SideEffect(Unit) { showClientConnections = false }
+        } else {
+            ClientConnectionsModal(clients, clientBytesPerSecond) { showClientConnections = false }
         }
     }
 }
 
 @Composable
-internal fun ClientConnectionsEditor(
+internal fun ClientConnectionsModal(
     clients: List<HttpDelivery.ClientInfo>,
     clientBytesPerSecond: Map<Long, Double>,
     onDismiss: () -> Unit,
 ) {
-    val integerFormat = statisticsNumberFormat(0)
-    val decimalFormat = statisticsNumberFormat(1)
-    val mbpsFormat = statisticsNumberFormat(2)
+    val integerFormat = rememberStatisticsNumberFormat(0)
+    val decimalFormat = rememberStatisticsNumberFormat(1)
+    val mbpsFormat = rememberStatisticsNumberFormat(2)
     val colors = MaterialTheme.colorScheme
     val (connected, disconnected) = clients.partition { it.state == HttpDelivery.ClientInfo.State.Active }
     val listState = rememberLazyListState()
-    SettingEditor(
-        title = stringResource(R.string.mjpeg_stats_connections_title),
-        onDismiss = onDismiss,
-        scrollableContent = false,
-    ) {
-        LazyColumn(modifier = Modifier.fillMaxWidth(), state = listState) {
+    ModalHost.current.Modal(title = stringResource(R.string.mjpeg_stats_connections_title), onDismissRequest = onDismiss) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            state = listState,
+        ) {
             item(key = "active-count", contentType = "section-header") {
                 Text(
-                    stringResource(R.string.mjpeg_stats_active_connections_count, integerFormat.format(connected.size)),
+                    stringResource(R.string.mjpeg_stats_active_connections_short, integerFormat.format(connected.size)),
                     Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleSmall,
                 )
@@ -324,7 +348,7 @@ internal fun ClientConnectionsEditor(
 @Composable
 @ReadOnlyComposable
 private fun spokenMetric(label: String, value: String?): String =
-    stringResource(R.string.mjpeg_stats_chart_title, label, value ?: stringResource(R.string.mjpeg_pref_image_size_estimate_unavailable))
+    stringResource(R.string.mjpeg_stats_chart_title, label, value ?: stringResource(R.string.mjpeg_value_unavailable))
 
 @Composable
 private fun StatisticsRow(label: String, value: String?) {
@@ -353,32 +377,46 @@ private fun StatisticsRow(label: String, value: String?) {
     }
 }
 
+private data class ChartRange(
+    val recordedMinimum: Double?,
+    val recordedMaximum: Double,
+    val axisMaximum: Double,
+)
+
+private fun chartRange(
+    history: List<UiController.HistoryPoint>,
+    value: (UiController.HistoryPoint) -> Double?,
+): ChartRange {
+    var recordedMinimum: Double? = null
+    var recordedMaximum = 0.0
+    for (point in history) {
+        val sampleValue = value(point) ?: continue
+        recordedMinimum = minOf(recordedMinimum ?: sampleValue, sampleValue)
+        recordedMaximum = maxOf(recordedMaximum, sampleValue)
+    }
+    val magnitude = 10.0.pow(floor(log10(if (recordedMaximum > 0) recordedMaximum.coerceAtLeast(0.01) else 1.0)))
+    val axisMaximum = maxOf(magnitude, ceil(recordedMaximum / magnitude) * magnitude)
+    return ChartRange(recordedMinimum, recordedMaximum, axisMaximum)
+}
+
 @Composable
 private fun StatisticsChart(
     label: String,
     currentValue: Double?,
     valueNumberFormat: NumberFormat,
-    @StringRes valueFormatResId: Int,
+    @StringRes valueFormatRes: Int,
     history: List<UiController.HistoryPoint>,
     color: Color,
     rangeNumberFormat: NumberFormat? = null,
     value: (UiController.HistoryPoint) -> Double?,
 ) {
-    var recordedMinimum: Double? = null
-    var observedMaximum = 0.0
-    for (point in history) {
-        val sampleValue = value(point) ?: continue
-        recordedMinimum = minOf(recordedMinimum ?: sampleValue, sampleValue)
-        observedMaximum = maxOf(observedMaximum, sampleValue)
-    }
-    val magnitude = 10.0.pow(floor(log10(if (observedMaximum > 0) observedMaximum.coerceAtLeast(0.01) else 1.0)))
-    val maximum = maxOf(magnitude, ceil(observedMaximum / magnitude) * magnitude)
-    val axisFormat = statisticsNumberFormat(if (maximum >= 10) 0 else if (maximum >= 1) 1 else 3)
+    val (recordedMinimum, recordedMaximum, axisMaximum) = chartRange(history, value)
+    val axisFormat = rememberStatisticsNumberFormat(if (axisMaximum >= 10) 0 else if (axisMaximum >= 1) 1 else 3)
     val intervalMillis = UiController.Statistics.HISTORY_INTERVAL.inWholeMilliseconds
     val historyMillis = UiController.Statistics.HISTORY_DURATION.inWholeMilliseconds
     val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35F)
-    val formattedValue = currentValue?.let { stringResource(valueFormatResId, valueNumberFormat.format(it)) }
+    val formattedValue = currentValue?.let { stringResource(valueFormatRes, valueNumberFormat.format(it)) }
     val displayValue = formattedValue ?: stringResource(R.string.mjpeg_stats_unavailable)
     val title = stringResource(R.string.mjpeg_stats_chart_title, label, displayValue)
     val spokenTitle = spokenMetric(label, formattedValue)
@@ -388,9 +426,10 @@ private fun StatisticsChart(
             R.string.mjpeg_stats_chart_recorded_range,
             spokenTitle,
             rangeFormat.format(minimum),
-            stringResource(valueFormatResId, rangeFormat.format(observedMaximum)),
+            stringResource(valueFormatRes, rangeFormat.format(recordedMaximum)),
         )
     } ?: spokenTitle
+    var tickHeight by remember { mutableIntStateOf(0) }
     Text(
         title.highlightValues(SpanStyle(fontWeight = FontWeight.Bold), displayValue),
         Modifier
@@ -413,8 +452,14 @@ private fun StatisticsChart(
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.End,
         ) {
-            for (tick in listOf(maximum, maximum / 2, 0.0)) {
-                Text(axisFormat.format(tick), color = axisColor, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            for (tick in listOf(axisMaximum, axisMaximum / 2, 0.0)) {
+                Text(
+                    axisFormat.format(tick),
+                    modifier = if (tick == axisMaximum) Modifier.onSizeChanged { tickHeight = it.height } else Modifier,
+                    color = axisColor,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                )
             }
         }
         Column(Modifier.weight(1F)) {
@@ -425,7 +470,7 @@ private fun StatisticsChart(
                     .clipToBounds()
                     .drawWithCache {
                         val width = size.width
-                        val top = 6.dp.toPx()
+                        val top = tickHeight / 2F
                         val bottom = size.height - top
                         val gradient = Brush.verticalGradient(
                             0.05F to color.copy(alpha = 0.32F),
@@ -467,7 +512,7 @@ private fun StatisticsChart(
                             if (sampleValue == null) continue
                             val position = Offset(
                                 ((point.atElapsedRealtimeMillis - latestTimeMillis + historyMillis).toFloat() / historyMillis * width).coerceIn(0F, width),
-                                top + (1 - sampleValue / maximum).toFloat() * (bottom - top),
+                                top + (1 - sampleValue / axisMaximum).toFloat() * (bottom - top),
                             )
                             if (segmentSize == 0) {
                                 firstX = position.x
@@ -500,19 +545,37 @@ private fun StatisticsChart(
                     .padding(top = 4.dp),
                 horizontalArrangement = Arrangement.Absolute.SpaceBetween,
             ) {
-                Text(stringResource(R.string.mjpeg_stats_chart_start), color = axisColor, style = MaterialTheme.typography.labelSmall)
-                Text(stringResource(R.string.mjpeg_stats_chart_middle), color = axisColor, style = MaterialTheme.typography.labelSmall)
-                Text(stringResource(R.string.mjpeg_stats_chart_now), color = axisColor, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    stringResource(R.string.mjpeg_stats_chart_start),
+                    Modifier.weight(1F),
+                    color = axisColor,
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Left,
+                )
+                Text(
+                    stringResource(R.string.mjpeg_stats_chart_middle),
+                    Modifier.weight(1F),
+                    color = axisColor,
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    stringResource(R.string.mjpeg_stats_chart_now),
+                    Modifier.weight(1F),
+                    color = axisColor,
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Right,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StatisticsClient(client: HttpDelivery.ClientInfo, bytesPerSecond: Double?, mbFormat: NumberFormat, mbpsFormat: NumberFormat) {
+private fun StatisticsClient(client: HttpDelivery.ClientInfo, bytesPerSecond: Double?, megabytesFormat: NumberFormat, mbpsFormat: NumberFormat) {
     val connected = client.state == HttpDelivery.ClientInfo.State.Active
     val colors = MaterialTheme.colorScheme
-    val sentValue = mbFormat.format(client.completedJpegBytes / 1_000_000.0)
+    val sentValue = megabytesFormat.format(client.completedJpegBytes / 1_000_000.0)
     Column(
         Modifier
             .fillMaxWidth()
@@ -546,7 +609,7 @@ private fun StatisticsClient(client: HttpDelivery.ClientInfo, bytesPerSecond: Do
             val speed = if (bytesPerSecond != null) stringResource(R.string.mjpeg_stats_mbps_value, speedValue) else speedValue
             val current = stringResource(R.string.mjpeg_stats_client_current_value, speed)
             val modifier = if (bytesPerSecond == null) {
-                val unavailable = stringResource(R.string.mjpeg_pref_image_size_estimate_unavailable)
+                val unavailable = stringResource(R.string.mjpeg_value_unavailable)
                 val spokenCurrent = stringResource(R.string.mjpeg_stats_client_current_value, unavailable)
                 Modifier.clearAndSetSemantics { text = AnnotatedString("$sent · $spokenCurrent") }
             } else Modifier
@@ -584,6 +647,21 @@ private fun String.highlightValues(style: SpanStyle, vararg values: String): Ann
 }
 
 @Composable
+private fun SummaryMetric(value: String, number: String, @DrawableRes iconRes: Int, showSeparator: Boolean = false) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (showSeparator) Canvas(Modifier.size(4.dp)) { drawCircle(color, radius = 1.dp.toPx()) }
+        Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(16.dp), tint = color)
+        Text(
+            value.highlightValues(SpanStyle(fontWeight = FontWeight.Bold), number),
+            color = color,
+            style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.ContentOrLtr),
+            fontWeight = FontWeight.Normal,
+        )
+    }
+}
+
+@Composable
 private fun StatisticsIcon(color: Color) {
     Canvas(Modifier.size(20.dp)) {
         val strokeWidth = 3.dp.toPx()
@@ -594,64 +672,58 @@ private fun StatisticsIcon(color: Color) {
 }
 
 @Composable
-private fun EngineStatisticsEditor(statistics: SessionStatistics, integerFormat: NumberFormat, decimalFormat: NumberFormat, onClose: () -> Unit) {
+private fun StatisticsSectionTitle(@StringRes titleRes: Int, modifier: Modifier = Modifier) {
+    Text(
+        stringResource(titleRes),
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+    )
+}
+
+@Composable
+private fun EngineStatisticsModal(statistics: SessionStatistics, integerFormat: NumberFormat, decimalFormat: NumberFormat, onDismiss: () -> Unit) {
     val capture = statistics.captureStats
     val jpeg = statistics.jpegStats
-    SettingEditor(title = stringResource(R.string.mjpeg_stats_engine_title), onDismiss = onClose) {
+    SettingEditor(title = stringResource(R.string.mjpeg_stats_engine_title), onDismiss = onDismiss) {
         Column {
-            Text(
-                stringResource(R.string.mjpeg_stats_frames),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            StatisticsRow(stringResource(R.string.mjpeg_stats_encoded), integerFormat.format(jpeg.encodedFrameCount))
+            StatisticsSectionTitle(R.string.mjpeg_stats_frames)
+            StatisticsRow(stringResource(R.string.mjpeg_stats_encoded_frames), integerFormat.format(jpeg.encodedFrameCount))
             StatisticsRow(stringResource(R.string.mjpeg_stats_produced), integerFormat.format(jpeg.publishedFrameCount))
-            Text(
-                stringResource(R.string.mjpeg_stats_processing),
-                Modifier.padding(top = 8.dp),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            StatisticsRow(
-                stringResource(R.string.mjpeg_stats_mean_read),
-                capture.averageReadbackDuration?.let {
-                    stringResource(R.string.mjpeg_stats_ms_value, decimalFormat.format(it.toDouble(DurationUnit.MILLISECONDS)))
-                },
-            )
-            StatisticsRow(
-                stringResource(R.string.mjpeg_stats_mean_encode),
-                jpeg.averageEncodingDuration?.let {
-                    stringResource(R.string.mjpeg_stats_ms_value, decimalFormat.format(it.toDouble(DurationUnit.MILLISECONDS)))
-                },
-            )
+            StatisticsSectionTitle(R.string.mjpeg_stats_processing, Modifier.padding(top = 8.dp))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_mean_read), durationText(capture.averageReadbackDuration, decimalFormat))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_mean_encode), durationText(jpeg.averageEncodingDuration, decimalFormat))
             StatisticsRow(
                 stringResource(R.string.mjpeg_stats_last_jpeg),
                 jpeg.lastEncodedByteCount?.let { stringResource(R.string.mjpeg_stats_kb_value, decimalFormat.format(it / 1_000.0)) },
             )
-            Text(
-                stringResource(R.string.mjpeg_stats_skipped_frames),
-                Modifier.padding(top = 8.dp),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            StatisticsRow(stringResource(R.string.mjpeg_stats_production_stale), integerFormat.format(statistics.staleProductionReasons))
-            StatisticsRow(stringResource(R.string.mjpeg_stats_production_failed), integerFormat.format(statistics.failedProductionReasons))
-            StatisticsRow(stringResource(R.string.mjpeg_stats_production_total), integerFormat.format(statistics.totalProductionReasons))
+            StatisticsSectionTitle(R.string.mjpeg_stats_drops_and_errors, Modifier.padding(top = 8.dp))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_production_stale), integerFormat.format(statistics.staleDropReasonCount))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_production_failed), integerFormat.format(statistics.failedDropReasonCount))
+            StatisticsRow(stringResource(R.string.mjpeg_stats_production_drop_reasons_total), integerFormat.format(statistics.totalDropReasonCount))
             StatisticsRow(stringResource(R.string.mjpeg_stats_delivery_errors), integerFormat.format(jpeg.callbackFailureCount))
         }
+    }
+}
+
+@Composable
+@ReadOnlyComposable
+private fun durationText(value: Duration?, decimalFormat: NumberFormat): String? {
+    val milliseconds = value?.toDouble(DurationUnit.MILLISECONDS) ?: return null
+    return if (milliseconds > 0.0 && milliseconds < 0.1) {
+        stringResource(R.string.mjpeg_stats_less_than_ms_value, decimalFormat.format(0.1))
+    } else {
+        stringResource(R.string.mjpeg_stats_ms_value, decimalFormat.format(milliseconds))
     }
 }
 
 private fun megabitsPerSecond(bytesPerSecond: Double): Double = bytesPerSecond * 8 / 1_000_000
 
 @Composable
-private fun statisticsNumberFormat(fractionDigits: Int): NumberFormat {
-    val configuration = LocalConfiguration.current
-    return remember(configuration, fractionDigits) {
-        val locale = ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
-        NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = fractionDigits }
+private fun rememberStatisticsNumberFormat(fractionDigits: Int): NumberFormat {
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(locale, fractionDigits) {
+        NumberFormat.getNumberInstance(locale ?: Locale.getDefault()).apply { maximumFractionDigits = fractionDigits }
     }
 }

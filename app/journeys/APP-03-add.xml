@@ -1,0 +1,6 @@
+<journey name="APP-03-add">
+  <description>Request the ScreenStream tile.</description>
+  <actions>
+    <action>Tap the "Add Quick Settings tile" row.</action>
+  </actions>
+</journey>

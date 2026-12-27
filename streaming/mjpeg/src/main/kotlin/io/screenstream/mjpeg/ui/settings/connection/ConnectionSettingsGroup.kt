@@ -1,11 +1,7 @@
 package io.screenstream.mjpeg.ui.settings.connection
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import io.screenstream.mjpeg.R
 import io.screenstream.mjpeg.settings.MjpegSettings
@@ -29,38 +25,29 @@ internal fun ConnectionSettingsGroup(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
 ) {
-    val currentEditPolicy by rememberUpdatedState(editPolicy)
     val save = rememberMjpegSettingsSave(
         settings = mjpegSettings,
         logTag = "Connection.save",
         logMessage = "Could not save connection settings",
         errorMessageRes = R.string.mjpeg_pref_connection_save_error,
+        editPolicy = editPolicy,
     )
 
-    fun updateNetwork(transform: NetworkSettings.() -> NetworkSettings) = save {
-        val proposed = copy(network = network.transform())
-        currentEditPolicy.resolveUiEdit(this, proposed)
-    }
+    fun updateNetwork(transform: NetworkSettings.() -> NetworkSettings) = save { copy(network = network.transform()) }
 
     SettingsGroupCard(
         expanded = expanded,
         onExpandedChange = onExpandedChange,
-        searching = visibleSettings != null,
+        entries = connectionSettingSearchEntries,
+        visibleSettings = visibleSettings,
         group = SettingSearchGroup.Connection,
-        iconRes = R.drawable.mjpeg_icon_settings_ethernet,
+        iconRes = R.drawable.mjpeg_icon_lan,
         modifier = Modifier.fillMaxWidth(),
-    ) {
-        connectionSettingSearchEntries
-            .filter { visibleSettings == null || it in visibleSettings }
-            .forEachIndexed { index, searchInfo ->
-                key(searchInfo) {
-                    if (index > 0) HorizontalDivider()
-                    when (searchInfo) {
-                        NetworkFilterSearch.info -> NetworkFilterSettingItem(networkSettings.filter, ::updateNetwork)
-                        HttpPortSearch.info -> HttpPortSettingItem(networkSettings.httpPort, editPolicy.canEditStreamSetup, ::updateNetwork)
-                        else -> Unit
-                    }
-                }
-            }
+    ) { searchInfo ->
+        when (searchInfo) {
+            NetworkFilterSearch.info -> NetworkFilterSettingItem(networkSettings.filter, ::updateNetwork)
+            HttpPortSearch.info -> HttpPortSettingItem(networkSettings.httpPort, editPolicy.canEditStreamSetup, ::updateNetwork)
+            else -> Unit
+        }
     }
 }

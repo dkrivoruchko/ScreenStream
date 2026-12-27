@@ -6,81 +6,40 @@ decide how long to keep the pixels.
 
 ## Consume a frame synchronously
 
-To sample the red channel of the top-left pixel, supply a positive per-frame byte limit
-(`maxFrameBytes`) and a fast, nonblocking callback (`onSample`). Create the sink before acquiring
-the projection.
+Start with `redSampleSink` in the [capture example](usage.md#run-a-capture-session).
+Create the sink before acquiring the projection and pass it to `ScreenCaptureSession.create`.
+Supply a positive `maxFrameBytes` that covers the largest expected output and a fast,
+nonblocking `onSample` callback that never throws.
+
+The example allocates one direct buffer per preparation. The engine borrows at most one
+buffer at a time per session. The callback finishes inside `submit`, so the sink can lend
+the same buffer again. If the status check finds an inactive revision, the sink skips the callback.
+It has no independent work to cut off or external resources to close.
+
+To sample the center of the transformed image instead of the top-left pixel, add
+`import io.screenstream.capture.sink.Rgba8888Layout` to the example. In `redSampleSink`,
+inside `submit`, replace only `val red = buffer.get(0).toInt() and 0xff` with these lines.
 
 ```kotlin
-val sink = redSampleSink(
-    maxFrameBytes,
-    onSample,
-)
+val layout = input.layout
+val x = layout.widthPx / 2
+val y = layout.heightPx / 2
+val offset = y * layout.rowByteCount + x * Rgba8888Layout.BYTES_PER_PIXEL
+val red = buffer.get(offset).toInt() and 0xff
 ```
 
-Pass `sink` to `ScreenCaptureSession.create` when you [run a capture session](usage.md#run-a-capture-session).
-The callback receives the red value from 0 to 255, the applied output description and the read grant
-time. It can keep all three without retaining the buffer.
+For a 1280 × 720 output this reads pixel (640, 360), counting from zero.
+The absolute read leaves the buffer position unchanged. The callback can keep the
+red value (0–255), applied output description and read grant time without retaining the buffer.
 
-**Choose a limit that fits the requested output.** This sink rejects layouts larger than
-`maxFrameBytes`. Rejecting the current preparation with `ResourceExhausted` can fail startup or end
-the run. A graphics limit can instead suspend capture with the same problem. Only a
-[suspended session](settings.md#resume-a-suspended-session) can accept a retry.
-For a temporary shortage after preparation, return [`BorrowResult.Busy`](#lend-a-buffer-or-signal-backpressure)
-from the lender.
+The example rejects layouts larger than `maxFrameBytes`. Rejecting the current preparation
+with `ResourceExhausted` can fail startup or end the run. A graphics limit can instead
+[suspend capture](settings.md#respond-to-a-capture-problem) with the same problem.
+Only a suspended session can accept a retry.
 
-The implementation below uses `java.nio.ByteBuffer` and the public types in `io.screenstream.capture`
-and `io.screenstream.capture.sink`. It allocates one buffer during preparation and lends it for each
-read until the engine requests a new preparation.
-
-```kotlin
-public fun redSampleSink(
-    maxFrameBytes: Int,
-    onSample: (red: Int, output: CaptureOutputInfo, readGrantTimeNs: Long) -> Unit,
-): RgbaSink = RgbaSink { _ ->
-    object : RgbaSession {
-        override fun prepare(input: RgbaPreparation) {
-            val bytes = input.layout.byteCount
-            if (bytes > maxFrameBytes) {
-                input.reject(InputFailure(ScreenCaptureProblem.ResourceExhausted))
-                return
-            }
-
-            val storage = ByteBuffer.allocateDirect(bytes)
-            input.ready {
-                storage.clear()
-                object : RgbaLoan(storage) {
-                    override fun discard(): Handback.Immediate = Handback.Done
-
-                    override fun submit(frame: FrameSubmission): Handback {
-                        val revision = frame.revision
-                        if (revision.status != CaptureRevision.Status.Active) {
-                            return Handback.Done
-                        }
-                        return try {
-                            val red = buffer.get(0).toInt() and 0xff
-                            onSample(red, revision.outputInfo, frame.readGrantTimeNs)
-                            Handback.Done
-                        } catch (cause: Exception) {
-                            InputFailure(ScreenCaptureProblem.InternalFailure, cause)
-                        }
-                    }
-                }
-            }
-        }
-
-        override fun requestClose() = Unit
-    }
-}
-```
-
-One buffer per preparation works because the engine borrows at most one at a time and the callback
-finishes inside `submit`. The sink skips processing if the status check finds an inactive revision.
-Only the lender and its loans retain the buffer. The sink has no independent work to cut off or
-external resources to close.
-
-Keep synchronous setup small. The limit applies to each allocation. Old buffers can still await
-reclamation, and memory for a new one may be unavailable. For expensive setup, prepare asynchronously
-and reuse compatible storage.
+Keep synchronous setup small. The limit applies per buffer. Old buffers can still await
+reclamation, and allocation can fail even within the limit. For expensive setup, prepare
+asynchronously and reuse compatible storage.
 
 ## Attach a sink session
 
@@ -171,10 +130,19 @@ For `Obsolete` or `Closed`, you can return `Handback.Done` without using the pix
 the revision is no longer eligible. `Closed` means the run stopped admitting work without superseding
 this configuration.
 
-| Hook result | What the sink owes |
-| --- | --- |
-| `Handback.Done` or `InputFailure` from either hook | Final result. Never report a completion. |
-| `Handback.Deferred` from `submit` | [Report exactly once](#settle-deferred-work) on that `FrameSubmission`, even after cutoff or close. |
+| Result | When storage can be reused | Required action |
+| --- | --- | --- |
+| `BorrowResult.Busy` when borrowing | No loan was made. | Call [`inputAvailable()`](#lend-a-buffer-or-signal-backpressure) on the same preparation when you can lend again. |
+| `Handback.Done` after synchronous processing or discard | On return if no one still uses the storage. | No completion report. |
+| `Handback.Done` with pixels retained after `submit` | Only after the last user releases the storage or switches to a copy. | Withhold that buffer from lending. No completion report. |
+| `Handback.Deferred` from `submit` | Keep storage unavailable while in use. The engine waits for completion before borrowing again. | [Report exactly once](#settle-deferred-work) on that `FrameSubmission`, even after cutoff or close. |
+| `InputFailure` from the lender, `submit` or `discard` | A failed borrow makes no loan. After handback, wait for all users to finish. | Final result. No completion report. |
+
+A sink can finish a loan before encoding finishes. For example, the
+[JPEG](../../encoder-jpeg/docs/architecture.md#where-frames-can-be-skipped) and
+[VNC](../../encoder-vnc/docs/architecture.md#where-frames-can-be-skipped) encoders
+return `Done` and can respond to the next borrow with `Busy`. This lets each sink
+control its own queue without making capture wait for a deferred result.
 
 Keep the pixels paired with their immutable `frame.revision.outputInfo` and `frame.readGrantTimeNs`.
 The engine samples [elapsed realtime](https://developer.android.com/reference/kotlin/android/os/SystemClock)
@@ -191,9 +159,14 @@ to finish or be cancelled and settled.
 `Paused` can repeat. For settings changes, its independent flags compare consecutive adopted requests,
 even ones that never became active. A rate change sets `frameRateChanged`. A change to image settings
 or a loss of continuity at the source or target sets `imageContinuityLost` even if dimensions and pixels match.
-Before reusing earlier pixels, verify uninterrupted continuity, an active destination revision and permission under
-your own processing and delivery settings. Compare the plans with `hasSameImageConfigurationAs`,
-which ignores only frame rate.
+Track continuity across **every** pause. A later pause with `imageContinuityLost` set to
+false cannot restore continuity lost earlier. Before reusing pixels, check that continuity
+held throughout, the destination revision is active and your delivery and processing
+settings allow reuse. Compare plans with `hasSameImageConfigurationAs`, which ignores
+only frame rate.
+
+If you discard a compatible image during a pause, a static screen can leave you
+[waiting indefinitely for a new frame](settings.md#check-which-settings-took-effect).
 
 ## Settle deferred work
 
@@ -212,37 +185,47 @@ the engine can act before your reporting call returns.
 
 ### Cancel queued work
 
-Give each queued frame one owner responsible for its completion. One way to enforce this is to guard
-queue admission, worker entry and cutoff with the same lock. Send completion reports outside that lock.
+Suppose `submit` queues a frame for a worker. Admit it only if cutoff has not begun and
+`frame.revision.status` is `Active`. Check cutoff again when the worker claims the frame.
+One approach is to guard admission, the claim and cutoff with the same lock. Give each
+frame a single owner.
+**Report completion outside the lock.**
 
-1. **Scheduling failure.** Return an immediate `InputFailure` only after withdrawing any queued item
-   and confirming that nobody else has claimed it or can still process or report it. Otherwise return
-   `Deferred` and ensure the owner reports exactly once.
-2. **Cancellation before processing.** Block new work at cutoff and remove queued items. End the
-   queue's use of the buffer and call `frame.complete()` for each successfully cancelled deferred frame.
-3. **Work in progress.** Only the worker that claimed the frame reports the result. Check revision
-   status when claiming work. Skip obsolete processing and still settle the frame. Check cutoff and
-   revision status again before starting separately queued delivery. Finish using the pixels before
-   reporting success. A failure report can precede cleanup. Keep storage out of circulation while
-   anyone still uses it.
+1. **Dispatch fails.** If `submit` withdraws the item and proves no one has claimed it
+   or can still process or report it, return `InputFailure` without calling `complete`.
+   Otherwise return `Handback.Deferred`. The owner reports exactly once.
+2. **Cutoff wins before the claim.** Block new work and remove the item without waiting
+   for the worker. The cancelling code ends the queue’s use of the buffer and calls
+   `frame.complete()` once. Return `Handback.Deferred` even if cancellation has already
+   completed the frame.
+3. **The worker claims the frame.** Return `Handback.Deferred` from `submit`. Only the
+   worker reports the result. If cutoff has begun or `isAdmissionOpen()` returns false at the claim,
+   skip processing and call `frame.complete()`. Otherwise, admitted work can finish with
+   its original `outputInfo` and `readGrantTimeNs` even if the revision is now `Obsolete`.
+   Skipping a frame after only a rate change can leave a static screen without another
+   update. If you skip it, still call `frame.complete()`.
+
+   On success, call `frame.complete()` after the last pixel access. On failure, call
+   `frame.complete(failure)` promptly and withhold storage until cleanup finishes.
+   Do not wait for a new revision before completing the frame. Before starting separately
+   queued delivery, recheck cutoff and the [reuse conditions](#reuse-across-changes),
+   including an `Active` destination revision.
 
 ## Report failures and diagnostics
 
 Use `InputFailure(problem, cause)` for one operation or layout. The diagnostic cause is optional.
 
-1. **One operation.** If only the preparation attempt failed, call `input.reject(failure)`. For a
-   borrow, handback or deferred frame, report the failure as that operation's result. A current
-   failure can end the run. The engine can ignore failures from obsolete operations.
-2. **One layout.** Call `input.reportLayoutFailure(failure)`. The engine accepts the report only
-   while admission is open and this preparation is pending or installed. It can end the run with
-   the reported problem even after a newer request. A pending preparation still requires
-   `ready` or `reject`.
-3. **Entire run.** Pass the problem and optional cause directly to
-   `revision.reportSessionFailure(problem, cause)`. This can end the run even through an obsolete revision.
+| Scope | Report with | Possible effect |
+| --- | --- | --- |
+| One operation | `input.reject(failure)` for preparation, `InputFailure` as the borrow or return result, or `frame.complete(failure)` for deferred work. | A current failure can end the run. The engine can ignore obsolete failures. |
+| One layout | `input.reportLayoutFailure(failure)`. A pending preparation still requires `ready` or `reject`. | While admission is open and the preparation is pending or installed, the report can end the run even after a newer request. |
+| Entire run | `revision.reportSessionFailure(problem, cause)` | Even an obsolete revision can report a failure that ends the run. |
 
-For example, if an installed layout can no longer obtain required storage, call
+If storage allocation fails during preparation and you can report it safely, call
+`input.reject(InputFailure(ScreenCaptureProblem.ResourceExhausted))` and return normally.
+If an installed layout can no longer obtain required storage, call
 `input.reportLayoutFailure(InputFailure(ScreenCaptureProblem.ResourceExhausted))`.
-This can fail startup or end the run. It does not suspend capture.
+Either can fail startup or end the run without suspending capture.
 
 An `Exception` from preparation or borrowing becomes an `InternalFailure` for that operation.
 An `Exception` from `onCaptureInputChanged` can fail the run with `InternalFailure`. The same applies
@@ -250,11 +233,14 @@ to `submit` and `discard` even for an obsolete frame. An early completion cannot
 [loan](#return-a-loan) if `submit` throws. An eligible read failure or selected read dispatch rejection
 takes priority over the associated discard failure.
 
-Throwables outside `Exception` escape hook handling with no assurance of cleanup. An uncaught throwable
+An `Error`, including an uncaught `OutOfMemoryError` from allocation, escapes hook handling.
+The engine cannot guarantee cleanup for throwables outside `Exception`. An uncaught throwable
 on an engine thread can [terminate the app process](https://developer.android.com/topic/performance/issues/crash).
 
-Use `ScreenCaptureProblem` for decisions. Causes and `revision.reportDiagnostic` provide best-effort
-context. Diagnostics can be lost or arrive after shutdown.
+Use `ScreenCaptureProblem` for decisions. Causes and `revision.reportDiagnostic` provide
+best-effort context. The engine drops a report if the source, event name or message is
+empty, or the message exceeds 224 UTF-16 code units. [Diagnostic events](settings.md#monitor-capture)
+can be lost or arrive after shutdown.
 
 ## Cut off and close
 
@@ -273,7 +259,8 @@ settled inside the throwing hook.
 
 Normal shutdown dispatches `requestClose()` off the control thread only after cutoff returns normally,
 preparation settles and the engine's loan returns. This applies even to an unstarted run. If session
-creation fails after attachment, the factory can close admission and call `requestClose()` directly.
+creation fails after attachment, the factory closes admission and calls `requestClose()` directly
+on the creating thread without calling `requestCutoff()`.
 
 Close is attempted at most once. A pending preparation or unresolved loan can delay it indefinitely.
 If dispatch fails or close throws, the engine cannot confirm release and never retries. Both close

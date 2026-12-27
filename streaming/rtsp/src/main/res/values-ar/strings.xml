@@ -11,9 +11,9 @@
     <string name="rtsp_error_allow_microphone">السماح بالميكروفون</string>
     <string name="rtsp_error_local_network_permission_required">مطلوب الوصول إلى الشبكة المحلية حتى تتمكن الأجهزة من الاتصال بالبث.</string>
 
-    <string name="rtsp_method_title">RTSP: المشغّلات وخوادم الوسائط</string>
-    <string name="rtsp_method_summary">شاهد في مشغّل فيديو، أو أرسل البث إلى خادم وسائط.</string>
-    <string name="rtsp_method_conditions">برامج متوافقة مع RTSP · صوت اختياري</string>
+    <string name="rtsp_method_title">المشغّلات وخوادم الوسائط (RTSP)</string>
+    <string name="rtsp_method_summary">شاهد في مشغّل فيديو أو أرسل البث إلى خادم وسائط.</string>
+    <string name="rtsp_method_conditions">الإنترنت اختياري · صوت اختياري · جودة قابلة للتعديل</string>
     <string name="rtsp_method_intro">RTSP معيار بث شائع تستخدمه مشغّلات الفيديو وخوادم الوسائط. افتراضيًا، يستضيف هذا الجهاز البث. يمكنك أيضًا إرساله إلى خادم وسائط.</string>
     <string-array name="rtsp_method_benefits">
         <item>شاهد في مشغّلات مثل VLC بفتح عنوان RTSP المعروض في التطبيق.</item>

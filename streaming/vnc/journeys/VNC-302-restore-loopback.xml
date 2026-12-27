@@ -1,0 +1,11 @@
+<journey name="VNC-302-restore-loopback">
+    <description>Restore the loopback route.</description>
+    <actions>
+        <action>Tap "Network filter".</action>
+        <action>Scroll the editor until the "Network type" options are visible.</action>
+        <action>Tap the unchecked "Other" option.</action>
+        <action>Tap the checked "Wi-Fi" option.</action>
+        <action>Tap "Close" in the editor header.</action>
+        <action>Verify that the "Network filter" row shows "IPv4 · Other · Loopback".</action>
+    </actions>
+</journey>

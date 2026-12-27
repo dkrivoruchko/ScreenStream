@@ -1,0 +1,6 @@
+<journey name="APP-02-dark-surface">
+  <description>Check the dark appearance of the app itself.</description>
+  <actions>
+    <action>Verify in a screenshot that the ScreenStream "App settings" panel has a dark background and light text.</action>
+  </actions>
+</journey>

@@ -1,0 +1,8 @@
+<journey name="VNC-201-right">
+    <description>Select Right half for Capture area.</description>
+    <actions>
+        <action>Tap "Capture area".</action>
+        <action>Tap "Right half".</action>
+        <action>Verify that "Capture area" shows "Right half".</action>
+    </actions>
+</journey>

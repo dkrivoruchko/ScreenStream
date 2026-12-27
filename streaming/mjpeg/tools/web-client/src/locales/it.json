@@ -16,7 +16,7 @@
     "pinBlocked": "Riprova al termine del conto alla rovescia.",
     "pinBlockedAnnouncementSecond": "Inserimento del PIN temporaneamente bloccato. Riprova tra 1 secondo.",
     "pinBlockedAnnouncementSeconds": "Inserimento del PIN temporaneamente bloccato. Riprova tra {seconds} secondi.",
-    "countdownSeconds": "{seconds} s",
+    "countdownSeconds": "{seconds}\u00A0s",
     "pinWrong": "PIN errato. Riprova.",
     "pinInvalid": "Inserisci sei cifre (0–9).",
     "pinSending": "Verifica del PIN…",

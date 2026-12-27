@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">Izinkan mikrofon</string>
     <string name="webrtc_error_signaling_server_unavailable">Tidak dapat menjangkau server. Penonton mungkin tidak dapat bergabung.</string>
 
-    <string name="webrtc_method_title">WebRTC: Berbagi ke seluruh dunia</string>
-    <string name="webrtc_method_summary">Bagikan layar Anda kepada penonton di mana saja menggunakan link.</string>
-    <string name="webrtc_method_conditions">Tonton di browser · Audio opsional · Perlu internet</string>
+    <string name="webrtc_method_title">Berbagi ke seluruh dunia lewat browser (WebRTC)</string>
+    <string name="webrtc_method_summary">Kirim link agar orang lain dapat menonton tanpa aplikasi.</string>
+    <string name="webrtc_method_conditions">Perlu internet · Audio opsional · Dilindungi sandi · Selalu terenkripsi</string>
     <string name="webrtc_method_intro">WebRTC mengirim video langsung, dan audio jika Anda mau, ke browser penonton melalui internet. Penonton bergabung dengan link berbagi Anda, atau dengan ID streaming dan sandi Anda.</string>
     <string-array name="webrtc_method_benefits">
         <item>Undang penonton di jaringan lain ke screenstream.io dengan ID streaming dan sandi Anda.</item>

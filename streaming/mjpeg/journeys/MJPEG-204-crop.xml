@@ -1,0 +1,26 @@
+<journey name="MJPEG-204-crop">
+  <description>Apply a twenty-pixel inset to each edge.</description>
+  <actions>
+    <action>Tap the "Crop" row.</action>
+    <action>Tap the "Left (px)" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "20" in the focused field.</action>
+    <action>Verify that the "Left (px)" field shows "20".</action>
+    <action>Tap the "Top (px)" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "20" in the focused field.</action>
+    <action>Verify that the "Top (px)" field shows "20".</action>
+    <action>Tap the "Right (px)" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "20" in the focused field.</action>
+    <action>Verify that the "Right (px)" field shows "20".</action>
+    <action>Tap the "Bottom (px)" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "20" in the focused field.</action>
+    <action>Verify that the "Bottom (px)" field shows "20".</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Enable crop" switch is off.</action>
+    <action>Tap the "Enable crop" switch.</action>
+    <action>Verify that the "Enable crop" switch is on.</action>
+  </actions>
+</journey>

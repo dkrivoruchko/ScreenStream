@@ -16,7 +16,7 @@
     "pinBlocked": "Teskari sanoq tugagach, qayta urinib koʻring.",
     "pinBlockedAnnouncementSecond": "PIN kiritish vaqtincha bloklangan. 1 soniyadan keyin qayta urinib koʻring.",
     "pinBlockedAnnouncementSeconds": "PIN kiritish vaqtincha bloklangan. {seconds} soniyadan keyin qayta urinib koʻring.",
-    "countdownSeconds": "{seconds} soniya",
+    "countdownSeconds": "{seconds}\u00A0soniya",
     "pinWrong": "PIN notoʻgʻri. Qayta urinib koʻring.",
     "pinInvalid": "Olti raqam kiriting (0–9).",
     "pinSending": "PIN tekshirilmoqda…",

@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">Zezwól na mikrofon</string>
     <string name="webrtc_error_signaling_server_unavailable">Nie można połączyć się z serwerem. Widzowie mogą nie być w stanie dołączyć.</string>
 
-    <string name="webrtc_method_title">WebRTC: Udostępnianie na całym świecie</string>
-    <string name="webrtc_method_summary">Udostępniaj ekran odbiorcom w dowolnym miejscu za pomocą linku.</string>
-    <string name="webrtc_method_conditions">Oglądanie w przeglądarce · Opcjonalny dźwięk · Wymagany internet</string>
+    <string name="webrtc_method_title">Globalne udostępnianie w przeglądarce (WebRTC)</string>
+    <string name="webrtc_method_summary">Wyślij link, aby inni mogli oglądać transmisję bez aplikacji.</string>
+    <string name="webrtc_method_conditions">Wymagany internet · Opcjonalny dźwięk · Ochrona hasłem · Zawsze szyfrowane</string>
     <string name="webrtc_method_intro">WebRTC przesyła wideo na żywo, a jeśli chcesz, także dźwięk, do przeglądarek odbiorców przez internet. Odbiorcy dołączają przez Twój link do udostępnienia lub za pomocą Twojego identyfikatora transmisji i hasła.</string>
     <string-array name="webrtc_method_benefits">
         <item>Zaproś odbiorców z innych sieci na screenstream.io, podając identyfikator transmisji i hasło.</item>

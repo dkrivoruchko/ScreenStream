@@ -1,8 +1,8 @@
 // At most one displayed image and one replacement candidate.
 function createMedia(stage, imageAlt, callbacks) {
-    const delays = [0, 1000, 2000, 4000, 8000];
+    const retryDelaysMs = [0, 1000, 2000, 4000, 8000];
     let displayed = null, candidate = null, generation = 0;
-    let firstTimer = null, nextTimer = null, sizeTimer = null;
+    let loadTimer = null, nextTimer = null, sizeTimer = null;
     let mediaEligible = false, method = 'mjpeg', imageKind = 'none';
     let retainedWait = false;
     let retries = 0, width = 0, height = 0;
@@ -14,12 +14,12 @@ function createMedia(stage, imageAlt, callbacks) {
     }
     function cancelCandidate() {
         generation += 1;
-        clearTimeout(firstTimer); clearTimeout(nextTimer);
-        firstTimer = nextTimer = null;
+        clearTimeout(loadTimer); clearTimeout(nextTimer);
+        loadTimer = nextTimer = null;
         retainedWait = false;
         discard(candidate); candidate = null;
     }
-    function dimensions() {
+    function syncDimensions() {
         // Intrinsic size loss means unavailable image data, not a known transport cause.
         if (displayed && (!displayed.naturalWidth || !displayed.naturalHeight)) {
             displayedUnavailable(displayed);
@@ -38,14 +38,14 @@ function createMedia(stage, imageAlt, callbacks) {
     }
     function observeSize() {
         clearTimeout(sizeTimer);
-        dimensions();
+        syncDimensions();
         if (displayed) sizeTimer = setTimeout(observeSize, 500);
     }
     function retryLater() {
         if (!mediaEligible) return;
-        if (retries >= delays.length) { callbacks.state('failed'); return; }
+        if (retries >= retryDelaysMs.length) { callbacks.state('failed'); return; }
         callbacks.state('retrying');
-        nextTimer = setTimeout(start, delays[retries++]);
+        nextTimer = setTimeout(start, retryDelaysMs[retries++]);
     }
     function failed(id, image) {
         if (id !== generation || image !== candidate) return;
@@ -61,7 +61,7 @@ function createMedia(stage, imageAlt, callbacks) {
     }
     function promote(id, image) {
         if (id !== generation || image !== candidate || !image.naturalWidth || !image.naturalHeight) return;
-        clearTimeout(firstTimer); firstTimer = null;
+        clearTimeout(loadTimer); loadTimer = null;
         // Give the replacement its final layout before removing the old flow image.
         image.className = 'stream-image';
         discard(displayed);
@@ -69,7 +69,7 @@ function createMedia(stage, imageAlt, callbacks) {
         image.style.visibility = 'visible';
         image.removeAttribute('aria-hidden');
         image.alt = imageAlt;
-        image.onload = () => { if (image === displayed) dimensions(); };
+        image.onload = () => { if (image === displayed) syncDimensions(); };
         image.onerror = () => displayedUnavailable(image);
         retries = 0;
         width = image.naturalWidth; height = image.naturalHeight;
@@ -111,7 +111,7 @@ function createMedia(stage, imageAlt, callbacks) {
         image.onload = ready;
         image.onerror = () => failed(id, image);
         // This bounds waiting for an initial usable image, not ongoing stream freshness.
-        firstTimer = setTimeout(() => failed(id, image), 10000);
+        loadTimer = setTimeout(() => failed(id, image), 10000);
         image.src = '/' + method + '?requestSequence=' + id;
     }
     function apply(value, refresh) {
@@ -126,7 +126,7 @@ function createMedia(stage, imageAlt, callbacks) {
             return;
         }
         // With a frame still visible, start() alone would leave the failure actions on screen.
-        if (refresh && displayed && retries >= delays.length) return retry();
+        if (refresh && displayed && retries >= retryDelaysMs.length) return retry();
         if (refresh || !previousMediaEligible) { retries = 0; start(); }
         else if (methodChanged) retry();
         else if (method === 'jpeg' && previousImageKind === 'retained' && imageKind === 'live' &&

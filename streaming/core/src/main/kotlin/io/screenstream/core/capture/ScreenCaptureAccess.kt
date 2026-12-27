@@ -103,9 +103,12 @@ public interface ScreenCaptureAccess {
     public fun createProjection(grant: Grant, retryAfterRecentForegroundPreparation: Boolean = false): MediaProjection
 
     /**
-     * Releases the creation guard for [attempt]. Call after [createProjection] returns or throws and media
-     * handoff or rollback is complete. Repeated calls are harmless. Core ignores calls for other attempts and
-     * calls made while creation is still running.
+     * Releases the creation guard for [attempt]. Wait for [createProjection] to return or throw. Call this
+     * after handoff or after the rollback attempt ends, even if stopping the projection failed. Releasing the
+     * guard does not confirm media cleanup.
+     *
+     * Repeated calls are harmless. Core ignores calls for other attempts and calls made while creation is
+     * still running.
      */
     public fun finishProjectionCreation(attempt: StreamingModule.CaptureAttemptId)
 

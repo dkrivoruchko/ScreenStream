@@ -11,9 +11,9 @@
     <string name="webrtc_error_allow_microphone">Mikrofonga ruxsat berish</string>
     <string name="webrtc_error_signaling_server_unavailable">Serverga ulanib bo‘lmadi. Tomoshabinlar qo‘shila olmasligi mumkin.</string>
 
-    <string name="webrtc_method_title">WebRTC: Butun dunyo boʻylab ulashish</string>
-    <string name="webrtc_method_summary">Ekraningizni havola orqali istalgan joydagi tomoshabinlar bilan ulashing.</string>
-    <string name="webrtc_method_conditions">Brauzerda koʻrish · Ixtiyoriy audio · Internet kerak</string>
+    <string name="webrtc_method_title">Brauzer orqali butun dunyo boʻylab ulashish (WebRTC)</string>
+    <string name="webrtc_method_summary">Boshqalar ilovasiz koʻra olishi uchun havola yuboring.</string>
+    <string name="webrtc_method_conditions">Internet kerak · Audio ixtiyoriy · Parol bilan himoyalangan · Doim shifrlanadi</string>
     <string name="webrtc_method_intro">WebRTC jonli videoni, tanlasangiz audioni ham, internet orqali tomoshabinlar brauzeriga yuboradi. Tomoshabinlar ulashish havolangiz yoki translatsiya ID va parolingiz orqali qoʻshiladi.</string>
     <string-array name="webrtc_method_benefits">
         <item>Boshqa tarmoqlardagi tomoshabinlarni translatsiya ID va parolingiz bilan screenstream.io saytiga taklif qiling.</item>

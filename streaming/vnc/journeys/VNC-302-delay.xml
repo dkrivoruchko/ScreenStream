@@ -1,0 +1,11 @@
+<journey name="VNC-302-delay">
+    <description>Shorten the address loss timeout.</description>
+    <actions>
+        <action>Tap "Automatic stream stop".</action>
+        <action>Tap the "Delay (10–1800 seconds)" field.</action>
+        <action>Select all text in the focused field.</action>
+        <action>Type "30" into the focused field.</action>
+        <action>Tap "Close" in the editor header.</action>
+        <action>Verify that "Automatic stream stop" shows "After 30 s".</action>
+    </actions>
+</journey>

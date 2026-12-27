@@ -1,0 +1,11 @@
+<journey name="VNC-203-stretch">
+    <description>Fill the square.</description>
+    <actions>
+        <action>Tap "Image size".</action>
+        <action>Scroll the editor until "Stretch image" is visible.</action>
+        <action>Verify that "Stretch image" is off.</action>
+        <action>Tap "Stretch image".</action>
+        <action>Tap "Close" in the editor header.</action>
+        <action>Verify that the "Image size" row shows "640 × 640" with the "Stretch" label.</action>
+    </actions>
+</journey>

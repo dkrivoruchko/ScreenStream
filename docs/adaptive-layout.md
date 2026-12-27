@@ -21,6 +21,10 @@ ScreenStream adapts to the current app window in portrait and landscape. The fir
 
 The combined, overview and settings scroll areas show a transient scrollbar while their content scrolls. The capture action, when available, stays fixed over a fade at the bottom of the primary scroll area, and the last item can scroll clear of it. The app update bar appears at the top of the main screen header when needed.
 
+The Play Store build reserves space for a banner while it loads. If the initial request fails with no ad or the empty space remains visible for a total of 15 seconds in the foreground, the app removes the reserved space. In the stacked layout, the usual 8 dp gap remains between the method selector and the first card. Waiting for consent information and SDK startup counts toward the limit. Time spent in a consent form or with the banner hidden does not. A refresh error alone leaves a loaded banner in place.
+
+Once the empty space is removed, the banner stays hidden on that screen through rotation, resizing, method changes and returning from the background. A newly opened screen can request a banner immediately.
+
 ## Android and Google Play baseline
 
 Beginning in April 2027, new and updated standard apps on Google Play must meet Tier 3 adaptive quality on foldables. [Google Play announcement](https://developer.android.com/blog/posts/google-play-adaptive-quality-standards)

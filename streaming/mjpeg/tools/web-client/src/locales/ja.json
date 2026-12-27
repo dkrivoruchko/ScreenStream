@@ -16,7 +16,7 @@
     "pinBlocked": "カウントダウンが終わったら、もう一度お試しください。",
     "pinBlockedAnnouncementSecond": "PIN の入力が一時的にブロックされています。1 秒後にもう一度お試しください。",
     "pinBlockedAnnouncementSeconds": "PIN の入力が一時的にブロックされています。{seconds} 秒後にもう一度お試しください。",
-    "countdownSeconds": "{seconds} 秒",
+    "countdownSeconds": "{seconds}\u00A0秒",
     "pinWrong": "PIN が正しくありません。もう一度お試しください。",
     "pinInvalid": "6 桁の数字（0–9）を入力してください。",
     "pinSending": "PIN を確認中…",

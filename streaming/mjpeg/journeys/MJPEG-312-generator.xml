@@ -1,0 +1,6 @@
+<journey name="MJPEG-312-generator">
+  <description>Check the PIN generator during capture.</description>
+  <actions>
+    <action>Verify that "Generate new PIN" is disabled.</action>
+  </actions>
+</journey>

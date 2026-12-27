@@ -16,7 +16,7 @@
     "pinBlocked": "სცადეთ ხელახლა, როცა უკუთვლა დასრულდება.",
     "pinBlockedAnnouncementSecond": "PIN-ის შეყვანა დროებით დაბლოკილია. სცადეთ ხელახლა 1 წამში.",
     "pinBlockedAnnouncementSeconds": "PIN-ის შეყვანა დროებით დაბლოკილია. სცადეთ ხელახლა {seconds} წამში.",
-    "countdownSeconds": "{seconds} წმ",
+    "countdownSeconds": "{seconds}\u00A0წმ",
     "pinWrong": "PIN არასწორია. ხელახლა სცადეთ.",
     "pinInvalid": "შეიყვანეთ ექვსი ციფრი (0–9).",
     "pinSending": "PIN-ის შემოწმება…",

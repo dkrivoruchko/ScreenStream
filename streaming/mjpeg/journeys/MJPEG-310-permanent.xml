@@ -1,0 +1,11 @@
+<journey name="MJPEG-310-permanent">
+  <description>Generate a disposable permanent PIN.</description>
+  <actions>
+    <action>Tap the "PIN" row.</action>
+    <action>Tap "Permanent".</action>
+    <action>Scroll the editor until "Generate new PIN" is visible.</action>
+    <action>Tap "Generate new PIN".</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "PIN" row shows "Permanent PIN".</action>
+  </actions>
+</journey>

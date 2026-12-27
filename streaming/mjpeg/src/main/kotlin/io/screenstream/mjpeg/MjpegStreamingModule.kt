@@ -19,6 +19,8 @@ internal class MjpegStreamingModule : StreamingModule {
         conditionsRes = R.string.mjpeg_method_conditions,
         benefitsRes = R.array.mjpeg_method_benefits,
         thingsToKnowRes = R.array.mjpeg_method_things_to_know,
+        unresponsiveMessageRes = R.string.mjpeg_mode_unresponsive,
+        unavailableMessageRes = R.string.mjpeg_mode_unavailable,
     )
     override val serviceClass: Class<out StreamingModuleService> = MjpegStreamingModuleService::class.java
     override val foregroundSlot: StreamingModuleNotifications.ForegroundSlot = StreamingModuleNotifications.ForegroundSlot(400)

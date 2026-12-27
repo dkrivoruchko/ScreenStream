@@ -1,0 +1,6 @@
+<journey name="MJPEG-312-unchanged">
+  <description>Check the locked field after an attempted one-digit edit.</description>
+  <actions>
+    <action>Verify that the PIN field still shows six mask characters.</action>
+  </actions>
+</journey>

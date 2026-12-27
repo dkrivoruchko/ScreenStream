@@ -1,0 +1,8 @@
+<journey name="VNC-202-grayscale">
+    <description>Enable Grayscale.</description>
+    <actions>
+        <action>Verify that the "Grayscale" switch is off.</action>
+        <action>Tap the "Grayscale" switch.</action>
+        <action>Verify that the "Grayscale" switch is on.</action>
+    </actions>
+</journey>

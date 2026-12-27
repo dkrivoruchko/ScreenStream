@@ -1,0 +1,10 @@
+<journey name="MJPEG-306-controls-bar">
+  <description>Reserve a separate bar for controls.</description>
+  <actions>
+    <action>Tap the "Controls placement" row.</action>
+    <action>Tap "Top".</action>
+    <action>Tap "Separate bar".</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Controls placement" row shows "Top, Separate bar, Always visible".</action>
+  </actions>
+</journey>

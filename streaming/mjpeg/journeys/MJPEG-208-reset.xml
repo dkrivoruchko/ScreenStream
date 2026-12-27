@@ -1,0 +1,9 @@
+<journey name="MJPEG-208-reset">
+  <description>Set JPEG quality to 80.</description>
+  <actions>
+    <action>Tap the "JPEG quality" row.</action>
+    <action>Adjust the "JPEG quality" slider to 80.</action>
+    <action>Press Android Back.</action>
+    <action>Verify that the "JPEG quality" row shows 80.</action>
+  </actions>
+</journey>

@@ -16,7 +16,7 @@
     "pinBlocked": "Coba lagi setelah hitung mundur selesai.",
     "pinBlockedAnnouncementSecond": "Entri PIN diblokir sementara. Coba lagi dalam 1 detik.",
     "pinBlockedAnnouncementSeconds": "Entri PIN diblokir sementara. Coba lagi dalam {seconds} detik.",
-    "countdownSeconds": "{seconds} dtk",
+    "countdownSeconds": "{seconds}\u00A0dtk",
     "pinWrong": "PIN salah. Coba lagi.",
     "pinInvalid": "Masukkan enam digit (0–9).",
     "pinSending": "Memeriksa PIN…",

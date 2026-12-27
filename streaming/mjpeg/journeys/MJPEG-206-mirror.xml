@@ -1,0 +1,8 @@
+<journey name="MJPEG-206-mirror">
+  <description>Select Horizontal for Mirror.</description>
+  <actions>
+    <action>Tap the "Mirror" row.</action>
+    <action>Tap "Horizontal".</action>
+    <action>Verify that the "Mirror" row shows "Horizontal".</action>
+  </actions>
+</journey>

@@ -1,0 +1,6 @@
+<journey name="APP-02-battery-selected">
+  <description>Check the applied "Set by Battery Saver" policy in App settings.</description>
+  <actions>
+    <action>Verify that the menu is closed and the "Dark theme" row shows "Set by Battery Saver".</action>
+  </actions>
+</journey>

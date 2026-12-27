@@ -16,15 +16,15 @@ import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.asByteWriteChannel
-import io.screenstream.core.module.StreamingModule
+import io.screenstream.core.networkaddress.InterfaceType
+import io.screenstream.core.networkaddress.NetworkAddress
 import io.screenstream.mjpeg.MjpegCaptureSession.State.Status
 import io.screenstream.mjpeg.MjpegKoinTestRule
 import io.screenstream.mjpeg.http.HttpDelivery.ServerFailure
 import io.screenstream.mjpeg.http.HttpDelivery.ServerState
 import io.screenstream.mjpeg.http.web.WebRoutes
 import io.screenstream.mjpeg.http.web.WebRoutes.WebSocketAdmission
-import io.screenstream.mjpeg.networkaddress.InterfaceType
-import io.screenstream.mjpeg.networkaddress.NetworkAddress
+import io.screenstream.mjpeg.network.AddressGroup
 import io.screenstream.mjpeg.settings.AccessSettings
 import io.screenstream.mjpeg.settings.StreamBehaviorSettings.PostStopImage
 import kotlinx.coroutines.CancellationException
@@ -116,7 +116,7 @@ private class DeliveryFixture {
     suspend fun start(access: AccessSettings = AccessSettings()): Boolean =
         delivery.start(access, PostStopImage.Placeholder, httpTestPageSettings(), byteArrayOf(1))
 
-    suspend fun startProtected(addresses: List<NetworkAddress>): Map<String, ControlledHttpListener> {
+    suspend fun startProtected(addresses: List<AddressGroup>): Map<String, ControlledHttpListener> {
         assertTrue(start(httpTestProtectedAccessSettings()))
         delivery.configureServers(addresses, 8080)
         val listeners = List(addresses.size) { nextAttempt().listener }
@@ -165,8 +165,6 @@ private class DeliveryFixture {
     }
 }
 
-private fun captureAttempt() = StreamingModule.CaptureAttemptId(StreamingModule.InstanceId(StreamingModule.Id("MJPEG")))
-
 private suspend fun HttpDelivery.assertNoClientsOnNextSample() {
     // The sampler runs on IO, but the sample timestamp comes from the paused Android clock.
     ShadowSystemClock.advanceBy(1, TimeUnit.MILLISECONDS)
@@ -175,23 +173,15 @@ private suspend fun HttpDelivery.assertNoClientsOnNextSample() {
     assertTrue(sample.clients.isEmpty())
 }
 
-private fun twoAddresses() = listOf(httpTestAddress(), httpTestAddress(2, "127.0.0.2"))
+private fun twoAddresses() = listOf(httpTestAddress(), httpTestAddress("127.0.0.2"))
 
 private suspend fun assertInvalidPlansRejected(delivery: KtorHttpDelivery, port: Int) {
     val before = delivery.info.value.servers
     for (invalidPort in listOf(0, 65_536)) {
         assertFailsWith<IllegalArgumentException> { delivery.configureServers(twoAddresses(), invalidPort) }
     }
-    for (duplicate in listOf(
-        listOf(httpTestAddress(), httpTestAddress(1, "127.0.0.2")),
-        listOf(httpTestAddress(), httpTestAddress(2)),
-    )) {
-        assertFailsWith<IllegalArgumentException> { delivery.configureServers(duplicate, port) }
-    }
-    assertEquals(before, delivery.info.value.servers)
-    assertFailsWith<IllegalStateException> {
-        delivery.configureServers(listOf(httpTestAddress(interfaceName = "edited"), httpTestAddress(2, "127.0.0.3")), port)
-    }
+    val duplicate = listOf(httpTestAddress(interfaceName = "edited"), httpTestAddress())
+    assertFailsWith<IllegalArgumentException> { delivery.configureServers(duplicate, port) }
     assertEquals(before, delivery.info.value.servers)
 }
 
@@ -206,7 +196,7 @@ internal class KtorHttpDeliveryTest {
     fun protectedActivationSamplesOnceAndTerminalStopRejectsFurtherWork(): Unit = runBlocking {
         val delivery = KtorHttpDelivery(httpTestContext())
         try {
-            assertFalse(delivery.registerCapture(captureAttempt(), Any()))
+            assertFalse(delivery.registerCapture(newCaptureAttemptId(), Any()))
             assertFalse(delivery.updateConfiguration(AccessSettings(), PostStopImage.Placeholder, httpTestPageSettings()))
             ShadowSystemClock.advanceBy(10, TimeUnit.MILLISECONDS)
             val activatedAt = SystemClock.elapsedRealtime()
@@ -224,7 +214,7 @@ internal class KtorHttpDeliveryTest {
             assertFalse(delivery.updateConfiguration(AccessSettings(), PostStopImage.Placeholder, httpTestPageSettings()))
             assertNull(delivery.webState.value)
             assertTrue(delivery.info.value.clients.isEmpty())
-            assertFalse(delivery.registerCapture(captureAttempt(), Any()))
+            assertFalse(delivery.registerCapture(newCaptureAttemptId(), Any()))
         } finally {
             delivery.stopHttpTestDelivery()
         }
@@ -279,21 +269,55 @@ internal class KtorHttpDeliveryTest {
     fun onlyRetainedAddressesOnTheSamePortKeepTheirServerId(): Unit = runBlocking {
         val delivery = KtorHttpDelivery(httpTestContext())
         try {
-            delivery.configureServers(listOf(httpTestAddress(1), httpTestAddress(2, "127.0.0.2")), 8080)
-            val original = delivery.info.value.servers.associate { it.address.id to it.id }
-            delivery.configureServers(listOf(httpTestAddress(2, "127.0.0.2", "renamed"), httpTestAddress(1)), 8080)
-            assertEquals(listOf(2L, 1L), delivery.info.value.servers.map { it.address.id })
-            assertEquals(original, delivery.info.value.servers.associate { it.address.id to it.id })
-            assertEquals("renamed", delivery.info.value.servers.first().address.interfaceName)
-            delivery.configureServers(listOf(httpTestAddress(1)), 8080)
-            delivery.configureServers(listOf(httpTestAddress(1), httpTestAddress(2, "127.0.0.2")), 8080)
-            assertEquals(original.getValue(1L), delivery.info.value.servers.first().id)
-            assertNotEquals(original.getValue(2L), delivery.info.value.servers.last().id)
+            val addresses = twoAddresses()
+            delivery.configureServers(addresses, 8080)
+            val original = delivery.info.value.servers
+            delivery.configureServers(addresses.reversed(), 8080)
+            assertEquals(original.reversed(), delivery.info.value.servers)
+            delivery.configureServers(listOf(addresses.first()), 8080)
+            delivery.configureServers(addresses, 8080)
+            assertEquals(original.first().id, delivery.info.value.servers.first().id)
+            assertNotEquals(original.last().id, delivery.info.value.servers.last().id)
             val beforePort = delivery.info.value.servers.map { it.id }
-            delivery.configureServers(listOf(httpTestAddress(1), httpTestAddress(2, "127.0.0.2")), 8081)
+            delivery.configureServers(addresses, 8081)
             assertTrue(delivery.info.value.servers.none { it.id in beforePort })
         } finally {
             delivery.stopHttpTestDelivery()
+        }
+    }
+
+    @Test
+    fun losingEvenASecondaryInterfaceReplacesOnlyTheSharedListener(): Unit = runBlocking {
+        val fixture = DeliveryFixture()
+        try {
+            val addresses = twoAddresses()
+            val listeners = fixture.startProtected(addresses)
+            val original = fixture.delivery.info.value.servers
+            val shared = listeners.getValue("127.0.0.1")
+            val other = listeners.getValue("127.0.0.2")
+            val cookie = checkNotNull(fixture.delivery.exchangeToken(shared, checkNotNull(fixture.delivery.appliedToken).value)).value
+            val viewer = fixture.newRequestJob()
+            val neighbor = fixture.newRequestJob()
+            assertIs<WebSocketAdmission.Accepted>(fixture.delivery.admitWebSocket(shared, cookie, "peer", viewer))
+            assertIs<WebSocketAdmission.Accepted>(fixture.delivery.admitWebSocket(other, cookie, "peer", neighbor))
+
+            val owners = addresses.map { it.representative } + httpTestAddress(interfaceName = "lo2").representative
+            fixture.delivery.configureServers(AddressGroup.groupByIp(owners, emptyMap()).values.toList(), 8080)
+            assertEquals(original, fixture.delivery.info.value.servers)
+            assertTrue(viewer.isActive)
+            assertTrue(neighbor.isActive)
+
+            fixture.delivery.configureServers(addresses, 8080)
+            val replacement = fixture.awaitListening()
+            assertNotEquals(original.first().id, replacement.first().id)
+            assertEquals(original.last(), replacement.last())
+            assertTrue(viewer.isCancelled)
+            assertTrue(neighbor.isActive)
+            assertFalse(fixture.delivery.isListenerActive(shared))
+            assertTrue(fixture.delivery.isListenerActive(other))
+            assertEquals(3, fixture.attempts.size)
+        } finally {
+            fixture.close()
         }
     }
 
@@ -307,14 +331,16 @@ internal class KtorHttpDeliveryTest {
                 this[15] = 1
             }
             val scoped = listOf(3, 4).map { scope ->
-                NetworkAddress(scope.toLong(), Inet6Address.getByAddress(null, ipv6, scope), "scope$scope", InterfaceType.Other)
+                NetworkAddress(Inet6Address.getByAddress(null, ipv6, scope), "scope$scope", InterfaceType.Other)
             }
-            fixture.delivery.configureServers(scoped, 8080)
+            fixture.delivery.configureServers(AddressGroup.groupByIp(scoped, emptyMap()).values.toList(), 8080)
             assertTrue(fixture.start())
             val listeners = List(2) { fixture.nextAttempt().listener }
             assertEquals(scoped.map { it.ip.hostAddress }.toSet(), listeners.map { it.host }.toSet())
             assertTrue(listeners.all { it.port == 8080 })
-            assertEquals(2, fixture.awaitListening().map { it.id }.distinct().size)
+            val servers = fixture.awaitListening()
+            assertEquals(scoped.map { it.ipKey }, servers.map { it.ip })
+            assertEquals(2, servers.map { it.id }.distinct().size)
         } finally {
             fixture.close()
         }
@@ -375,7 +401,7 @@ internal class KtorHttpAccessTest {
             assertFailsWith<CancellationException> {
                 fixture.delivery.admitWebSocket(old, null, "peer", fixture.newRequestJob())
             }
-            fixture.delivery.configureServers(listOf(httpTestAddress(2)), 8080)
+            fixture.delivery.configureServers(listOf(httpTestAddress(interfaceName = "lo2")), 8080)
             val current = fixture.nextAttempt().listener
             fixture.delivery.awaitHttpInfo { it.servers.single().state == ServerState.Listening }
             repeat(4) { assertEquals(HttpAccess.PinResult.Wrong, fixture.delivery.verifyPin(current, "wrong", "peer")) }
@@ -400,7 +426,7 @@ internal class KtorHttpListenerLifecycleTest {
     val koin = MjpegKoinTestRule()
 
     @Test(timeout = 30_000)
-    fun onlyTheDirectListenerFailureDeterminesTheAffectedServerState(): Unit = runBlocking {
+    fun directListenerFailureMapsToItsServerState(): Unit = runBlocking {
         val failures = listOf(
             BindException("occupied") to ServerFailure.AddressUnavailable,
             CancellationException("engine bind failed", BindException("occupied")) to ServerFailure.Unknown,
@@ -448,39 +474,114 @@ internal class KtorHttpListenerLifecycleTest {
     }
 
     @Test(timeout = 30_000)
-    fun onlyRetryForTheCurrentFailureResetsTheBudgetAndPreservesItsDeadline(): Unit = runBlocking {
-        val fixture = DeliveryFixture()
-        val delivery = fixture.delivery
-        fixture.onCreate = { it.startFailure = BindException("occupied") }
+    fun retryOfCurrentFailureResetsTheBudgetWithoutBypassingItsDeadline() = withExhaustedRetry { third, exhausted ->
+        assertNull(withTimeoutOrNull(750.milliseconds) { nextRetry(third, deadlineRequired = false) })
+        assertEquals(4, attempts.size)
+        assertEquals(exhausted, delivery.info.value.servers.single())
+    }
+
+    @Test(timeout = 30_000)
+    fun staleRetryAndUnchangedPlanKeepTheExhaustedFailure() = withExhaustedRetry { third, exhausted ->
+        delivery.retryServer(Uuid.random())
+        assertEquals(exhausted, delivery.info.value.servers.single())
+        // Wake the owner without changing the plan, then advance both clock domains past another retry.
+        delivery.configureServers(listOf(httpTestAddress()), 8080)
+        assertNull(withTimeoutOrNull(750.milliseconds) { nextRetry(third, deadlineRequired = false) })
+        assertEquals(4, attempts.size)
+        assertEquals(exhausted, delivery.info.value.servers.single())
+    }
+
+    @Test(timeout = 30_000)
+    fun manualRetryKeepsTheServerIdAndRestartsTheBudget() = withExhaustedRetry { third, exhausted ->
+        val start = CompletableDeferred<Unit>()
+        onCreate = { it.startGate = start }
         try {
-            delivery.configureServers(listOf(httpTestAddress()), 8080)
-            assertTrue(fixture.start())
-            val initial = fixture.nextAttempt()
-            initial.cleanupFinished.await()
-            val id = delivery.info.value.servers.single().id
-            delivery.retryServer(id)
-            val first = fixture.nextRetry(initial)
-            val second = fixture.nextRetry(first)
-            val third = fixture.nextRetry(second)
-            third.cleanupFinished.await()
-            val exhausted = delivery.info.value.servers.single()
-            assertEquals(ServerState.Failed(ServerFailure.AddressUnavailable, 3), exhausted.state)
-            delivery.retryServer(Uuid.random())
-            // Wake the owner without changing the plan, then advance both clock domains past another retry.
-            delivery.configureServers(listOf(httpTestAddress()), 8080)
-            assertNull(withTimeoutOrNull(750.milliseconds) { fixture.nextRetry(third, deadlineRequired = false) })
-            assertEquals(4, fixture.attempts.size)
-            assertEquals(exhausted, delivery.info.value.servers.single())
-            fixture.onCreate = {}
-            delivery.retryServer(id)
-            // If the owner had not yet finished retiring attempt three, a new deadline can still apply.
-            val recovery = fixture.nextRetry(third, deadlineRequired = false)
-            assertEquals(id, fixture.awaitListening().single().id)
-            assertEquals(5, fixture.attempts.size)
-            delivery.retryServer(id)
+            delivery.retryServer(exhausted.id)
+            val pending = exhausted.copy(state = ServerState.Pending)
+            assertEquals(pending, delivery.info.value.servers.single())
+            // If the owner is still retiring attempt three, a new deadline can still apply.
+            val recovery = nextRetry(third, deadlineRequired = false)
+            withTimeout(5.seconds) { recovery.listener.startEntered.await() }
+            assertEquals(pending, delivery.info.value.servers.single())
+            start.complete(Unit)
+            assertEquals(exhausted.id, awaitListening().single().id)
+            assertEquals(5, attempts.size)
+            delivery.retryServer(exhausted.id)
             recovery.listener.ended.complete(Unit)
             val ended = delivery.awaitHttpInfo { it.servers.single().state is ServerState.Failed }
-            assertEquals(ServerState.Failed(ServerFailure.IoFailure, 1), ended.servers.single().state)
+            assertEquals(exhausted.copy(state = ServerState.Failed(ServerFailure.IoFailure, 1)), ended.servers.single())
+        } finally {
+            start.complete(Unit)
+        }
+    }
+
+    private fun withExhaustedRetry(
+        check: suspend DeliveryFixture.(ListenerAttempt, HttpDelivery.ServerInfo) -> Unit,
+    ): Unit = runBlocking {
+        val fixture = DeliveryFixture()
+        try {
+            val initial = fixture.startFailingServer()
+            val failed = fixture.awaitFailedBind(initial, 1)
+            fixture.delivery.retryServer(failed.id)
+            val first = fixture.nextRetry(initial)
+            assertEquals(failed, fixture.awaitFailedBind(first, 1))
+            val second = fixture.nextRetry(first)
+            assertEquals(failed.id, fixture.awaitFailedBind(second, 2).id)
+            val third = fixture.nextRetry(second)
+            val exhausted = fixture.awaitFailedBind(third, 3)
+            assertEquals(failed.id, exhausted.id)
+            fixture.check(third, exhausted)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    private suspend fun DeliveryFixture.startFailingServer(): ListenerAttempt {
+        onCreate = { it.startFailure = BindException("occupied") }
+        delivery.configureServers(listOf(httpTestAddress()), 8080)
+        assertTrue(start())
+        return nextAttempt()
+    }
+
+    private suspend fun DeliveryFixture.awaitFailedBind(attempt: ListenerAttempt, count: Int): HttpDelivery.ServerInfo {
+        withTimeout(5.seconds) { attempt.cleanupFinished.await() }
+        val server = delivery.info.value.servers.single()
+        assertEquals(ServerState.Failed(ServerFailure.AddressUnavailable, count), server.state)
+        return server
+    }
+
+    @Test(timeout = 30_000)
+    fun losingAnOwnerDuringBackoffStartsANewServerImmediately() = assertFreshBudgetAfterOwnerLoss(1)
+
+    @Test(timeout = 30_000)
+    fun losingAnOwnerAfterExhaustionStartsANewServerImmediately() = assertFreshBudgetAfterOwnerLoss(3)
+
+    private fun assertFreshBudgetAfterOwnerLoss(failures: Int): Unit = runBlocking {
+        val fixture = DeliveryFixture()
+        try {
+            var attempt = fixture.startFailingServer()
+            repeat(failures - 1) { attempt = fixture.nextRetry(attempt) }
+            val failed = fixture.awaitFailedBind(attempt, failures)
+            val original = httpTestAddress()
+            val owners = listOf(original.representative, httpTestAddress(interfaceName = "lo2").representative)
+            val shared = AddressGroup.groupByIp(owners, emptyMap()).values.single()
+            fixture.delivery.configureServers(listOf(shared), 8080)
+            assertEquals(failed, fixture.delivery.info.value.servers.single())
+
+            val withdrawnAt = SystemClock.elapsedRealtime()
+            fixture.delivery.configureServers(listOf(original), 8080)
+            val replacementId = fixture.delivery.info.value.servers.single().id
+            assertNotEquals(failed.id, replacementId)
+            // No Android clock advancement. The new incarnation must not inherit the retry deadline.
+            val first = fixture.nextAttempt()
+            assertTrue(first.previousReleased)
+            assertEquals(withdrawnAt, first.createdAtMillis)
+            assertEquals(replacementId, fixture.awaitFailedBind(first, 1).id)
+            val second = fixture.nextRetry(first)
+            assertEquals(replacementId, fixture.awaitFailedBind(second, 2).id)
+            val third = fixture.nextRetry(second)
+            assertEquals(replacementId, fixture.awaitFailedBind(third, 3).id)
+            assertEquals(failures + 3, fixture.attempts.size)
         } finally {
             fixture.close()
         }
@@ -495,7 +596,8 @@ internal class KtorHttpListenerLifecycleTest {
             val old = listeners.getValue("127.0.0.1")
             val other = listeners.getValue("127.0.0.2")
             val initial = fixture.attempts.single { it.listener === old }
-            val serverId = delivery.info.value.servers.single { it.address.id == 1L }.id
+            val ip = httpTestAddress().ip
+            val serverId = delivery.info.value.servers.single { it.ip == ip }.id
             val cookie = checkNotNull(delivery.exchangeToken(old, checkNotNull(delivery.appliedToken).value)).value
             val socket = fixture.newRequestJob()
             val neighbor = fixture.newRequestJob()
@@ -509,7 +611,7 @@ internal class KtorHttpListenerLifecycleTest {
             assertTrue(neighbor.isActive)
 
             val replacement = fixture.nextRetry(initial).listener
-            assertEquals(serverId, fixture.awaitListening().single { it.address.id == 1L }.id)
+            assertEquals(serverId, fixture.awaitListening().single { it.ip == ip }.id)
             assertFailsWith<CancellationException> { delivery.admitWebSocket(old, cookie, "peer", fixture.newRequestJob()) }
             assertEquals(admission, delivery.admitWebSocket(replacement, cookie, "peer", fixture.newRequestJob()))
             assertTrue(delivery.isWebSocketCurrent(replacement, admission.credentialGeneration))
@@ -531,10 +633,10 @@ internal class KtorHttpListenerLifecycleTest {
             fixture.delivery.awaitHttpInfo { it.servers.single().state == ServerState.Listening }
             fixture.delivery.configureServers(emptyList(), 8080)
             old.listener.cleanupEntered.await()
-            fixture.delivery.configureServers(listOf(httpTestAddress(2)), 8080)
+            fixture.delivery.configureServers(listOf(httpTestAddress(interfaceName = "lo2")), 8080)
             val skipped = fixture.delivery.info.value.servers.single().id
             fixture.delivery.configureServers(emptyList(), 8080)
-            fixture.delivery.configureServers(listOf(httpTestAddress(3)), 8080)
+            fixture.delivery.configureServers(listOf(httpTestAddress(interfaceName = "lo3")), 8080)
             val latest = fixture.delivery.info.value.servers.single().id
             fixture.delivery.retryServer(skipped)
             cleanup.complete(Unit)
@@ -542,7 +644,7 @@ internal class KtorHttpListenerLifecycleTest {
             assertTrue(successor.previousReleased)
             val listening = fixture.awaitListening().single()
             assertEquals(latest, listening.id)
-            assertEquals(3L, listening.address.id)
+            assertNotEquals(skipped, listening.id)
             assertTrue(fixture.delivery.isListenerActive(successor.listener))
             assertFalse(fixture.delivery.isListenerActive(old.listener))
             assertTrue(successor.listener !== old.listener)
@@ -579,6 +681,7 @@ internal class KtorHttpListenerLifecycleTest {
                 val accepted = assertIs<WebSocketAdmission.Accepted>(delivery.admitWebSocket(old, cookie, "peer", socket))
                 assertTrue(delivery.isWebSocketCurrent(old, accepted.credentialGeneration))
                 delivery.configureServers(listOf(httpTestAddress()), 8081)
+                assertEquals(8081, delivery.info.value.servers.single().port)
                 assertTrue(socket.isCancelled)
                 assertFalse(delivery.isWebSocketCurrent(old, accepted.credentialGeneration))
                 assertNull(delivery.exchangeToken(old, token))
@@ -678,7 +781,7 @@ internal class KtorHttpListenerLifecycleTest {
             val first = fixture.nextAttempt()
             val second = fixture.nextAttempt()
             fixture.awaitListening()
-            fixture.delivery.configureServers(listOf(httpTestAddress(3), httpTestAddress(2, "127.0.0.2")), 8080)
+            fixture.delivery.configureServers(listOf(httpTestAddress(interfaceName = "lo3"), httpTestAddress("127.0.0.2")), 8080)
             fixture.delivery.awaitHttpInfo { it.fatalCause != null && it.servers.isEmpty() }
             assertSame(failure, fixture.delivery.info.value.fatalCause)
             assertTrue(fixture.delivery.info.value.servers.isEmpty())
@@ -880,64 +983,29 @@ internal class KtorHttpListenerLifecycleTest {
     }
 
     @Test(timeout = 30_000)
-    fun controlChangesKeepThePreviousSampleAndRotationAlsoClearsDisconnectedClients(): Unit = runBlocking {
+    fun completedResponseStaysActiveUntilItsCallEnds(): Unit = runBlocking {
         val fixture = DeliveryFixture()
-        val cleanup = CompletableDeferred<Unit>()
-        fixture.onCreate = { if (it.host == "127.0.0.2") it.cleanupGate = cleanup }
         try {
-            fixture.delivery.configureServers(twoAddresses(), 8080)
-            assertTrue(fixture.start())
-            val physical = listOf(fixture.nextAttempt(), fixture.nextAttempt())
-            fixture.awaitListening()
-            val first = physical.single { it.listener.host == "127.0.0.1" }
-            testApplication {
-                val bodyWritten = CompletableDeferred<Job>()
-                val releaseCall = CompletableDeferred<Unit>()
-                application {
-                    sendPipeline.intercept(ApplicationSendPipeline.After) {
-                        val content = subject
-                        if (content is OutgoingContent.WriteChannelContent) {
-                            val bytes = Buffer()
-                            content.writeTo(bytes.asByteWriteChannel())
-                            val body = bytes.readByteArray()
-                            assertEquals(1L, content.contentLength)
-                            assertEquals(1, body.size)
-                            proceedWith(io.ktor.http.content.ByteArrayContent(body, content.contentType, content.status))
-                        }
-                    }
-                    routing {
-                        get("/") {
-                            fixture.delivery.respondMedia(call, first.listener, HttpDelivery.MediaFormat.Jpeg, null, null)
-                            bodyWritten.complete(call.coroutineContext.job)
-                            releaseCall.await()
-                        }
-                    }
-                }
-                coroutineScope {
-                    val response = async { client.get("/").body<ByteArray>() }
-                    val callJob = try {
-                        val job = withTimeout(5.seconds) { bodyWritten.await() }
-                        // Early retirement at writer return would already have expired this row.
-                        ShadowSystemClock.advanceBy(7_001, TimeUnit.MILLISECONDS)
-                        val observedAt = SystemClock.elapsedRealtime()
-                        val active = fixture.delivery.awaitHttpInfo { it.sampledAtElapsedRealtimeMillis >= observedAt }
-                        assertTrue(job.isActive)
-                        assertEquals(HttpDelivery.ClientInfo.State.Active, active.clients.single().state)
-                        assertEquals(1L, active.completedJpegs)
-                        assertEquals(1L, active.completedJpegBytes)
-                        job
-                    } finally {
-                        releaseCall.complete(Unit)
-                    }
-                    withTimeout(5.seconds) {
-                        assertContentEquals(byteArrayOf(1), response.await())
-                        callJob.join()
-                    }
-                }
+            val sample = fixture.completeOneJpeg { job, active ->
+                assertTrue(job.isActive)
+                assertEquals(HttpDelivery.ClientInfo.State.Active, active.clients.single().state)
+                assertEquals(1L, active.completedJpegs)
+                assertEquals(1L, active.completedJpegBytes)
             }
-            val sample = fixture.delivery.awaitHttpInfo { it.completedJpegs == 1L && it.clients.isNotEmpty() }
             assertEquals(1L, sample.completedJpegBytes)
             assertTrue(sample.hasConsumer)
+            ShadowSystemClock.advanceBy(2_000, TimeUnit.MILLISECONDS)
+            fixture.delivery.awaitHttpInfo { it.clients.singleOrNull()?.state == HttpDelivery.ClientInfo.State.Disconnected }
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun serverEditsKeepTheSampleAndCredentialRotationClearsClients(): Unit = runBlocking {
+        val fixture = DeliveryFixture()
+        try {
+            val sample = fixture.completeOneJpeg()
             // Subscribe before advancing Android time. Capture both synchronous edits on the publishing
             // sampler's turn, so a delayed test thread cannot accidentally observe the next IO tick.
             val edits = async(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
@@ -945,14 +1013,14 @@ internal class KtorHttpListenerLifecycleTest {
                     it.clients.singleOrNull()?.state == HttpDelivery.ClientInfo.State.Disconnected
                 }
                 ShadowSystemClock.advanceBy(1, TimeUnit.MILLISECONDS)
-                fixture.delivery.configureServers(listOf(httpTestAddress(interfaceName = "control edit"), httpTestAddress(2, "127.0.0.2")), 8080)
+                fixture.delivery.configureServers(twoAddresses().reversed(), 8080)
                 val control = fixture.delivery.info.value
                 fixture.delivery.updateConfiguration(httpTestProtectedAccessSettings(), PostStopImage.Placeholder, httpTestPageSettings())
                 Triple(disconnected, control, fixture.delivery.info.value)
             }
             ShadowSystemClock.advanceBy(2_000, TimeUnit.MILLISECONDS)
             val (disconnected, control, rotation) = edits.await()
-            assertEquals("control edit", control.servers.first().address.interfaceName)
+            assertEquals(disconnected.servers.reversed(), control.servers)
             assertEquals(disconnected.clients, control.clients)
             assertEquals(sample.completedJpegs, control.completedJpegs)
             assertEquals(sample.completedJpegBytes, control.completedJpegBytes)
@@ -961,6 +1029,20 @@ internal class KtorHttpListenerLifecycleTest {
             assertEquals(1L, rotation.completedJpegs)
             assertEquals(1L, rotation.completedJpegBytes)
             assertEquals(disconnected.sampledAtElapsedRealtimeMillis, rotation.sampledAtElapsedRealtimeMillis)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun fatalCutoffKeepsTheLastSampleUntilCleanup(): Unit = runBlocking {
+        val fixture = DeliveryFixture()
+        val cleanup = CompletableDeferred<Unit>()
+        fixture.onCreate = { if (it.host == "127.0.0.2") it.cleanupGate = cleanup }
+        try {
+            fixture.completeOneJpeg()
+            val physical = fixture.attempts
+            val first = physical.single { it.listener.host == "127.0.0.1" }
             // Shutdown clears web state under the control monitor before publishing cutoff. Advance
             // time there, when the periodic sampler can no longer race a failure-specific resample.
             assertNotNull(fixture.delivery.webState.value)
@@ -990,6 +1072,59 @@ internal class KtorHttpListenerLifecycleTest {
             cleanup.complete(Unit)
             fixture.close()
         }
+    }
+
+    private suspend fun DeliveryFixture.completeOneJpeg(
+        whileActive: (Job, HttpDelivery.Info) -> Unit = { _, _ -> },
+    ): HttpDelivery.Info {
+        delivery.configureServers(twoAddresses(), 8080)
+        assertTrue(start())
+        val physical = listOf(nextAttempt(), nextAttempt())
+        awaitListening()
+        val first = physical.single { it.listener.host == "127.0.0.1" }
+        testApplication {
+            val bodyWritten = CompletableDeferred<Job>()
+            val releaseCall = CompletableDeferred<Unit>()
+            application {
+                sendPipeline.intercept(ApplicationSendPipeline.After) {
+                    val content = subject
+                    if (content is OutgoingContent.WriteChannelContent) {
+                        val bytes = Buffer()
+                        content.writeTo(bytes.asByteWriteChannel())
+                        val body = bytes.readByteArray()
+                        assertEquals(1L, content.contentLength)
+                        assertEquals(1, body.size)
+                        proceedWith(io.ktor.http.content.ByteArrayContent(body, content.contentType, content.status))
+                    }
+                }
+                routing {
+                    get("/") {
+                        delivery.respondMedia(call, first.listener, HttpDelivery.MediaFormat.Jpeg, null, null)
+                        bodyWritten.complete(call.coroutineContext.job)
+                        releaseCall.await()
+                    }
+                }
+            }
+            coroutineScope {
+                val response = async { client.get("/").body<ByteArray>() }
+                val callJob = try {
+                    val job = withTimeout(5.seconds) { bodyWritten.await() }
+                    // Early retirement at writer return would already have expired this row.
+                    ShadowSystemClock.advanceBy(7_001, TimeUnit.MILLISECONDS)
+                    val observedAt = SystemClock.elapsedRealtime()
+                    val active = delivery.awaitHttpInfo { it.sampledAtElapsedRealtimeMillis >= observedAt }
+                    whileActive(job, active)
+                    job
+                } finally {
+                    releaseCall.complete(Unit)
+                }
+                withTimeout(5.seconds) {
+                    assertContentEquals(byteArrayOf(1), response.await())
+                    callJob.join()
+                }
+            }
+        }
+        return delivery.awaitHttpInfo { it.completedJpegs == 1L && it.clients.isNotEmpty() }
     }
 }
 
@@ -1041,7 +1176,7 @@ internal class KtorHttpCredentialRotationTest {
                 delivery.configureServers(listOf(httpTestAddress()), 8080)
                 val listener = fixture.nextAttempt().listener
                 fixture.awaitListening()
-                val attempt = captureAttempt()
+                val attempt = newCaptureAttemptId()
                 val generation = Any()
                 assertTrue(delivery.registerCapture(attempt, generation))
                 delivery.updateCaptureStatus(attempt, Status.Active, generation)
@@ -1237,7 +1372,7 @@ internal class KtorHttpCioTest {
             assertContentEquals(logo, logoResponse.bytes)
             val logoCall = withTimeout(5.seconds) { calls.receive() }
             assertEquals("logo", logoCall.marker)
-            val attempt = captureAttempt()
+            val attempt = newCaptureAttemptId()
             assertTrue(delivery.registerCapture(attempt, attempt))
             delivery.updateCaptureStatus(attempt, Status.Active, attempt)
             val capture = byteArrayOf(21, 22, 23)
@@ -1338,7 +1473,7 @@ internal class KtorHttpCioTest {
                     observed
                 }
                 assertTrue(existing.job.isActive)
-                val attempt = captureAttempt()
+                val attempt = newCaptureAttemptId()
                 assertTrue(delivery.registerCapture(attempt, attempt))
                 delivery.updateCaptureStatus(attempt, Status.Active, attempt)
                 delivery.offerJpeg(attempt, latest.size) { latest.copyInto(it) }
@@ -1411,13 +1546,12 @@ internal class KtorHttpCioTest {
             assertNull(live.headers["content-length"])
             val parts = MultipartReader(live.body)
             assertContentEquals(logo, parts.nextPart())
-            val updatedAddress = NetworkAddress(listening.address.id, listening.address.ip, "updated metadata", InterfaceType.Ethernet)
+            val updatedAddress = httpTestAddress(type = InterfaceType.Ethernet)
             delivery.configureServers(listOf(updatedAddress), port)
             val updatedServer = delivery.info.value.servers.single()
-            assertEquals(listening.id, updatedServer.id)
-            assertEquals(updatedAddress, updatedServer.address)
-            assertEquals(ServerState.Listening, updatedServer.state)
-            val attempt = captureAttempt()
+            assertEquals(listening, updatedServer)
+            assertEquals(updatedAddress.ip, updatedServer.ip)
+            val attempt = newCaptureAttemptId()
             assertTrue(delivery.registerCapture(attempt, attempt))
             delivery.updateCaptureStatus(attempt, Status.Active, attempt)
             val latest = byteArrayOf(41, 0, 43, 44, 45)
@@ -1459,13 +1593,13 @@ internal class KtorHttpCioTest {
                 assertEquals(200, it.status)
                 assertContentEquals(logo, it.readBody())
             }
-            delivery.configureServers(listOf(httpTestAddress(2)), port)
-            val successor = delivery.advanceUntilServer(addressId = 2) { it.state == ServerState.Listening }
+            delivery.configureServers(listOf(httpTestAddress(interfaceName = "lo2")), port)
+            val successor = delivery.advanceUntilServer { it.state == ServerState.Listening }
             assertNotEquals(first.id, successor.id)
-            assertEquals(2L, successor.address.id)
+            assertEquals(first.ip, successor.ip)
             assertFalse(delivery.isListenerActive(previous))
             assertTrue(delivery.isListenerActive(listeners.last()))
-            val attempt = captureAttempt()
+            val attempt = newCaptureAttemptId()
             assertTrue(delivery.registerCapture(attempt, attempt))
             delivery.updateCaptureStatus(attempt, Status.Active, attempt)
             val image = byteArrayOf(23, 24, 25)
@@ -1509,10 +1643,10 @@ internal class KtorHttpCioTest {
 
     // The deadline uses paused Android time while CIO and the owner's timers run on real IO.
     private suspend fun HttpDelivery.advanceUntilServer(
-        addressId: Long = 1L,
+        serverId: Uuid = info.value.servers.single().id,
         ready: (HttpDelivery.ServerInfo) -> Boolean,
     ): HttpDelivery.ServerInfo = withTimeout(15.seconds) {
-        fun selected(snapshot: HttpDelivery.Info) = snapshot.servers.single { it.address.id == addressId }
+        fun selected(snapshot: HttpDelivery.Info) = snapshot.servers.single { it.id == serverId }
         var server = selected(info.value)
         while (!ready(server)) {
             ShadowSystemClock.advanceBy(250, TimeUnit.MILLISECONDS)
@@ -1531,7 +1665,7 @@ internal class KtorHttpCioTest {
         val delivery = KtorHttpDelivery(httpTestContext())
         val logo = byteArrayOf(51, 52, 53)
         try {
-            delivery.configureServers(listOf(httpTestAddress(1, occupiedHost), httpTestAddress(2)), port)
+            delivery.configureServers(listOf(httpTestAddress(occupiedHost), httpTestAddress()), port)
             assertTrue(delivery.start(AccessSettings(), PostStopImage.Placeholder, httpTestPageSettings(), logo))
             val ready = delivery.awaitHttpInfo {
                 it.servers.first().state is ServerState.Failed && it.servers.last().state == ServerState.Listening
@@ -1545,7 +1679,7 @@ internal class KtorHttpCioTest {
             assertEquals(ServerState.Listening, delivery.info.value.servers.last().state)
             occupied.close()
             delivery.retryServer(ready.servers.first().id)
-            val recovered = delivery.advanceUntilServer { it.state == ServerState.Listening }
+            val recovered = delivery.advanceUntilServer(ready.servers.first().id) { it.state == ServerState.Listening }
             assertEquals(ready.servers.first().id, recovered.id)
             RawHttpConnection(port, "/jpeg", hostHeader = "[::1]:$port", connectHost = occupiedHost).use {
                 assertEquals(200, it.status)
@@ -1584,7 +1718,7 @@ internal class KtorHttpCioTest {
 
             val policyEdit = httpTestProtectedAccessSettings().copy(blockMinutes = 3)
             assertTrue(delivery.updateConfiguration(policyEdit, PostStopImage.Placeholder, httpTestPageSettings()))
-            val attempt = captureAttempt()
+            val attempt = newCaptureAttemptId()
             assertTrue(delivery.registerCapture(attempt, attempt))
             delivery.updateCaptureStatus(attempt, Status.Active, attempt)
             val frame = byteArrayOf(81, 82, 83)
@@ -1644,7 +1778,7 @@ internal class KtorHttpCioTest {
             assertTrue(edited.getValue("hasImage").jsonPrimitive.boolean)
             assertEquals(token, checkNotNull(delivery.appliedToken).value)
             assertFalse(current.peerCloseCode.isDone)
-            val attempt = captureAttempt()
+            val attempt = newCaptureAttemptId()
             assertTrue(delivery.registerCapture(attempt, attempt))
             delivery.updateCaptureStatus(attempt, Status.Suspended, null)
             val suspended = current.awaitJson { it.getValue("notice").jsonPrimitive.content == "paused" }
@@ -1666,7 +1800,7 @@ internal class KtorHttpCioTest {
             assertTrue(delivery.updateConfiguration(sameAccess, PostStopImage.Placeholder, page))
             awaitImage("stopped", "logo")
 
-            val nextAttempt = captureAttempt()
+            val nextAttempt = newCaptureAttemptId()
             val nextGeneration = Any()
             assertTrue(delivery.registerCapture(nextAttempt, nextGeneration))
             awaitImage(null, "logo")

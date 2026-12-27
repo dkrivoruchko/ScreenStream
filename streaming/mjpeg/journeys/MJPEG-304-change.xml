@@ -1,0 +1,12 @@
+<journey name="MJPEG-304-change">
+  <description>Check the original port and apply a valid change.</description>
+  <actions>
+    <action>Verify that the "HTTP port" row shows 8080.</action>
+    <action>Tap the "HTTP port" row.</action>
+    <action>Tap the "Port (1024–65535)" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "8081" in the focused field.</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "HTTP port" row shows "8081".</action>
+  </actions>
+</journey>

@@ -12,22 +12,18 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import io.screenstream.core.networkaddress.AddressCategory
+import io.screenstream.core.networkaddress.AddressFamily
+import io.screenstream.core.networkaddress.InterfaceType
+import io.screenstream.core.networkaddress.NetworkAddressFilter
 import io.screenstream.mjpeg.MjpegKoinTestRule
 import io.screenstream.mjpeg.R
-import io.screenstream.mjpeg.networkaddress.AddressCategory
-import io.screenstream.mjpeg.networkaddress.AddressFamily
-import io.screenstream.mjpeg.networkaddress.InterfaceType
-import io.screenstream.mjpeg.networkaddress.NetworkAddressFilter
-import io.screenstream.mjpeg.settings.IsolatedSettingsContext
 import io.screenstream.mjpeg.settings.MjpegSettings
 import io.screenstream.mjpeg.ui.MjpegTestTheme
+import io.screenstream.mjpeg.ui.QueuedSettingsFixture
 import io.screenstream.mjpeg.ui.closeTestModal
-import io.screenstream.mjpeg.ui.settings.withPausedSettingsWrites
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.withTimeout
+import io.screenstream.mjpeg.ui.readSettings
+import io.screenstream.mjpeg.ui.withPausedSettingsWrites
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -38,7 +34,6 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "en")
@@ -80,12 +75,9 @@ internal class NetworkFilterTest {
 
     @Test
     fun liveFilterEditPreservesLatestPort() {
-        val scheduler = TestCoroutineScheduler()
-        val settings = MjpegSettings(
-            IsolatedSettingsContext(compose.activity, temporaryFolder.newFolder()),
-            StandardTestDispatcher(scheduler),
-        )
-        val initial = runBlocking { withTimeout(5.seconds) { settings.data.first() } }
+        val fixture = QueuedSettingsFixture(compose.activity, temporaryFolder)
+        val settings = fixture.settings
+        val initial = settings.readSettings()
         compose.setContent {
             MjpegTestTheme {
                 ConnectionSettingsGroup(
@@ -120,7 +112,7 @@ internal class NetworkFilterTest {
         compose.onNodeWithText(compose.activity.getString(R.string.mjpeg_network_loopback))
             .performScrollTo().assertIsNotSelected().performClick().assertIsSelected()
 
-        compose.withPausedSettingsWrites(settings, scheduler, priorWrite = { copy(network = network.copy(httpPort = 9191)) }) {
+        compose.withPausedSettingsWrites(fixture, priorWrite = { copy(network = network.copy(httpPort = 9191)) }) {
             compose.closeTestModal()
             ipv6.assertDoesNotExist()
         }
@@ -131,7 +123,7 @@ internal class NetworkFilterTest {
             categories = setOf(AddressCategory.Private, AddressCategory.Loopback),
         )
         val expected = initial.copy(network = initial.network.copy(httpPort = 9191, filter = expectedFilter))
-        assertEquals(expected, runBlocking { withTimeout(5.seconds) { settings.data.first() } })
+        assertEquals(expected, settings.readSettings())
         compose.runOnIdle { assertEquals(0, ShadowToast.shownToastCount()) }
     }
 }

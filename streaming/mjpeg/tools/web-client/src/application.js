@@ -26,7 +26,7 @@ function captureNotice(state) {
     return connectionStatus(state) === 'connected' && isAuthorizedSnapshot(state.server) ? state.server.notice : null;
 }
 
-function selectPrimary(state) {
+function selectPrimaryStatus(state) {
     const result = (key, retry, alternate, failed) => ({ key, retry: !!retry, alternate: !!alternate, failed: !!failed });
     const connection = connectionStatus(state);
     if (state.pin.visible || connection === 'pin_required' || connection === 'blocked') return result('');
@@ -42,7 +42,7 @@ function selectPrimary(state) {
 }
 
 function deriveViewModel(state, now) {
-    const primary = selectPrimary(state);
+    const primary = selectPrimaryStatus(state);
     const status = primary || { key: state.notice.expiresAt > now ? state.notice.key : '', retry: false, alternate: false, failed: false };
     status.access = state.pin.visible;
     status.empty = !state.pin.visible && !state.media.available;
@@ -96,7 +96,7 @@ function createApplication(ports) {
         try {
             do {
                 while (pending.length) pending.shift()();
-                if (selectPrimary(state)) clearNotice();
+                if (selectPrimaryStatus(state)) clearNotice();
                 render(deriveViewModel(state, clock.now()));
             } while (pending.length);
         } finally { processing = false; }
@@ -123,7 +123,7 @@ function createApplication(ports) {
     function snapshot(value) {
         dispatch(() => {
             if (state.lifecycle.paused) return;
-            const firstSnapshot = state.transport !== 'connected';
+            const firstSnapshotAfterConnect = state.transport !== 'connected';
             state.server = value;
             if (!isAuthorizedSnapshot(value)) {
                 const samePanel = state.pin.visible && state.pin.mode === value.access;
@@ -147,9 +147,9 @@ function createApplication(ports) {
                 state.lifecycle.revalidation = false;
                 state.pin = { visible: false, mode: null, retryAt: 0, result: null, checking: false };
                 clock.clearTimeout(blockTimer); blockTimer = null;
-                ports.presentation.configure(value.display, firstSnapshot);
+                ports.presentation.configure(value.display, firstSnapshotAfterConnect);
                 if (!canLoadScreenImage(value)) ports.presentation.revokeFrame();
-                applyMedia(firstSnapshot);
+                applyMedia(firstSnapshotAfterConnect);
             }
         });
     }
@@ -181,7 +181,7 @@ function createApplication(ports) {
     }
     function notice(key) {
         dispatch(() => {
-            if (selectPrimary(state)) { clearNotice(); return; }
+            if (selectPrimaryStatus(state)) { clearNotice(); return; }
             state.notice = { key, expiresAt: clock.now() + 10000 };
             clock.clearTimeout(noticeTimer);
             noticeTimer = clock.setTimeout(() => dispatch(clearNotice), 10000);

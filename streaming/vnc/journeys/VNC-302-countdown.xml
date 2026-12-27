@@ -1,0 +1,6 @@
+<journey name="VNC-302-countdown">
+    <description>Check the address loss countdown.</description>
+    <actions>
+        <action>Verify in a screenshot that the stream button shows "Stop now" followed by a positive number of seconds remaining.</action>
+    </actions>
+</journey>

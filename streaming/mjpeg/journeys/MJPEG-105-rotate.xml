@@ -1,0 +1,9 @@
+<journey name="MJPEG-105-rotate">
+  <description>Replace the current access PIN.</description>
+  <actions>
+    <action>Tap the "PIN" row.</action>
+    <action>Scroll the editor until "Generate new PIN" is visible.</action>
+    <action>Tap "Generate new PIN".</action>
+    <action>Tap the "Close" icon.</action>
+  </actions>
+</journey>

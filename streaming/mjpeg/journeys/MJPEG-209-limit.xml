@@ -1,0 +1,12 @@
+<journey name="MJPEG-209-limit">
+  <description>Choose the FPS limit frame rate mode.</description>
+  <actions>
+    <action>Tap the "Frame rate" row.</action>
+    <action>Tap "FPS limit".</action>
+    <action>Tap the "Frames per second (1–120)" field.</action>
+    <action>Select all text in the focused field.</action>
+    <action>Type "2" in the focused field.</action>
+    <action>Tap the "Close" icon.</action>
+    <action>Verify that the "Frame rate" row shows "Up to 2 FPS".</action>
+  </actions>
+</journey>

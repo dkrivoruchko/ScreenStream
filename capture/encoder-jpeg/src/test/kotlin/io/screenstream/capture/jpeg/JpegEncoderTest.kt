@@ -133,8 +133,8 @@ internal class JpegEncoderTest {
         assertEquals(listOf(1 to 80), nativeCalls.toList())
         latest().checkFrame(1, 80, revision.info)
 
-        // Borrow on this thread while the worker is notifying us. Returning from the first
-        // notification must not erase the new wait or allow the worker to overwrite frame 2.
+        // Borrow on this thread while the worker is notifying us. The new loan must not reuse frame 2's
+        // buffer. Returning from the first notification must not erase the new wait.
         val reusable = input.loan()
         assertNotSame(next.buffer, reusable.buffer)
         submit(31, loan = reusable)

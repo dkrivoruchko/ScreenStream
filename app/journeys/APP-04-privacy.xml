@@ -1,0 +1,7 @@
+<journey name="APP-04-privacy">
+  <description>Request the available privacy form.</description>
+  <actions>
+    <action>Verify that "Privacy options" is visible and enabled in the "About" panel.</action>
+    <action>Tap "Privacy options".</action>
+  </actions>
+</journey>

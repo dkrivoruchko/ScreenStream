@@ -31,7 +31,9 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.maxHeapSize = "2g"
+            // Allow Robolectric's FileDescriptor interceptor to access JDK SharedSecrets via reflection.
             it.jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
+            // Robolectric's API 36 and 37 runtimes require JDK 21 or later.
             it.javaLauncher.set(
                 javaToolchains.launcherFor {
                     languageVersion = JavaLanguageVersion.of(21)

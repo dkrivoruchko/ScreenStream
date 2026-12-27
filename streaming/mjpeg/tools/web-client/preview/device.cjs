@@ -34,6 +34,7 @@ function createPreviewDevice() {
         const kind = imageKind();
         if (kind === 'none') return null;
         if (kind === 'logo') return fixtures.logo;
+        // The retained image is a fixed fixture for the current orientation. The preview does not track the last live frame.
         const frameIndex = kind === 'retained' ? 0 : Math.floor(performance.now() / 250) % 8;
         return fixtures[orientation + '-' + frameIndex];
     }
