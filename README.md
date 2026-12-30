@@ -1,13 +1,19 @@
 ![ScreenStream banner](docs/images/hero.svg)
 # ScreenStream
 
-[![Latest GitHub release](https://img.shields.io/github/v/release/dkrivoruchko/ScreenStream?sort=date&logo=github&label=GitHub&style=flat-square&labelColor=24292F&color=51459A)](https://github.com/dkrivoruchko/ScreenStream/releases/latest) [![F-Droid version](https://img.shields.io/f-droid/v/info.dvkr.screenstream?label=F-Droid&logo=fdroid&logoColor=white&style=flat-square&labelColor=24292F&color=22697B)](https://f-droid.org/packages/info.dvkr.screenstream/) ![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-26734D?style=flat-square&labelColor=24292F&logo=android&logoColor=3DDC84) [![MIT License](https://img.shields.io/badge/License-MIT-2867A3?style=flat-square&labelColor=24292F)](LICENSE)
+[![Google Play version and downloads](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fplaybadges.pavi2410.com%2Fapp%2Fdetails%3Fid%3Dinfo.dvkr.screenstream&search=%22minInstalls%22%3A%5Cs*%28%5Cd%2B%29000000%5Cb.*%3F%22version%22%3A%5Cs*%22%28%5B%5E%22%5D%2B%29%22&replace=v%242%20%C2%B7%20%241M%2B%20downloads&label=Google%20Play&logo=googleplay&logoColor=white&style=flat-square&labelColor=24292F&color=1967D2)](https://play.google.com/store/apps/details?id=info.dvkr.screenstream)
+[![F-Droid version](https://img.shields.io/f-droid/v/info.dvkr.screenstream?label=F-Droid&logo=fdroid&logoColor=white&style=flat-square&labelColor=24292F&color=22697B)](https://f-droid.org/packages/info.dvkr.screenstream/)
+[![Latest GitHub release](https://img.shields.io/github/v/release/dkrivoruchko/ScreenStream?sort=date&logo=github&label=GitHub&style=flat-square&labelColor=24292F&color=51459A)](https://github.com/dkrivoruchko/ScreenStream/releases/latest)
+![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-26734D?style=flat-square&labelColor=24292F&logo=android&logoColor=3DDC84)
+[![License](https://img.shields.io/github/license/dkrivoruchko/ScreenStream?label=License&color=2867A3&style=flat-square&labelColor=24292F)](LICENSE)
 
 ScreenStream is an open-source Android app for sharing your screen live. Viewers can watch in a browser, a video player or a VNC viewer.
 
 The ad-free F-Droid build includes MJPEG, RTSP and VNC. The Google Play build also includes WebRTC and shows ads. Both require Android 7.0 or later.
 
-<a href='https://play.google.com/store/apps/details?id=info.dvkr.screenstream'><img alt='Get it on Google Play' src='https://play.google.com/intl/en_us/badges/images/generic/en_badge_web_generic.png' height="100"/></a> <a href="https://f-droid.org/packages/info.dvkr.screenstream/" target="_blank"><img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="100"/></a>
+<a href="https://play.google.com/store/apps/details?id=info.dvkr.screenstream"><img alt="Get it on Google Play" src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" height="100"/></a>
+<a href="https://f-droid.org/packages/info.dvkr.screenstream/"><img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="100"/></a>
+<a href="https://screen-stream-over-http.en.softonic.com/android"><img src="docs/images/get-it-on-softonic.png" alt="Get it on Softonic" height="100"/></a>
 
 ## Stream modes
 
