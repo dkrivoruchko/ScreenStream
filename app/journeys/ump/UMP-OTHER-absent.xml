@@ -1,0 +1,6 @@
+<journey name="UMP-OTHER-absent">
+  <description>Check the privacy actions in About.</description>
+  <actions>
+    <action>Verify that "Privacy policy" and "License" are adjacent in the "About" panel with no "Privacy options" between them.</action>
+  </actions>
+</journey>

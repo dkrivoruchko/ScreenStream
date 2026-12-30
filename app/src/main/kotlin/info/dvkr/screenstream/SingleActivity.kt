@@ -14,7 +14,6 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import info.dvkr.screenstream.ads.AdMob
 import info.dvkr.screenstream.notification.StreamingModuleNotificationsImpl
-import info.dvkr.screenstream.review.attachAppReview
 import info.dvkr.screenstream.settings.AppSettings
 import info.dvkr.screenstream.ui.AppTheme
 import info.dvkr.screenstream.ui.home.AppScreen
@@ -98,12 +97,15 @@ public class SingleActivity : AppCompatActivity() {
 
             // Let the main thread install the window decor before UMP reads it on a worker thread.
             adMob.attach(this@SingleActivity)
-            attachAppReview(this@SingleActivity)
 
             appSettings.data.map { it.nightMode }
                 .distinctUntilChanged()
                 .onEach { applyNightMode(it) }
                 .launchIn(lifecycleScope)
+
+            // PlayStore attaches app review, then waits for provider readiness and resume before the verifier field test.
+            // Keep this last so the wait cannot delay setup. FDroid skips both.
+            attachStoreServices(this@SingleActivity)
         }
     }
 

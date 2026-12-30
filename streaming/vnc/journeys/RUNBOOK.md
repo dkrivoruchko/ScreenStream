@@ -1,6 +1,7 @@
 # VNC release journeys
 
-Use only the supplied PlayStore Release APK in English. Follow the [packaged app guide](../internal/testing.md#check-the-packaged-app).
+Use only the supplied PlayStore Release APK in English. Follow the case and viewer assignments below.
+Use the [packaged app guide](../internal/testing.md#check-the-packaged-app) for reference.
 Agents perform every action and check. The user provides initial access and devices only.
 
 ## Assign runs
@@ -209,7 +210,8 @@ Assign each independent stream a unique execution ID. Link the Android and viewe
 execution ID and endpoint (host and port). Include build, flavor, target, device API, route, consent,
 client versions, profile, actual frame sequence, timing, last confirmed marker and cleanup. A mismatch is FAIL.
 Missing access, fixtures or observable evidence is BLOCKED. Stop the affected sequence and report unexecuted steps.
-Require all assigned checks to pass. Use fresh execution IDs and markers on reruns.
+Require all assigned checks to pass. Never retry a FAIL. To recover missing evidence after a BLOCKED
+attempt, link both attempts and use fresh execution IDs and markers.
 
 Even after failure stop projection, disconnect viewers, exit VNC and restore orientation, timeout, permissions,
 filters, ports, settings and viewer preferences. Clear disposable credentials, test clipboards and temporary

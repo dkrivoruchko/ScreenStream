@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Leave these defaults blank. Copy this file to both local paths and fill in each copy.
+    app/src/PlayStoreDebug/res/values/playstore_private.xml
+    app/src/PlayStoreRelease/res/values/playstore_private.xml
+
+    Use development values for Debug and production values for Release.
+    Escape & as &amp; in URLs. Values ship in the APK, so omit secrets.
+-->
+<resources>
+    <!-- Use the same AdMob app ID (~) for consent and ads in both copies. See AdMob > Apps > All apps. -->
+    <string name="admob_app_id" translatable="false"></string>
+
+    <!-- Debug uses Google's demo banner ca-app-pub-3940256099942544/9214589741.
+         Release uses the banner unit ID (/) from AdMob > Apps > your app > Ad units. -->
+    <string name="admob_banner_unit_id" translatable="false"></string>
+
+    <!-- Play Integrity project number for the verifier and WebRTC. See Google Cloud > Welcome. -->
+    <string name="cloud_project_number" translatable="false"></string>
+
+    <!-- Exact HTTPS verifier origin without a trailing slash. Blank disables prefetch. -->
+    <string name="verifier_issuer" translatable="false"></string>
+
+    <!-- Legacy WebRTC requires an HTTPS signaling URL without a trailing slash. -->
+    <string name="signaling_server" translatable="false"></string>
+</resources>

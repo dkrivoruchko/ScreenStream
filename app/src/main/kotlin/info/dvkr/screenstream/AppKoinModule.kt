@@ -11,6 +11,7 @@ import org.koin.core.annotation.Module
     "info.dvkr.screenstream.analytics",
     "info.dvkr.screenstream.logging",
     "info.dvkr.screenstream.review",
+    "info.dvkr.screenstream.security",
     "info.dvkr.screenstream.settings",
     "info.dvkr.screenstream.notification",
     "info.dvkr.screenstream.update",

@@ -30,6 +30,7 @@ rootProject.name = "ScreenStream"
 include(":app")
 include(":shared")
 include(":analytics")
+include(":verifier")
 include(":capture:engine")
 include(":capture:encoder-jpeg")
 include(":capture:encoder-vnc")

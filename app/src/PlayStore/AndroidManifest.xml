@@ -4,7 +4,7 @@
     <application>
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="${adMobPubId}" />
+            android:value="@string/admob_app_id" />
         <meta-data
             android:name="google_analytics_default_allow_analytics_storage"
             android:value="true" />

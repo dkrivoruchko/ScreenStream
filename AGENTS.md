@@ -14,6 +14,7 @@ Change dependencies, frameworks, test configuration or production code (includin
 - `app` — Compose UI, dependency injection and flavor integration.
 - `shared` — logging, QR codes and settings utilities.
 - `analytics` — streaming events and session tracking.
+- [`verifier`](verifier/internal/README.md) — Verification Tokens and proofs (PlayStore only).
 
 ### Streaming
 - `streaming/core` — module lifecycle, capture consent, permissions, notifications and network addresses.

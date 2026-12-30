@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.core.content.ContextCompat
 import androidx.window.layout.WindowMetricsCalculator
 import info.dvkr.screenstream.webrtc.R
+import info.dvkr.screenstream.webrtc.WebRtcEnvironment
 import info.dvkr.screenstream.webrtc.WebRtcModuleService
 import info.dvkr.screenstream.webrtc.settings.WebRtcSettings
 import info.dvkr.screenstream.webrtc.ui.WebRtcError
@@ -94,7 +95,8 @@ import kotlin.uuid.Uuid
 internal class WebRtcStreamingService(
     @InjectedParam private val managerHandle: StreamingModule.Controller.ManagerHandle,
     @InjectedParam private val service: WebRtcModuleService,
-    private val environmentProvider: Lazy<WebRtcEnvironment>,
+    // Resolve configuration during controller creation so the manager can handle invalid settings.
+    private val environment: WebRtcEnvironment,
     private val captureAccess: ScreenCaptureAccess,
     private val notifications: StreamingModuleNotifications,
     private val webRtcSettings: WebRtcSettings,
@@ -107,7 +109,6 @@ internal class WebRtcStreamingService(
 
     override val instanceId: StreamingModule.InstanceId = managerHandle.instanceId
     private val mutableWebRtcStateFlow = MutableStateFlow(WebRtcState())
-    private val environment: WebRtcEnvironment get() = environmentProvider.value
     private val versionName by lazy {
         runCatching { service.packageManager.getPackageInfo("com.google.android.gms", 0).versionName }.getOrNull() ?: "-"
     }

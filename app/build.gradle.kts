@@ -1,7 +1,7 @@
+import com.android.build.api.variant.BuildConfigField
 import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 import com.google.gms.googleservices.GoogleServicesPlugin
 import com.google.gms.googleservices.GoogleServicesTask
-import java.util.Properties
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -42,8 +42,8 @@ android {
         applicationId = "info.dvkr.screenstream"
         minSdk = rootProject.extra["minSdkVersion"] as Int
         targetSdk = rootProject.extra["targetSdkVersion"] as Int
-        versionCode = 46000
-        versionName = "4.6.0"
+        versionCode = 46001
+        versionName = "4.6.1"
 
         ndk.abiFilters.addAll(listOf("armeabi-v7a", "x86", "arm64-v8a", "x86_64"))
     }
@@ -72,7 +72,6 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".dev"
         }
         release {
@@ -83,23 +82,15 @@ android {
         }
     }
 
-    flavorDimensions += listOf("Default")
+    flavorDimensions += "Default"
     productFlavors {
         create("FDroid") {
-            dimension = "Default"
             configure<CrashlyticsExtension> {
                 mappingFileUploadEnabled = false
-                nativeSymbolUploadEnabled = false
             }
         }
         create("PlayStore") {
-            dimension = "Default"
-            val localProps = Properties()
-            File(rootProject.rootDir, "local.properties").apply { if (exists() && isFile) inputStream().use { localProps.load(it) } }
-            manifestPlaceholders += mapOf("adMobPubId" to localProps.getProperty("ad.pubId", "\"\""))
-            buildConfigField("String", "AD_UNIT_IDS", localProps.getProperty("ad.unitIds", "\"[]\""))
             configure<CrashlyticsExtension> {
-                mappingFileUploadEnabled = true
                 nativeSymbolUploadEnabled = true
             }
         }
@@ -118,15 +109,22 @@ android {
     }
 }
 
-googleServices {
-    // Local debug builds can run without Firebase configuration.
-    missingGoogleServicesStrategy = GoogleServicesPlugin.MissingGoogleServicesStrategy.IGNORE
-}
-
 androidComponents {
-    onVariants(selector().withName("PlayStoreRelease")) { variant ->
-        tasks.named<GoogleServicesTask>("process${variant.name}GoogleServices") {
-            missingGoogleServicesStrategy.set(GoogleServicesPlugin.MissingGoogleServicesStrategy.ERROR)
+    onVariants(selector().withFlavor("Default", "PlayStore")) { variant ->
+        val fields = checkNotNull(variant.buildConfigFields)
+        if (variant.buildType == "debug") {
+            val geography = providers.gradleProperty("umpGeography").orElse("OTHER").map { value ->
+                require(value in setOf("EEA", "REGULATED_US_STATE", "OTHER")) { "umpGeography must be EEA, REGULATED_US_STATE or OTHER" }
+                BuildConfigField("String", "\"$value\"", null)
+            }
+            fields.put("UMP_GEOGRAPHY", geography)
+
+            // Local debug builds can run without Firebase configuration.
+            tasks.named<GoogleServicesTask>("process${variant.name}GoogleServices") {
+                missingGoogleServicesStrategy.set(GoogleServicesPlugin.MissingGoogleServicesStrategy.IGNORE)
+            }
+        } else {
+            fields.put("UMP_GEOGRAPHY", BuildConfigField("String", "\"DISABLED\"", null))
         }
     }
 }
@@ -184,16 +182,17 @@ dependencies {
     implementation(libs.kermit)
 
     "PlayStoreImplementation"(projects.streaming.webrtc)
+    "PlayStoreImplementation"(projects.verifier)
     "PlayStoreImplementation"(libs.play.app.update)
     "PlayStoreImplementation"(libs.play.app.review)
+    "PlayStoreImplementation"(libs.play.services.basement) {
+        because("Play Services Basement 18.12.1 fixes NoClassDefFoundError and VerifyError crashes on older devices.")
+    }
     "PlayStoreImplementation"(libs.ads.mobile.sdk)
     "PlayStoreImplementation"(libs.user.messaging.platform)
     constraints {
         addProvider("PlayStoreImplementation", libs.androidx.work.runtime) {
             because("The Ads SDK requests WorkManager 2.7.0 for offline pings. WorkManager 2.11.2 includes background networking fixes for Android 15 and later.")
-        }
-        addProvider("PlayStoreImplementation", libs.play.services.basement) {
-            because("Play Services Basement 18.12.1 fixes NoClassDefFoundError and VerifyError crashes on older devices.")
         }
     }
     "PlayStoreImplementation"(platform(libs.firebase.bom))

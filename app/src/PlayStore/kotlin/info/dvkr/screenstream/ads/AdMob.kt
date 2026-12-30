@@ -3,7 +3,6 @@ package info.dvkr.screenstream.ads
 import android.app.Activity
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.view.WindowManager.BadTokenException
 import androidx.activity.ComponentActivity
@@ -23,15 +22,16 @@ import androidx.lifecycle.LifecycleOwner
 import com.google.android.libraries.ads.mobile.sdk.MobileAds
 import com.google.android.libraries.ads.mobile.sdk.banner.AdSize
 import com.google.android.libraries.ads.mobile.sdk.banner.BannerAd
-import com.google.android.libraries.ads.mobile.sdk.common.RequestConfiguration
 import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
 import com.google.android.ump.ConsentDebugSettings
+import com.google.android.ump.ConsentDebugSettings.DebugGeography
 import com.google.android.ump.ConsentForm
 import com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.FormError
 import com.google.android.ump.UserMessagingPlatform
 import info.dvkr.screenstream.BuildConfig
+import info.dvkr.screenstream.R
 import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +40,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.koin.core.annotation.Singleton
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -60,23 +59,11 @@ internal class AdMob(private val context: Context) : KoinComponent {
     private enum class SdkState { IDLE, STARTING, READY }
 
     private companion object {
-        private const val APP_ID_METADATA_KEY = "com.google.android.gms.ads.APPLICATION_ID"
-        private const val TEST_DEVICE_HASH = "203640674D72D8AD3E73BDFC4AD236B2"
         private const val BANNER_PLACEMENT = "AnchoredAdaptiveBanner"
         private val BANNER_TTL = 60.seconds
     }
 
     private val consent = UserMessagingPlatform.getConsentInformation(context)
-
-    private val configuredUnitId: String? by lazy {
-        runCatching {
-            val ids = JSONArray(BuildConfig.AD_UNIT_IDS)
-            List(ids.length()) { ids.getString(it).trim() }.firstOrNull(String::isNotBlank)
-        }.getOrElse { cause ->
-            log.w("adUnitIds", "Invalid AD_UNIT_IDS: ${cause.message}")
-            null
-        }
-    }
 
     private var cachedBanner: CachedBanner? = null
 
@@ -95,15 +82,15 @@ internal class AdMob(private val context: Context) : KoinComponent {
     private val resumedHosts = mutableListOf<ComponentActivity>()
     private var sdkState = SdkState.IDLE
     private val debuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-    private val requestConfiguration = if (debuggable) RequestConfiguration.Builder().setTestDeviceIds(listOf(TEST_DEVICE_HASH)).build() else null
     private val consentParameters = ConsentRequestParameters.Builder().apply {
         if (debuggable) {
-            setConsentDebugSettings(
-                ConsentDebugSettings.Builder(context)
-                    .setDebugGeography(ConsentDebugSettings.DebugGeography.DEBUG_GEOGRAPHY_OTHER)
-                    .addTestDeviceHashedId(TEST_DEVICE_HASH)
-                    .build(),
-            )
+            val geography = when (BuildConfig.UMP_GEOGRAPHY) {
+                "EEA" -> DebugGeography.DEBUG_GEOGRAPHY_EEA
+                "REGULATED_US_STATE" -> DebugGeography.DEBUG_GEOGRAPHY_REGULATED_US_STATE
+                "OTHER" -> DebugGeography.DEBUG_GEOGRAPHY_OTHER
+                else -> DebugGeography.DEBUG_GEOGRAPHY_DISABLED
+            }
+            setConsentDebugSettings(ConsentDebugSettings.Builder(context).setDebugGeography(geography).build())
         }
     }.build()
 
@@ -329,25 +316,18 @@ internal class AdMob(private val context: Context) : KoinComponent {
     }
 
     private fun initializeSdk(): Boolean {
-        val appId = runCatching {
-            context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
-                .metaData?.getString(APP_ID_METADATA_KEY)?.trim()?.trim('"')?.takeIf { it.isNotBlank() }
-        }.onFailure { cause ->
-            log.w("initializeMobileAds", "Failed to read AdMob app id: ${cause.message}")
-        }.getOrNull() ?: run {
+        val appId = context.getString(R.string.admob_app_id).ifBlank {
             log.w("initializeMobileAds", "Missing AdMob app id")
             return false
         }
-        val configuration = InitializationConfig.Builder(appId)
-            .apply { requestConfiguration?.let(::setRequestConfiguration) }
-            .build()
+        val configuration = InitializationConfig.Builder(appId).build()
         if (!consent.canRequestAds()) return false
         MobileAds.initialize(context, configuration)
         return true
     }
 
-    fun bannerUnitId(): String? = configuredUnitId.also {
-        if (it == null) log.w("getAdUnitId", "Missing ad unit ids")
+    fun bannerUnitId(): String? = context.getString(R.string.admob_banner_unit_id).takeIf { it.isNotBlank() }.also {
+        if (it == null) log.w("getAdUnitId", "Missing ad unit id")
     }
 
     fun takeCachedBanner(activity: Activity, size: AdSize): BannerAd? {
