@@ -18,8 +18,8 @@
         <item>请使用可信网络或开启加密。</item>
         <item>请单独分享密码。链接中不含密码。</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC 无响应。请稍候或重启模式。</string>
-    <string name="vnc_mode_unavailable">VNC 模式不可用。请稍后重试。</string>
+    <string name="vnc_mode_unresponsive">VNC 无响应</string>
+    <string name="vnc_mode_unavailable">VNC 模式不可用</string>
     <string name="vnc_mode_failed">VNC 模式出错。请重启此模式。</string>
 
     <!-- Shared UI and settings -->

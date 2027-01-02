@@ -10,6 +10,17 @@
     <string name="app_module_error_title">Coś poszło nie tak</string>
     <string name="app_module_error_restart">Uruchom tryb ponownie</string>
 
+    <string name="app_background_restricted_title">Aktywność w tle ograniczona</string>
+    <string name="app_background_restricted">Po wyjściu z aplikacji transmisja może zostać przerwana. W ustawieniach baterii dla tej aplikacji zezwól na aktywność w tle.</string>
+    <string name="app_background_advice">Uruchom tryb ponownie. Jeśli problem się powtarza, sprawdź w ustawieniach baterii dla tej aplikacji, czy aktywność w tle jest dozwolona.</string>
+    <string name="app_background_advice_samsung">Uruchom tryb ponownie. Jeśli problem się powtarza, upewnij się, że aplikacji nie ma na żadnej z list „Uśpione aplikacje” i „Aplikacje w stanie głębokiego uśpienia”.</string>
+    <string name="app_background_advice_huawei">Uruchom tryb ponownie. Jeśli problem się powtarza, sprawdź w sekcji „Uruchamianie aplikacji”, czy aplikacja może działać w tle.</string>
+    <string name="app_background_tip">Brak połączenia w tle?\nSprawdź ustawienia baterii.</string>
+    <string name="app_background_tip_samsung">Brak połączenia w tle?\nWypróbuj opcję Bateria &gt; Bez ograniczeń.</string>
+    <string name="app_background_tip_huawei">Brak połączenia w tle?\nW sekcji „Uruchamianie aplikacji” ustaw ręczne zarządzanie aplikacją ScreenStream i włącz „Działanie w tle”.</string>
+    <string name="app_background_tip_boox">Brak połączenia w tle?\nPrzytrzymaj ikonę aplikacji &gt; Optymalizuj &gt; Inne &gt; Zachowaj aktywność w tle.</string>
+    <string name="app_background_tip_unihertz">Brak połączenia w tle?\nZezwól na działanie ScreenStream w sekcji „Blokowanie aplikacji”.</string>
+
     <string name="app_exit_dialog_title">Wyjść ze ScreenStream?</string>
     <string name="app_exit_dialog_message">Jeśli trwa transmisja, zostanie zatrzymana.</string>
 

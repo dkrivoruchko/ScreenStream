@@ -83,7 +83,6 @@ internal fun ModuleRecoveryCard(
 @Composable
 internal fun ModuleUnavailableContent(
     onRestart: () -> Unit,
-    message: String?,
     modifier: Modifier,
 ) {
     ElevatedCard(
@@ -104,7 +103,7 @@ internal fun ModuleUnavailableContent(
                 tint = MaterialTheme.colorScheme.error,
             )
             Text(
-                text = message ?: stringResource(R.string.app_module_error_title),
+                text = stringResource(R.string.app_module_error_title),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp),

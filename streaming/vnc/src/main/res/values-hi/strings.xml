@@ -18,8 +18,8 @@
         <item>भरोसेमंद नेटवर्क इस्तेमाल करें या एन्क्रिप्शन चालू करें।</item>
         <item>पासवर्ड अलग से शेयर करें। यह लिंक में शामिल नहीं होता।</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC जवाब नहीं दे रहा है। थोड़ा इंतज़ार करें या मोड रीस्टार्ट करें।</string>
-    <string name="vnc_mode_unavailable">VNC मोड उपलब्ध नहीं है। थोड़ी देर बाद फिर से कोशिश करें।</string>
+    <string name="vnc_mode_unresponsive">VNC जवाब नहीं दे रहा है</string>
+    <string name="vnc_mode_unavailable">VNC मोड उपलब्ध नहीं है</string>
     <string name="vnc_mode_failed">VNC मोड में गड़बड़ी हुई। मोड रीस्टार्ट करें।</string>
 
     <!-- Shared UI and settings -->

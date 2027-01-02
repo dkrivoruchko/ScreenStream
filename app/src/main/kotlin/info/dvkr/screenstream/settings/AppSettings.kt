@@ -54,6 +54,8 @@ public class AppSettings(
         public val dynamicTheme: Boolean = Default.DYNAMIC_THEME,
         /** Denied+rationale evidence by Android permission name, until the next observed runtime grant. */
         public val permissionsWithObservedRationale: Set<String> = emptySet(),
+        /** Hides only the optional background activity tip, across all streaming modes. */
+        public val vendorTipDismissed: Boolean = false,
     )
 
     private val storage: JsonPreferencesStore<Data> = JsonPreferencesStore(

@@ -18,8 +18,8 @@
         <item>Güvendiğiniz bir ağ kullanın veya şifrelemeyi açın.</item>
         <item>Şifreyi ayrı olarak paylaşın. Bağlantı şifreyi içermez.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC yanıt vermiyor. Biraz bekleyin veya modu yeniden başlatın.</string>
-    <string name="vnc_mode_unavailable">VNC modu kullanılamıyor. Birazdan tekrar deneyin.</string>
+    <string name="vnc_mode_unresponsive">VNC yanıt vermiyor</string>
+    <string name="vnc_mode_unavailable">VNC modu kullanılamıyor</string>
     <string name="vnc_mode_failed">VNC modunda bir hata oluştu. Modu yeniden başlatın.</string>
 
     <!-- Shared UI and settings -->

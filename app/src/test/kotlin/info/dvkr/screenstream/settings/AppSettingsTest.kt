@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import info.dvkr.screenstream.ScreenStreamTestApplication
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -49,7 +50,10 @@ internal class AppSettingsTest {
 
                 settings.initialize()
 
-                assertEquals(AppSettings.Data(nightMode = nightMode, dynamicTheme = true), settings.data.value)
+                val stored = AppSettings.Data(nightMode = nightMode, dynamicTheme = true, vendorTipDismissed = false)
+                assertEquals(stored, settings.data.value)
+                settings.updateData { copy(vendorTipDismissed = true) }
+                assertEquals(stored.copy(vendorTipDismissed = true), settings.data.first { it.vendorTipDismissed })
             }
         }
     }

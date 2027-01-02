@@ -10,6 +10,17 @@
     <string name="app_module_error_title">Un problème est survenu</string>
     <string name="app_module_error_restart">Redémarrer le mode</string>
 
+    <string name="app_background_restricted_title">Activité en arrière-plan limitée</string>
+    <string name="app_background_restricted">La diffusion peut s’arrêter lorsque vous quittez l’appli. Autorisez l’activité en arrière-plan dans les paramètres de batterie de l’appli.</string>
+    <string name="app_background_advice">Redémarrez le mode. Si le problème persiste, vérifiez dans les paramètres de batterie de l’appli que l’activité en arrière-plan est autorisée.</string>
+    <string name="app_background_advice_samsung">Redémarrez le mode. Si le problème persiste, vérifiez que l’appli ne figure ni dans «\u00A0Applications en veille\u00A0» ni dans «\u00A0Applications en veille profonde\u00A0».</string>
+    <string name="app_background_advice_huawei">Redémarrez le mode. Si le problème persiste, vérifiez dans «\u00A0Lancement d’application\u00A0» que l’appli est autorisée à fonctionner en arrière-plan.</string>
+    <string name="app_background_tip">Pas de connexion en arrière-plan\u00A0?\nVérifiez les paramètres de batterie.</string>
+    <string name="app_background_tip_samsung">Pas de connexion en arrière-plan\u00A0?\nEssayez Batterie &gt; Non restreinte.</string>
+    <string name="app_background_tip_huawei">Pas de connexion en arrière-plan\u00A0?\nDans «\u00A0Lancement d’application\u00A0», gérez ScreenStream manuellement et activez «\u00A0Exécution en arrière-plan\u00A0».</string>
+    <string name="app_background_tip_boox">Pas de connexion en arrière-plan\u00A0?\nAppui long sur l’icône de l’appli &gt; Optimiser &gt; Autres &gt; Rester actif en arrière-plan.</string>
+    <string name="app_background_tip_unihertz">Pas de connexion en arrière-plan\u00A0?\nAutorisez ScreenStream dans «\u00A0Bloqueur d’applications\u00A0».</string>
+
     <string name="app_exit_dialog_title">Quitter ScreenStream ?</string>
     <string name="app_exit_dialog_message">Toute diffusion en cours sera arrêtée.</string>
 

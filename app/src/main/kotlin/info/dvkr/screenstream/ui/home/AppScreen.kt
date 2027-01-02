@@ -1,5 +1,6 @@
 package info.dvkr.screenstream.ui.home
 
+import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +31,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
@@ -49,15 +51,21 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.window.core.layout.WindowSizeClass
+import info.dvkr.screenstream.R
 import info.dvkr.screenstream.ads.AnchoredAdaptiveBanner
 import info.dvkr.screenstream.ads.rememberAnchoredAdaptiveBannerState
+import info.dvkr.screenstream.settings.AppSettings
 import info.dvkr.screenstream.update.AppUpdate
 import io.screenstream.core.StreamingModuleManager
 import io.screenstream.core.module.StreamingModule
 import io.screenstream.shared.logging.Logger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
+import java.io.IOException
 
 @Composable
 internal fun AppScreen(
@@ -100,6 +108,26 @@ private fun AdaptiveAppScreenLayout(
     state: StreamingModuleManager.State,
     initialMethodChooserPending: MutableState<Boolean>,
 ) {
+    val appSettings = koinInject<AppSettings>()
+    val tipDismissed = appSettings.data.collectAsStateWithLifecycle().value.vendorTipDismissed
+    val context = LocalContext.current
+    val log: Logger = koinInject(parametersHolder = remember(context) { parametersOf(context) })
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+    val onDismissVendorTip: () -> Unit = {
+        // Enter updateData before a configuration change can cancel the UI scope.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                appSettings.updateData { copy(vendorTipDismissed = true) }
+            } catch (error: IOException) {
+                log.e("BackgroundHint", "Failed to save tip dismissal", error)
+                if (isActive && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    Toast.makeText(context, R.string.app_pref_save_error, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     val instanceId = state.instanceId
     val (combinedScrollState, overviewScrollState, settingsScrollState) = key(instanceId ?: Unit) {
         Triple(rememberScrollState(), rememberScrollState(), rememberScrollState())
@@ -109,8 +137,6 @@ private fun AdaptiveAppScreenLayout(
     val windowInfo = currentWindowAdaptiveInfoV2()
     val hinges = windowInfo.windowPosture.hingeList
     if (hinges.size > 1) {
-        val context = LocalContext.current
-        val log: Logger = koinInject(parametersHolder = remember(context) { parametersOf(context) })
         LaunchedEffect(Unit) {
             log.i(
                 "AdaptiveWindow",
@@ -228,6 +254,7 @@ private fun AdaptiveAppScreenLayout(
                             dialogBounds = contentDialogBounds,
                             showSettings = secondaryBounds == null,
                             shortHeader = header.takeIf { sharePrimaryScroll },
+                            onDismissVendorTip = onDismissVendorTip.takeUnless { tipDismissed },
                             fixedHeaderModifier = fixedHeaderModifier,
                             modifier = primaryModifier,
                         )

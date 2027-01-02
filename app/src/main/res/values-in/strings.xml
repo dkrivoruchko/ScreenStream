@@ -10,6 +10,17 @@
     <string name="app_module_error_title">Terjadi kesalahan</string>
     <string name="app_module_error_restart">Mulai ulang mode</string>
 
+    <string name="app_background_restricted_title">Aktivitas latar belakang dibatasi</string>
+    <string name="app_background_restricted">Streaming mungkin berhenti saat Anda keluar dari aplikasi. Izinkan aktivitas latar belakang di setelan baterai aplikasi.</string>
+    <string name="app_background_advice">Mulai ulang mode. Jika masalah ini terus terjadi, periksa apakah aktivitas latar belakang diizinkan di setelan baterai aplikasi.</string>
+    <string name="app_background_advice_samsung">Mulai ulang mode. Jika masalah ini terus terjadi, pastikan aplikasi tidak ada dalam daftar “Aplikasi nonaktif” atau “Aplikasi tidur pulas”.</string>
+    <string name="app_background_advice_huawei">Mulai ulang mode. Jika masalah ini terus terjadi, periksa di “Peluncuran aplikasi” apakah aplikasi diizinkan berjalan di latar belakang.</string>
+    <string name="app_background_tip">Tidak ada koneksi di latar belakang?\nPeriksa setelan baterai.</string>
+    <string name="app_background_tip_samsung">Tidak ada koneksi di latar belakang?\nCoba Baterai &gt; Tidak dibatasi.</string>
+    <string name="app_background_tip_huawei">Tidak ada koneksi di latar belakang?\nDi “Peluncuran aplikasi”, kelola ScreenStream secara manual dan aktifkan “Jalankan di latar belakang”.</string>
+    <string name="app_background_tip_boox">Tidak ada koneksi di latar belakang?\nSentuh lama ikon aplikasi &gt; Optimalkan &gt; Lainnya &gt; Tetap aktif di latar belakang.</string>
+    <string name="app_background_tip_unihertz">Tidak ada koneksi di latar belakang?\nIzinkan ScreenStream di “Pemblokir aplikasi”.</string>
+
     <string name="app_exit_dialog_title">Keluar dari ScreenStream?</string>
     <string name="app_exit_dialog_message">Streaming yang aktif akan dihentikan.</string>
 

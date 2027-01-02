@@ -18,8 +18,8 @@
         <item>Korzystaj z zaufanej sieci lub włącz szyfrowanie.</item>
         <item>Przekaż hasło osobno. Link go nie zawiera.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC nie odpowiada. Poczekaj chwilę lub uruchom tryb ponownie.</string>
-    <string name="vnc_mode_unavailable">Tryb VNC jest niedostępny. Spróbuj ponownie za chwilę.</string>
+    <string name="vnc_mode_unresponsive">VNC nie odpowiada</string>
+    <string name="vnc_mode_unavailable">Tryb VNC jest niedostępny</string>
     <string name="vnc_mode_failed">Wystąpił błąd w trybie VNC. Uruchom ten tryb ponownie.</string>
 
     <!-- Shared UI and settings -->

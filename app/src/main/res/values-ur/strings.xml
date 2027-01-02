@@ -10,6 +10,17 @@
     <string name="app_module_error_title">کچھ غلط ہو گیا</string>
     <string name="app_module_error_restart">موڈ دوبارہ شروع کریں</string>
 
+    <string name="app_background_restricted_title">پس منظر میں سرگرمی محدود ہے</string>
+    <string name="app_background_restricted">ایپ سے باہر نکلنے پر اسٹریمنگ رک سکتی ہے۔ بیٹری کی ترتیبات میں ایپ کو پس منظر میں چلنے کی اجازت دیں۔</string>
+    <string name="app_background_advice">موڈ دوبارہ شروع کریں۔ اگر مسئلہ برقرار رہے تو بیٹری کی ترتیبات میں دیکھیں کہ ایپ کو پس منظر میں چلنے کی اجازت ہے یا نہیں۔</string>
+    <string name="app_background_advice_samsung">موڈ دوبارہ شروع کریں۔ اگر مسئلہ برقرار رہے تو یقینی بنائیں کہ ایپ سلیپ یا ڈیپ سلیپ موڈ والی ایپس کی فہرست میں شامل نہیں ہے۔</string>
+    <string name="app_background_advice_huawei">موڈ دوبارہ شروع کریں۔ اگر مسئلہ برقرار رہے تو «ایپ لانچ» میں دیکھیں کہ ایپ کو پس منظر میں چلنے کی اجازت ہے یا نہیں۔</string>
+    <string name="app_background_tip">پس منظر میں کنکشن نہیں ہو رہا؟\nبیٹری کی ترتیبات چیک کریں۔</string>
+    <string name="app_background_tip_samsung">پس منظر میں کنکشن نہیں ہو رہا؟\nبیٹری &gt; بلا پابندی آزما کر دیکھیں۔</string>
+    <string name="app_background_tip_huawei">پس منظر میں کنکشن نہیں ہو رہا؟\n«ایپ لانچ» میں ScreenStream کا نظم دستی طور پر کریں اور «پس منظر میں چلائیں» آن کریں۔</string>
+    <string name="app_background_tip_boox">پس منظر میں کنکشن نہیں ہو رہا؟\nایپ کا آئیکن دبا کر رکھیں &gt; بہتر بنائیں &gt; دیگر &gt; پس منظر میں فعال رہیں۔</string>
+    <string name="app_background_tip_unihertz">پس منظر میں کنکشن نہیں ہو رہا؟\n«ایپ بلاکر» میں ScreenStream کو اجازت دیں۔</string>
+
     <string name="app_exit_dialog_title">ScreenStream سے باہر نکلیں؟</string>
     <string name="app_exit_dialog_message">اگر کوئی اسٹریم فعال ہے تو وہ رک جائے گا۔</string>
 

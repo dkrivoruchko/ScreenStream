@@ -10,6 +10,17 @@
     <string name="app_module_error_title">Bir hata oluştu</string>
     <string name="app_module_error_restart">Modu yeniden başlat</string>
 
+    <string name="app_background_restricted_title">Arka plan etkinliği kısıtlandı</string>
+    <string name="app_background_restricted">Uygulamadan çıktığınızda yayın durabilir. Uygulamanın pil ayarlarında arka plan etkinliğine izin verin.</string>
+    <string name="app_background_advice">Modu yeniden başlatın. Sorun devam ederse uygulamanın pil ayarlarında arka plan etkinliğine izin verilip verilmediğini kontrol edin.</string>
+    <string name="app_background_advice_samsung">Modu yeniden başlatın. Sorun devam ederse uygulamanın “Uyku modundaki uygulamalar” ve “Derin uykuya alınmış uygulamalar” listelerinde olmadığından emin olun.</string>
+    <string name="app_background_advice_huawei">Modu yeniden başlatın. Sorun devam ederse “Uygulama başlatma” bölümünde uygulamanın arka planda çalışmasına izin verilip verilmediğini kontrol edin.</string>
+    <string name="app_background_tip">Arka planda bağlantı yok mu?\nPil ayarlarını kontrol edin.</string>
+    <string name="app_background_tip_samsung">Arka planda bağlantı yok mu?\nPil &gt; Kısıtlanmamış seçeneğini deneyin.</string>
+    <string name="app_background_tip_huawei">Arka planda bağlantı yok mu?\n“Uygulama başlatma” bölümünde ScreenStream için manuel yönetimi seçip “Arka planda çalışma”yı açın.</string>
+    <string name="app_background_tip_boox">Arka planda bağlantı yok mu?\nUygulama simgesini basılı tutun &gt; Optimize\u00A0et\u00A0&gt; Diğer &gt; Arka planda etkin kal.</string>
+    <string name="app_background_tip_unihertz">Arka planda bağlantı yok mu?\n“Uygulama engelleyici” bölümünde ScreenStream’e izin verin.</string>
+
     <string name="app_exit_dialog_title">ScreenStream’den çıkılsın mı?</string>
     <string name="app_exit_dialog_message">Etkin bir yayın varsa durdurulacak.</string>
 

@@ -18,8 +18,8 @@
         <item>Nutze ein vertrauenswürdiges Netzwerk oder aktiviere die Verschlüsselung.</item>
         <item>Teile das Passwort separat. Der Link enthält es nicht.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC reagiert nicht. Warte einen Moment oder starte den Modus neu.</string>
-    <string name="vnc_mode_unavailable">Der VNC-Modus ist nicht verfügbar. Versuche es gleich noch einmal.</string>
+    <string name="vnc_mode_unresponsive">VNC reagiert nicht</string>
+    <string name="vnc_mode_unavailable">Der VNC-Modus ist nicht verfügbar</string>
     <string name="vnc_mode_failed">Im VNC-Modus ist ein Fehler aufgetreten. Starte den Modus neu.</string>
 
     <!-- Shared UI and settings -->

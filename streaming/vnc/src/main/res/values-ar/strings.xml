@@ -18,8 +18,8 @@
         <item>استخدِم شبكة موثوقة أو فعِّل التشفير.</item>
         <item>شارك كلمة المرور بشكل منفصل، فالرابط لا يتضمّنها.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">لا يستجيب وضع VNC. انتظر قليلًا أو أعِد تشغيل الوضع.</string>
-    <string name="vnc_mode_unavailable">وضع VNC غير متاح. حاوِل مرة أخرى بعد قليل.</string>
+    <string name="vnc_mode_unresponsive">لا يستجيب وضع VNC</string>
+    <string name="vnc_mode_unavailable">وضع VNC غير متاح</string>
     <string name="vnc_mode_failed">حدث خطأ في وضع VNC. أعِد تشغيل الوضع.</string>
 
     <!-- Shared UI and settings -->

@@ -19,8 +19,8 @@
         <item>Se cambi rete, agli spettatori potrebbe servire un nuovo link.</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG non risponde. Attendi un momento o riavvia la modalità.</string>
-    <string name="mjpeg_mode_unavailable">La modalità MJPEG non è disponibile. Riprova tra poco.</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG non risponde</string>
+    <string name="mjpeg_mode_unavailable">La modalità MJPEG non è disponibile</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Espanso</string>

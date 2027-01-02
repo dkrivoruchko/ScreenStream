@@ -18,8 +18,8 @@
         <item>Gebruik ’n vertroude netwerk of skakel enkripsie aan.</item>
         <item>Deel die wagwoord apart. Dit is nie in die skakel nie.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC reageer nie. Wag ’n oomblik of herbegin die modus.</string>
-    <string name="vnc_mode_unavailable">VNC-modus is nie beskikbaar nie. Probeer oor ’n oomblik weer.</string>
+    <string name="vnc_mode_unresponsive">VNC reageer nie</string>
+    <string name="vnc_mode_unavailable">VNC-modus is nie beskikbaar nie</string>
     <string name="vnc_mode_failed">’n Fout het in VNC-modus voorgekom. Herbegin VNC-modus.</string>
 
     <!-- Shared UI and settings -->

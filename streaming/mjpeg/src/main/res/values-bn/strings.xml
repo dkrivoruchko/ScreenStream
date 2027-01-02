@@ -19,8 +19,8 @@
         <item>আপনি নেটওয়ার্ক বদলালে দর্শকদের নতুন লিঙ্ক লাগতে পারে।</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG সাড়া দিচ্ছে না। একটু অপেক্ষা করুন বা মোডটি আবার চালু করুন।</string>
-    <string name="mjpeg_mode_unavailable">MJPEG মোড উপলভ্য নয়। কিছুক্ষণ পর আবার চেষ্টা করুন।</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG সাড়া দিচ্ছে না</string>
+    <string name="mjpeg_mode_unavailable">MJPEG মোড উপলভ্য নয়</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">প্রসারিত</string>

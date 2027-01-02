@@ -10,6 +10,17 @@
     <string name="app_module_error_title">發生問題</string>
     <string name="app_module_error_restart">重新啟動模式</string>
 
+    <string name="app_background_restricted_title">背景活動受限</string>
+    <string name="app_background_restricted">離開應用程式後，串流可能會停止。請在應用程式的電池設定中允許背景活動。</string>
+    <string name="app_background_advice">請重新啟動模式。如果問題持續發生，請檢查應用程式的電池設定是否允許背景活動。</string>
+    <string name="app_background_advice_samsung">請重新啟動模式。如果問題持續發生，請確認此應用程式不在「休眠應用程式」或「深度休眠應用程式」清單中。</string>
+    <string name="app_background_advice_huawei">請重新啟動模式。如果問題持續發生，請在「應用程式啟動管理」中確認是否允許此應用程式在背景執行。</string>
+    <string name="app_background_tip">在背景無法連線？\n請檢查電池設定。</string>
+    <string name="app_background_tip_samsung">在背景無法連線？\n請試著選擇「電池」&gt;「不受限制」。</string>
+    <string name="app_background_tip_huawei">在背景無法連線？\n請在「應用程式啟動管理」中手動管理 ScreenStream，並開啟「允許背景活動」。</string>
+    <string name="app_background_tip_boox">在背景無法連線？\n請長按應用程式圖示&gt;「最佳化」&gt;「其他」&gt;「在背景保持活動」。</string>
+    <string name="app_background_tip_unihertz">在背景無法連線？\n請在「應用程式封鎖工具」中允許 ScreenStream 執行。</string>
+
     <string name="app_exit_dialog_title">要離開 ScreenStream 嗎？</string>
     <string name="app_exit_dialog_message">如有進行中的串流，將會停止。</string>
 

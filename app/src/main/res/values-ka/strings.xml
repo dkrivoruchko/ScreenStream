@@ -10,6 +10,17 @@
     <string name="app_module_error_title">რაღაც შეცდომა მოხდა</string>
     <string name="app_module_error_restart">რეჟიმის გადატვირთვა</string>
 
+    <string name="app_background_restricted_title">ფონური აქტივობა შეზღუდულია</string>
+    <string name="app_background_restricted">აპიდან გასვლისას სტრიმინგი შეიძლება შეწყდეს. აპის ბატარეის პარამეტრებში დაუშვით ფონური აქტივობა.</string>
+    <string name="app_background_advice">გადატვირთეთ რეჟიმი. თუ პრობლემა მეორდება, აპის ბატარეის პარამეტრებში შეამოწმეთ, დაშვებულია თუ არა ფონური აქტივობა.</string>
+    <string name="app_background_advice_samsung">გადატვირთეთ რეჟიმი. თუ პრობლემა მეორდება, დარწმუნდით, რომ აპი არ არის ძილის ან ღრმა ძილის რეჟიმში გადაყვანილი აპების სიაში.</string>
+    <string name="app_background_advice_huawei">გადატვირთეთ რეჟიმი. თუ პრობლემა მეორდება, „აპების გაშვების“ პარამეტრებში შეამოწმეთ, აქვს თუ არა აპს ფონურ რეჟიმში მუშაობის უფლება.</string>
+    <string name="app_background_tip">ფონურ რეჟიმში კავშირი არ არის?\nშეამოწმეთ ბატარეის პარამეტრები.</string>
+    <string name="app_background_tip_samsung">ფონურ რეჟიმში კავშირი არ არის?\nსცადეთ ბატარეა &gt; შეუზღუდავი.</string>
+    <string name="app_background_tip_huawei">ფონურ რეჟიმში კავშირი არ არის?\n„აპების გაშვების“ პარამეტრებში ScreenStream-ისთვის აირჩიეთ ხელით მართვა და ჩართეთ „ფონურ რეჟიმში მუშაობა“.</string>
+    <string name="app_background_tip_boox">ფონურ რეჟიმში კავშირი არ არის?\nხანგრძლივად დააჭირეთ აპის ხატულას\u00A0&gt; ოპტიმიზაცია &gt; სხვა &gt; ფონურ რეჟიმში აქტიურობის შენარჩუნება.</string>
+    <string name="app_background_tip_unihertz">ფონურ რეჟიმში კავშირი არ არის?\n„აპების დამბლოკავის“ პარამეტრებში დაუშვით ScreenStream-ის მუშაობა.</string>
+
     <string name="app_exit_dialog_title">გსურთ ScreenStream-იდან გასვლა?</string>
     <string name="app_exit_dialog_message">აქტიური სტრიმი შეწყდება.</string>
 

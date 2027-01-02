@@ -19,8 +19,8 @@
         <item>Jika Anda berganti jaringan, penonton mungkin memerlukan link baru.</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG tidak merespons. Tunggu sebentar atau mulai ulang mode.</string>
-    <string name="mjpeg_mode_unavailable">Mode MJPEG tidak tersedia. Coba kembali sebentar lagi.</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG tidak merespons</string>
+    <string name="mjpeg_mode_unavailable">Mode MJPEG tidak tersedia</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Diperluas</string>

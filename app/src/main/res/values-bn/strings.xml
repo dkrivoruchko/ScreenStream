@@ -10,6 +10,17 @@
     <string name="app_module_error_title">কিছু ভুল হয়েছে</string>
     <string name="app_module_error_restart">মোড আবার চালু করুন</string>
 
+    <string name="app_background_restricted_title">ব্যাকগ্রাউন্ডের কার্যকলাপ সীমিত</string>
+    <string name="app_background_restricted">অ্যাপ থেকে বেরিয়ে গেলে স্ট্রিম বন্ধ হয়ে যেতে পারে। অ্যাপের ব্যাটারি সেটিংসে গিয়ে ব্যাকগ্রাউন্ডে কাজ করার অনুমতি দিন।</string>
+    <string name="app_background_advice">মোডটি আবার চালু করুন। বারবার এমন হলে, অ্যাপের ব্যাটারি সেটিংসে গিয়ে দেখুন ব্যাকগ্রাউন্ডে কাজ করার অনুমতি দেওয়া আছে কি না।</string>
+    <string name="app_background_advice_samsung">মোডটি আবার চালু করুন। বারবার এমন হলে, নিশ্চিত করুন যে অ্যাপটি “স্লিপিং অ্যাপ” বা “ডিপ স্লিপিং অ্যাপ” তালিকায় নেই।</string>
+    <string name="app_background_advice_huawei">মোডটি আবার চালু করুন। বারবার এমন হলে, “অ্যাপ লঞ্চ” সেটিংসে গিয়ে দেখুন অ্যাপটিকে ব্যাকগ্রাউন্ডে চলার অনুমতি দেওয়া আছে কি না।</string>
+    <string name="app_background_tip">ব্যাকগ্রাউন্ডে সংযোগ হচ্ছে না?\nব্যাটারি সেটিংস দেখুন।</string>
+    <string name="app_background_tip_samsung">ব্যাকগ্রাউন্ডে সংযোগ হচ্ছে না?\nব্যাটারি &gt; সীমাহীন বেছে নিয়ে দেখুন।</string>
+    <string name="app_background_tip_huawei">ব্যাকগ্রাউন্ডে সংযোগ হচ্ছে না?\n“অ্যাপ লঞ্চ”-এ ScreenStream ম্যানুয়ালি ম্যানেজ করুন এবং “ব্যাকগ্রাউন্ডে চালান” চালু করুন।</string>
+    <string name="app_background_tip_boox">ব্যাকগ্রাউন্ডে সংযোগ হচ্ছে না?\nঅ্যাপের আইকন চেপে ধরুন &gt; অপ্টিমাইজ করুন &gt; অন্যান্য &gt; ব্যাকগ্রাউন্ডে সক্রিয় থাকুন।</string>
+    <string name="app_background_tip_unihertz">ব্যাকগ্রাউন্ডে সংযোগ হচ্ছে না?\n“অ্যাপ ব্লকার”-এ ScreenStream-কে অনুমতি দিন।</string>
+
     <string name="app_exit_dialog_title">ScreenStream থেকে বের হবেন?</string>
     <string name="app_exit_dialog_message">কোনো স্ট্রিম চালু থাকলে তা বন্ধ হয়ে যাবে।</string>
 

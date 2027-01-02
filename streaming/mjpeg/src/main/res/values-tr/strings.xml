@@ -19,8 +19,8 @@
         <item>Ağ değiştirirseniz izleyicilerin yeni bir bağlantıya ihtiyacı olabilir.</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG yanıt vermiyor. Biraz bekleyin veya modu yeniden başlatın.</string>
-    <string name="mjpeg_mode_unavailable">MJPEG modu kullanılamıyor. Birazdan tekrar deneyin.</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG yanıt vermiyor</string>
+    <string name="mjpeg_mode_unavailable">MJPEG modu kullanılamıyor</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Genişletildi</string>

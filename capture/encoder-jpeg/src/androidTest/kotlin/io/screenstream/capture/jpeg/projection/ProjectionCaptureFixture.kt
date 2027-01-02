@@ -19,6 +19,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Condition
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import io.screenstream.capture.ColorMode
@@ -582,12 +583,21 @@ internal class ProjectionCaptureFixture private constructor(
             "Real MediaProjection consent unavailable; qualify SystemUI selectors"
         }
         val resources = context.packageManager.getResourcesForApplication(SYSTEM_UI)
-        // AOSP formats the requesting app name this way before inserting it in the localized prompt.
+        // Oplus can show the full label where AOSP uses an ellipsized one.
         val label = context.applicationInfo.loadLabel(context.packageManager)
         val shortLabel = TextUtils.ellipsize(label, TextPaint().apply { textSize = 42f }, 500f, TextUtils.TruncateAt.END)
-        val name = BidiFormatter.getInstance().unicodeWrap(shortLabel.toString())
+        val names = setOf(label.toString(), shortLabel.toString()).map { BidiFormatter.getInstance().unicodeWrap(it) }
 
         fun stringId(key: String) = resources.getIdentifier(key, "string", SYSTEM_UI)
+
+        val messages = listOf(
+            "media_projection_dialog_text", "media_projection_dialog_warning", "media_projection_entry_app_permission_dialog_title",
+            "oplus_media_projection_dialog_text",
+        ).flatMap { key ->
+            val id = stringId(key)
+            if (id == 0) return@flatMap emptyList()
+            names.mapNotNull { name -> resources.getString(id, name).takeIf { name in it } }
+        }.toSet()
 
         fun prompt(): AccessibilityNodeInfo {
             val root = checkNotNull(automation.rootInActiveWindow) { "No active projection prompt" }
@@ -598,16 +608,10 @@ internal class ProjectionCaptureFixture private constructor(
             check(automation.windows.count { window ->
                 window.root?.let { it.packageName == SYSTEM_UI && it.findAccessibilityNodeInfosByViewId(CONFIRM_ID).isNotEmpty() } == true
             } == 1) { "Ambiguous SystemUI confirmation" }
-            val messages = listOf(
-                "media_projection_dialog_text", "media_projection_dialog_warning", "media_projection_entry_app_permission_dialog_title",
-            )
-            check(messages.any { key ->
-                val id = stringId(key)
-                if (id == 0) return@any false
-                val expected = resources.getString(id, name)
-                expected.contains(name) && root.findAccessibilityNodeInfosByText(expected).any {
-                    it.isVisibleToUser && it.text?.toString() == expected
-                }
+            check(messages.any { expected ->
+                root.findAccessibilityNodeInfosByText(expected).singleOrNull {
+                    it.packageName == SYSTEM_UI && it.isVisibleToUser && it.text?.toString() == expected
+                } != null
             }) { "Unqualified MediaProjection prompt for ${context.packageName}" }
             return root
         }
@@ -777,11 +781,16 @@ internal class ProjectionCaptureFixture private constructor(
             }
             while (run.serviceStartPending || run.service != null) run.changes.receive()
         }
+        if (consentUiPending) attempt("finish the outstanding projection request") {
+            // Closing the host alone can leave its SystemUI request open.
+            main { run.activity?.cancelPendingConsent() }
+        }
         attempt("Activity closure") { scenario?.close() }
         if (consentUiPending) attempt("projection consent UI closure") {
-            check(
-                device.wait(Until.gone(By.res(CONFIRM_ID).pkg(SYSTEM_UI)), CONSENT_MS) &&
-                        instrumentation.uiAutomation.windows.none { it.id == consentWindowId || it.id == popupWindowId }) {
+            check(device.wait(Condition {
+                !device.hasObject(By.res(CONFIRM_ID).pkg(SYSTEM_UI)) &&
+                        instrumentation.uiAutomation.windows.none { it.id == consentWindowId || it.id == popupWindowId }
+            }, CONSENT_MS)) {
                 "Unresolved SystemUI consent UI after Activity closure"
             }
             consentUiPending = false

@@ -161,6 +161,8 @@ you can also stop sharing from the status bar. Locking the device ends sharing a
 
 | What you see | What to try |
 | --- | --- |
+| **Background activity restricted** | The warning itself doesn’t block sharing. If you plan to switch apps, tap **Open settings** and allow background activity in ScreenStream’s battery settings. |
+| **VNC mode is unavailable** or **VNC isn’t responding** | Tap **Restart mode**. If the issue recurs, check that ScreenStream can run in the background. This message alone does not identify the cause. |
 | No stream address or **Start stream** unavailable | Check Wi-Fi, allow [local network access](#connect-viewers) if prompted and review **Network filter**. Wait for a ready address and check for password or certificate warnings. |
 | **Address or port unavailable** | Tap the error to retry. If the port is in use, stop sharing, change **TCP port** under **Connection settings** and share the new link. |
 | **Permission denied**, **Server unavailable** or **Server failed** | Tap the error to retry. |

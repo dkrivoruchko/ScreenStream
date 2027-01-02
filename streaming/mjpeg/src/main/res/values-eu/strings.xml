@@ -19,8 +19,8 @@
         <item>Sarez aldatzen bazara, baliteke ikusleek esteka berri bat behar izatea.</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG moduak ez du erantzuten. Itxaron pixka bat edo berrabiarazi modua.</string>
-    <string name="mjpeg_mode_unavailable">MJPEG modua ez dago erabilgarri. Saiatu berriro hemendik gutxira.</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG moduak ez du erantzuten</string>
+    <string name="mjpeg_mode_unavailable">MJPEG modua ez dago erabilgarri</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Zabalduta</string>

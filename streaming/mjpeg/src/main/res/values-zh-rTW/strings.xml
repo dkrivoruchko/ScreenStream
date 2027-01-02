@@ -19,8 +19,8 @@
         <item>切換網路後，觀看者可能需要新連結。</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG 沒有回應。請稍候或重新啟動模式。</string>
-    <string name="mjpeg_mode_unavailable">MJPEG 模式無法使用。請稍後再試。</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG 沒有回應</string>
+    <string name="mjpeg_mode_unavailable">MJPEG 模式無法使用</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">已展開</string>

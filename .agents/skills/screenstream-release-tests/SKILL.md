@@ -10,7 +10,7 @@ description: Test the supplied ScreenStream PlayStore Release APK with Android J
 | Request | What to run |
 | --- | --- |
 | “Use `$screenstream-release-tests` to run VNC-403 with the supplied APK.” | Read only the VNC runbook. Bring both viewers through marker D in the paired sequence. Check the departure and return, finish VNC-401 and clean up. |
-| “Use `$screenstream-release-tests` for a full release check.” | Plan all four runbooks together. Cover all 54 IDs subject to their applicability rules. |
+| “Use `$screenstream-release-tests` for a full release check.” | Plan all four runbooks together. Cover all 55 IDs subject to their applicability rules. |
 
 For a named case include its prerequisites, all applicable XML fragments and all external checkpoints.
 A standalone XML result covers only its own actions and observations. An interaction alone establishes
@@ -37,7 +37,7 @@ Run each selected case once unless the runbook specifies repetitions. Follow its
 
 | Cases | Count | Runbook |
 | --- | ---: | --- |
-| APP | 4 | [Settings, system controls and privacy](../../../app/journeys/RUNBOOK.md) |
+| APP | 5 | [Settings, system controls and privacy](../../../app/journeys/RUNBOOK.md) |
 | MJPEG 1xx–3xx | 28 | [Android source and streaming settings](../../../streaming/mjpeg/journeys/RUNBOOK.md) |
 | MJPEG 4xx | 4 | [Browser checks reusing the Android fragments](../../../streaming/mjpeg/journeys/browser/RUNBOOK.md) |
 | VNC | 18 | [Android source and native viewers](../../../streaming/vnc/journeys/RUNBOOK.md) |

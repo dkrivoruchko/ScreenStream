@@ -10,6 +10,17 @@
     <string name="app_module_error_title">Iets het verkeerd geloop</string>
     <string name="app_module_error_restart">Herbegin modus</string>
 
+    <string name="app_background_restricted_title">Agtergrondaktiwiteit beperk</string>
+    <string name="app_background_restricted">Die stroom kan stop wanneer jy die app verlaat. Laat agtergrondaktiwiteit in die app se batteryinstellings toe.</string>
+    <string name="app_background_advice">Herbegin die modus. As dit aanhou gebeur, kyk in die app se batteryinstellings of agtergrondaktiwiteit toegelaat word.</string>
+    <string name="app_background_advice_samsung">Herbegin die modus. As dit aanhou gebeur, maak seker dat die app nie onder “Slapende apps” of “Apps in diep slaap” is nie.</string>
+    <string name="app_background_advice_huawei">Herbegin die modus. As dit aanhou gebeur, kyk onder “Appbegin” of die app in die agtergrond mag loop.</string>
+    <string name="app_background_tip">Geen verbinding in die agtergrond nie?\nGaan die batteryinstellings na.</string>
+    <string name="app_background_tip_samsung">Geen verbinding in die agtergrond nie?\nProbeer Battery &gt; Onbeperk.</string>
+    <string name="app_background_tip_huawei">Geen verbinding in die agtergrond nie?\nBestuur ScreenStream handmatig onder “Appbegin” en skakel “Laat loop in agtergrond” aan.</string>
+    <string name="app_background_tip_boox">Geen verbinding in die agtergrond nie?\nHou die appikoon ingedruk &gt; Optimaliseer &gt; Ander &gt; Bly aktief in die agtergrond.</string>
+    <string name="app_background_tip_unihertz">Geen verbinding in die agtergrond nie?\nLaat ScreenStream toe in “Appblokkeerder”.</string>
+
     <string name="app_exit_dialog_title">Verlaat ScreenStream?</string>
     <string name="app_exit_dialog_message">Enige aktiewe stroom sal stop.</string>
 

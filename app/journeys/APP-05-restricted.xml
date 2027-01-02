@@ -1,0 +1,7 @@
+<journey name="APP-05-restricted">
+  <description>Check the background restriction warning before capture and open app details.</description>
+  <actions>
+    <action>Verify that "Background activity restricted" and "Start stream" are visible.</action>
+    <action>Tap "Open settings" in the "Background activity restricted" card.</action>
+  </actions>
+</journey>

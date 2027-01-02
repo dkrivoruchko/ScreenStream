@@ -46,6 +46,14 @@ While collection is paused, controls can remain visible after the instance stops
 3. Use `StreamingModule.Ui.ModalHost.Provide` in each pane. Reading `ModalHost.current` without it throws. A moved section uses its destination host.
 4. For `Modal`, the app draws the heading and chooses a dialog or sheet. For `ContentDialog`, always use a dialog and let the content draw its surface. Bound the content height. The mode owns padding, scrolling, visibility, dismissal and state that must survive a presentation change. Removing content sends no dismissal request.
 
+### Background activity hint
+
+The [app](../../../app/src/main/kotlin/info/dvkr/screenstream/ui/home/BackgroundHint.kt) places at most one background activity card in the primary pane, before any mode sections. It checks `ActivityManager.isBackgroundRestricted()` from API 28 on entry, resume and changes of instance or state kind. A confirmed restriction takes priority, even before capture. The check never blocks Start.
+
+1. For [Failed and Unresponsive](module-lifecycle.md#read-manager-state), show a warning with one restart action even without the controller UI. Prefer the mode’s message, then `Failed.messageResource` when applicable, then generic failure text. Use it as the heading or as detail below a confirmed restriction. A failure alone does not establish the cause.
+2. In `Running` with controller UI, keep operation errors separate. Without a confirmed restriction, show an optional tip for supported brands when both `captureAttempt` and `error` are null. Match `Build.BRAND` case-insensitively. The brand selects advice only and does not establish a restriction.
+3. Offer Open settings on a tip only when app details are a useful starting point. Only Close saves `vendorTipDismissed` in [AppSettings](../../../app/src/main/kotlin/info/dvkr/screenstream/settings/AppSettings.kt) across all modes. Opening app settings leaves it unchanged. Warnings remain visible regardless of this flag.
+
 ## Check the bindings and layout
 
 1. The [Core graph test](../src/test/kotlin/io/screenstream/core/StreamingKoinModuleTest.kt) checks that public and concrete bindings resolve to the same manager and capture coordinator. A fixture supplying either owner itself cannot verify that binding. Check the actual app graph and merged manifest separately. Compile any changed public examples in a separate Kotlin consumer because module tests can reach internal declarations.

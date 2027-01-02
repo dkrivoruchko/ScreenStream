@@ -159,6 +159,8 @@ you can also stop sharing from the status bar. Locking the device ends sharing a
 
 | What you see | What to try |
 | --- | --- |
+| **Background activity restricted** | The warning itself doesn’t block sharing. If you plan to switch apps, tap **Open settings** and allow background activity in ScreenStream’s battery settings. |
+| **MJPEG mode is unavailable** or **MJPEG isn’t responding** | Tap **Restart mode**. If the issue recurs, check that ScreenStream can run in the background. This message alone does not identify the cause. |
 | No stream address or **Start stream** unavailable | Check Wi-Fi, allow [local network access](#connect-viewers) and review **Network filter**. Wait for an address to become ready and PIN changes to save. |
 | **Address or port unavailable** | Tap the error to retry. If the port is in use, stop sharing, choose another **HTTP port** in **Connection settings** and send fresh links. |
 | **Permission denied**, **Server unavailable** or **Server failed** | Tap the error to retry. |

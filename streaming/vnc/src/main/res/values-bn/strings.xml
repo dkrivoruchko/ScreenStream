@@ -18,8 +18,8 @@
         <item>বিশ্বস্ত নেটওয়ার্ক ব্যবহার করুন বা এনক্রিপশন চালু করুন।</item>
         <item>পাসওয়ার্ড আলাদাভাবে শেয়ার করুন। লিঙ্কে এটি থাকে না।</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC সাড়া দিচ্ছে না। একটু অপেক্ষা করুন বা মোডটি আবার চালু করুন।</string>
-    <string name="vnc_mode_unavailable">VNC মোড উপলভ্য নয়। কিছুক্ষণ পর আবার চেষ্টা করুন।</string>
+    <string name="vnc_mode_unresponsive">VNC সাড়া দিচ্ছে না</string>
+    <string name="vnc_mode_unavailable">VNC মোড উপলভ্য নয়</string>
     <string name="vnc_mode_failed">VNC মোডে সমস্যা হয়েছে। VNC মোড আবার চালু করুন।</string>
 
     <!-- Shared UI and settings -->

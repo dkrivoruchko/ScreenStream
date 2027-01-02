@@ -10,6 +10,17 @@
     <string name="app_module_error_title">Nimadir xato ketdi</string>
     <string name="app_module_error_restart">Rejimni qayta ishga tushirish</string>
 
+    <string name="app_background_restricted_title">Fondagi faoliyat cheklangan</string>
+    <string name="app_background_restricted">Ilovadan chiqsangiz, translatsiya toʻxtab qolishi mumkin. Batareya sozlamalarida ilovaning fonda ishlashiga ruxsat bering.</string>
+    <string name="app_background_advice">Rejimni qayta ishga tushiring. Muammo takrorlansa, batareya sozlamalarida ilovaning fonda ishlashiga ruxsat berilganini tekshiring.</string>
+    <string name="app_background_advice_samsung">Rejimni qayta ishga tushiring. Muammo takrorlansa, ilova uyqu yoki chuqur uyqu rejimidagi ilovalar roʻyxatiga kiritilmaganiga ishonch hosil qiling.</string>
+    <string name="app_background_advice_huawei">Rejimni qayta ishga tushiring. Muammo takrorlansa, “Ilovalarni ishga tushirish” boʻlimida ilovaning fonda ishlashiga ruxsat berilganini tekshiring.</string>
+    <string name="app_background_tip">Fonda ulanib boʻlmayaptimi?\nBatareya sozlamalarini tekshiring.</string>
+    <string name="app_background_tip_samsung">Fonda ulanib boʻlmayaptimi?\nBatareya &gt; Cheklanmagan variantini sinab koʻring.</string>
+    <string name="app_background_tip_huawei">Fonda ulanib boʻlmayaptimi?\n“Ilovalarni ishga tushirish”da ScreenStream uchun qoʻlda boshqarishni tanlang va “Fonda ishlash”ni yoqing.</string>
+    <string name="app_background_tip_boox">Fonda ulanib boʻlmayaptimi?\nIlova belgisini bosib turing &gt; Optimallashtirish\u00A0&gt; Boshqalar &gt; Fonda faol qolish.</string>
+    <string name="app_background_tip_unihertz">Fonda ulanib boʻlmayaptimi?\n“Ilovalarni bloklash”da ScreenStream ishlashiga ruxsat bering.</string>
+
     <string name="app_exit_dialog_title">ScreenStreamdan chiqilsinmi?</string>
     <string name="app_exit_dialog_message">Faol translatsiya toʻxtatiladi.</string>
 

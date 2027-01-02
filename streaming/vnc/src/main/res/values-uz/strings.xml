@@ -18,8 +18,8 @@
         <item>Ishonchli tarmoqdan foydalaning yoki shifrlashni yoqing.</item>
         <item>Parolni alohida ulashing. Havolada parol yoʻq.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC javob bermayapti. Biroz kuting yoki rejimni qayta ishga tushiring.</string>
-    <string name="vnc_mode_unavailable">VNC rejimi mavjud emas. Birozdan keyin qayta urinib koʻring.</string>
+    <string name="vnc_mode_unresponsive">VNC javob bermayapti</string>
+    <string name="vnc_mode_unavailable">VNC rejimi mavjud emas</string>
     <string name="vnc_mode_failed">VNC rejimida xato yuz berdi. Rejimni qayta ishga tushiring.</string>
 
     <!-- Shared UI and settings -->

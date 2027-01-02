@@ -47,9 +47,9 @@ public interface StreamingModule {
      * @property conditionsRes Concise requirements and limitations shown in the chooser.
      * @property benefitsRes List of benefits for the mode details.
      * @property thingsToKnowRes List of requirements and limitations for the mode details.
-     * @property unresponsiveMessageRes Optional detail for the unresponsive mode warning.
-     * @property unavailableMessageRes Optional text for the terminal failure screen. Takes precedence over the
-     *     failure message resource in the screen only.
+     * @property unresponsiveMessageRes Optional text for the app’s unresponsive mode warning.
+     * @property unavailableMessageRes Optional text for the app’s terminal failure warning. It takes
+     *     precedence over the failure message resource on screen only.
      */
     @Immutable
     public data class Description(

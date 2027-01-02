@@ -10,6 +10,17 @@
     <string name="app_module_error_title">የሆነ ችግር ተፈጥሯል</string>
     <string name="app_module_error_restart">ሁነታውን ዳግም አስጀምር</string>
 
+    <string name="app_background_restricted_title">የበስተጀርባ እንቅስቃሴ ተገድቧል</string>
+    <string name="app_background_restricted">ከመተግበሪያው ሲወጡ ስርጭቱ ሊቆም ይችላል። በመተግበሪያው የባትሪ ቅንብሮች ውስጥ የበስተጀርባ እንቅስቃሴን ይፍቀዱ።</string>
+    <string name="app_background_advice">ሁነታውን ዳግም ያስጀምሩ። ችግሩ ከቀጠለ፣ በመተግበሪያው የባትሪ ቅንብሮች ውስጥ የበስተጀርባ እንቅስቃሴ መፈቀዱን ያረጋግጡ።</string>
+    <string name="app_background_advice_samsung">ሁነታውን ዳግም ያስጀምሩ። ችግሩ ከቀጠለ፣ መተግበሪያው በ«የተኙ መተግበሪያዎች» ወይም በ«በጥልቅ እንቅልፍ ላይ ያሉ መተግበሪያዎች» ዝርዝር ውስጥ አለመኖሩን ያረጋግጡ።</string>
+    <string name="app_background_advice_huawei">ሁነታውን ዳግም ያስጀምሩ። ችግሩ ከቀጠለ፣ በ«መተግበሪያ ማስጀመር» ውስጥ መተግበሪያው በስተጀርባ እንዲሰራ መፈቀዱን ያረጋግጡ።</string>
+    <string name="app_background_tip">በስተጀርባ ግንኙነት የለም?\nየባትሪ ቅንብሮችን ያረጋግጡ።</string>
+    <string name="app_background_tip_samsung">በስተጀርባ ግንኙነት የለም?\nባትሪ &gt; ያልተገደበ ይሞክሩ።</string>
+    <string name="app_background_tip_huawei">በስተጀርባ ግንኙነት የለም?\nበ«መተግበሪያ ማስጀመር» ውስጥ ScreenStreamን በእጅ ያስተዳድሩና «በስተጀርባ አሂድ»ን ያብሩ።</string>
+    <string name="app_background_tip_boox">በስተጀርባ ግንኙነት የለም?\nየመተግበሪያውን አዶ ተጭነው ይያዙ &gt; አመቻች &gt; ሌሎች &gt; በስተጀርባ ንቁ ሆኖ ይቆይ።</string>
+    <string name="app_background_tip_unihertz">በስተጀርባ ግንኙነት የለም?\nበ«የመተግበሪያ አጋጅ» ውስጥ ScreenStreamን ይፍቀዱ።</string>
+
     <string name="app_exit_dialog_title">ከScreenStream መውጣት ይፈልጋሉ?</string>
     <string name="app_exit_dialog_message">ንቁ ስርጭት ካለ ይቆማል።</string>
 

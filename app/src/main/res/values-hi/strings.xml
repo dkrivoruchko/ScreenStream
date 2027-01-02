@@ -10,6 +10,17 @@
     <string name="app_module_error_title">कुछ गलत हो गया</string>
     <string name="app_module_error_restart">मोड रीस्टार्ट करें</string>
 
+    <string name="app_background_restricted_title">बैकग्राउंड में गतिविधि सीमित है</string>
+    <string name="app_background_restricted">ऐप्लिकेशन से बाहर जाने पर स्ट्रीमिंग रुक सकती है। ऐप्लिकेशन की बैटरी सेटिंग में बैकग्राउंड में काम करने की अनुमति दें।</string>
+    <string name="app_background_advice">मोड रीस्टार्ट करें। अगर ऐसा बार-बार होता है, तो ऐप्लिकेशन की बैटरी सेटिंग में जाँचें कि उसे बैकग्राउंड में काम करने की अनुमति है या नहीं।</string>
+    <string name="app_background_advice_samsung">मोड रीस्टार्ट करें। अगर ऐसा बार-बार होता है, तो पक्का करें कि ऐप्लिकेशन “स्लीपिंग ऐप्स” या “डीप स्लीपिंग ऐप्स” की सूची में न हो।</string>
+    <string name="app_background_advice_huawei">मोड रीस्टार्ट करें। अगर ऐसा बार-बार होता है, तो “ऐप लॉन्च” में जाँचें कि ऐप्लिकेशन को बैकग्राउंड में काम करने की अनुमति है या नहीं।</string>
+    <string name="app_background_tip">बैकग्राउंड में कनेक्शन नहीं बन रहा है?\nबैटरी सेटिंग जाँचें।</string>
+    <string name="app_background_tip_samsung">बैकग्राउंड में कनेक्शन नहीं बन रहा है?\nबैटरी &gt; बिना किसी पाबंदी के चुनकर देखें।</string>
+    <string name="app_background_tip_huawei">बैकग्राउंड में कनेक्शन नहीं बन रहा है?\n“ऐप लॉन्च” में ScreenStream को मैन्युअल रूप से मैनेज करें और “बैकग्राउंड में चलाएं” चालू करें।</string>
+    <string name="app_background_tip_boox">बैकग्राउंड में कनेक्शन नहीं बन रहा है?\nऐप्लिकेशन का आइकॉन दबाकर रखें &gt; ऑप्टिमाइज़ करें &gt; अन्य &gt; बैकग्राउंड में सक्रिय रहें।</string>
+    <string name="app_background_tip_unihertz">बैकग्राउंड में कनेक्शन नहीं बन रहा है?\n“ऐप ब्लॉकर” में ScreenStream को अनुमति दें।</string>
+
     <string name="app_exit_dialog_title">ScreenStream से बाहर निकलें?</string>
     <string name="app_exit_dialog_message">अगर कोई स्ट्रीम चालू है, तो वह बंद हो जाएगी।</string>
 

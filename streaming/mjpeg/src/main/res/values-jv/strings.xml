@@ -19,8 +19,8 @@
         <item>Yen sampeyan ganti jaringan, pamirsa bisa uga butuh pranala anyar.</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG ora nanggapi. Enteni sedhela utawa wiwiti maneh mode.</string>
-    <string name="mjpeg_mode_unavailable">Mode MJPEG ora kasedhiya. Enteni sedhela, banjur coba maneh.</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG ora nanggapi</string>
+    <string name="mjpeg_mode_unavailable">Mode MJPEG ora kasedhiya</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Dibukak</string>

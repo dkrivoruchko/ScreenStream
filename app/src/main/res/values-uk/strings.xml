@@ -10,6 +10,17 @@
     <string name="app_module_error_title">Щось пішло не так</string>
     <string name="app_module_error_restart">Перезапустити режим</string>
 
+    <string name="app_background_restricted_title">Фонову активність обмежено</string>
+    <string name="app_background_restricted">Якщо згорнути застосунок, трансляція може перерватися. У налаштуваннях акумулятора дозвольте застосунку працювати у фоновому режимі.</string>
+    <string name="app_background_advice">Перезапустіть режим. Якщо проблема повторюється, перевірте в налаштуваннях акумулятора, чи дозволено застосунку працювати у фоновому режимі.</string>
+    <string name="app_background_advice_samsung">Перезапустіть режим. Якщо проблема повторюється, переконайтеся, що застосунку немає в списках «Програми в режимі сну» та «Програми в режимі глибокого сну».</string>
+    <string name="app_background_advice_huawei">Перезапустіть режим. Якщо проблема повторюється, перевірте в розділі «Запуск додатків», чи дозволено застосунку працювати у фоновому режимі.</string>
+    <string name="app_background_tip">Немає з’єднання у фоновому режимі?\nПеревірте налаштування акумулятора.</string>
+    <string name="app_background_tip_samsung">Немає з’єднання у фоновому режимі?\nСпробуйте «Акумулятор» &gt; «Без\u00A0обмежень».</string>
+    <string name="app_background_tip_huawei">Немає з’єднання у фоновому режимі?\nУ розділі «Запуск додатків» виберіть ручне керування для ScreenStream і ввімкніть «Виконувати у фоновому режимі».</string>
+    <string name="app_background_tip_boox">Немає з’єднання у фоновому режимі?\nУтримуйте значок застосунку &gt; «Оптимізація» &gt; «Інше» &gt; «Залишатися активним у фоновому режимі».</string>
+    <string name="app_background_tip_unihertz">Немає з’єднання у фоновому режимі?\nДозвольте роботу ScreenStream у розділі «Блокування застосунків».</string>
+
     <string name="app_exit_dialog_title">Вийти з ScreenStream?</string>
     <string name="app_exit_dialog_message">Якщо триває трансляція, її буде зупинено.</string>
 

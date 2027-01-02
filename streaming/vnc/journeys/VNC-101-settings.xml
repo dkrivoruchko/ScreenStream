@@ -1,6 +1,6 @@
 <journey name="VNC-101-settings">
     <description>Open the permission settings.</description>
     <actions>
-        <action>Tap "Open settings".</action>
+        <action>Tap "Open settings" on the button with "Local network permission required".</action>
     </actions>
 </journey>

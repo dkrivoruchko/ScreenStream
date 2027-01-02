@@ -10,6 +10,17 @@
     <string name="app_module_error_title">Что-то пошло не так</string>
     <string name="app_module_error_restart">Перезапустить режим</string>
 
+    <string name="app_background_restricted_title">Фоновая активность ограничена</string>
+    <string name="app_background_restricted">Если свернуть приложение, трансляция может прерваться. В настройках батареи разрешите приложению работать в фоновом режиме.</string>
+    <string name="app_background_advice">Перезапустите режим. Если проблема повторяется, проверьте в настройках батареи, разрешено ли приложению работать в фоновом режиме.</string>
+    <string name="app_background_advice_samsung">Перезапустите режим. Если проблема повторяется, убедитесь, что приложения нет в списках «Приложения в режиме сна» и «Приложения в глубоком сне».</string>
+    <string name="app_background_advice_huawei">Перезапустите режим. Если проблема повторяется, проверьте в разделе «Запуск приложений», разрешено ли приложению работать в фоновом режиме.</string>
+    <string name="app_background_tip">Нет подключения в фоновом режиме?\nПроверьте настройки батареи.</string>
+    <string name="app_background_tip_samsung">Нет подключения в фоновом режиме?\nПопробуйте «Батарея» &gt; «Не ограничено».</string>
+    <string name="app_background_tip_huawei">Нет подключения в фоновом режиме?\nВ разделе «Запуск приложений» выберите ручное управление для ScreenStream и включите «Работа в фоновом режиме».</string>
+    <string name="app_background_tip_boox">Нет подключения в фоновом режиме?\nУдерживайте значок приложения &gt; «Оптимизация» &gt; «Прочее» &gt; «Оставаться активным в фоновом режиме».</string>
+    <string name="app_background_tip_unihertz">Нет подключения в фоновом режиме?\nРазрешите работу ScreenStream в разделе «Блокировщик приложений».</string>
+
     <string name="app_exit_dialog_title">Выйти из ScreenStream?</string>
     <string name="app_exit_dialog_message">Если идёт трансляция, она остановится.</string>
 

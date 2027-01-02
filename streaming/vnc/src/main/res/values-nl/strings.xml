@@ -18,8 +18,8 @@
         <item>Gebruik een vertrouwd netwerk of zet versleuteling aan.</item>
         <item>Deel het wachtwoord apart. Het staat niet in de link.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC reageert niet. Wacht even of start de modus opnieuw.</string>
-    <string name="vnc_mode_unavailable">De VNC-modus is niet beschikbaar. Probeer het zo nog eens.</string>
+    <string name="vnc_mode_unresponsive">VNC reageert niet</string>
+    <string name="vnc_mode_unavailable">De VNC-modus is niet beschikbaar</string>
     <string name="vnc_mode_failed">Er is een fout opgetreden in de VNC-modus. Start de modus opnieuw.</string>
 
     <!-- Shared UI and settings -->

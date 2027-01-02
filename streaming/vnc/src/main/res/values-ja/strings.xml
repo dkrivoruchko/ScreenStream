@@ -18,8 +18,8 @@
         <item>信頼できるネットワークを使うか、暗号化をオンにしてください。</item>
         <item>パスワードは別途共有してください。リンクには含まれません。</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC が応答していません。しばらく待つか、モードを再起動してください。</string>
-    <string name="vnc_mode_unavailable">VNC モードを利用できません。しばらくしてからもう一度お試しください。</string>
+    <string name="vnc_mode_unresponsive">VNC が応答していません</string>
+    <string name="vnc_mode_unavailable">VNC モードを利用できません</string>
     <string name="vnc_mode_failed">VNC モードでエラーが発生しました。VNC モードを再起動してください。</string>
 
     <!-- Shared UI and settings -->

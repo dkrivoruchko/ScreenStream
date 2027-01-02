@@ -18,8 +18,8 @@
         <item>Use uma rede confiável ou ative a criptografia.</item>
         <item>Compartilhe a senha separadamente. O link não inclui a senha.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">O VNC não está respondendo. Aguarde um momento ou reinicie o modo.</string>
-    <string name="vnc_mode_unavailable">O modo VNC está indisponível. Tente novamente em instantes.</string>
+    <string name="vnc_mode_unresponsive">O VNC não está respondendo</string>
+    <string name="vnc_mode_unavailable">O modo VNC está indisponível</string>
     <string name="vnc_mode_failed">Ocorreu um erro no modo VNC. Reinicie o modo.</string>
 
     <!-- Shared UI and settings -->

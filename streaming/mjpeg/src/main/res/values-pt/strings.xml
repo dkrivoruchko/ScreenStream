@@ -19,8 +19,8 @@
         <item>Se você mudar de rede, os espectadores talvez precisem de um novo link.</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">O MJPEG não está respondendo. Aguarde um momento ou reinicie o modo.</string>
-    <string name="mjpeg_mode_unavailable">O modo MJPEG está indisponível. Tente novamente em instantes.</string>
+    <string name="mjpeg_mode_unresponsive">O MJPEG não está respondendo</string>
+    <string name="mjpeg_mode_unavailable">O modo MJPEG está indisponível</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Expandido</string>

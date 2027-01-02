@@ -26,10 +26,10 @@ internal class ProjectionConsentUi(
         val label = context.packageManager.getApplicationLabel(context.applicationInfo).toString()
         val paint = TextPaint().apply { textSize = 42f }
         val shortened = TextUtils.ellipsize(label, paint, 500f, TextUtils.TruncateAt.END).toString()
-        // AOSP versions use the app label in either the title or the warning.
+        // The Oplus title omits the app label. Its warning still identifies the requesting host.
         listOf(
             "media_projection_entry_app_permission_dialog_title", "media_projection_dialog_title",
-            "media_projection_dialog_warning", "media_projection_dialog_text",
+            "media_projection_dialog_warning", "media_projection_dialog_text", "oplus_media_projection_dialog_text",
         ).flatMap { key ->
             listOf(label, shortened).mapNotNull { name ->
                 systemText(key, BidiFormatter.getInstance().unicodeWrap(name))?.takeIf { name in it }

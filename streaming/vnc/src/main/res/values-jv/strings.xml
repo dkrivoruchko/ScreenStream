@@ -18,8 +18,8 @@
         <item>Gunakake jaringan sing dipercaya utawa uripake enkripsi.</item>
         <item>Enggo bareng tembung sandhi kanthi kapisah. Pranala ora ngemot tembung sandhi.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC ora nanggapi. Enteni sedhela utawa wiwiti maneh mode.</string>
-    <string name="vnc_mode_unavailable">Mode VNC ora kasedhiya. Enteni sedhela, banjur coba maneh.</string>
+    <string name="vnc_mode_unresponsive">VNC ora nanggapi</string>
+    <string name="vnc_mode_unavailable">Mode VNC ora kasedhiya</string>
     <string name="vnc_mode_failed">Ana kesalahan ing mode VNC. Wiwiti maneh mode VNC.</string>
 
     <!-- Shared UI and settings -->

@@ -27,11 +27,9 @@ import kotlin.uuid.Uuid
 internal fun AppPreviewTheme(content: @Composable (settingsContext: Context) -> Unit) {
     val context = LocalContext.current
     val settingsContext = remember(context) {
-        // Use empty stores for app and module defaults, isolated from the installed app's preferences.
-        val directory = File(context.cacheDir, "app-preview-${Uuid.random()}")
-        check(directory.mkdir())
-        directory.deleteOnExit()
+        // Layoutlib may not allow directory creation. A fresh path lets DataStore read defaults.
         object : ContextWrapper(context) {
+            private val directory = File(context.filesDir, "app-preview-${Uuid.random()}")
             override fun getApplicationContext(): Context = this
             override fun getFilesDir(): File = directory
         }
@@ -48,7 +46,12 @@ internal fun AppPreviewTheme(content: @Composable (settingsContext: Context) -> 
 }
 
 @Composable
-internal fun ModuleStatusPanePreview(state: State, manager: StreamingModuleManager, ui: StreamingModule.Ui?) {
+internal fun ModuleStatusPanePreview(
+    state: State,
+    manager: StreamingModuleManager,
+    ui: StreamingModule.Ui?,
+    banner: @Composable () -> Unit = {},
+) {
     Column(Modifier.fillMaxSize()) {
         // Keep the method visible in the header while its restart is in progress.
         AppHeader(
@@ -61,6 +64,7 @@ internal fun ModuleStatusPanePreview(state: State, manager: StreamingModuleManag
             onRequestExit = {},
             modifier = Modifier.padding(horizontal = 12.dp),
         )
+        banner()
         PrimaryModulePane(
             streamingModuleManager = manager,
             streamingModuleManagerState = state,
@@ -70,6 +74,7 @@ internal fun ModuleStatusPanePreview(state: State, manager: StreamingModuleManag
             dialogBounds = null,
             showSettings = true,
             shortHeader = null,
+            onDismissVendorTip = null,
             modifier = Modifier.fillMaxSize(),
             fixedHeaderModifier = Modifier,
         )

@@ -19,8 +19,8 @@
         <item>As jy van netwerk verander, het kykers dalk ’n nuwe skakel nodig.</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG reageer nie. Wag ’n oomblik of herbegin die modus.</string>
-    <string name="mjpeg_mode_unavailable">MJPEG-modus is nie beskikbaar nie. Probeer oor ’n oomblik weer.</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG reageer nie</string>
+    <string name="mjpeg_mode_unavailable">MJPEG-modus is nie beskikbaar nie</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Uitgevou</string>

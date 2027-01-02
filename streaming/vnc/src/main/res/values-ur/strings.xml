@@ -18,8 +18,8 @@
         <item>قابل اعتماد نیٹ ورک استعمال کریں یا خفیہ کاری آن کریں۔</item>
         <item>پاس ورڈ الگ سے شیئر کریں۔ یہ لنک میں شامل نہیں ہوتا۔</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC جواب نہیں دے رہا ہے۔ تھوڑی دیر انتظار کریں یا موڈ دوبارہ شروع کریں۔</string>
-    <string name="vnc_mode_unavailable">VNC موڈ دستیاب نہیں ہے۔ کچھ دیر بعد دوبارہ کوشش کریں۔</string>
+    <string name="vnc_mode_unresponsive">\u2066VNC\u2069 جواب نہیں دے رہا ہے</string>
+    <string name="vnc_mode_unavailable">\u2066VNC\u2069 موڈ دستیاب نہیں ہے</string>
     <string name="vnc_mode_failed">VNC موڈ میں خرابی پیش آئی۔ موڈ دوبارہ شروع کریں۔</string>
 
     <!-- Shared UI and settings -->

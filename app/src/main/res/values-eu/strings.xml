@@ -10,6 +10,17 @@
     <string name="app_module_error_title">Zerbait gaizki joan da</string>
     <string name="app_module_error_restart">Berrabiarazi modua</string>
 
+    <string name="app_background_restricted_title">Atzeko planoko jarduera mugatuta dago</string>
+    <string name="app_background_restricted">Aplikaziotik irtetean, baliteke transmisioa etetea. Baimendu atzeko planoko jarduera aplikazioaren bateria-ezarpenetan.</string>
+    <string name="app_background_advice">Berrabiarazi modua. Arazoak jarraitzen badu, egiaztatu aplikazioaren bateria-ezarpenetan atzeko planoko jarduera baimenduta dagoela.</string>
+    <string name="app_background_advice_samsung">Berrabiarazi modua. Arazoak jarraitzen badu, ziurtatu aplikazioa ez dagoela «Lotan dauden aplikazioak» edo «Lo sakonean dauden aplikazioak» zerrendetan.</string>
+    <string name="app_background_advice_huawei">Berrabiarazi modua. Arazoak jarraitzen badu, egiaztatu «Aplikazioak abiaraztea» atalean aplikazioak atzeko planoan exekutatzeko baimena duela.</string>
+    <string name="app_background_tip">Ez dago konexiorik atzeko planoan?\nEgiaztatu bateria-ezarpenak.</string>
+    <string name="app_background_tip_samsung">Ez dago konexiorik atzeko planoan?\nSaiatu Bateria &gt; Mugarik gabe hautatzen.</string>
+    <string name="app_background_tip_huawei">Ez dago konexiorik atzeko planoan?\n«Aplikazioak abiaraztea» atalean, kudeatu ScreenStream eskuz eta aktibatu «Exekutatu atzeko planoan».</string>
+    <string name="app_background_tip_boox">Ez dago konexiorik atzeko planoan?\nLuze sakatu aplikazioaren ikonoa &gt; Optimizatu &gt; Beste batzuk &gt; Jarraitu aktibo atzeko planoan.</string>
+    <string name="app_background_tip_unihertz">Ez dago konexiorik atzeko planoan?\nBaimendu ScreenStream «Aplikazioen blokeatzailea» atalean.</string>
+
     <string name="app_exit_dialog_title">ScreenStream-etik irten nahi duzu?</string>
     <string name="app_exit_dialog_message">Transmisio aktiboa badago, geldituko da.</string>
 

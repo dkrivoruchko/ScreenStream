@@ -18,8 +18,8 @@
         <item>Користуйтеся довіреною мережею або ввімкніть шифрування.</item>
         <item>Передайте пароль окремо. У посиланні його немає.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">Режим VNC не відповідає. Зачекайте трохи або перезапустіть режим.</string>
-    <string name="vnc_mode_unavailable">Режим VNC недоступний. Спробуйте трохи пізніше.</string>
+    <string name="vnc_mode_unresponsive">VNC не відповідає</string>
+    <string name="vnc_mode_unavailable">Режим VNC недоступний</string>
     <string name="vnc_mode_failed">Помилка в режимі VNC. Перезапустіть режим.</string>
 
     <!-- Shared UI and settings -->

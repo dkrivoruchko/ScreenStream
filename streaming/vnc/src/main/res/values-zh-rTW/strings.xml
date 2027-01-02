@@ -18,8 +18,8 @@
         <item>請使用可信任的網路或開啟加密功能。</item>
         <item>請另外分享密碼。連結不含密碼。</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC 沒有回應。請稍候或重新啟動模式。</string>
-    <string name="vnc_mode_unavailable">VNC 模式無法使用。請稍後再試。</string>
+    <string name="vnc_mode_unresponsive">VNC 沒有回應</string>
+    <string name="vnc_mode_unavailable">VNC 模式無法使用</string>
     <string name="vnc_mode_failed">VNC 模式發生錯誤。請重新啟動此模式。</string>
 
     <!-- Shared UI and settings -->

@@ -18,8 +18,8 @@
         <item>Используйте доверенную сеть или включите шифрование.</item>
         <item>Передайте пароль отдельно. В ссылке его нет.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">Режим VNC не отвечает. Немного подождите или перезапустите режим.</string>
-    <string name="vnc_mode_unavailable">Режим VNC недоступен. Попробуйте чуть позже.</string>
+    <string name="vnc_mode_unresponsive">VNC не отвечает</string>
+    <string name="vnc_mode_unavailable">Режим VNC недоступен</string>
     <string name="vnc_mode_failed">Ошибка в режиме VNC. Перезапустите режим.</string>
 
     <!-- Shared UI and settings -->

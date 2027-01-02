@@ -10,6 +10,17 @@
     <string name="app_module_error_title">問題が発生しました</string>
     <string name="app_module_error_restart">モードを再起動</string>
 
+    <string name="app_background_restricted_title">バックグラウンドでの動作が制限されています</string>
+    <string name="app_background_restricted">アプリを離れると配信が停止することがあります。アプリのバッテリー設定でバックグラウンドでの動作を許可してください。</string>
+    <string name="app_background_advice">モードを再起動してください。問題が続く場合は、アプリのバッテリー設定でバックグラウンドでの動作が許可されているか確認してください。</string>
+    <string name="app_background_advice_samsung">モードを再起動してください。問題が続く場合は、このアプリが「スリープ中のアプリ」にも「ディープスリープ中のアプリ」にも含まれていないことを確認してください。</string>
+    <string name="app_background_advice_huawei">モードを再起動してください。問題が続く場合は、「アプリ起動」でこのアプリの「バックグラウンドで実行」が許可されているか確認してください。</string>
+    <string name="app_background_tip">バックグラウンドで接続できない場合は、\nバッテリー設定を確認してください。</string>
+    <string name="app_background_tip_samsung">バックグラウンドで接続できない場合は、\n「バッテリー」&gt;「制限なし」をお試しください。</string>
+    <string name="app_background_tip_huawei">バックグラウンドで接続できない場合は、\n「アプリ起動」で ScreenStream を手動管理にし、「バックグラウンドで実行」をオンにしてください。</string>
+    <string name="app_background_tip_boox">バックグラウンドで接続できない場合は、\nアプリのアイコンを長押しして「最適化」&gt;「その他」&gt;「バックグラウンドでアクティブな状態を維持」を選択してください。</string>
+    <string name="app_background_tip_unihertz">バックグラウンドで接続できない場合は、\n「アプリブロッカー」で ScreenStream を許可してください。</string>
+
     <string name="app_exit_dialog_title">ScreenStream を終了しますか？</string>
     <string name="app_exit_dialog_message">配信中の場合は停止します。</string>
 

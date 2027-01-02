@@ -19,8 +19,8 @@
         <item>Jeśli zmienisz sieć, odbiorcy mogą potrzebować nowego linku.</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG nie odpowiada. Poczekaj chwilę lub uruchom tryb ponownie.</string>
-    <string name="mjpeg_mode_unavailable">Tryb MJPEG jest niedostępny. Spróbuj ponownie za chwilę.</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG nie odpowiada</string>
+    <string name="mjpeg_mode_unavailable">Tryb MJPEG jest niedostępny</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Rozwinięte</string>

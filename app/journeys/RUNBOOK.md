@@ -43,6 +43,23 @@ Use the Android CLI skill to execute the XML files here in order. Open ScreenStr
 
    Determine **Privacy options** applicability from the publisher’s configuration and test region. Only the privacy check is N/A for confirmed NOT_REQUIRED. Record it as BLOCKED if applicability is unknown or initialization remains pending. For REQUIRED, after initialization inspect the full About panel, run `APP-04-privacy.xml` and verify the form opens. Dismiss without changing consent and verify return to ScreenStream.
 
+6. **APP-05 · API 35.** Check the background warning in MJPEG standby, without starting capture.
+   Use a portrait layout with room for the warning, its button and **Start stream**. Inspect a fresh layout after each transition.
+
+   1. Exit ScreenStream. Set `USER_ID` to the disposable profile’s numeric ID and `PACKAGE` to the supplied APK’s package name.
+      Record the original mode with
+      `adb -s "$SERIAL" shell cmd appops get --user "$USER_ID" "$PACKAGE" RUN_ANY_IN_BACKGROUND`.
+      If no operation is listed, record the reported default mode. Mark **BLOCKED** before changing anything if a UID override applies or the original mode cannot be determined and restored.
+   2. Run `adb -s "$SERIAL" shell cmd appops set --user "$USER_ID" "$PACKAGE" RUN_ANY_IN_BACKGROUND ignore`.
+      Repeat the read after each change. Mark **BLOCKED** if you cannot set and confirm the required mode.
+      Open ScreenStream and let MJPEG settle.
+      At the top of the main pane run `APP-05-restricted.xml`.
+   3. Verify that Android opens ScreenStream’s app details. While there, repeat the set command with `allow` in place of `ignore`.
+      Return to ScreenStream and let MJPEG settle. Leave any neutral tip in place.
+      Start `APP-05-cleared.xml` at the very top of the main pane. Check that the warning is gone before scrolling to **Stream addresses**, and scroll only if needed.
+      Record any observed recreation. This check does not establish process continuity.
+   4. Even after failure, restore the recorded mode for that package and profile with the same set command and verify it. Never reset unrelated app operations.
+
 ## Finish
 
 Write action reports under `app/build/reports/journeys/<run-id>/` from the repository root. Identify each report by case, execution, device and attempt. Include both IDs, viewer and endpoint for streams, build, API, device, branch, safe commands, observations and unexecuted actions. Stop the affected journey at the first mismatch, crash, freeze or unexpected exit (FAIL). Missing access, unsuitable fixtures or unobservable results are BLOCKED. Require actual observations for PASS. Never retain secrets or sensitive captures.

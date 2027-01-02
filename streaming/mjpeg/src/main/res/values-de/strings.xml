@@ -19,8 +19,8 @@
         <item>Wenn du das Netzwerk wechselst, brauchen Zuschauer möglicherweise einen neuen Link.</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG reagiert nicht. Warte einen Moment oder starte den Modus neu.</string>
-    <string name="mjpeg_mode_unavailable">Der MJPEG-Modus ist nicht verfügbar. Versuche es gleich noch einmal.</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG reagiert nicht</string>
+    <string name="mjpeg_mode_unavailable">Der MJPEG-Modus ist nicht verfügbar</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Ausgeklappt</string>

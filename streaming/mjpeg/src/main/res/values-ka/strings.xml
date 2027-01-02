@@ -19,8 +19,8 @@
         <item>თუ ქსელს შეცვლით, მაყურებლებს შეიძლება ახალი ბმული დასჭირდეთ.</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG არ პასუხობს. ცოტა ხანს დაელოდეთ ან გადატვირთეთ რეჟიმი.</string>
-    <string name="mjpeg_mode_unavailable">MJPEG რეჟიმი მიუწვდომელია. ცოტა ხანში ხელახლა სცადეთ.</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG არ პასუხობს</string>
+    <string name="mjpeg_mode_unavailable">MJPEG რეჟიმი მიუწვდომელია</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">გაფართოებული</string>

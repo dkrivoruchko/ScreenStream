@@ -18,8 +18,8 @@
         <item>Usa una red de confianza o activa el cifrado.</item>
         <item>Comparte la contraseña por separado. El enlace no la incluye.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC no responde. Espera un momento o reinicia el modo.</string>
-    <string name="vnc_mode_unavailable">El modo VNC no está disponible. Inténtalo de nuevo en un momento.</string>
+    <string name="vnc_mode_unresponsive">VNC no responde</string>
+    <string name="vnc_mode_unavailable">El modo VNC no está disponible</string>
     <string name="vnc_mode_failed">Se ha producido un error en el modo VNC. Reinicia el modo.</string>
 
     <!-- Shared UI and settings -->

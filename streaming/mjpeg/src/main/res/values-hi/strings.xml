@@ -19,8 +19,8 @@
         <item>अगर आप नेटवर्क बदलते हैं, तो दर्शकों को नए लिंक की ज़रूरत पड़ सकती है।</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG जवाब नहीं दे रहा है। थोड़ा इंतज़ार करें या मोड रीस्टार्ट करें।</string>
-    <string name="mjpeg_mode_unavailable">MJPEG मोड उपलब्ध नहीं है। थोड़ी देर बाद फिर से कोशिश करें।</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG जवाब नहीं दे रहा है</string>
+    <string name="mjpeg_mode_unavailable">MJPEG मोड उपलब्ध नहीं है</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">बड़ा किया गया</string>

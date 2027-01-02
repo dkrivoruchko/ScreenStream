@@ -10,6 +10,17 @@
     <string name="app_module_error_title">Ana kesalahan</string>
     <string name="app_module_error_restart">Wiwiti maneh mode</string>
 
+    <string name="app_background_restricted_title">Aktivitas ing latar mburi diwatesi</string>
+    <string name="app_background_restricted">Streaming bisa mandheg yen sampeyan metu saka aplikasi. Ing setelan baterei aplikasi, idini aktivitas ing latar mburi.</string>
+    <string name="app_background_advice">Wiwiti maneh mode. Yen masalah iki terus kedadeyan, priksa ing setelan baterei aplikasi apa aktivitas ing latar mburi diidini.</string>
+    <string name="app_background_advice_samsung">Wiwiti maneh mode. Yen masalah iki terus kedadeyan, priksa manawa aplikasi iki ora ana ing dhaptar aplikasi ing mode turu utawa turu angler.</string>
+    <string name="app_background_advice_huawei">Wiwiti maneh mode. Yen masalah iki terus kedadeyan, priksa ing “Miwiti aplikasi” apa aplikasi iki diidini mlaku ing latar mburi.</string>
+    <string name="app_background_tip">Ora bisa nyambung ing latar mburi?\nPriksa setelan baterei.</string>
+    <string name="app_background_tip_samsung">Ora bisa nyambung ing latar mburi?\nCoba Baterei &gt; Tanpa watesan.</string>
+    <string name="app_background_tip_huawei">Ora bisa nyambung ing latar mburi?\nIng “Miwiti aplikasi”, atur ScreenStream kanthi manual lan uripake “Mlaku ing latar mburi”.</string>
+    <string name="app_background_tip_boox">Ora bisa nyambung ing latar mburi?\nDemek terus lambang aplikasi &gt; Optimalake &gt; Liyane &gt; Tetep aktif ing latar mburi.</string>
+    <string name="app_background_tip_unihertz">Ora bisa nyambung ing latar mburi?\nIdini ScreenStream ing “Pamblokir aplikasi”.</string>
+
     <string name="app_exit_dialog_title">Metu saka ScreenStream?</string>
     <string name="app_exit_dialog_message">Streaming sing aktif bakal mandheg.</string>
 

@@ -288,18 +288,22 @@ private fun Context.openNotificationSettings(log: Logger): Boolean {
             .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         if (tryOpenSettings(intent, log)) return true
     }
+    return openAppDetailsSettings(log)
+}
+
+internal fun Context.openAppDetailsSettings(log: Logger? = null): Boolean {
     val packageUri = Uri.fromParts("package", packageName, null)
     return tryOpenSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri), log)
 }
 
-private fun Context.tryOpenSettings(intent: Intent, log: Logger): Boolean = try {
+private fun Context.tryOpenSettings(intent: Intent, log: Logger?): Boolean = try {
     startActivity(intent)
     true
 } catch (failure: ActivityNotFoundException) {
-    log.w("SettingsScreen", "No activity for ${intent.action}", failure)
+    log?.w("SettingsScreen", "No activity for ${intent.action}", failure)
     false
 } catch (failure: SecurityException) {
-    log.w("SettingsScreen", "Activity launch denied for ${intent.action}", failure)
+    log?.w("SettingsScreen", "Activity launch denied for ${intent.action}", failure)
     false
 }
 

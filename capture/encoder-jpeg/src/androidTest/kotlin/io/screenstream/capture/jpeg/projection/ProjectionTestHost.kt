@@ -87,6 +87,8 @@ internal class ProjectionTestRun {
     private var consentResultReceived = false
     private var consent: Pair<Int, Intent>? = null
 
+    val consentPending: Boolean get() = consentLaunched && !consentResultReceived
+
     @Synchronized
     fun recordConsentLaunch() {
         check(!consentLaunched) { "A history must request consent exactly once" }
@@ -96,10 +98,10 @@ internal class ProjectionTestRun {
 
     @Synchronized
     fun recordConsentResult(resultCode: Int, data: Intent?) {
-        check(consentLaunched && !consentResultReceived)
+        check(consentPending)
+        consentResultReceived = true
         check((resultCode == Activity.RESULT_OK) && (data != null)) { "Real projection consent was not granted: $resultCode" }
         consent = resultCode to data
-        consentResultReceived = true
         recordReceipt("consent-result=$resultCode") // Never log or persist token Intent contents.
     }
 
@@ -142,6 +144,10 @@ class ProjectionTestActivity : Activity() {
         val manager = checkNotNull(getSystemService(MediaProjectionManager::class.java))
         @Suppress("DEPRECATION")
         startActivityForResult(manager.createScreenCaptureIntent(), CONSENT_REQUEST)
+    }
+
+    internal fun cancelPendingConsent() {
+        if (run.consentPending) finishActivity(CONSENT_REQUEST)
     }
 
     @Deprecated("Platform-only test host preserves the real Activity result")

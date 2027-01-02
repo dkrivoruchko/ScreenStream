@@ -12,6 +12,17 @@
     <string name="app_module_error_title">Something went wrong</string>
     <string name="app_module_error_restart">Restart mode</string>
 
+    <string name="app_background_restricted_title">Background activity restricted</string>
+    <string name="app_background_restricted">Streaming may stop when you leave the app. Allow background activity in the app’s battery settings.</string>
+    <string name="app_background_advice">Restart the mode. If this keeps happening, check that background activity is allowed in the app’s battery settings.</string>
+    <string name="app_background_advice_samsung">Restart the mode. If this keeps happening, make sure the app isn’t in Sleeping apps or Deep sleeping apps.</string>
+    <string name="app_background_advice_huawei">Restart the mode. If this keeps happening, check that App launch lets the app run in the background.</string>
+    <string name="app_background_tip">No connection in the background?\nCheck battery settings.</string>
+    <string name="app_background_tip_samsung">No connection in the background?\nTry Battery &gt; Unrestricted.</string>
+    <string name="app_background_tip_huawei">No connection in the background?\nIn App launch, manage ScreenStream manually and enable Run in background.</string>
+    <string name="app_background_tip_boox">No connection in the background?\nHold app icon &gt; Optimize &gt; Others &gt; Stay\u00A0active in the background.</string>
+    <string name="app_background_tip_unihertz">No connection in the background?\nAllow ScreenStream in App blocker.</string>
+
     <string name="app_exit_dialog_title">Exit ScreenStream?</string>
     <string name="app_exit_dialog_message">Any active stream will stop.</string>
 

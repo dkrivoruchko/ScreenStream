@@ -83,8 +83,9 @@ Agents perform every action and check. The user provides initial access and devi
 1. **VNC-101** — first on API 37 with target 37+, only private Wi-Fi and a fresh Nearby devices grant request.
    The app shares this grant across modes. If needed, reset only disposable permission state after ending the
    previous session and exiting the app. Use `VNC-101-request.xml`, deny in Android and run `VNC-101-denied.xml`.
-   On a phone verify that the Mac cannot connect. Request again using the same fragment or
-   `VNC-101-settings.xml` for **Open settings**. Grant in Android,
+   On a phone verify that the Mac cannot connect. Use the button with **Local network permission required**.
+   For **Request permission** repeat `VNC-101-request.xml`. For **Open settings** run
+   `VNC-101-settings.xml` and tap **Open settings** in the permission dialog. Grant in Android,
    return and check `VNC-101-ready.xml`. Confirm phone connectivity in VNC-102. Credit only UI on an emulator.
 2. **VNC-102** — connect one viewer before Start. Check `VNC-102-one.xml` in **Statistics** and the logo.
    Use `VNC-102-hidden.xml` and `VNC-103-start.xml`. Continue to Android's capture request and cancel it.

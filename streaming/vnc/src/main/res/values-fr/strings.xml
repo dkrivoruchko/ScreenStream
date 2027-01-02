@@ -18,8 +18,8 @@
         <item>Utilisez un réseau de confiance ou activez le chiffrement.</item>
         <item>Partagez le mot de passe séparément. Le lien ne le contient pas.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC ne répond pas. Patientez un instant ou redémarrez le mode.</string>
-    <string name="vnc_mode_unavailable">Le mode VNC est indisponible. Réessayez dans un instant.</string>
+    <string name="vnc_mode_unresponsive">VNC ne répond pas</string>
+    <string name="vnc_mode_unavailable">Le mode VNC est indisponible</string>
     <string name="vnc_mode_failed">Une erreur s’est produite en mode VNC. Redémarrez ce mode.</string>
 
     <!-- Shared UI and settings -->

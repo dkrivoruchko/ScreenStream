@@ -19,8 +19,8 @@
         <item>Als je van netwerk wisselt, hebben kijkers mogelijk een nieuwe link nodig.</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG reageert niet. Wacht even of start de modus opnieuw.</string>
-    <string name="mjpeg_mode_unavailable">De MJPEG-modus is niet beschikbaar. Probeer het zo nog eens.</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG reageert niet</string>
+    <string name="mjpeg_mode_unavailable">De MJPEG-modus is niet beschikbaar</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Uitgevouwen</string>

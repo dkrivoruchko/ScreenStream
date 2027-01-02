@@ -19,8 +19,8 @@
         <item>Если вы смените сеть, зрителям может понадобиться новая ссылка.</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">Режим MJPEG не отвечает. Немного подождите или перезапустите режим.</string>
-    <string name="mjpeg_mode_unavailable">Режим MJPEG недоступен. Попробуйте чуть позже.</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG не отвечает</string>
+    <string name="mjpeg_mode_unavailable">Режим MJPEG недоступен</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Развёрнуто</string>

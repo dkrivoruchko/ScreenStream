@@ -10,6 +10,17 @@
     <string name="app_module_error_title">Er is iets misgegaan</string>
     <string name="app_module_error_restart">Modus opnieuw starten</string>
 
+    <string name="app_background_restricted_title">Achtergrondactiviteit beperkt</string>
+    <string name="app_background_restricted">Het streamen kan stoppen als je de app verlaat. Sta achtergrondactiviteit toe in de batterijinstellingen van de app.</string>
+    <string name="app_background_advice">Start de modus opnieuw. Als dit blijft gebeuren, controleer dan in de batterijinstellingen van de app of achtergrondactiviteit is toegestaan.</string>
+    <string name="app_background_advice_samsung">Start de modus opnieuw. Als dit blijft gebeuren, zorg dan dat de app niet bij ‘Sluimerende apps’ of ‘Apps in ultieme sluimerstand’ staat.</string>
+    <string name="app_background_advice_huawei">Start de modus opnieuw. Als dit blijft gebeuren, controleer dan bij ‘App-opstartbeheer’ of de app op de achtergrond mag draaien.</string>
+    <string name="app_background_tip">Geen verbinding op de achtergrond?\nControleer de batterijinstellingen.</string>
+    <string name="app_background_tip_samsung">Geen verbinding op de achtergrond?\nProbeer Batterij &gt; Onbeperkt.</string>
+    <string name="app_background_tip_huawei">Geen verbinding op de achtergrond?\nBeheer ScreenStream handmatig in ‘App-opstartbeheer’ en zet ‘Actief in de achtergrond’ aan.</string>
+    <string name="app_background_tip_boox">Geen verbinding op de achtergrond?\nHoud het pictogram van de app ingedrukt &gt; Optimaliseren &gt; Overige &gt; Actief blijven op de achtergrond.</string>
+    <string name="app_background_tip_unihertz">Geen verbinding op de achtergrond?\nSta ScreenStream toe in ‘Appblokkering’.</string>
+
     <string name="app_exit_dialog_title">ScreenStream afsluiten?</string>
     <string name="app_exit_dialog_message">Een eventuele actieve stream wordt gestopt.</string>
 

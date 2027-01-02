@@ -10,6 +10,17 @@
     <string name="app_module_error_title">出了点问题</string>
     <string name="app_module_error_restart">重启模式</string>
 
+    <string name="app_background_restricted_title">后台活动受限</string>
+    <string name="app_background_restricted">离开应用后，串流可能会停止。请在应用的电池设置中允许后台活动。</string>
+    <string name="app_background_advice">请重启模式。如果问题反复出现，请检查应用的电池设置是否允许后台活动。</string>
+    <string name="app_background_advice_samsung">请重启模式。如果问题反复出现，请确保此应用不在“休眠应用程序”或“深度休眠应用程序”列表中。</string>
+    <string name="app_background_advice_huawei">请重启模式。如果问题反复出现，请在“应用启动管理”中检查是否允许此应用在后台运行。</string>
+    <string name="app_background_tip">后台无法连接？\n请检查电池设置。</string>
+    <string name="app_background_tip_samsung">后台无法连接？\n请尝试选择“电池”&gt;“不受限制”。</string>
+    <string name="app_background_tip_huawei">后台无法连接？\n请在“应用启动管理”中手动管理 ScreenStream，并开启“允许后台活动”。</string>
+    <string name="app_background_tip_boox">后台无法连接？\n请长按应用图标&gt;“优化”&gt;“其他”&gt;“保持后台活动”。</string>
+    <string name="app_background_tip_unihertz">后台无法连接？\n请在“应用阻止程序”中允许 ScreenStream 运行。</string>
+
     <string name="app_exit_dialog_title">退出 ScreenStream？</string>
     <string name="app_exit_dialog_message">任何进行中的串流都将停止。</string>
 

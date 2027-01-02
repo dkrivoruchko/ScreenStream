@@ -18,8 +18,8 @@
         <item>Gunakan jaringan tepercaya atau aktifkan enkripsi.</item>
         <item>Bagikan sandi secara terpisah. Link tidak menyertakan sandi.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC tidak merespons. Tunggu sebentar atau mulai ulang mode.</string>
-    <string name="vnc_mode_unavailable">Mode VNC tidak tersedia. Coba kembali sebentar lagi.</string>
+    <string name="vnc_mode_unresponsive">VNC tidak merespons</string>
+    <string name="vnc_mode_unavailable">Mode VNC tidak tersedia</string>
     <string name="vnc_mode_failed">Terjadi error pada mode VNC. Mulai ulang mode VNC.</string>
 
     <!-- Shared UI and settings -->

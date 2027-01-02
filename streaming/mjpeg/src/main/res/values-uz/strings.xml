@@ -19,8 +19,8 @@
         <item>Tarmoqni almashtirsangiz, tomoshabinlarga yangi havola kerak boʻlishi mumkin.</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG javob bermayapti. Biroz kuting yoki rejimni qayta ishga tushiring.</string>
-    <string name="mjpeg_mode_unavailable">MJPEG rejimi mavjud emas. Birozdan keyin qayta urinib koʻring.</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG javob bermayapti</string>
+    <string name="mjpeg_mode_unavailable">MJPEG rejimi mavjud emas</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">Yoyilgan</string>

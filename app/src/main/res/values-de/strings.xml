@@ -10,6 +10,17 @@
     <string name="app_module_error_title">Etwas ist schiefgelaufen</string>
     <string name="app_module_error_restart">Modus neu starten</string>
 
+    <string name="app_background_restricted_title">Hintergrundaktivität eingeschränkt</string>
+    <string name="app_background_restricted">Der Stream kann abbrechen, wenn du die App verlässt. Erlaube die Hintergrundaktivität in den Akkueinstellungen der App.</string>
+    <string name="app_background_advice">Starte den Modus neu. Falls das Problem weiterhin auftritt, prüfe in den Akkueinstellungen der App, ob die Hintergrundaktivität erlaubt ist.</string>
+    <string name="app_background_advice_samsung">Starte den Modus neu. Falls das Problem weiterhin auftritt, stelle sicher, dass die App weder unter „Apps im Standby“ noch unter „Apps im tiefen Standby“ aufgeführt ist.</string>
+    <string name="app_background_advice_huawei">Starte den Modus neu. Falls das Problem weiterhin auftritt, prüfe unter „App-Start“, ob die App im Hintergrund ausgeführt werden darf.</string>
+    <string name="app_background_tip">Keine Verbindung im Hintergrund?\nPrüfe die Akkueinstellungen.</string>
+    <string name="app_background_tip_samsung">Keine Verbindung im Hintergrund?\nProbiere Akku &gt; Nicht eingeschränkt.</string>
+    <string name="app_background_tip_huawei">Keine Verbindung im Hintergrund?\nVerwalte ScreenStream unter „App-Start“ manuell und aktiviere „Im Hintergrund ausführen“.</string>
+    <string name="app_background_tip_boox">Keine Verbindung im Hintergrund?\nApp-Symbol gedrückt halten &gt; Optimieren &gt; Sonstiges &gt; Im Hintergrund aktiv bleiben.</string>
+    <string name="app_background_tip_unihertz">Keine Verbindung im Hintergrund?\nLass ScreenStream im „App-Blocker“ zu.</string>
+
     <string name="app_exit_dialog_title">ScreenStream beenden?</string>
     <string name="app_exit_dialog_message">Ein eventuell aktiver Stream wird gestoppt.</string>
 

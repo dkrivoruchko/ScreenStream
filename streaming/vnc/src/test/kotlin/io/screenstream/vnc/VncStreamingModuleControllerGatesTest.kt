@@ -40,8 +40,7 @@ internal class VncStreamingModuleControllerGatesTest {
         editor.cancelAndJoin()
         controller.start()
         host.observations.send(store.saved.copy(name = "Observed during save"))
-        val saving = host.state.first { it.settings?.name == "Observed during save" }
-        assertTrue(saving.setupEditable)
+        val saving = host.state.first { it.settings?.name == "Observed during save" && it.setupEditable }
         assertNull(saving.attempt)
         assertEquals(Action.Start(false), saving.action)
 

@@ -62,7 +62,7 @@ Only `Running`, `Unresponsive` and `Failed` carry an instance ID. [UI placement]
 | `NoModule` | Request initial opening. A settings read may already be in progress. |
 | `Opening` | Show progress during previous cleanup or startup. Exit can interrupt either. |
 | `Running` | Show the mode. Check `status` for streaming, consumers and operation errors. Each mode determines capture and network readiness. |
-| `Unresponsive` | Show the warning and optional detail from `Description.unresponsiveMessageRes`. Pass `allowStart = false` and treat `lastStatus` as history. Stop and recovery can still reach the controller. |
+| `Unresponsive` | Use `Description.unresponsiveMessageRes` or generic failure text in the [background activity hint](app-integration.md#background-activity-hint). Pass `allowStart = false` and treat `lastStatus` as history. Stop and recovery can still reach the controller. |
 | `Failed` | Prefer `Description.unavailableMessageRes`, then `messageResource`, then generic failure text. Offer restart or a switch. Failure persists through cleanup. |
 | `Closing` | Finish the UI while the manager waits. It ignores commands and new openings. |
 | `Closed` | No instance is current. Wait for [fresh entry](#return-after-exit). |

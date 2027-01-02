@@ -1,0 +1,8 @@
+<journey name="APP-05-cleared">
+  <description>Check that the warning clears after lifting the background restriction.</description>
+  <actions>
+    <action>Verify that "Start stream" is visible and "Background activity restricted" is absent.</action>
+    <action>Scroll the main pane until "Stream addresses" is visible.</action>
+    <action>Verify that "Stream addresses" and "Start stream" are visible.</action>
+  </actions>
+</journey>

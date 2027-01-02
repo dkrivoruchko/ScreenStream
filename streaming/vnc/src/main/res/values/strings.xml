@@ -18,8 +18,8 @@
         <item>Use a trusted network or turn on encryption.</item>
         <item>Share the password separately. The link doesn’t include it.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC isn’t responding. Wait a moment or restart the mode.</string>
-    <string name="vnc_mode_unavailable">VNC mode is unavailable. Try again in a moment.</string>
+    <string name="vnc_mode_unresponsive">VNC isn’t responding</string>
+    <string name="vnc_mode_unavailable">VNC mode is unavailable</string>
     <string name="vnc_mode_failed">VNC mode failed. Restart it to try again.</string>
 
     <!-- Shared UI and settings -->

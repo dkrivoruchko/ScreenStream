@@ -10,6 +10,17 @@
     <string name="app_module_error_title">Si è verificato un errore</string>
     <string name="app_module_error_restart">Riavvia la modalità</string>
 
+    <string name="app_background_restricted_title">Attività in background limitata</string>
+    <string name="app_background_restricted">Lo streaming potrebbe interrompersi quando esci dall’app. Consenti l’attività in background nelle impostazioni della batteria dell’app.</string>
+    <string name="app_background_advice">Riavvia la modalità. Se il problema persiste, verifica nelle impostazioni della batteria dell’app che l’attività in background sia consentita.</string>
+    <string name="app_background_advice_samsung">Riavvia la modalità. Se il problema persiste, assicurati che l’app non sia negli elenchi «Applicazioni in sospensione» o «App in sospensione avanzata».</string>
+    <string name="app_background_advice_huawei">Riavvia la modalità. Se il problema persiste, verifica in «Avvio app» che l’app possa essere eseguita in background.</string>
+    <string name="app_background_tip">Nessuna connessione in background?\nControlla le impostazioni della batteria.</string>
+    <string name="app_background_tip_samsung">Nessuna connessione in background?\nProva Batteria &gt; Senza restrizioni.</string>
+    <string name="app_background_tip_huawei">Nessuna connessione in background?\nIn «Avvio app», gestisci ScreenStream manualmente e attiva «Esegui in background».</string>
+    <string name="app_background_tip_boox">Nessuna connessione in background?\nTieni premuta l’icona dell’app &gt; Ottimizza &gt; Altro &gt; Mantieni attiva in background.</string>
+    <string name="app_background_tip_unihertz">Nessuna connessione in background?\nConsenti ScreenStream in «Blocco app».</string>
+
     <string name="app_exit_dialog_title">Uscire da ScreenStream?</string>
     <string name="app_exit_dialog_message">L’eventuale streaming attivo verrà interrotto.</string>
 

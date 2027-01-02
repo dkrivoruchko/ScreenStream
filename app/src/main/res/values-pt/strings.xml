@@ -10,6 +10,17 @@
     <string name="app_module_error_title">Algo deu errado</string>
     <string name="app_module_error_restart">Reiniciar modo</string>
 
+    <string name="app_background_restricted_title">Atividade em segundo plano restrita</string>
+    <string name="app_background_restricted">A transmissão pode parar quando você sair do app. Permita a atividade em segundo plano nas configurações de bateria do app.</string>
+    <string name="app_background_advice">Reinicie o modo. Se o problema persistir, verifique nas configurações de bateria do app se a atividade em segundo plano está permitida.</string>
+    <string name="app_background_advice_samsung">Reinicie o modo. Se o problema persistir, confira se o app está fora das listas “Aplicativos suspensos” e “Aplicativos em suspensão profunda”.</string>
+    <string name="app_background_advice_huawei">Reinicie o modo. Se o problema persistir, verifique em “Inicialização dos aplicativos” se o app pode ser executado em segundo plano.</string>
+    <string name="app_background_tip">Sem conexão em segundo plano?\nConfira as configurações da bateria.</string>
+    <string name="app_background_tip_samsung">Sem conexão em segundo plano?\nTente Bateria &gt; Sem restrições.</string>
+    <string name="app_background_tip_huawei">Sem conexão em segundo plano?\nEm “Inicialização dos aplicativos”, gerencie o ScreenStream manualmente e ative “Executar em segundo plano”.</string>
+    <string name="app_background_tip_boox">Sem conexão em segundo plano?\nToque e segure o ícone do app &gt; Otimizar &gt; Outros &gt; Manter ativo em segundo plano.</string>
+    <string name="app_background_tip_unihertz">Sem conexão em segundo plano?\nPermita o ScreenStream em “Bloqueador de apps”.</string>
+
     <string name="app_exit_dialog_title">Sair do ScreenStream?</string>
     <string name="app_exit_dialog_message">Qualquer transmissão ativa será interrompida.</string>
 

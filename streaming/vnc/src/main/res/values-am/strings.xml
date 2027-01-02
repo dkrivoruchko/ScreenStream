@@ -18,8 +18,8 @@
         <item>የሚያምኑትን አውታረ መረብ ይጠቀሙ ወይም ምስጠራን ያብሩ።</item>
         <item>የይለፍ ቃሉን ለብቻው ያጋሩ። በአገናኙ ውስጥ አልተካተተም።</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC ምላሽ እየሰጠ አይደለም። ትንሽ ይጠብቁ ወይም ሁነታውን ዳግም ያስጀምሩ።</string>
-    <string name="vnc_mode_unavailable">የVNC ሁነታ አይገኝም። ትንሽ ቆይተው እንደገና ይሞክሩ።</string>
+    <string name="vnc_mode_unresponsive">VNC ምላሽ እየሰጠ አይደለም</string>
+    <string name="vnc_mode_unavailable">የVNC ሁነታ አይገኝም</string>
     <string name="vnc_mode_failed">በVNC ሁነታ ላይ ስህተት ተፈጥሯል። የVNC ሁነታን ዳግም ያስጀምሩ።</string>
 
     <!-- Shared UI and settings -->

@@ -10,6 +10,17 @@
     <string name="app_module_error_title">حدث خطأ ما</string>
     <string name="app_module_error_restart">إعادة تشغيل الوضع</string>
 
+    <string name="app_background_restricted_title">النشاط في الخلفية مقيّد</string>
+    <string name="app_background_restricted">قد يتوقف البث عند مغادرة التطبيق. اسمح بالنشاط في الخلفية من إعدادات البطارية الخاصة بالتطبيق.</string>
+    <string name="app_background_advice">أعِد تشغيل الوضع. إذا تكررت المشكلة، فتأكّد من السماح بالنشاط في الخلفية ضمن إعدادات البطارية الخاصة بالتطبيق.</string>
+    <string name="app_background_advice_samsung">أعِد تشغيل الوضع. إذا تكررت المشكلة، فتأكّد من أن التطبيق غير مدرج في قائمة «التطبيقات الساكنة» أو «التطبيقات في وضع السكون العميق».</string>
+    <string name="app_background_advice_huawei">أعِد تشغيل الوضع. إذا تكررت المشكلة، فتأكّد من أن إعدادات «تشغيل التطبيقات» تسمح للتطبيق بالعمل في الخلفية.</string>
+    <string name="app_background_tip">تعذّر الاتصال في الخلفية؟\nتحقّق من إعدادات البطارية.</string>
+    <string name="app_background_tip_samsung">تعذّر الاتصال في الخلفية؟\nجرّب البطارية &gt; غير مقيّد.</string>
+    <string name="app_background_tip_huawei">تعذّر الاتصال في الخلفية؟\nفي «تشغيل التطبيقات»، أدِر ScreenStream يدويًا وفعِّل «التشغيل في الخلفية».</string>
+    <string name="app_background_tip_boox">تعذّر الاتصال في الخلفية؟\nاضغط مطوّلًا على رمز التطبيق &gt; تحسين &gt; أخرى &gt; البقاء نشطًا في الخلفية.</string>
+    <string name="app_background_tip_unihertz">تعذّر الاتصال في الخلفية؟\nاسمح بتطبيق ScreenStream في «حظر التطبيقات».</string>
+
     <string name="app_exit_dialog_title">هل تريد الخروج من ScreenStream؟</string>
     <string name="app_exit_dialog_message">سيتوقف أي بث نشط.</string>
 

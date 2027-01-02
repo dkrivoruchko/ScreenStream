@@ -18,8 +18,8 @@
         <item>გამოიყენეთ სანდო ქსელი ან ჩართეთ დაშიფვრა.</item>
         <item>პაროლი ცალკე გააზიარეთ. ბმული მას არ შეიცავს.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC არ პასუხობს. ცოტა ხანს დაელოდეთ ან გადატვირთეთ რეჟიმი.</string>
-    <string name="vnc_mode_unavailable">VNC რეჟიმი მიუწვდომელია. ცოტა ხანში ხელახლა სცადეთ.</string>
+    <string name="vnc_mode_unresponsive">VNC არ პასუხობს</string>
+    <string name="vnc_mode_unavailable">VNC რეჟიმი მიუწვდომელია</string>
     <string name="vnc_mode_failed">VNC რეჟიმში შეცდომა მოხდა. გადატვირთეთ VNC რეჟიმი.</string>
 
     <!-- Shared UI and settings -->

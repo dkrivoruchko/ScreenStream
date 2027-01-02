@@ -19,8 +19,8 @@
         <item>ネットワークを切り替えると、視聴者に新しいリンクが必要になる場合があります。</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG が応答していません。しばらく待つか、モードを再起動してください。</string>
-    <string name="mjpeg_mode_unavailable">MJPEG モードを利用できません。しばらくしてからもう一度お試しください。</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG が応答していません</string>
+    <string name="mjpeg_mode_unavailable">MJPEG モードを利用できません</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">展開済み</string>

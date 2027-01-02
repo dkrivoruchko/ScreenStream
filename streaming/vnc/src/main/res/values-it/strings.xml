@@ -18,8 +18,8 @@
         <item>Usa una rete affidabile o attiva la crittografia.</item>
         <item>Condividi la password separatamente. Il link non la include.</item>
     </string-array>
-    <string name="vnc_mode_unresponsive">VNC non risponde. Attendi un momento o riavvia la modalità.</string>
-    <string name="vnc_mode_unavailable">La modalità VNC non è disponibile. Riprova tra poco.</string>
+    <string name="vnc_mode_unresponsive">VNC non risponde</string>
+    <string name="vnc_mode_unavailable">La modalità VNC non è disponibile</string>
     <string name="vnc_mode_failed">Si è verificato un errore in modalità VNC. Riavvia la modalità.</string>
 
     <!-- Shared UI and settings -->

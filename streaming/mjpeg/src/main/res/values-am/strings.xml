@@ -19,8 +19,8 @@
         <item>አውታረ መረብ ከቀየሩ ተመልካቾች አዲስ አገናኝ ሊያስፈልጋቸው ይችላል።</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">MJPEG ምላሽ እየሰጠ አይደለም። ትንሽ ይጠብቁ ወይም ሁነታውን ዳግም ያስጀምሩ።</string>
-    <string name="mjpeg_mode_unavailable">የMJPEG ሁነታ አይገኝም። ትንሽ ቆይተው እንደገና ይሞክሩ።</string>
+    <string name="mjpeg_mode_unresponsive">MJPEG ምላሽ እየሰጠ አይደለም</string>
+    <string name="mjpeg_mode_unavailable">የMJPEG ሁነታ አይገኝም</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">ተዘርግቷል</string>

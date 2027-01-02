@@ -19,8 +19,8 @@
         <item>إذا غيّرت الشبكة، فقد يحتاج المشاهدون إلى رابط جديد.</item>
     </string-array>
 
-    <string name="mjpeg_mode_unresponsive">لا يستجيب وضع MJPEG. انتظر قليلًا أو أعِد تشغيل الوضع.</string>
-    <string name="mjpeg_mode_unavailable">وضع MJPEG غير متاح. حاوِل مرة أخرى بعد قليل.</string>
+    <string name="mjpeg_mode_unresponsive">لا يستجيب وضع MJPEG</string>
+    <string name="mjpeg_mode_unavailable">وضع MJPEG غير متاح</string>
 
     <!-- Shared UI and settings -->
     <string name="mjpeg_expanded">موسَّع</string>
