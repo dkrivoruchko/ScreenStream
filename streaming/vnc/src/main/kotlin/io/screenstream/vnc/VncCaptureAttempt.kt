@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.projection.MediaProjection
+import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import io.screenstream.capture.ScreenCaptureException
@@ -217,7 +218,7 @@ internal class VncCaptureAttempt(
         throw error
     }
 
-    private fun reportCaptureFailure(stage: String, error: Throwable?) {
+    private fun reportCaptureFailure(stage: String, error: Throwable?, problem: ScreenCaptureProblem? = (error as? ScreenCaptureException)?.problem) {
         if (!failureReported.compareAndSet(false, true)) return
         // Core can close admission before throwing. Do not report its failure again as a consent error.
         if (error is ConsentLaunchException || (stage == "foreground" && !isAdmitted())) return
@@ -226,7 +227,11 @@ internal class VncCaptureAttempt(
         val cause = error?.technicalCause()
         val type = cause?.javaClass?.name ?: "none"
         val sanitized = cause?.let { Exception("VNC capture failed").apply { stackTrace = it.stackTrace } }
-        log.e("Capture.failure", "VNC capture failed: stage=$stage, type=$type, started=$startupConfirmed", sanitized)
+        log.e(
+            "Capture.failure",
+            "VNC capture failed: stage=$stage, type=$type, started=$startupConfirmed, problem=$problem, osIncremental=${Build.VERSION.INCREMENTAL}",
+            sanitized,
+        )
     }
 
     // Keep the original stack before a coroutine boundary can wrap the error or cancel its caller.
@@ -241,7 +246,7 @@ internal class VncCaptureAttempt(
 
     private fun reportEngineFailure(outcome: ScreenCaptureState.Failed, error: Throwable? = terminalCause) {
         if (!startupConfirmed && outcome.problem == ScreenCaptureProblem.InvalidRequest) return
-        reportCaptureFailure(if (startupConfirmed) "engineRun" else "engineStart", error)
+        reportCaptureFailure(if (startupConfirmed) "engineRun" else "engineStart", error, outcome.problem)
     }
 
     private suspend fun CoroutineScope.capture(): Boolean {
@@ -351,7 +356,11 @@ internal class VncCaptureAttempt(
                     attemptCleanupStep("projectionGuard") { captureAccess.finishProjectionCreation(id) }
                     attemptCleanupStep("wakeLock") { wakeLockJob?.cancelAndJoin() }
                     // After failed media cleanup, Core clears foreground ownership on service destruction.
-                    if (!cleanupFailed) attemptCleanupStep("foreground") { service.leaveCaptureForeground(id) }
+                    if (!cleanupFailed) {
+                        val details = "foreground, started=$startupConfirmed, userStopAfterStart=$stoppedByUser, engineStop=${stopReason ?: "unknown"}, " +
+                                "captureFailure=${failure ?: "none"}, osIncremental=${Build.VERSION.INCREMENTAL}"
+                        attemptCleanupStep(details) { service.leaveCaptureForeground(id) }
+                    }
                     if (stoppedByUser && stopReason == ScreenCaptureStopReason.Requested && failure == null && !cleanupFailed) {
                         startedGrant?.let { grant -> attemptCleanupStep("consentReuse") { saveConsentIfAdmitted(grant) } }
                     }

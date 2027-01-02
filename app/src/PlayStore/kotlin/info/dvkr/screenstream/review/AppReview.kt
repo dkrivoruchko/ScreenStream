@@ -1,6 +1,7 @@
 package info.dvkr.screenstream.review
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.core.content.edit
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.get
 import org.koin.core.annotation.Singleton
 import org.koin.core.component.KoinComponent
@@ -46,18 +48,17 @@ internal fun attachAppReview(activity: ComponentActivity) {
 }
 
 private suspend fun requestReview(activity: ComponentActivity, eligibility: ReviewEligibility, log: Logger) {
+    fun canLaunch(): Boolean = !activity.isFinishing && !activity.isDestroyed &&
+            activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && eligibility.canLaunchReview()
+
     // A resumed presenter may have waited for another Activity's request to finish.
-    if (activity.isFinishing || activity.isDestroyed ||
-        !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !eligibility.canLaunchReview()
-    ) return
+    if (!canLaunch()) return
 
     try {
         val reviewManager = ReviewManagerFactory.create(activity)
         val reviewInfo = reviewManager.requestReview()
         // The Activity or capture state can change while Play prepares the review flow.
-        if (activity.isFinishing || activity.isDestroyed ||
-            !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !eligibility.canLaunchReview()
-        ) return
+        if (!canLaunch()) return
 
         eligibility.recordReviewRequested()
         reviewManager.launchReview(activity, reviewInfo)
@@ -82,15 +83,9 @@ internal class ReviewEligibility(context: Context, private val streamingModuleMa
         private const val PENDING_REVIEW_REQUEST = "PENDING_REVIEW_REQUEST"
     }
 
-    private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-    private val policy = ReviewEligibilityPolicy(
-        ReviewEligibilityPolicy.History(
-            lastReviewRequestMillis = preferences.getLong(LAST_REVIEW_REQUEST_TIME, 0),
-            successfulSessions = preferences.getInt(SUCCESSFUL_SESSIONS_COUNT, 0),
-            totalUsefulStreamingMs = preferences.getLong(TOTAL_USEFUL_STREAMING_MS, 0),
-            pendingReviewRequest = preferences.getBoolean(PENDING_REVIEW_REQUEST, false),
-        ),
-    )
+    private class Accounting(val preferences: SharedPreferences, var history: ReviewHistory)
+
+    private var accounting: Accounting? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutablePendingReviewWhileIdle = MutableStateFlow(false)
     val hasPendingReviewWhileIdle: StateFlow<Boolean> = mutablePendingReviewWhileIdle.asStateFlow()
@@ -99,22 +94,58 @@ internal class ReviewEligibility(context: Context, private val streamingModuleMa
     val requestMutex: Mutex = Mutex()
 
     init {
-        streamingModuleManager.state.onEach { state ->
-            updateHistory { policy.observe(state, SystemClock.uptimeMillis(), System.currentTimeMillis()) }
+        // Track capture immediately. Only finished sessions need to wait for the stored history.
+        val tracker = SessionTracker()
+        val early = mutableListOf<SuccessfulSession>()
+        val observer = streamingModuleManager.state.onEach { state ->
+            val session = tracker.observe(state, SystemClock.uptimeMillis(), System.currentTimeMillis())
+            if (accounting == null) {
+                if (session != null) early.add(session)
+            } else {
+                // Capture can become idle without completing a successful session.
+                updateHistory { if (session == null) it else it.record(session) }
+            }
         }.catch { failure ->
             log.e("observe", "Review eligibility observation failed", failure)
         }.launchIn(scope)
+
+        scope.launch {
+            try {
+                accounting = withContext(Dispatchers.IO) {
+                    val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+                    val history = ReviewHistory(
+                        lastReviewRequestMillis = preferences.getLong(LAST_REVIEW_REQUEST_TIME, 0),
+                        successfulSessions = preferences.getInt(SUCCESSFUL_SESSIONS_COUNT, 0),
+                        totalUsefulStreamingMs = preferences.getLong(TOTAL_USEFUL_STREAMING_MS, 0),
+                        pendingReviewRequest = preferences.getBoolean(PENDING_REVIEW_REQUEST, false),
+                    )
+                    Accounting(preferences, history)
+                }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                observer.cancel()
+                log.e("loadHistory", "Review history unavailable", failure)
+                return@launch
+            }
+            // Publish eligibility only after applying all early sessions in order.
+            updateHistory {
+                val history = early.fold(it, ReviewHistory::record)
+                early.clear()
+                history
+            }
+        }
     }
 
     // These methods and the observer are confined to Main, including across Activity recreation.
-    fun canLaunchReview(): Boolean = isCaptureKnownIdle() && policy.isRequestDue(System.currentTimeMillis())
+    fun canLaunchReview(): Boolean = isCaptureKnownIdle() && accounting?.history?.isRequestDue(System.currentTimeMillis()) == true
 
     fun recordReviewRequested() {
-        updateHistory { policy.recordReviewRequested(System.currentTimeMillis()) }
+        updateHistory { it.copy(lastReviewRequestMillis = System.currentTimeMillis(), pendingReviewRequest = false) }
     }
 
     fun markReviewRequestPending() {
-        updateHistory { policy.markReviewRequestPending() }
+        updateHistory { it.copy(pendingReviewRequest = true) }
     }
 
     private fun isCaptureKnownIdle(): Boolean {
@@ -122,12 +153,12 @@ internal class ReviewEligibility(context: Context, private val streamingModuleMa
         return !status.isStreaming && status.captureAttempt == null && status.error == null
     }
 
-    private inline fun updateHistory(update: () -> Unit) {
-        val before = policy.history
-        update()
-        val history = policy.history
-        if (history != before) {
-            preferences.edit {
+    private inline fun updateHistory(update: (ReviewHistory) -> ReviewHistory) {
+        val loaded = accounting ?: return
+        val history = update(loaded.history)
+        if (history != loaded.history) {
+            loaded.history = history
+            loaded.preferences.edit {
                 putLong(LAST_REVIEW_REQUEST_TIME, history.lastReviewRequestMillis)
                 putInt(SUCCESSFUL_SESSIONS_COUNT, history.successfulSessions)
                 putLong(TOTAL_USEFUL_STREAMING_MS, history.totalUsefulStreamingMs)
@@ -138,34 +169,53 @@ internal class ReviewEligibility(context: Context, private val streamingModuleMa
     }
 }
 
-/**
- * Best-effort review eligibility from manager snapshots, not a lossless session ledger.
- * Unknown health discards the open useful segment but retains capture identity; recovery therefore
- * cannot split one capture into two successful sessions. Closed useful segments remain credited.
- */
-private class ReviewEligibilityPolicy(initialHistory: History) {
-    data class History(
-        val lastReviewRequestMillis: Long = 0,
-        val successfulSessions: Int = 0,
-        val totalUsefulStreamingMs: Long = 0,
-        val pendingReviewRequest: Boolean = false,
-    )
-
+private data class ReviewHistory(
+    val lastReviewRequestMillis: Long,
+    val successfulSessions: Int,
+    val totalUsefulStreamingMs: Long,
+    val pendingReviewRequest: Boolean,
+) {
     private companion object {
         private const val REVIEW_REQUEST_COOLDOWN_MS = 30L * 24L * 60L * 60L * 1000L
         private const val MIN_SUCCESSFUL_SESSIONS_COUNT = 3
         private const val MIN_TOTAL_USEFUL_STREAMING_MS = 20L * 60L * 1000L
-        private const val MIN_SUCCESSFUL_SESSION_USEFUL_MS = 60L * 1000L
     }
 
-    var history: History = initialHistory
-        private set
+    fun record(session: SuccessfulSession): ReviewHistory {
+        val count = successfulSessions + 1
+        val total = totalUsefulStreamingMs + session.usefulMs
+        val eligible = count >= MIN_SUCCESSFUL_SESSIONS_COUNT && total >= MIN_TOTAL_USEFUL_STREAMING_MS &&
+                cooldownElapsed(session.finishedAtMillis)
+        return copy(
+            successfulSessions = count,
+            totalUsefulStreamingMs = total,
+            pendingReviewRequest = pendingReviewRequest || eligible,
+        )
+    }
+
+    fun isRequestDue(nowMillis: Long): Boolean = pendingReviewRequest && cooldownElapsed(nowMillis)
+
+    private fun cooldownElapsed(nowMillis: Long): Boolean =
+        lastReviewRequestMillis <= 0 || nowMillis - lastReviewRequestMillis >= REVIEW_REQUEST_COOLDOWN_MS
+}
+
+private class SuccessfulSession(val usefulMs: Long, val finishedAtMillis: Long)
+
+/**
+ * Best-effort accounting from manager snapshots, not a lossless session ledger.
+ * Unknown health discards the open useful segment but retains capture identity; recovery therefore
+ * cannot split one capture into two successful sessions. Closed useful segments remain credited.
+ */
+private class SessionTracker {
+    private companion object {
+        private const val MIN_SUCCESSFUL_SESSION_USEFUL_MS = 60L * 1000L
+    }
 
     private var captureAttempt: StreamingModule.CaptureAttemptId? = null
     private var usefulMs: Long = 0
     private var usefulSegmentStartUptimeMs: Long? = null
 
-    fun observe(state: StreamingModuleManager.State, nowUptimeMs: Long, nowMillis: Long) {
+    fun observe(state: StreamingModuleManager.State, nowUptimeMs: Long, nowMillis: Long): SuccessfulSession? {
         val finishedUsefulMs = when (state) {
             is StreamingModuleManager.State.Running -> observeRunning(state, nowUptimeMs)
             is StreamingModuleManager.State.Unresponsive -> {
@@ -189,21 +239,8 @@ private class ReviewEligibilityPolicy(initialHistory: History) {
                 finishSession()
             }
         }
-        if (finishedUsefulMs != null) recordFinishedSession(finishedUsefulMs, nowMillis)
-    }
-
-    fun isRequestDue(nowMillis: Long): Boolean {
-        val lastRequest = history.lastReviewRequestMillis
-        val cooldownActive = lastRequest > 0 && nowMillis - lastRequest < REVIEW_REQUEST_COOLDOWN_MS
-        return history.pendingReviewRequest && !cooldownActive
-    }
-
-    fun recordReviewRequested(nowMillis: Long) {
-        history = history.copy(lastReviewRequestMillis = nowMillis, pendingReviewRequest = false)
-    }
-
-    fun markReviewRequestPending() {
-        history = history.copy(pendingReviewRequest = true)
+        if (finishedUsefulMs == null || finishedUsefulMs < MIN_SUCCESSFUL_SESSION_USEFUL_MS) return null
+        return SuccessfulSession(finishedUsefulMs, nowMillis)
     }
 
     private fun observeRunning(state: StreamingModuleManager.State.Running, nowUptimeMs: Long): Long? {
@@ -247,19 +284,5 @@ private class ReviewEligibilityPolicy(initialHistory: History) {
         usefulMs = 0
         usefulSegmentStartUptimeMs = null
         return finishedUsefulMs
-    }
-
-    private fun recordFinishedSession(finishedUsefulMs: Long, nowMillis: Long) {
-        if (finishedUsefulMs < MIN_SUCCESSFUL_SESSION_USEFUL_MS) return
-        history = history.copy(
-            successfulSessions = history.successfulSessions + 1,
-            totalUsefulStreamingMs = history.totalUsefulStreamingMs + finishedUsefulMs,
-        )
-        if (history.successfulSessions < MIN_SUCCESSFUL_SESSIONS_COUNT ||
-            history.totalUsefulStreamingMs < MIN_TOTAL_USEFUL_STREAMING_MS
-        ) return
-
-        val lastRequest = history.lastReviewRequestMillis
-        if (lastRequest <= 0 || nowMillis - lastRequest >= REVIEW_REQUEST_COOLDOWN_MS) markReviewRequestPending()
     }
 }

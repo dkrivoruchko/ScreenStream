@@ -75,9 +75,10 @@ It can retire after listener removal. Capture has no display to detach
 or release and cannot reclaim a possible server allocation. Once the
 surface offer begins, an ambiguous outcome requires display release.
 
-With clean retirement, a null display or a `SecurityException` from creation
-means `CaptureUnavailable`. Other ordinary creation failures, registration
-failures and unclassified setup exceptions mean `InternalFailure`.
+With clean retirement, a null display means `VirtualDisplayUnavailable`.
+A `SecurityException` from creation means `CaptureUnavailable`. Other ordinary
+creation failures, registration failures and unclassified setup exceptions
+mean `InternalFailure`.
 
 Failed Open runs [physical retirement](#physical-retirement) inline and
 keeps the primary cause. Cleanup failure or unresolved ownership changes

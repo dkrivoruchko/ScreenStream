@@ -2,6 +2,7 @@ package io.screenstream.core.module
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.AppOpsManager
 import android.app.Notification
 import android.app.NotificationManager
@@ -300,6 +301,7 @@ public abstract class StreamingModuleService : Service() {
         initial: Boolean = false,
         captureAttempt: StreamingModule.CaptureAttemptId? = null,
     ): Boolean {
+        var actualTypes: Int? = null
         val failure = synchronized(gate) {
             val handle = managerHandle ?: return false
             if (captureAttempt != null && captureForegroundOwner != captureAttempt) return false
@@ -309,7 +311,8 @@ public abstract class StreamingModuleService : Service() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                     (!initial || Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
                 ) {
-                    check(foregroundServiceType == serviceTypes) {
+                    actualTypes = foregroundServiceType
+                    check(actualTypes == serviceTypes) {
                         if (initial) "Initial foreground service type was not confirmed" else "Foreground service type was not confirmed"
                     }
                 }
@@ -321,6 +324,14 @@ public abstract class StreamingModuleService : Service() {
             }
         }
         val attempt = captureForegroundOwner
+        if (!initial && captureAttempt == null) {
+            val restricted = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) getSystemService(ActivityManager::class.java)?.isBackgroundRestricted else null
+            }.getOrNull()
+            runCatching {
+                log.w("StreamingModuleService", "FGS restore requested=$serviceTypes actual=${actualTypes ?: "unknown"} restricted=${restricted ?: "unknown"}")
+            }
+        }
         reportServiceFailure()
         if (attempt != null && (serviceTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) != 0) {
             log.e(

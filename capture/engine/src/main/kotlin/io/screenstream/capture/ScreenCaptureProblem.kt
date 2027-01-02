@@ -27,6 +27,12 @@ public enum class ScreenCaptureProblem {
      * `UnsupportedColorSpace`. This classification does not imply generic gamut or HDR validation.
      */
     UnsupportedColorSpace,
+
+    /**
+     * The engine reports this problem only when the initial `MediaProjection.createVirtualDisplay` call returns
+     * `null`. Sinks must not report it.
+     */
+    VirtualDisplayUnavailable,
 }
 
 /**

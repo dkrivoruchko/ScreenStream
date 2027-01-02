@@ -46,7 +46,9 @@ play-services-basement = "18.12.1"
 user-messaging-platform = "4.0.0"
 
 # Firebase
-firebase-bom = "35.3.0"
+# Sessions 4.0.3 crashes when libdatastore_shared_counter.so is missing. Keep the 4.0.2 fallback.
+# https://github.com/firebase/firebase-android-sdk/issues/8936
+firebase-bom = "35.2.0"
 
 # Networking
 okhttp = "5.5.1"

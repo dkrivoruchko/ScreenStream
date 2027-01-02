@@ -106,7 +106,7 @@ internal class CaptureOwnerCallbackTest {
                     val result = fixture.postAndEnterOpen()
                     assertTrue(enteredDuringOpen, "Stop did not reach forwarding during Open")
                     val failure = assertIs<CaptureOpenResult.Failed>(result)
-                    assertSame(ScreenCaptureProblem.CaptureUnavailable, failure.problem)
+                    assertSame(ScreenCaptureProblem.VirtualDisplayUnavailable, failure.problem)
                     assertNull(failure.retirementFailure)
                     assertTrue(fixture.factPort.projectionStops.isEmpty())
                     fixture.assertProjectionRetiredOnce()

@@ -43,7 +43,9 @@ internal fun AppHeader(
 ) {
     Column(modifier) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = if (inlineMethodSelector) 8.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (inlineMethodSelector) {
@@ -129,7 +131,9 @@ private fun StreamingMethodCard(
                 Icon(
                     painter = painterResource(streamingModuleDescription.iconRes),
                     contentDescription = null,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .size(24.dp),
                     tint = methodColor,
                 )
             }
@@ -156,7 +160,7 @@ private fun StreamingMethodCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(painterResource(R.drawable.app_icon_chevron), contentDescription = null, tint = supportingColor)
+            Icon(painterResource(R.drawable.app_icon_chevron), contentDescription = null, tint = methodColor)
         }
     }
 }

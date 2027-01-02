@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
+import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
@@ -216,7 +217,7 @@ internal class MjpegCaptureSession(
                     ScreenCaptureProblem.InvalidRequest -> SuspensionProblem.InvalidRequest
                     ScreenCaptureProblem.CaptureUnavailable -> SuspensionProblem.CaptureUnavailable
                     ScreenCaptureProblem.ResourceExhausted -> SuspensionProblem.ResourceExhausted
-                    ScreenCaptureProblem.InternalFailure, ScreenCaptureProblem.UnsupportedColorSpace, null ->
+                    ScreenCaptureProblem.InternalFailure, ScreenCaptureProblem.UnsupportedColorSpace, ScreenCaptureProblem.VirtualDisplayUnavailable, null ->
                         error("Unexpected suspension problem: $problem")
                 }
             }
@@ -374,7 +375,7 @@ internal class MjpegCaptureSession(
         val stage = if (snapshot.startSucceeded && failure.stage == "Engine.start") "Engine.run" else failure.stage
         val problem = failure.startupProblem ?: terminalProblem ?: (cause as? ScreenCaptureException)?.problem
             ?: snapshot.engineState?.takeIf { it.phase == Phase.Failed }?.problem
-        var details = "stage=$stage, started=${snapshot.startSucceeded}, problem=${problem ?: "none"}, "
+        var details = "stage=$stage, started=${snapshot.startSucceeded}, problem=${problem ?: "none"}, osIncremental=${Build.VERSION.INCREMENTAL}, "
         if (stage == "Startup.projection" && cause is SecurityException) {
             val actual = runCatching(readForegroundServiceType).getOrNull()
             details += "fgs=$actual, requested=${ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION}, "
@@ -389,7 +390,13 @@ internal class MjpegCaptureSession(
     private fun reportCleanupFailure(stage: String, cause: Throwable?) {
         if (cleanupCause != null || cause is CancellationException || cause.sharesCauseWith(captureCause)) return
         cleanupCause = cause
-        log.reportMjpegFailure("Cleanup.failure", "MJPEG cleanup failed", cause, "step=$stage, ")
+        var details = "step=$stage, "
+        if (stage == "Cleanup.foreground") {
+            val snapshot = state.value
+            details += "started=${snapshot.startSucceeded}, stop=${snapshot.stopReason}, engineStop=${snapshot.engineState?.stopReason}, " +
+                    "captureStage=${snapshot.captureFailure?.stage ?: "none"}, osIncremental=${Build.VERSION.INCREMENTAL}, "
+        }
+        log.reportMjpegFailure("Cleanup.failure", "MJPEG cleanup failed", cause, details)
     }
 
     private fun failCleanup(stage: String, cause: Throwable) {

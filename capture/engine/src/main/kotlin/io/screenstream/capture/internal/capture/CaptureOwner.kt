@@ -361,7 +361,7 @@ internal class CaptureOwner(
             ) {
                 ProjectionOwner.VirtualDisplayCreationResult.Created -> Unit
                 ProjectionOwner.VirtualDisplayCreationResult.ReturnedNull -> throw CaptureBoundaryFailure(
-                    problem = ScreenCaptureProblem.CaptureUnavailable,
+                    problem = ScreenCaptureProblem.VirtualDisplayUnavailable,
                     physicalCause = CapturePhysicalException("MediaProjection.createVirtualDisplay returned null"),
                 )
 

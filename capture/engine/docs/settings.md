@@ -178,6 +178,7 @@ After the first `Active`, capture can be suspended even while `start` is still p
 | `InvalidRequest` | Correct the settings. Clear the crop if it leaves no content. | Check source geometry and scaled dimensions before a new run. |
 | `ResourceExhausted` | Try a smaller output to reduce buffer or graphics requirements. | Check memory and sink size limits. The [sample sink](encoder-plugin.md#consume-a-frame-synchronously) can reject the current layout and end the run. |
 | `CaptureUnavailable` | Check the [metrics source](#choose-capture-metrics). Capture can resume automatically when usable metrics return. | Check projection access, metrics, [startup timing](usage.md#why-startup-can-keep-waiting), the main Looper and [graphics requirements](architecture.md#from-projection-to-pixels). |
+| `VirtualDisplayUnavailable` | Does not suspend capture. | The initial `MediaProjection.createVirtualDisplay` call returned `null`. |
 | `UnsupportedColorSpace` | Does not suspend capture. | Check for Display P3 or a color space rejected by the sink. |
 | `InternalFailure` | Does not suspend capture. | Record `problem`. A thrown exception or diagnostic event can add context. |
 

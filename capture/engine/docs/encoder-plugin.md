@@ -214,6 +214,7 @@ frame a single owner.
 ## Report failures and diagnostics
 
 Use `InputFailure(problem, cause)` for one operation or layout. The diagnostic cause is optional.
+Sinks must not report `VirtualDisplayUnavailable`.
 
 | Scope | Report with | Possible effect |
 | --- | --- | --- |

@@ -188,7 +188,7 @@ private fun SuspensionMessage(problem: ScreenCaptureProblem) {
         ScreenCaptureProblem.ResourceExhausted ->
             R.string.vnc_error_suspension_resources to R.string.vnc_suspension_resources
 
-        ScreenCaptureProblem.InternalFailure, ScreenCaptureProblem.UnsupportedColorSpace ->
+        ScreenCaptureProblem.InternalFailure, ScreenCaptureProblem.UnsupportedColorSpace, ScreenCaptureProblem.VirtualDisplayUnavailable ->
             error("Unexpected suspension problem: $problem")
     }
     val message = stringResource(messageRes)
